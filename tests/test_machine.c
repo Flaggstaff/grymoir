@@ -2857,7 +2857,18 @@ int main(void) {
          "ERREUR 1:10 La racine carrée de −4 n'existe pas : un nombre négatif n'a pas de racine carrée réelle.");
     PROG("Afficher le plus grand de −1 et de 2 puis le plus petit de 3, de −7 et de 2 puis le plus petit de −1,5 et de −2.\n"
          "Afficher le plus grand de - 3 et de −4.", "2 −7 −2\n−3");
-    PROG("Afficher le plus grand de −2 ^ 2 et de 3.", "ERREUR 1:30 « et de » attendu : « le plus grand de a et de b ».");
+    /* 3.46 : l'argument se lit comme celui d'un calcul déclaré (§ 9.1) : la puissance et la conversion en font partie.
+     * Avant, « le plus grand de 2 ^ 2 et de 3 » était refusé, et « la racine carrée de 2 ^ 2 » valait (√2)², arrondi. */
+    PROG("Le double d'un nombre vaut nombre × 2.\nAfficher le double de 2 ^ 3 puis le plus grand de 2 ^ 2 et de 3 puis le plus petit de −2 ^ 2 et de 3.\n"
+         "Afficher la racine carrée de 2 ^ 2 puis (la racine carrée de 2) ^ 2.\nLe x vaut 0 − 3.\nAfficher la racine carrée du x ^ 2.\n"
+         "Afficher la racine carrée de « 2,25 » en nombre puis le plus grand de 1 et de 2 + 10.",
+         "16 4 −4\n2 1,999999999999999999999999999406884266566382314188748176\n3\n1,5 12");
+    /* 3.47 : entre parenthèses, « et de » continue les arguments d'un calcul (§ 9.1) ; ce n'est pas le « et » logique.
+     * Avant, « (la moyenne de 4 et de 6) + 2 » était refusé (« « + » inattendu ») : la parenthèse passait pour une condition. */
+    PROG("La moyenne d'un a et d'un b vaut (a + b) ÷ 2.\nLe x vaut 3.\n"
+         "Afficher (la moyenne de 4 et de 6) + 2 puis (le plus grand de 1 et de 2) ^ 2 puis 2 × (le plus petit de 3 et du x).\n"
+         "Si (x > 2 et x < 5) et (la moyenne de x et de 5) = 4, afficher « oui ».\nAfficher (x > 2 et x < 5).", "7 4 6\noui\nvrai");
+
     /* 3.44 : deux messages. L'exposant non entier ne parle plus de la v0.1 ; « b = vrai » dit comment l'écrire (§ 5.1) */
     PROG("Afficher 2 ^ 0,5.", "ERREUR 1:12 Exposant non entier : la puissance n'accepte qu'un exposant entier (2 ^ 3, 2 ^ −1).");
     PROG("Le b vaut vrai.\nSi b = vrai, afficher 1.", "ERREUR 2:8 « = vrai » s'écrit « est vrai » : « Si le paiement est vrai, … » (§ 5.1).");
@@ -3375,6 +3386,15 @@ int main(void) {
     PROG("Le nom vaut « Élodie Müller ».\nAfficher la longueur du nom puis nom en majuscules puis nom en minuscules.",
          "13 ÉLODIE MÜLLER élodie müller");
     PROG("Afficher la longueur de « été » puis « œuvre » en majuscules puis la longueur de « ».", "3 ŒUVRE 0");
+    /* 3.49 : les ligatures comptent pour leurs deux lettres dans « contient », « commence par », « finit par », comme les
+     * accents ne comptent pas : « œuvre » contient « oe ». La base suit (grym_contient) ; le tri et l'égalité ne changent pas. */
+    PROG("Afficher « œuvre » contient « OE » puis « Cœur » commence par « coe » puis « ex æquo » finit par « AEQUO ».\n"
+         "Afficher « Oeuvre » contient « œ » puis « Straße » contient « strasse » puis « bob » contient « œ » puis « œ » = « oe ».",
+         "vrai vrai vrai\nvrai vrai faux faux");
+    PROG("Une personne, conservée, a : un nom (texte).\nLa p vaut une nouvelle personne :\n    Le nom vaut « Sœur Anne ».\nConserver la p.\n"
+         "La q vaut une nouvelle personne :\n    Le nom vaut « Bob ».\nConserver la q.\n"
+         "Afficher le nombre de personnes conservées dont le nom contient « soeur ».\n"
+         "Afficher le nombre de personnes conservées dont le nom ne commence pas par « SOE ».", "1\n1");
     PROG("Le nom vaut « Élodie Müller ».\nSi le nom contient « MUL », afficher « a ».\n"
          "Si le nom commence par « elo » et nom finit par « ER », afficher « b ».\n"
          "Si le nom ne contient pas « x », afficher « c ».\nSi le nom ne commence pas par « m », afficher « d ».\n"
@@ -4834,6 +4854,31 @@ int main(void) {
     PROG("Afficher « a » sur 3, sans passer à la ligne.\nAfficher « b ».", "a  b");
     PROG("Afficher « a ».\nAfficher « ».\nAfficher « b ».", "a\n\nb");
     PROG("Le x vaut « ab » sur 4.\nAfficher x puis « | ».", "ab   |");
+    /* 3.48 : les tranches d'une liste, comme celles d'un texte (§ 4.6) : une nouvelle liste, l'origine intacte */
+    PROG("Les n valent la liste 5, 6, 7 et 8.\nAfficher les 2 premiers éléments des n.\nAfficher les 3 derniers éléments des n.\n"
+         "Afficher les éléments 2 à 3 des n.\nAfficher les 9 premiers éléments des n puis le nombre de n.\n"
+         "Les d valent les 2 derniers éléments des n.\nLes d gagnent 8.\nAfficher les d.\n"
+         "Pour chaque e parmi les éléments 1 à 2 des n, afficher e.\nLe k vaut 1.\nAfficher les k + 1 premiers éléments des n.\n"
+         "Les v valent les 0 premiers éléments des n.\nAfficher le nombre de v.\nAfficher les éléments k à k + 2 des n triés par ordre décroissant.\n"
+         "Afficher la somme des d puis le premier élément des d.",
+         "5, 6\n6, 7, 8\n6, 7\n5, 6, 7, 8 4\n7, 8, 8\n5\n6\n5, 6\n0\n7, 6, 5\n23 7");
+    PROG("Les c valent « a », « b » et « c ».\nLes d valent les 2 premiers éléments des c.\nLes d gagnent « a ».\nAfficher les d.", "a, b, a");
+    PROG("Les n valent la liste 5 et 6.\nAfficher les 2,5 premiers éléments des n.",
+         "ERREUR 2:10 Un nombre d'éléments est un nombre entier positif ou nul, pas 2,5.");
+    PROG("Les n valent la liste 5 et 6.\nAfficher les éléments 2 à 1 des n.", "ERREUR 2:10 Les éléments 2 à 1 : la première borne dépasse la seconde.");
+    PROG("Les n valent la liste 5 et 6.\nAfficher les éléments 2 à 9 des n.", "ERREUR 2:10 Pas de 9e élément : il n'y en a que 2.");
+    PROG("Les n valent la liste 5 et 6.\nAfficher les éléments 0 à 1 des n.", "ERREUR 2:10 Un rang est un nombre entier à partir de 1, pas 0.");
+    PROG("Les n valent la liste 5 et 6.\nAfficher les éléments 1 des n.", "ERREUR 2:25 « à » attendu : « les éléments 2 à 4 des étapes ».");
+    PROG("Les t valent la table où « a » vaut 1.\nAfficher les 2 premiers éléments des t.",
+         "ERREUR 2:34 « les 3 premiers éléments des … » : une liste ou un ensemble attendu (§ 13.9, § 13.10).");
+    PROG("Les t valent la table où « a » vaut 1.\nAfficher les éléments 1 à 2 des t.",
+         "ERREUR 2:29 « les éléments 2 à 4 des … » : une liste ou un ensemble attendu (§ 13.9, § 13.10).");
+    PROG("Les éléments valent la liste 5 et 6.\nLes premiers éléments valent la liste 1 et 2.\nAfficher les éléments puis les premiers éléments.", "5, 6 1, 2");
+    /* 3.45 : un nombre qui ne tient pas dans la largeur s'écrit en croisillons, comme dans un tableur ; avant, il était
+     * coupé (« 12' » pour 12345 sur 3), et la colonne montrait un chiffre faux. Un texte reste coupé. */
+    PROG("Afficher 12345 sur 3 puis « | ».\nAfficher −5 sur 1 puis 12345 sur 6 puis 12345 sur 5 à gauche puis « | ».", "### |\n# 12'345 ##### |");
+    PROG("Afficher 12,5 sur 4 puis 12,5 sur 3 puis l'année de 21.09.2026 sur 4 puis l'année de 21.09.2026 sur 3.", "12,5 ### 2026 ###");
+    PROG("Le x vaut 1234567 sur 4.\nAfficher x suivi de « | ».\nAfficher « Berthoud » sur 3.", "####|\nBer");
     PROG("Afficher 1 sur 0.", "~Largeur invalide : un nombre entier de 1 à 1000 est attendu.");
     PROG("Afficher 1 sur 2,5.", "~Largeur invalide");
     PROG("Afficher 1 sur 1001.", "~Largeur invalide");

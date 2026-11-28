@@ -187,10 +187,13 @@ static int est_compact(const char *chemin) {
     return l > 6 && strcmp(chemin + l - 6, ".grymc") == 0;
 }
 
+static size_t avertissements_dits = 0;   /* leur nombre, pour le bilan de « grym verifier » */
+
 /* Les avertissements d'une source (grammaire 3.20) : sur la sortie d'erreur, sans rien arrêter. */
 static void avertir_source(const char *chemin, const char *source, size_t taille) {
     Avertissement *a = NULL;
     const size_t n = avertissements_source(source, taille, &a);
+    avertissements_dits += n;
     for (size_t k = 0; k < n; k++)
         fprintf(stderr, "%s:%d:%d : avertissement : %s\n", chemin, a[k].ligne, a[k].colonne, a[k].message);
     avertissements_liberer(a, n);
@@ -206,6 +209,7 @@ static void avertir_programme(const char *chemin, const char *source, size_t tai
     {   /* 3.33 : ce que l'analyse déduit des types, sans rien refuser */
         const Avertissement *a = NULL;
         const size_t n = analyse_avertissements(&a);
+        avertissements_dits += n;
         for (size_t k = 0; k < n; k++) fprintf(stderr, "%s:%d:%d : avertissement : %s\n", chemin, a[k].ligne, a[k].colonne, a[k].message);
     }
     for (size_t k = 0; k < p->nb_fichiers; k++) {
@@ -310,6 +314,28 @@ static int lancer(const char *chemin) {
     machine_detruire(m);
     module_detruire(b);
     return ok ? EXIT_SUCCESS : EXIT_FAILURE;
+}
+
+/* grym verifier (28 novembre 2026) : analyse et compile le programme et les fichiers qu'il utilise, puis s'arrête. Rien ne
+ * s'exécute, rien ne s'écrit : ni base, ni bytecode, ni fichier. Les erreurs et les avertissements sortent comme pour
+ * « lancer » ; le code de sortie dit s'il y a une erreur, pour un éditeur, un script ou l'intégration continue. Ce que
+ * seule l'exécution révèle (une division par zéro, une clé absente) lui échappe : c'est le rôle des exemples et des
+ * scénarios. */
+static int verifier(const char *chemin) {
+    const char *point = strrchr(chemin, '.');
+    if (point && strcmp(point, ".grymb") == 0) {
+        fprintf(stderr, "%s : erreur : un programme se vérifie dans la source (.grym ou .grymc), pas dans le bytecode.\n", chemin);
+        return EXIT_FAILURE;
+    }
+    Module *b = charger(chemin);
+    if (!b) return EXIT_FAILURE;
+    module_detruire(b);
+    fflush(stderr);
+    if (avertissements_dits)
+        printf("« %s » : %lu avertissement%s, aucune erreur.\n", chemin, (unsigned long)avertissements_dits,
+               avertissements_dits > 1 ? "s" : "");
+    else printf("« %s » : rien à signaler.\n", chemin);
+    return EXIT_SUCCESS;
 }
 
 /* grym exemples : vérifie les « Exemple : … vaut … » du programme, sans exécuter le reste (grammaire, § 9.6). La base
@@ -964,6 +990,7 @@ int main(int argc, char **argv) {
     if (argc == 3 && strcmp(argv[1], "--base") == 0) return boucle(argv[2]);
     if (argc == 2 && strcmp(argv[1], "lsp") == 0) { lsp_version(VERSION); return lsp_servir(stdin, stdout); }   /* docs/lsp.md */
     if (argc == 3 && strcmp(argv[1], "lancer") == 0) return lancer(argv[2]);
+    if (argc == 3 && strcmp(argv[1], "verifier") == 0) return verifier(argv[2]);
     if (argc == 3 && strcmp(argv[1], "exemples") == 0) return exemples(argv[2]);
     if (argc == 3 && strcmp(argv[1], "scenarios") == 0) return scenarios(argv[2]);   /* § 9.7 */
     if (argc >= 3 && strcmp(argv[1], "servir") == 0) {   /* grym servir app.grym [--port N] [--sans-navigateur] */
@@ -1053,6 +1080,7 @@ int main(int argc, char **argv) {
             "  grym certificat dossier cabinet nom…  l'autorité du cabinet et le certificat du serveur (§ 12)\n"
             "  grym compiler fichier.grym          produit fichier.grymb\n"
             "  grym migration fichier.grym         ce que le prochain lancement fera à la base, sans rien changer\n"
+            "  grym verifier fichier.grym          analyse le programme sans l'exécuter ni rien écrire : erreurs et avertissements\n"
             "  grym exemples fichier.grym          vérifie les exemples du programme, sans exécuter le reste\n"
             "  grym scenarios fichier.grym         joue chaque scénario seul, sur une base neuve, sans exécuter le reste\n"
             "  grym desassembler fichier.grym(b)   affiche les instructions\n"

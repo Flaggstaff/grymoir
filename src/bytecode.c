@@ -387,7 +387,7 @@ int bloc_verifier(const Bloc *b, char **erreur) {
             ok = refuser(erreur, grym_formater("MATH : forme %u inconnue (octet %lu).", op, (unsigned long)d));   /* § 3.7 */
         else if (c == I_EXTRAIRE && op > 10)   /* les onze formes de N_EXTRAIRE (§ 4.6) */
             ok = refuser(erreur, grym_formater("EXTRAIRE : forme %u inconnue (octet %lu).", op, (unsigned long)d));
-        else if (c == I_RANG && op > 2)   /* 0 un rang, 1 le premier, 2 le dernier (§ 13.10) */
+        else if (c == I_RANG && op > 5)   /* 0 un rang, 1 le premier, 2 le dernier (§ 13.10) ; 3, 4, 5 : les tranches (3.48) */
             ok = refuser(erreur, grym_formater("RANG : forme %u inconnue (octet %lu).", op, (unsigned long)d));
         else if (c == I_AFFICHER && op == 0)
             ok = refuser(erreur, grym_formater("AFFICHER sans élément (octet %lu).", (unsigned long)d));
@@ -490,7 +490,7 @@ int bloc_verifier(const Bloc *b, char **erreur) {
             case I_LANGUE: besoin = 1; effet = 0; break;
             case I_WSJTX: besoin = op ? 1 : 0; effet = op ? 0 : 1; break;
             case I_LISTE: besoin = (long)op; effet = 1 - (long)op; break;
-            case I_RANG: besoin = op ? 1 : 2; effet = op ? 0 : -1; break;
+            case I_RANG: besoin = op == 5 ? 3 : op == 1 || op == 2 ? 1 : 2; effet = 1 - besoin; break;
             case I_EXTRAIRE: besoin = op == 2 || op == 3 ? 1 : op == 6 ? 3 : 2; effet = 1 - besoin; break;
             case I_TABLE: besoin = 2 * (long)op + 1; effet = 1 - besoin; break;
             case I_TABLE_LIRE: besoin = 3; effet = -2; break;

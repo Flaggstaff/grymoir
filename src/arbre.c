@@ -322,9 +322,10 @@ static void decrire_noeud(const Noeud *n, Chaine *c) {
         return;
     }
     case N_RANG:   /* (rang l k), (premier l), (dernier l) (§ 13.10) */
-        chaine_ajouter(c, n->forme == 2 ? "(premier " : n->forme == 3 ? "(dernier " : "(rang ");
+        chaine_ajouter(c, n->forme == 2 ? "(premier " : n->forme == 3 ? "(dernier " : n->forme == 4 ? "(premiers "
+                          : n->forme == 5 ? "(derniers " : n->forme == 6 ? "(tranche " : "(rang ");
         decrire(n->enfants[0], c);
-        if (n->nb_enfants > 1) { chaine_ajouter(c, " "); decrire(n->enfants[1], c); }
+        for (size_t k = 1; k < n->nb_enfants; k++) { chaine_ajouter(c, " "); decrire(n->enfants[k], c); }
         chaine_ajouter(c, ")");
         return;
     case N_WSJTX:   /* (décodages-wsjt [p]) (2.88) */

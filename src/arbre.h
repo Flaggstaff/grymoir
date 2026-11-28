@@ -217,7 +217,9 @@ typedef enum {
     N_LANGUE,        /* « la langue reconnue de t » (2.86) : enfant : le texte ; son code ISO 639-1, ou absent */
     N_WSJTX,         /* « les décodages WSJT [du port p] » (2.88) : enfant facultatif : le port ; une liste de textes JSON */
     N_RANG,          /* « le 3e élément des étapes » (§ 13.10) : enfants[0] la liste ou l'ensemble, enfants[1] le rang (formes 0
-                        et 1) ; forme 0 : en chiffres (« 3e »), 1 : « l'élément de rang k », 2 : « le premier », 3 : « le dernier » */
+                        et 1) ; forme 0 : en chiffres (« 3e »), 1 : « l'élément de rang k », 2 : « le premier », 3 : « le dernier » ;
+                        les tranches (3.48), une liste : 4 « les n premiers éléments des l » (l, n), 5 « les n derniers » (l, n),
+                        6 « les éléments a à b des l » (l, a, b) */
     N_DOCUMENTS_SORTIS,   /* « les documents sortis » (3.09), dans un scénario : une liste de titres */
     N_COMMANDE,      /* « la sortie de la commande « rigctl » [avec les arguments] » (§ 15.10) : enfants : le programme [, la liste] */
     N_POSTES,        /* « le service à plusieurs postes » (3.18) : vrai dans une session de grym servir --sessions */

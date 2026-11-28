@@ -631,9 +631,8 @@ static void expression(Compilation *c, const Noeud *n) {
         emettre(c, I_EXTRAIRE, n->forme, n->ligne, n->colonne);
         return;
     case N_RANG:   /* la liste, [le rang], puis RANG 0 (un rang), 1 (le premier), 2 (le dernier) (§ 13.10) */
-        expression(c, n->enfants[0]);
-        if (n->nb_enfants > 1) expression(c, n->enfants[1]);
-        emettre(c, I_RANG, n->forme == 2 ? 1 : n->forme == 3 ? 2 : 0, n->ligne, n->colonne);
+        for (size_t k = 0; k < n->nb_enfants; k++) expression(c, n->enfants[k]);   /* une tranche (3.48) : RANG 3, 4, 5 */
+        emettre(c, I_RANG, n->forme == 2 ? 1 : n->forme == 3 ? 2 : n->forme >= 4 ? (unsigned)n->forme - 1 : 0, n->ligne, n->colonne);
         return;
     case N_AJOUT:
         expression(c, n->enfants[0]);

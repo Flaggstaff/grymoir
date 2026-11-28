@@ -983,6 +983,41 @@ static void expression(Reecriture *r, size_t d, size_t f) {
                 continue;
             }
         }
+        if ((est_cle(t, "premiers") || est_cle(t, "derniers") || est_cle(t, "éléments")) && k + 1 < f && r->e[k + 1].type == J_PAR_OUV) {
+            /* _premiers(étapes ; 3) → les 3 premiers éléments des étapes ; _derniers(étapes ; n) ; _éléments(étapes ; 2 ; 4) →
+             * les éléments 2 à 4 des étapes (§ 13.10, 3.48) */
+            const int bornes = est_cle(t, "éléments");
+            size_t fin = fermante(r, k + 1, f);
+            if (fin == f) { echouer(r, &r->e[k + 1], grym_dupliquer("Parenthèse fermante manquante.")); return; }
+            size_t pv2 = fin;   /* le second point-virgule, hors de toute parenthèse : celui de « _éléments » */
+            int prof = 0;
+            for (size_t q = k + 4; q < fin && pv2 == fin; q++) {
+                if (r->e[q].type == J_PAR_OUV) prof++;
+                else if (r->e[q].type == J_PAR_FERM) prof--;
+                else if (r->e[q].type == J_POINT_VIRGULE && prof == 0) pv2 = q;
+            }
+            if (k + 4 >= fin || r->e[k + 2].type != J_CROCHETS || r->e[k + 3].type != J_POINT_VIRGULE
+                || (bornes ? pv2 == fin || pv2 == k + 4 || pv2 + 1 == fin : pv2 != fin)) {
+                echouer(r, t, grym_formater(bornes ? "« _éléments » prend la liste et deux rangs : _éléments(étapes ; 2 ; 4)."
+                                                   : "« _%s » prend la liste et un nombre : _%s(étapes ; 3).", t->valeur, t->valeur));
+                return;
+            }
+            if (!(k > 0 && est_cle(&r->e[k - 1], "parmi"))) mot(r, "les", t);   /* « _parmi » a déjà écrit « parmi les » */
+            if (bornes) {
+                mot(r, "éléments", t);
+                expression(r, k + 4, pv2);
+                mot(r, "à", t);
+                expression(r, pv2 + 1, fin);
+            } else {
+                expression(r, k + 4, fin);
+                mot(r, t->valeur, t);
+                mot(r, "éléments", t);
+            }
+            mot(r, "des", &r->e[k + 2]);
+            copier(r, &r->e[k + 2]);
+            k = fin;
+            continue;
+        }
         if ((est_cle(t, "élément") || est_cle(t, "premier") || est_cle(t, "dernier")) && k + 1 < f && r->e[k + 1].type == J_PAR_OUV) {
             /* _élément(étapes ; 3) → le 3e élément des étapes ; _élément(étapes ; n + 1) → l'élément de rang n + 1 des étapes ;
              * _premier(étapes), _dernier(étapes) → le premier élément des étapes (§ 13.10) */

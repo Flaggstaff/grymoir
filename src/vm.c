@@ -5957,9 +5957,15 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
             }
             Chaine c = {0};
             if (droite) for (size_t k = n; k < (size_t)largeur; k++) chaine_ajouter(&c, " ");
-            char *coupe = grym_formater("%.*s", (int)octets, t);
-            chaine_ajouter(&c, coupe);
-            free(coupe);
+            if ((vv.type == V_NOMBRE || vv.type == V_ANNEE) && t[octets]) {
+                /* un nombre qui ne tient pas (3.45) : des croisillons, comme dans un tableur ; coupé, « 12' » passait pour
+                 * un nombre. Un texte, lui, reste coupé. */
+                for (long k = 0; k < largeur; k++) chaine_ajouter(&c, "#");
+            } else {
+                char *coupe = grym_formater("%.*s", (int)octets, t);
+                chaine_ajouter(&c, coupe);
+                free(coupe);
+            }
             if (!droite) for (size_t k = n; k < (size_t)largeur; k++) chaine_ajouter(&c, " ");
             free(t);
             valeur_liberer(&vl);
@@ -7951,6 +7957,56 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
             break;
         }
         case I_RANG: {   /* « le 3e élément des étapes », « le premier », « le dernier » (§ 13.10) : le rang 1 est le premier */
+            if (op >= 3) {   /* une tranche (3.48) : les n premiers, les n derniers, de a à b ; une nouvelle liste */
+                Valeur b2 = op == 5 ? depiler(&pile) : valeur_nombre(dec_zero()), a1 = depiler(&pile), e = depiler(&pile);
+                static const char *const TRANCHE[] = { "les 3 premiers éléments de", "les 3 derniers éléments de", "les éléments 2 à 4 de" };
+                char *mp = NULL;
+                long bornes[2] = { 0, 0 };
+                if (e.type != V_ENSEMBLE)
+                    mp = e.type == V_ABSENT ? message_absent(&e)
+                         : grym_echec(ABSENCE(e.type), "« %s » se lit dans une liste ou un ensemble, pas dans %s.", TRANCHE[op - 3], nom_type(e.type));
+                for (int q = 0; q < (op == 5 ? 2 : 1) && !mp; q++) {
+                    const Valeur *k = q ? &b2 : &a1;
+                    Decimal pl = dec_depuis_long(op == 5 ? 1 : 0);
+                    if (k->type == V_ABSENT) mp = message_absent(k);
+                    else if (k->type != V_NOMBRE || !dec_est_entier(&k->nombre) || dec_comparer(&k->nombre, &pl) < 0) {
+                        char *x = k->type == V_NOMBRE ? dec_afficher(&k->nombre) : grym_dupliquer(nom_type(k->type));
+                        mp = grym_echec("nombre", op == 5 ? "Un rang est un nombre entier à partir de 1, pas %s."
+                                                  : "Un nombre d'éléments est un nombre entier positif ou nul, pas %s.", x);
+                        free(x);
+                    } else {
+                        char *c = dec_canonique(&k->nombre);
+                        const char *point = strchr(c, '.');
+                        bornes[q] = (point ? (size_t)(point - c) : strlen(c)) > 15 ? RANG_ENORME : strtol(c, NULL, 10);
+                        free(c);
+                    }
+                    dec_liberer(&pl);
+                }
+                size_t de = 0, jusqu = 0;   /* les éléments de « de » compris à « jusqu » exclu */
+                if (!mp) {
+                    const size_t lg = e.liste->n;
+                    if (op == 5) {
+                        if (bornes[0] > bornes[1])
+                            mp = grym_echec("rang", "Les éléments %ld à %ld : la première borne dépasse la seconde.", bornes[0], bornes[1]);
+                        else if ((size_t)bornes[1] > lg)
+                            mp = lg ? grym_echec("rang", "Pas de %ld%s élément : il n'y en a que %lu.", bornes[1], bornes[1] == 1 ? "er" : "e", (unsigned long)lg)
+                                    : grym_echec("rang", "Pas de %ld%s élément : la liste est vide.", bornes[1], bornes[1] == 1 ? "er" : "e");
+                        else { de = (size_t)bornes[0] - 1; jusqu = (size_t)bornes[1]; }
+                    } else {
+                        const size_t nb = (size_t)bornes[0] > lg ? lg : (size_t)bornes[0];   /* une liste plus courte se rend entière */
+                        de = op == 3 ? 0 : lg - nb;
+                        jusqu = op == 3 ? nb : lg;
+                    }
+                }
+                Valeur r = liste_vide();
+                for (size_t q = de; q < jusqu && !mp; q++) ensemble_gagner(&r, valeur_copier(&e.liste->valeurs[q]));
+                valeur_liberer(&b2);
+                valeur_liberer(&a1);
+                valeur_liberer(&e);
+                if (mp) { valeur_liberer(&r); ok = echouer(diag, b, debut, mp); break; }
+                empiler(&pile, r);
+                break;
+            }
             Valeur k = op ? valeur_nombre(dec_zero()) : depiler(&pile), e = depiler(&pile);
             char *mp = NULL;
             long r = 0;

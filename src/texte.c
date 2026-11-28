@@ -205,8 +205,30 @@ char *texte_plier(const char *s) { return transformer(s, 2); }
 char *texte_majuscules(const char *s) { return transformer(s, 1); }
 char *texte_minuscules(const char *s) { return transformer(s, 0); }
 
+/* Plié pour chercher (3.49) : sans accents ni casse, et chaque ligature en ses deux lettres (« œ » : « oe », « æ » : « ae »,
+ * « ß » : « ss »), pour que « œuvre » contienne « oe » comme « Élodie » contient « elo ». Seulement pour contient,
+ * commence par et finit par : texte_plier, l'ordre du dictionnaire et l'égalité ne changent pas (les index des bases
+ * conservées en dépendent). */
+static char *plier_pour_chercher(const char *s) {
+    static const struct { const char *ligature, *lettres; } L[] = { { "œ", "oe" }, { "æ", "ae" }, { "ß", "ss" }, { "ẞ", "ss" } };
+    char *p = texte_plier(s);
+    Chaine c = {0};
+    for (const char *x = p; *x; ) {
+        size_t k;
+        for (k = 0; k < sizeof L / sizeof *L; k++) {
+            const size_t l = strlen(L[k].ligature);
+            if (strncmp(x, L[k].ligature, l) == 0) { chaine_ajouter(&c, L[k].lettres); x += l; break; }
+        }
+        if (k < sizeof L / sizeof *L) continue;
+        const char un[2] = { *x++, 0 };
+        chaine_ajouter(&c, un);
+    }
+    free(p);
+    return chaine_rendre(&c);
+}
+
 int texte_contient(const char *texte, const char *partie, char sens) {
-    char *t = texte_plier(texte), *q = texte_plier(partie);
+    char *t = plier_pour_chercher(texte), *q = plier_pour_chercher(partie);
     size_t lt = strlen(t), lq = strlen(q);
     int r = 0;
     if (lq <= lt) {

@@ -1,6 +1,6 @@
 # Machine virtuelle et bytecode de GrymoiR
 
-Version 2.14 de la spécification, révisée le 12 novembre 2026.
+Version 2.15 de la spécification, révisée le 28 novembre 2026.
 Référence : Charte de GrymoiR v1.28, art. 2, 3, 7, 8, 10, 12 et 13 ; grammaire 1.36, § 3.3, § 4, § 5, § 9, § 10, § 13 à 19.
 Toute modification passe par une révision numérotée.
 
@@ -144,7 +144,7 @@ Chaque instruction commence par un octet (son code). Un opérande, s'il existe, 
 | 100 | `CHANGER_MDP_BASE` | — | dépile le nouveau mot de passe, puis l'ancien ; `base_changer_mot_de_passe` refait l'enveloppe du fichier des clés (la clé de la base ne change pas), et la machine garde le nouveau en mémoire ; erreur si la base n'est pas chiffrée ou si l'ancien est faux (grammaire 2.37, § 16.18) |
 | 101 à 125 | — | — | ajoutées de la grammaire 2.38 à 2.88 ; décrites dans `src/bytecode.h`, pas encore ici |
 | 126 | `LISTE` | nombre d'éléments n | dépile n valeurs ; empile la liste de ces valeurs, dans l'ordre, doublons compris (grammaire, § 13.10) |
-| 127 | `RANG` | 0 un rang, 1 le premier, 2 le dernier | forme 0 : dépile le rang, puis la liste ou l'ensemble ; formes 1 et 2 : la liste seule ; empile l'élément (le rang 1 est le premier) |
+| 127 | `RANG` | 0 un rang, 1 le premier, 2 le dernier ; 3 les n premiers, 4 les n derniers, 5 de a à b | forme 0 : dépile le rang, puis la liste ou l'ensemble ; formes 1 et 2 : la liste seule ; empile l'élément (le rang 1 est le premier). Formes 3 et 4 (grammaire 3.48) : dépile le nombre, puis la liste ; forme 5 : dépile b, a, puis la liste ; empile une nouvelle liste |
 | 128 | `EXTRAIRE` | la forme (0 à 10) | découpe un texte (grammaire, § 4.6) : dépile les valeurs de la tournure, dans l'ordre de la phrase (pour la position : le texte cherché, puis le texte) ; empile un texte, un nombre (forme 9) ou une liste (forme 10) |
 | 129 | `TABLE` | nombre de paires n | dépile le nom de la table, puis n paires clé, valeur ; empile la table ; une clé en double est une erreur (grammaire, § 13.11) |
 | 130 | `TABLE_LIRE` | aucun | dépile le nom, la table, puis la clé ; empile sa valeur ; une clé absente est une erreur |
@@ -516,3 +516,4 @@ Tout ce qui touche l'utilisateur passe par une interface (`src/interface.h`), qu
 | 2.12 | 2026-11-12 | Recherche : `(op [champ] [champ2])`, deux champs de l'objet comparés (grammaire 3.26) |
 | 2.13 | 2026-11-12 | Recherche de mode `g` : l'existence, vrai ou faux (grammaire 3.27) |
 | 2.14 | 2026-11-12 | Recherche : `(S?k)`, l'objet lui-même (grammaire 3.28, adjectifs définis) |
+| 2.15 | 2026-11-28 | `RANG` 3, 4, 5 : les tranches d'une liste (grammaire 3.48) ; `CADRER` écrit des croisillons pour un nombre trop large (3.45) |

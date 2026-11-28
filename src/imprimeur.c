@@ -1210,10 +1210,19 @@ static void expression(Impression *im, const Noeud *n) {
     case N_RANG:   /* « le 3e élément des étapes », « l'élément de rang k des … », « le premier », « le dernier » ;
                     * « _élément(étapes ; 3) », « _premier(étapes) », « _dernier(étapes) » (§ 13.10) */
         if (im->compact) {
-            aj(im, n->forme == 2 ? "_premier(" : n->forme == 3 ? "_dernier(" : "_élément(");
+            aj(im, n->forme == 2 ? "_premier(" : n->forme == 3 ? "_dernier(" : n->forme == 4 ? "_premiers(" : n->forme == 5 ? "_derniers("
+                   : n->forme == 6 ? "_éléments(" : "_élément(");
             ecrire_nom(im, n->enfants[0]->texte, 0);
-            if (n->nb_enfants > 1) { aj(im, " ; "); expression(im, n->enfants[1]); }
+            for (size_t k = 1; k < n->nb_enfants; k++) { aj(im, " ; "); expression(im, n->enfants[k]); }
             aj(im, ")");
+            return;
+        }
+        if (n->forme >= 4) {   /* une tranche (3.48) */
+            aj(im, n->forme == 6 ? "les éléments " : "les ");
+            expression(im, n->enfants[1]);
+            if (n->forme == 6) { aj(im, " à "); expression(im, n->enfants[2]); aj(im, " des "); }
+            else aj(im, n->forme == 4 ? " premiers éléments des " : " derniers éléments des ");
+            ecrire_nom(im, n->enfants[0]->texte, 0);
             return;
         }
         if (n->forme == 0) {

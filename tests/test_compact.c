@@ -279,6 +279,17 @@ int main(void) {
                  "_afficher _nu m\n", NULL);
     ERR("_le m << 1\n_envoyer_courriel _à « a@b.ch » _depuis _nu m _texte « t »\n", 2, 1,
         "Forme attendue : « _envoyer_courriel _à a _objet o _depuis m _texte t ».");
+    /* 3.48 : les tranches d'une liste */
+    ALLER_RETOUR("_les n << _liste 5 ; 6 ; 7\n_le k << 1\n_afficher _premiers(n ; 2) ; _derniers(n ; _nu k + 1)\n_les d << _éléments(n ; _nu k ; _nu k + 1)\n",
+                 "Les n valent la liste 5, 6 et 7.\nLe k vaut 1.\nAfficher les 2 premiers éléments des n puis les k + 1 derniers éléments des n.\n"
+                 "Les d valent les éléments k à k + 1 des n.\n");
+    ALLER_RETOUR("_les n << _liste 5 ; 6 ; 7\n_pour_chaque e _parmi _éléments(n ; 1 ; 2)\n    _afficher e\n_fin\n"
+                 "_pour_chaque e _parmi _derniers(n ; 2)\n    _afficher e\n_fin\n",
+                 "Les n valent la liste 5, 6 et 7.\nPour chaque e parmi les éléments 1 à 2 des n :\n    Afficher e.\n"
+                 "Pour chaque e parmi les 2 derniers éléments des n :\n    Afficher e.\n");
+    /* 3.44, 3.46 : un argument négatif, une puissance dans l'argument ; avant, la forme littéraire rendue était refusée */
+    ALLER_RETOUR("_afficher _plus_grand(−1 ; 2 ^ 2) ; _racine((−4 + 8)) ; (_plus_petit(1 ; 2)) ^ 2\n",
+                 "Afficher le plus grand de −1 et de 2 ^ 2 puis la racine carrée de (−4 + 8) puis (le plus petit de 1 et de 2) ^ 2.\n");
     ALLER_RETOUR("_le x << 9\n_les n << _liste 1 ; 2\n_afficher _racine(_nu x) ; _plus_grand((_nu x + 1) ; 2 ; 3)\n"
                  "_afficher _somme(n) ; _moyenne(n) ; _plus_grand_élément(n) ; _plus_petit_élément(n)\n", NULL);
     ERR("_afficher _plus_grand(1)\n", 1, 11, "« _plus_grand » s'écrit ainsi : _plus_grand(a ; b).");

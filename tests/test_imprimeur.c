@@ -151,6 +151,11 @@ int main(void) {
     FIXE("Le x vaut 9.\nLes n valent la liste 1 et 2.\nAfficher la racine carrée du x puis le plus grand de (x + 1), de 2 et de 3.\n"
          "Afficher le plus petit de (la racine carrée de 2) et de x.\nAfficher la somme des n puis la moyenne des n.\n"
          "Afficher le plus grand élément des n puis le plus petit élément des n.\n");
+    /* 3.48 : les tranches d'une liste */
+    FIXE("Les n valent la liste 5, 6 et 7.\nLe k vaut 1.\nAfficher les 2 premiers éléments des n puis les k + 1 derniers éléments des n.\n"
+         "Les d valent les éléments k à k + 1 des n.\n");
+    COMP("Les n valent la liste 5, 6 et 7.\nAfficher les 2 premiers éléments des n puis les 1 derniers éléments des n.\nLes d valent les éléments 2 à 3 des n.\n",
+         "_les n << _liste 5 ; 6 ; 7\n_afficher _premiers(n ; 2) ; _derniers(n ; 1)\n_les d << _éléments(n ; 2 ; 3)\n");
     /* 3.44 : un argument négatif, et un texte comparé dans Afficher */
     FIXE("Afficher le plus grand de −1 et de 2 puis le plus petit de 3, de −7 et de 2.\nAfficher « a » = « a » puis « a » est égal à « b ».\n");
     COMP("Afficher le plus grand de −1 et de 2.\nAfficher « a » = « a ».\n", "_afficher _plus_grand(−1 ; 2)\n_afficher « a » = « a »\n");

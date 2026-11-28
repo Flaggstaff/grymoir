@@ -5,9 +5,11 @@
 # ne finit pas est un défaut. Chaque trouvaille est gardée, puis réduite au plus petit programme qui la reproduit.
 #   outils/essais-par-mutation [secondes] [graine]          (60 secondes par défaut, graine 1)
 #   GRYM=/chemin/grym outils/essais-par-mutation 600        (un grym construit avec -fsanitize=address voit davantage)
-# Seules « grym formater » et « grym exemples » sont jouées : elles analysent sans exécuter le programme. Jamais
+# Seules « grym formater », « grym exemples » et « grym verifier » (28 novembre 2026 : elle fait aussi travailler le
+# compilateur) sont jouées : elles analysent sans exécuter le programme. Jamais
 # « lancer » : un programme abîmé pourrait écrire des fichiers, envoyer un courriel ou lancer une commande.
-# Ne vérifie rien d'autre et ne bloque aucune publication. Trouvailles : dans le dossier « mutations » du dossier courant.
+# Ne vérifie rien d'autre. Trouvailles : dans le dossier « mutations » du dossier courant. Avec GRYM_MUTATIONS_STRICTES=1
+# (l'intégration continue), une trouvaille s'affiche en entier et la commande échoue ; sans elle, rien n'est bloqué.
 racine=$(cd "$(dirname "$0")/.." && pwd)
 grym="${GRYM:-$racine/grym}"
 [ -x "$grym" ] || { echo "essais-par-mutation : construis d'abord grym (make)."; exit 1; }
@@ -110,7 +112,7 @@ def reduire(texte, commande, sorte, delai):
 debut, essais, trouvailles = time.time(), 0, 0
 vus = set(os.listdir(sortie))
 while time.time() - debut < duree:
-    commande = random.choice(("formater", "exemples"))
+    commande = random.choice(("formater", "exemples", "verifier"))
     texte = abimer(random.choice(corpus))
     essais += 1
     sorte = defaut(texte, commande, 10)
@@ -126,4 +128,9 @@ while time.time() - debut < duree:
         f.write(petit)
     print("trouvé : %s (%d caractères) ; rejouer : grym %s %s" % (nom, len(petit), commande, os.path.join(sortie, nom)))
 print("%d programmes abîmés en %d s, %d trouvaille(s) nouvelle(s), dans %s" % (essais, duree, trouvailles, sortie))
+if trouvailles and os.environ.get("GRYM_MUTATIONS_STRICTES") == "1":
+    for nom in sorted(os.listdir(sortie)):
+        print("--- %s" % nom)
+        print(open(os.path.join(sortie, nom), encoding="utf-8", errors="replace").read())
+    sys.exit(1)
 PY

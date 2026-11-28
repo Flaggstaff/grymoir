@@ -2891,20 +2891,17 @@ static int nom_declare_en(Analyse *a, size_t k) {
     return 0;
 }
 
-/* L'argument d'un calcul du § 3.7, après « de », « d' » ou « du » : comme mots_de, mais un nombre négatif s'y écrit
- * directement (3.44), comme pour un calcul déclaré (§ 9.6) et pour « la valeur absolue de −3 » (§ 3.5). Le signe ne porte
- * que sur la valeur qui le suit : la puissance reste hors de l'argument, comme sans le signe. */
+/* L'argument d'un calcul du § 3.7, après « de », « d' » ou « du » : celui d'un calcul déclaré (§ 9.1), lu par unaire().
+ * Un nombre négatif s'y écrit directement (3.44) ; une puissance et une conversion en font partie (3.46), comme dans
+ * « le double de 2 ^ 3 ». */
+static Noeud *unaire(Analyse *a);
 static Noeud *argument_math(Analyse *a) {
-    const Jeton *m = voir(a, 1);
-    if (est_mot(cour(a), "du") || m->type != J_MOINS) return mots_de(a);
+    const Jeton *p = cour(a);
     avancer(a);
-    avancer(a);
-    Noeud *x = base(a);
-    if (!x) return NULL;
-    Noeud *n = noeud_creer(N_NEGATION, m->ligne, m->colonne, m->debut);
-    noeud_ajouter(n, x);
-    n->fin = x->fin;
-    return n;
+    if (est_mot(p, "du")) { a->article_force = ART_LE; a->jeton_force = p; }
+    Noeud *x = unaire(a);
+    a->article_force = ART_AUCUN;
+    return x;
 }
 
 /* § 3.7 : « la racine carrée de x », « le plus grand de a et de b », « le plus petit de a, de b et de c », « la somme des
@@ -3171,6 +3168,29 @@ static Noeud *extraire(Analyse *a) {
         n->fin = s->fin;
     }
     return n;
+}
+
+/* Une tranche de liste commence au jeton k, juste après « les » (§ 13.10, 3.48) : rend 4 (« 3 premiers éléments des
+ * étapes »), 5 (« 2 derniers éléments des … »), 6 (« éléments 2 à 4 des … »), ou -1. Un nom déclaré (« éléments »,
+ * « premiers éléments ») l'emporte ; « les éléments du champ … » reste le § 22.18. */
+static int tranche_en(Analyse *a, size_t k) {
+    size_t ft = 0;
+    if (k >= a->n) return -1;
+    const int bornes = est_mot(&a->j[k], "éléments");
+    int a_vu = 0;   /* « à » entre « éléments » et « des » : la tournure, même si ce qui suit « des » n'est pas une liste */
+    if (bornes && nom_declare_en(a, k)) return -1;
+    for (size_t q = k + (bornes ? 1 : 0); q < a->n && q < k + 40; q++) {
+        const Jeton *j = &a->j[q];
+        if (j->type == J_POINT || j->type == J_FIN || j->type == J_DEUX_POINTS || j->type == J_VIRGULE) break;
+        if (bornes) {
+            if (q == k + 1 && (de_ou_d(j) || est_mot(j, "du") || est_mot(j, "des"))) break;
+            if (est_mot(j, "à")) a_vu = 1;
+            if (est_mot(j, "des") && (a_vu || ensemble_en(a, q + 1, &ft))) return 6;
+        } else if ((est_mot(j, "premiers") || est_mot(j, "derniers")) && q > k && q + 2 < a->n && est_mot(j + 1, "éléments")
+                   && est_mot(j + 2, "des") && !nom_declare_en(a, q))
+            return est_mot(j, "premiers") ? 4 : 5;
+    }
+    return -1;
 }
 
 static Noeud *base(Analyse *a) {
@@ -3650,6 +3670,60 @@ static Noeud *base(Analyse *a) {
                 noeud_ajouter(n, k);
                 noeud_ajouter(n, tb);
                 n->fin = tb->fin;
+                return n;
+            }
+        }
+        {
+            /* Les tranches (§ 13.10, 3.48) : « les 3 premiers éléments des étapes », « les 2 derniers éléments des … »,
+             * « les éléments 2 à 4 des … » : une nouvelle liste, comme les tranches d'un texte (§ 4.6). Un nom déclaré
+             * (« éléments », « premiers éléments ») l'emporte. */
+            const int m_les = est_mot(t, "les") ? 1 : a->article_force == ART_LES ? 0 : -1;
+            const int forme = m_les >= 0 ? tranche_en(a, a->i + (size_t)m_les) : -1;
+            size_t ft = 0;
+            if (forme >= 0) {
+                Noeud *n = noeud_creer(N_RANG, t->ligne, t->colonne, t->debut);
+                n->forme = forme;
+                a->article_force = ART_AUCUN;
+                Noeud *k1 = NULL, *k2 = NULL;
+                for (int q = 0; q < m_les + (forme == 6 ? 1 : 0); q++) avancer(a);
+                if (forme == 6) {
+                    k1 = expression_avant(a, "à", "des");
+                    if (!k1) { noeud_liberer(n); return NULL; }
+                    if (!est_mot(cour(a), "à")) {
+                        const Jeton *x = cour(a);
+                        noeud_liberer(k1);
+                        noeud_liberer(n);
+                        return erreur(a, x, grym_dupliquer("« à » attendu : « les éléments 2 à 4 des étapes »."));
+                    }
+                    avancer(a);
+                    k2 = expression_avant(a, "des", NULL);
+                    if (!k2) { noeud_liberer(k1); noeud_liberer(n); return NULL; }
+                } else {
+                    k1 = expression_avant(a, "premiers", "derniers");
+                    if (!k1) { noeud_liberer(n); return NULL; }
+                    if (!(est_mot(cour(a), "premiers") || est_mot(cour(a), "derniers")) || !est_mot(voir(a, 1), "éléments")) {
+                        const Jeton *x = cour(a);
+                        noeud_liberer(k1);
+                        noeud_liberer(n);
+                        return erreur(a, x, grym_dupliquer("Un nombre attendu : « les 3 premiers éléments des étapes »."));
+                    }
+                    a->i += 2;   /* premiers éléments */
+                }
+                if (!est_mot(cour(a), "des") || !ensemble_en(a, a->i + 1, &ft)) {
+                    const Jeton *x = cour(a);
+                    noeud_liberer(k1);
+                    noeud_liberer(k2);
+                    noeud_liberer(n);
+                    return erreur(a, x, grym_formater("« %s » : une liste ou un ensemble attendu (§ 13.9, § 13.10).",
+                                                      forme == 6 ? "les éléments 2 à 4 des …" : forme == 4 ? "les 3 premiers éléments des …"
+                                                      : "les 3 derniers éléments des …"));
+                }
+                Noeud *l = nom_ensemble(a);
+                if (!l) { noeud_liberer(k1); noeud_liberer(k2); noeud_liberer(n); return NULL; }
+                noeud_ajouter(n, l);
+                noeud_ajouter(n, k1);
+                if (k2) noeud_ajouter(n, k2);
+                n->fin = l->fin;
                 return n;
             }
         }
@@ -5193,6 +5267,9 @@ static int groupe_logique(Analyse *a) {
         if (t->type == J_PAR_OUV) profondeur++;
         else if (t->type == J_PAR_FERM) { if (--profondeur == 0) return 0; }
         else if (profondeur == 1 && est_mot(t, "dont")) return 0;
+        else if (profondeur == 1 && est_mot(t, "et") && k + 1 < a->n
+                 && (est_mot(t + 1, "de") || est_mot(t + 1, "du") || (t[1].type == J_ELISION && strcmp(t[1].valeur, "d") == 0)))
+            continue;   /* « (la moyenne de 4 et de 6) » (3.47) : « et de » continue les arguments d'un calcul (§ 9.1) */
         else if (t->type == J_POINT || t->type == J_FIN || t->type == J_VIRGULE
                  || t->type == J_DEUX_POINTS) return 0;
         else if (profondeur == 1 &&
@@ -7202,6 +7279,7 @@ static Noeud *pour_chaque(Analyse *a, int colonne) {
         else while (mot_de_nom(a, k2) && !est_mot(&a->j[k2], "parmi")) k2++;
         if (k2 > d && est_mot(&a->j[k2], "parmi") && est_mot(&a->j[k2 + 1], "les")
             && ((est_mot(&a->j[k2 + 2], "décodages") && est_mot(&a->j[k2 + 3], "wsjt"))
+                || tranche_en(a, k2 + 2) >= 0   /* « parmi les 3 premiers éléments des étapes » (3.48) */
                 || (est_mot(&a->j[k2 + 2], "lignes") && !visible(a, "lignes")   /* « parmi les lignes de t » (§ 15.9) */
                     && (de_ou_d(&a->j[k2 + 3]) || est_mot(&a->j[k2 + 3], "du") || est_mot(&a->j[k2 + 3], "des")))
                 || (est_mot(&a->j[k2 + 2], "segments") && !visible(a, "segments")   /* « parmi les segments de x » (3.39) */
@@ -12241,6 +12319,7 @@ static Noeud *phrase_ensemble(Analyse *a, const Jeton *t) {
         } else if (valeur_n->nb_enfants == 1 && !ecrit_liste
                    && (valeur_n->enfants[0]->type == N_WSJTX || valeur_n->enfants[0]->type == N_TABLE_LISTE
                        || valeur_n->enfants[0]->type == N_TRI || valeur_n->enfants[0]->type == N_LIGNES
+                       || (valeur_n->enfants[0]->type == N_RANG && valeur_n->enfants[0]->forme >= 4)   /* une tranche (3.48) */
                        || valeur_n->enfants[0]->type == N_DOCUMENTS_SORTIS
                        || (valeur_n->enfants[0]->type == N_EXTRAIRE && valeur_n->enfants[0]->forme == 10))) {
             /* « Les décodages valent les décodages WSJT. », « les morceaux de t séparés par « ; » » : la liste elle-même

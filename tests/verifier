@@ -1,0 +1,39 @@
+#!/bin/sh
+# « grym verifier fichier.grym » (28 novembre 2026) : analyser et compiler un programme sans l'exécuter et sans rien écrire,
+# pour un éditeur, un script ou l'intégration continue. Ce script vérifie qu'un programme juste passe, qu'une faute
+# d'analyse ou de compilation se dit avec sa ligne, que les avertissements sortent sans faire échouer, et surtout que rien
+# ne s'exécute : ni affichage, ni fichier écrit, ni base créée.
+racine=$(cd "$(dirname "$0")/.." && pwd)
+G="$racine/grym"
+d=$(mktemp -d); trap 'rm -rf "$d"' EXIT
+total=0; echecs=0
+essai() {   # essai "titre" code_attendu "fragment attendu dans la sortie" fichier
+    total=$((total + 1))
+    sortie=$(cd "$d" && "$G" verifier "$4" 2>&1); code=$?
+    if [ "$code" -ne "$2" ] || ! printf '%s' "$sortie" | grep -qF -- "$3"; then
+        echecs=$((echecs + 1)); echo "ÉCHEC : $1 (code $code, attendu $2) : $sortie"
+    fi
+}
+printf 'Un client, conservé, a : un nom (texte).\nAfficher « bonjour ».\nLe c vaut un nouveau client :\n    Le nom vaut « Ana ».\nConserver le c.\nExporter les clients conservés dans « sortie.csv ».\n' > "$d/juste.grym"
+essai "un programme juste passe" 0 "« juste.grym » : rien à signaler." juste.grym
+total=$((total + 1))
+if (cd "$d" && "$G" verifier juste.grym 2>&1) | grep -q "bonjour"; then echecs=$((echecs + 1)); echo "ÉCHEC : le programme s'est exécuté (il a affiché)"; fi
+total=$((total + 1))
+if [ -e "$d/juste.grymd" ] || [ -e "$d/sortie.csv" ] || [ -e "$d/juste.grymb" ]; then echecs=$((echecs + 1)); echo "ÉCHEC : un fichier a été écrit : $(ls "$d")"; fi
+printf 'Afficher 1.\nAfficher le total.\n' > "$d/faute.grym"
+essai "une faute d'analyse, avec sa ligne" 1 "faute.grym:2:13 : erreur : « total » inconnu." faute.grym
+printf 'Afficher 1 ÷ 0.\n' > "$d/execution.grym"
+essai "une erreur d'exécution n'est pas vue : rien ne s'exécute" 0 "rien à signaler" execution.grym
+printf 'Si « a » < « b », afficher 1.\n' > "$d/avertit.grym"
+essai "un avertissement sort sans faire échouer" 0 "avertissement" avertit.grym
+essai "le décompte des avertissements" 0 "« avertit.grym » : 1 avertissement, aucune erreur." avertit.grym
+printf '_afficher 1 + 1\n' > "$d/compacte.grymc"
+essai "la forme compacte aussi" 0 "« compacte.grymc » : rien à signaler." compacte.grymc
+essai "un fichier absent" 1 "Impossible d'ouvrir « absent.grym »." absent.grym
+(cd "$d" && "$G" compiler compacte.grymc > /dev/null 2>&1)
+essai "un bytecode est refusé" 1 "se vérifie dans la source" compacte.grymb
+printf 'Utiliser « données ».\nAfficher le nombre de clients conservés.\n' > "$d/avec.grym"
+printf 'Un client, conservé, a : un nom (texte).\n' > "$d/données.grym"
+essai "les fichiers utilisés sont lus" 0 "rien à signaler" avec.grym
+echo "$((total - echecs))/$total tests réussis"
+[ "$echecs" -eq 0 ]

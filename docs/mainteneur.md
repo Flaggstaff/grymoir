@@ -1,6 +1,6 @@
 # GrymoiR : manuel du mainteneur
 
-Version 1.16, révisée le 18 novembre 2026 (rédigée le 24 septembre 2026).
+Version 1.17, révisée le 28 novembre 2026 (rédigée le 24 septembre 2026).
 Référence : Charte de GrymoiR v1.38, art. 14 ; grammaire 1.38 ; `docs/vm.md` 1.33.
 Toute modification passe par une révision numérotée. Ce manuel se révise à chaque changement d'architecture : un fichier qui naît, disparaît ou change de rôle.
 
@@ -53,11 +53,13 @@ un ordre de grandeur, et à retrouver ce qu'un changement a coûté. Il a montr�
 liste la recopiaient à chaque tour (`tests/listes-sur-place`).
 
 `outils/essais-par-mutation [secondes] [graine]` abîme au hasard les programmes du dépôt (exemples, balayage, projets,
-guide) et les fait lire par `grym formater` et `grym exemples`, qui analysent sans exécuter : jamais `lancer`, un programme
+guide) et les fait lire par `grym formater`, `grym exemples` et `grym verifier` (qui fait aussi travailler le compilateur),
+qui analysent sans exécuter : jamais `lancer`, un programme
 abîmé pourrait écrire, envoyer ou lancer quelque chose. Un refus est normal ; un abandon, un plantage ou une analyse qui
 dépasse dix secondes est un défaut, gardé dans `mutations/` puis réduit au plus petit programme qui le reproduit. Avec
-`GRYM=` vers un `grym` construit avec `-fsanitize=address`, il voit aussi les erreurs de mémoire silencieuses. Il ne bloque
-rien. Il a trouvé, le 10 novembre 2026, la double libération des parties (une partie qui s'utilise elle-même après un
+`GRYM=` vers un `grym` construit avec `-fsanitize=address`, il voit aussi les erreurs de mémoire silencieuses. Lancé à la main, il ne bloque
+rien ; l'intégration continue le joue 90 secondes après les essais sous sanitizers, avec `GRYM_MUTATIONS_STRICTES=1` :
+une trouvaille y fait échouer le passage et s'affiche en entier (28 novembre 2026). Il a trouvé, le 10 novembre 2026, la double libération des parties (une partie qui s'utilise elle-même après un
 premier usage), qui faisait tomber `grym`, `grym lsp` et l'éditeur de l'atelier ; AddressSanitizer a trouvé ensuite, sur
 la correction, des parties imbriquées qui lisaient des jetons déjà libérés.
 
@@ -314,3 +316,4 @@ Le reste du vocabulaire (mots de construction, synonymes) est encore dans le cod
 | 1.14 | 2026-11-12 | § 4.10 et § 6 : la sorte d'un échec se pose avec son motif (`grym_echec`, grammaire 3.24) ; `tests/sortes` |
 | 1.15 | 2026-11-15 | § 4.3 : l'analyse lit jusqu'à trois fois ; seuls les avertissements dépendent des types déduits (grammaire 3.35) |
 | 1.16 | 2026-11-18 | § 2 : publier une version ; la republier sous le même numéro |
+| 1.17 | 2026-11-28 | § des outils d'essai : `grym verifier` ; les essais par mutation dans l'intégration continue (`GRYM_MUTATIONS_STRICTES`) |
