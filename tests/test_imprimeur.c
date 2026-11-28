@@ -151,6 +151,9 @@ int main(void) {
     FIXE("Le x vaut 9.\nLes n valent la liste 1 et 2.\nAfficher la racine carrée du x puis le plus grand de (x + 1), de 2 et de 3.\n"
          "Afficher le plus petit de (la racine carrée de 2) et de x.\nAfficher la somme des n puis la moyenne des n.\n"
          "Afficher le plus grand élément des n puis le plus petit élément des n.\n");
+    /* 3.44 : un argument négatif, et un texte comparé dans Afficher */
+    FIXE("Afficher le plus grand de −1 et de 2 puis le plus petit de 3, de −7 et de 2.\nAfficher « a » = « a » puis « a » est égal à « b ».\n");
+    COMP("Afficher le plus grand de −1 et de 2.\nAfficher « a » = « a ».\n", "_afficher _plus_grand(−1 ; 2)\n_afficher « a » = « a »\n");
     COMP("Les n valent la liste 1 et 2.\nAfficher la racine carrée de 2 puis le plus petit de 1 et de 2 puis la somme des n.\n",
          "_les n << _liste 1 ; 2\n_afficher _racine(2) ; _plus_petit(1 ; 2) ; _somme(n)\n");
     FIXE("Les notes valent la liste 2 et 1.\nAfficher les notes triées puis les notes triés par ordre décroissant.\n"

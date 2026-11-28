@@ -1,6 +1,6 @@
 # Grammaire littéraire de GrymoiR
 
-Version 3.43 de la spécification, révisée le 18 novembre 2026. Tout ce qui suit est implémenté.
+Version 3.44 de la spécification, révisée le 28 novembre 2026. Tout ce qui suit est implémenté.
 Référence : Charte de GrymoiR v1.36, art. 4, 5, 7, 8, 9 et 12.
 Toute modification passe par une révision numérotée.
 
@@ -254,6 +254,7 @@ Afficher le plus grand élément des notes puis le plus petit élément des note
 - **Les nombres d'une liste ou d'un ensemble** (§ 13.9, § 13.10) : `la somme des notes`, `la moyenne des notes`, `le plus grand élément des notes`, `le plus petit élément des notes`. La somme d'une liste vide vaut 0 ; sa moyenne, son plus grand et son plus petit élément sont des erreurs de sorte `absence` (« La moyenne d'une liste vide n'existe pas. »), jamais 0, comme les agrégats de la base (§ 16.4). La somme et la moyenne veulent des nombres (« La somme d'une liste : « abc » est un texte, pas un nombre. ») ; le plus grand et le plus petit élément, des nombres, des dates ou des heures d'une même sorte, comme ci-dessus. La moyenne divise selon la règle de la division.
 - Ces tournures ne se confondent pas avec celles de la base : `la somme des montants des factures conservées` (§ 16.4) reste un agrégat de la base, puisqu'après le nom vient `des` ; `le plus grand solde des clients conservés` n'a pas le mot `élément`.
 - Elles se comportent comme des calculs que le langage déclare d'avance (§ 9) : un calcul de l'utilisateur nommé `racine carrée`, `plus grand` ou `plus petit` l'emporte. Aucun mot réservé.
+- *(3.44)* Un nombre négatif s'écrit directement après `de`, comme pour un calcul déclaré (§ 9.6) et pour la valeur absolue (§ 3.5) : `le plus grand de −1 et de 2`, `le plus petit de 3, de −7 et de 2`. Le signe ne porte que sur la valeur qui le suit ; une puissance reste hors de l'argument, comme sans le signe. Avant la 3.44, ces formes étaient refusées (« « − » inattendu ») et demandaient des parenthèses.
 - Un calcul les emploie librement.
 - En forme compacte : `_racine(x)`, `_plus_grand(a ; b ; c)`, `_plus_petit(a ; b)`, `_somme(notes)`, `_moyenne(notes)`, `_plus_grand_élément(notes)`, `_plus_petit_élément(notes)`.
 
@@ -267,6 +268,7 @@ Afficher « Total à payer : » puis le total.
 - `Afficher` suivi d'un ou plusieurs éléments reliés par `puis`.
 - Un élément est un texte ou une expression. Un texte est une valeur comme une autre : il se range dans un nom ou un champ (`Le nom vaut « Dupont ».`), se compare par égalité, mais ne se calcule pas.
 - Les éléments s'affichent séparés par une espace, suivis d'un saut de ligne : `Afficher « Total : » puis 3.` produit `Total : 3`.
+- *(3.44)* Un texte entre guillemets suivi d'une comparaison en est le membre gauche, comme partout ailleurs : `Afficher « a » = « a ».` écrit `vrai`, de même avec `≠`, `est égal à`, `n'est pas égal à`. Avant la 3.44, `Afficher` le refusait (« « = » inattendu »), alors que `Afficher n = « a ».` et `Si « a » = « a »` passaient.
 
 ### 4.1 Style des nombres affichés
 
@@ -418,6 +420,7 @@ Si le total > 100, …
 - **Négation** : `n'est pas` devant toute tournure. `Si le solde n'est pas nul, …`
 - **Accord** : l'adjectif s'accorde avec un nom de genre connu (`la quantité est positive`, `supérieure ou égale à`). Un désaccord produit une erreur qui donne la forme juste. Un adjectif accordé fixe le genre d'un nom encore libre, comme un article (§ 2.3). Avec un sujet qui n'est pas un nom seul (`3 est positif`, `x + 1 est supérieur à 2`), les deux formes sont admises.
 - Une comparaison porte sur les valeurs : `1,0 = 1` est vrai. Seuls deux nombres se comparent par ordre (`<`, `≤`, `>`, `≥`) ; l'égalité compare aussi deux booléens.
+- `vrai` et `faux` ne suivent pas `=` ni `≠` : la tournure est `est vrai`, `n'est pas faux`. *(3.44)* Le message la donne : « « = vrai » s'écrit « est vrai » : « Si le paiement est vrai, … » (§ 5.1). »
 - Une comparaison ne s'enchaîne pas : `1 < x < 3` est une erreur. Écrivez `1 < x et x < 3`.
 
 ### 5.2 Contractions
@@ -592,7 +595,7 @@ Limites de cette notation :
 | Genre contradictoire | « `total` est masculin (déclaré ligne 3) » |
 | Division par zéro | « Division par zéro. » (position de l'opérateur `÷`) |
 | Résultat démesuré | « Nombre trop grand : un résultat est limité à 1000 chiffres. » |
-| Exposant non entier | « Exposant non entier : en v0.1, la puissance n'accepte qu'un exposant entier (2 ^ 3, 2 ^ −1). » |
+| Exposant non entier | « Exposant non entier : la puissance n'accepte qu'un exposant entier (2 ^ 3, 2 ^ −1). » |
 | Phrase sans point final hors boucle interactive | « Point final manquant (ligne 5) » |
 | Jeton inattendu | « « 2 » inattendu, attendu : un opérateur ou un point final. » |
 | Article sans nom | « Nom attendu après « le ». » |
@@ -3343,3 +3346,4 @@ Quand on clique sur « Supprimer » dans l'écran du salarié :
 | 3.41 | 2026-11-17 | § 15.8 : `Écouter x.`, `Écouter x, de d à f.`, `Arrêter l'écoute.` : jouer un son, ou un passage, sans attendre ; fonction `jouer` de l'interface ; instruction `ECOUTER` ; le lecteur de l'atelier (`jouer_extrait`, son.cpp) |
 | 3.42 | 2026-11-18 | § 15.8 : `Amorcer la transcription avec t, en toute langue parmi « fr, tr ».` : les langues attendues ; un morceau reconnu hors d'elles est repris dans la plus probable. Instruction `AMORCER_LANGUES` d'opérande 1 ; l'amorce porte les codes entre U+001D et U+001E |
 | 3.43 | 2026-11-18 | § 15.8 : `x en MP3`, un son allégé pour la parole (MP3 mono, 16 kHz, 64 kbit/s) ; conversion 15 ; fonction `compresser` de l'interface ; l'encodeur Shine embarqué (`vendor/shine`), pour l'atelier |
+| 3.44 | 2026-11-28 | Deux défauts d'analyse et deux messages, trouvés par une campagne d'essais du cœur. § 3.7 : un nombre négatif s'écrit directement en argument de `la racine carrée de`, `le plus grand de`, `le plus petit de` (avant : « « − » inattendu »). § 4 : dans `Afficher`, un texte entre guillemets suivi d'une comparaison en est le membre gauche (avant : « « = » inattendu »). § 5.1 : `b = vrai` est refusé avec la tournure juste, `est vrai`. § 7 : le message de l'exposant non entier ne cite plus la v0.1. Aucun programme accepté jusque-là ne change de sens ; arbre, bytecode et forme compacte inchangés |

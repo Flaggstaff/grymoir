@@ -1273,7 +1273,7 @@ static char *message_statut(StatutDecimal st) {
     case DEC_TROP_GRAND:
         return grym_echec("nombre", "Nombre trop grand : un résultat est limité à %d chiffres.", DEC_CHIFFRES_MAX);
     case DEC_EXPOSANT_NON_ENTIER:
-        return grym_echec_poser("nombre", grym_dupliquer("Exposant non entier : en v0.1, la puissance n'accepte qu'un exposant "
+        return grym_echec_poser("nombre", grym_dupliquer("Exposant non entier : la puissance n'accepte qu'un exposant "
                               "entier (2 ^ 3, 2 ^ −1)."));
     default:
         return grym_dupliquer("Erreur interne de calcul.");

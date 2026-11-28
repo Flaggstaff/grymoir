@@ -2851,6 +2851,18 @@ int main(void) {
          "Le plus grand d'un a et d'un b vaut 99.\nAfficher le plus grand de 1 et de 2.", "40 3\n5 1,5\n99");
     PROG("Le x vaut 0 - 4.\nAfficher la racine carrée du x.",
          "ERREUR 2:10 La racine carrée de −4 n'existe pas : un nombre négatif n'a pas de racine carrée réelle.");
+    /* 3.44 : un nombre négatif s'écrit directement après « de », comme pour un calcul déclaré (§ 9.6) et pour « la valeur
+     * absolue de −3 » (§ 3.5) ; avant, « « − » inattendu » */
+    PROG("Afficher la racine carrée de −4.",
+         "ERREUR 1:10 La racine carrée de −4 n'existe pas : un nombre négatif n'a pas de racine carrée réelle.");
+    PROG("Afficher le plus grand de −1 et de 2 puis le plus petit de 3, de −7 et de 2 puis le plus petit de −1,5 et de −2.\n"
+         "Afficher le plus grand de - 3 et de −4.", "2 −7 −2\n−3");
+    PROG("Afficher le plus grand de −2 ^ 2 et de 3.", "ERREUR 1:30 « et de » attendu : « le plus grand de a et de b ».");
+    /* 3.44 : deux messages. L'exposant non entier ne parle plus de la v0.1 ; « b = vrai » dit comment l'écrire (§ 5.1) */
+    PROG("Afficher 2 ^ 0,5.", "ERREUR 1:12 Exposant non entier : la puissance n'accepte qu'un exposant entier (2 ^ 3, 2 ^ −1).");
+    PROG("Le b vaut vrai.\nSi b = vrai, afficher 1.", "ERREUR 2:8 « = vrai » s'écrit « est vrai » : « Si le paiement est vrai, … » (§ 5.1).");
+    PROG("Le b vaut vrai.\nAfficher b ≠ faux.", "ERREUR 2:14 « ≠ faux » s'écrit « n'est pas faux » : « Si le paiement n'est pas faux, … » (§ 5.1).");
+    PROG("Le b vaut vrai.\nLe c vaut faux.\nAfficher b = c puis b est vrai puis (b) = (c).", "faux vrai faux");
     PROG("Les v valent une liste vide.\nAfficher la moyenne des v.", "ERREUR 2:10 La moyenne d'une liste vide n'existe pas.");
     PROG("Les v valent la liste 1 et « a ».\nAfficher la somme des v.", "ERREUR 2:10 La somme d'une liste : « a » est un texte, pas un nombre.");
     PROG("Afficher le plus grand de 1 et de 01.01.2026.", "ERREUR 1:10 Comparaison impossible entre un nombre et une date.");
@@ -2928,6 +2940,12 @@ int main(void) {
     PROG("Le x vaut absent.\nEssayer :\n    Afficher x + 1.\nEn cas d'échec, afficher la sorte de l'échec.", "absence");
     PROG("Les l valent une liste vide.\nEssayer :\n    Afficher la moyenne des l.\nEn cas d'échec, afficher la sorte de l'échec.", "absence");
     PROG("Essayer :\n    Afficher la racine carrée de (0 − 4).\nEn cas d'échec, afficher la sorte de l'échec.", "nombre");
+    /* 3.44 : « Afficher « a » = « a ». » : un texte entre guillemets se compare dans Afficher comme ailleurs ; avant, « « = »
+     * inattendu », alors que « Afficher n = « a ». » et « Si « a » = « a » » passaient */
+    PROG("Afficher « a » = « a » puis « a » ≠ « a » puis « a » est égal à « b » puis « a » n'est pas égal à « b ».\n"
+         "Afficher « b » puis « a » = « a ».\nAfficher « x » sur 3 puis « a » suivi de « b ».", "vrai faux faux vrai\nb vrai\nx   ab");
+    PROG("Afficher « a » < « b ».", "ERREUR 1:16 Seuls deux nombres ou deux dates se comparent par ordre : la valeur est un texte.");
+
     PROG("Essayer :\n    Afficher les caractères 3 à 2 de « absent ».\nEn cas d'échec, afficher la sorte de l'échec.", "rang");
     PROG("Essayer :\n    Afficher 1 ÷ 0.\nEn cas d'échec de clé :\n    Afficher « clé ».\nEn cas d'échec de division ou de nombre :\n"
          "    Afficher « division : » puis la sorte de l'échec.\nEn cas d'échec :\n    Afficher « autre ».\n"

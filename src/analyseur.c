@@ -2891,6 +2891,22 @@ static int nom_declare_en(Analyse *a, size_t k) {
     return 0;
 }
 
+/* L'argument d'un calcul du § 3.7, après « de », « d' » ou « du » : comme mots_de, mais un nombre négatif s'y écrit
+ * directement (3.44), comme pour un calcul déclaré (§ 9.6) et pour « la valeur absolue de −3 » (§ 3.5). Le signe ne porte
+ * que sur la valeur qui le suit : la puissance reste hors de l'argument, comme sans le signe. */
+static Noeud *argument_math(Analyse *a) {
+    const Jeton *m = voir(a, 1);
+    if (est_mot(cour(a), "du") || m->type != J_MOINS) return mots_de(a);
+    avancer(a);
+    avancer(a);
+    Noeud *x = base(a);
+    if (!x) return NULL;
+    Noeud *n = noeud_creer(N_NEGATION, m->ligne, m->colonne, m->debut);
+    noeud_ajouter(n, x);
+    n->fin = x->fin;
+    return n;
+}
+
 /* § 3.7 : « la racine carrée de x », « le plus grand de a et de b », « le plus petit de a, de b et de c », « la somme des
  * notes », « la moyenne des notes », « le plus grand élément des notes », « le plus petit élément des notes ». NULL sans
  * erreur si rien de tel ne commence ici, ou si un calcul déclaré du même nom l'emporte. */
@@ -2929,7 +2945,7 @@ static Noeud *math(Analyse *a) {
         return n;
     }
     for (;;) {   /* « de x », puis pour le plus grand et le plus petit « , de y » et « et de z » */
-        Noeud *x = mots_de(a);
+        Noeud *x = argument_math(a);
         if (!x) { noeud_liberer(n); return NULL; }
         noeud_ajouter(n, x);
         n->fin = x->fin;
@@ -2939,7 +2955,7 @@ static Noeud *math(Analyse *a) {
             const int fin = est_mot(cour(a), "et");
             avancer(a);
             if (fin) {
-                Noeud *y = mots_de(a);
+                Noeud *y = argument_math(a);
                 if (!y) { noeud_liberer(n); return NULL; }
                 noeud_ajouter(n, y);
                 n->fin = y->fin;
@@ -5068,6 +5084,14 @@ static Noeud *comparaison_lue(Analyse *a) {
     }
     if (op) {
         avancer(a);
+        if ((op == '=' || op == '!') && (est_mot(cour(a), "vrai") || est_mot(cour(a), "faux"))) {
+            /* « b = vrai » (3.44) : la tournure existe, « b est vrai » (§ 5.1) ; le message la donne */
+            const char *mot = est_mot(cour(a), "vrai") ? "vrai" : "faux";
+            const char *est = op == '=' ? "est" : "n'est pas";
+            noeud_liberer(x);
+            return erreur(a, cour(a), grym_formater("« %s %s » s'écrit « %s %s » : « Si le paiement %s %s, … » (§ 5.1).",
+                                                    op == '=' ? "=" : "≠", mot, est, mot, est, mot));
+        }
         Noeud *y = expression(a);
         if (!y) { noeud_liberer(x); return NULL; }
         Noeud *n = noeud_creer(N_COMPARAISON, x->ligne, x->colonne, x->debut);
@@ -5289,6 +5313,16 @@ static Noeud *phrase_expression(Analyse *a) {
     return n;
 }
 
+/* Une comparaison commence à ce jeton : un symbole (§ 1.6), « est » ou « n'est » (§ 5.1). Dans Afficher, le texte entre
+ * guillemets qui le précède est alors le membre gauche d'une comparaison, pas un élément à lui seul (3.44). */
+static int comparaison_suit(const Jeton *t) {
+    switch (t->type) {
+    case J_EGAL: case J_DIFFERENT: case J_INFERIEUR: case J_SUPERIEUR: case J_INF_EGAL: case J_SUP_EGAL: return 1;
+    default: break;
+    }
+    return est_mot(t, "est") || (t->type == J_ELISION && strcmp(t->valeur, "n") == 0 && est_mot(t + 1, "est"));
+}
+
 /* affichage = "Afficher" élément { "puis" élément } [ "," "sans" "passer" "à" "la" "ligne" ] "." */
 static Noeud *affichage(Analyse *a) {
     Jeton *t = cour(a);
@@ -5328,7 +5362,8 @@ static Noeud *affichage(Analyse *a) {
         } else if (e->type == J_TEXTE && !est_mot(voir(a, 1), "en") && !est_mot(voir(a, 1), "contient")
                    && !est_mot(voir(a, 1), "commence") && !est_mot(voir(a, 1), "finit")
                    && !est_mot(voir(a, 1), "ne") && !est_mot(voir(a, 1), "sans")
-                   && !est_mot(voir(a, 1), "après") && !est_mot(voir(a, 1), "avant")) {   /* « « 3 » en nombre », « « a » contient … »,
+                   && !est_mot(voir(a, 1), "après") && !est_mot(voir(a, 1), "avant")
+                   && !comparaison_suit(voir(a, 1))) {   /* « « 3 » en nombre », « « a » contient … »,
                                                                                          « « a.b » sans « . » » (2.64) : une expression */
             el = feuille(N_TEXTE, e);
             avancer(a);
