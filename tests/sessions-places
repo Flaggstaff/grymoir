@@ -1,0 +1,76 @@
+#!/bin/sh
+# Les places de l'aiguilleur (28 novembre 2026, docs/v2.md, § 11). Deux défauts lus dans le code puis reproduits ici :
+# 1. un visiteur connu qui rouvre l'adresse à jeton (un marque-page, l'icône d'un écran d'accueil) recevait 403 : la
+#    requête partait telle quelle à sa session, qui comparait ce jeton au sien ;
+# 2. une place de visiteur ne se libérait jamais : au 33e visiteur depuis le lancement, 503 jusqu'au redémarrage. Un
+#    navigateur fermé perd son cookie de session : chaque réouverture prenait une place de plus.
+# Le second demande plus de visiteurs que le frein n'en laisse entrer par adresse (10 en dix minutes) : l'essai vient de
+# quatre adresses de la boucle locale (127.0.0.1 à 127.0.0.4), ce que Linux permet d'emblée ; ailleurs, cette partie est
+# sautée et le dit. Sans python3, ou sous Windows, tout est sauté.
+racine=$(cd "$(dirname "$0")/.." && pwd)
+grym="$racine/grym"
+case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) echo "sessions-places : sauté (Windows)"; exit 0;; esac
+command -v python3 > /dev/null || { echo "sessions-places : sauté (python3 absent)"; exit 0; }
+d=$(mktemp -d)
+printf 'Afficher « bonjour ».\n' > "$d/p.grym"
+cd "$d" || exit 1
+"$grym" servir p.grym --sessions --sans-navigateur > ag.txt 2>&1 < /dev/null &
+pid=$!
+trap 'kill $pid 2> /dev/null; wait $pid 2> /dev/null; rm -rf "$d"' EXIT
+n=0
+while ! grep -q 'jeton=' ag.txt 2> /dev/null && [ "$n" -lt 50 ]; do sleep 0.1; n=$((n + 1)); done
+python3 - "$d" <<'FIN'
+import http.client, re, socket, sys
+port, jeton = re.search(r'127\.0\.0\.1:(\d+)/\?jeton=([0-9a-f]+)', open(sys.argv[1] + '/ag.txt').read()).groups()
+def req(chemin, cookie=None, source='127.0.0.1'):
+    x = http.client.HTTPConnection('127.0.0.1', int(port), timeout=30, source_address=(source, 0))
+    h = {'Host': f'127.0.0.1:{port}'}
+    if cookie: h['Cookie'] = cookie
+    x.request('GET', chemin, headers=h)
+    r = x.getresponse()
+    return r.status, dict(r.getheaders()), r.read().decode()
+total = echecs = 0
+def essai(titre, obtenu, attendu):
+    global total, echecs
+    total += 1
+    if obtenu != attendu:
+        echecs += 1
+        print(f'ÉCHEC : {titre} : attendu {attendu}, obtenu {obtenu}')
+# 1. le marque-page d'un visiteur connu
+s, h, _ = req('/?jeton=' + jeton)
+cookie = h['Set-Cookie'].split(';')[0]
+s2, _, page = req('/', cookie)
+essai('la première visite', (s, s2, 'bonjour' in page), (303, 200, True))
+s3, h3, _ = req('/?jeton=' + jeton, cookie)
+essai("un visiteur connu rouvre l'adresse à jeton", (s3, h3.get('Location'), 'Set-Cookie' in h3), (303, '/', False))
+s4, _, page = req('/', cookie)
+essai('et retrouve sa session, avec le même cookie', (s4, 'bonjour' in page), (200, True))
+s5, _, _ = req('/?jeton=' + '0' * len(jeton), cookie)
+essai('un visiteur connu avec un jeton faux', s5, 403)
+# 2. trente-six visiteurs de plus, dont la session se termine aussitôt : le 33e entre
+try:
+    socket.create_connection(('127.0.0.1', int(port)), timeout=5, source_address=('127.0.0.4', 0)).close()
+    plusieurs = True
+except OSError:
+    plusieurs = False
+if not plusieurs:
+    print('sessions-places : les trente-six visiteurs sont sautés (une seule adresse de boucle locale ici)')
+else:
+    import time
+    def visiteurs(de, a):
+        statuts = []
+        for k in range(de, a):   # 9 par adresse : sous la limite du frein (10), le premier visiteur compris pour 127.0.0.1
+            source = '127.0.0.%d' % (1 + k // 9)
+            s, h, _ = req('/?jeton=' + jeton, source=source)
+            if s == 303:
+                s, _, _ = req('/', h['Set-Cookie'].split(';')[0], source=source)
+            statuts.append(s)
+        return statuts
+    essai('31 visiteurs de plus : les 32 places sont prises', [x for x in visiteurs(0, 31) if x != 200], [])
+    time.sleep(3)   # une session finie sert sa page finale deux secondes encore (ATTENTE_FIN), puis s'arrête
+    essai('5 visiteurs encore, quand les sessions sont finies : chacun entre', visiteurs(31, 36), [200] * 5)
+    s6, _, page = req('/', cookie)
+    essai("le premier visiteur, dont la place a été reprise, est renvoyé à l'adresse affichée", s6, 403)
+print(f'{total - echecs}/{total} tests réussis')
+sys.exit(1 if echecs else 0)
+FIN

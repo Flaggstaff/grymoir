@@ -123,6 +123,7 @@ test: grym grym-arbre test_lexeur test_analyseur test_machine test_imprimeur tes
 	sh tests/conflits
 	sh tests/connexion
 	sh tests/sessions-concurrentes
+	sh tests/sessions-places
 	sh tests/certificats
 	sh tests/sessions-reseau
 	sh tests/trousseau

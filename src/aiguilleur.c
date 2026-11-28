@@ -607,6 +607,15 @@ static void accueillir(Aiguilleur *a, int fd, uint32_t ip) {
     if (!parmi(h, lh, a->hotes, a->nb_hotes, a->hote)) { refuser(f, "Nom d'hôte inattendu."); goto fin; }
     if (post && !parmi(o, lo, a->origines, a->nb_hotes, a->origine)) { refuser(f, "Origine inattendue."); goto fin; }
     Session *s = session_de(a, v, lv);
+    if (s && strncmp(e, "GET /?jeton=", 12) == 0) {
+        /* un visiteur connu rouvre l'adresse à jeton (un marque-page, l'icône d'un écran d'accueil) : avec le bon jeton,
+         * il retourne à sa session, sans nouveau cookie ; avant (28 novembre 2026), la requête partait telle quelle à la
+         * session, qui comparait ce jeton au sien et répondait 403 */
+        const char *j = e + 12, *fj = strchr(j, ' ');
+        if (fj && meme(j, (size_t)(fj - j), a->jeton)) repondre_simple(f, "303 See Other", "Location: /\r\n", "");
+        else refuser(f, "Accès refusé : ouvre l'adresse affichée dans le terminal.");
+        goto fin;
+    }
     if (!s && strncmp(e, "GET /?jeton=", 12) == 0) {
         /* un nouveau visiteur, avec le jeton de l'adresse affichée : sa session, son cookie */
         const char *j = e + 12, *fj = strchr(j, ' ');
@@ -623,10 +632,24 @@ static void accueillir(Aiguilleur *a, int fd, uint32_t ip) {
         ++*frein(a, ip, 0);
         for (int k = 0; k < MAX_SESSIONS && !s; k++)
             if (!a->s[k].visiteur[0]) s = &a->s[k];
+        if (!s) {
+            /* plus de place libre : la place d'un visiteur dont la session ne tourne plus, le plus anciennement vu, est
+             * reprise. Avant (28 novembre 2026), une place ne se libérait jamais : au 33e visiteur depuis le lancement,
+             * 503 jusqu'au redémarrage, alors qu'un navigateur fermé perd son cookie et revient en nouveau visiteur. Le
+             * visiteur délogé, s'il revient avec son ancien cookie, est renvoyé à l'adresse affichée. */
+            veiller(a);   /* les sessions qui viennent de finir */
+            for (int k = 0; k < MAX_SESSIONS; k++)
+                if (a->s[k].pid == 0 && (!s || a->s[k].derniere < s->derniere)) s = &a->s[k];
+            if (s) {
+                printf("Visiteur %.6s… : sa place, inoccupée, est reprise.\n", s->visiteur);
+                if (s->sortie != TUBE_NUL) arreter_session(s);
+            }
+        }
         if (!s) { repondre_simple(f, "503 Service Unavailable", NULL, "Trop de sessions ouvertes : réessaie plus tard."); goto fin; }
         if (!hex_aleatoire(s->visiteur)) { s->visiteur[0] = 0; refuser(f, "Aucun générateur aléatoire."); goto fin; }
         s->pid = 0;
         s->sortie = TUBE_NUL;
+        s->derniere = time(NULL);   /* vu à l'instant : sa place n'est pas la première reprise */
         char *c = grym_formater("Set-Cookie: grym_aiguilleur=%s; HttpOnly; SameSite=Strict; Path=/%s\r\nLocation: /\r\n",
                                 s->visiteur, a->tls ? "; Secure" : "");
         repondre_simple(f, "303 See Other", c, "");
