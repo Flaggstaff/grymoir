@@ -6,6 +6,7 @@
 #include "chemins.h"
 #include "decimal.h"
 #include "date.h"
+#include "echeances.h"
 #include "texte.h"
 
 #include "sqlite3.h"
@@ -57,6 +58,8 @@ struct Base {
     int changee_ailleurs;           /* oui, depuis notre transaction précédente */
     int chiffree;                   /* « La base est chiffrée. » (§ 16.18) : sa clé, et le fichier qui l'enveloppe */
     unsigned char cle[32];
+    int occupee;                    /* la dernière base_commencer a trouvé la base prise par un autre programme (3.53) */
+    char *fichier;                  /* le chemin du fichier, NULL en mémoire : l'annonce d'une échéance en cours (3.53) */
 };
 
 static void noms_vider(Noms *n) {
@@ -960,6 +963,7 @@ static Base *ouvrir(const char *chemin, const unsigned char *cle, int chiffrer, 
     b->transaction = 0;
     b->rapport = NULL;
     b->chemin = grym_dupliquer(chemin ? chemin : "en mémoire");
+    b->fichier = chemin && strcmp(chemin, ":memory:") != 0 ? grym_dupliquer(chemin) : NULL;
     if (sqlite3_open_v2(chemin ? chemin : ":memory:", &b->db, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, NULL)
         != SQLITE_OK) {
         *erreur = grym_formater("Base « %s » : ouverture impossible (%s).", b->chemin,
@@ -1062,15 +1066,107 @@ void base_fermer(Base *b) {
     free(b->regles);
     sqlite3_close(b->db);
     free(b->chemin);
+    free(b->fichier);
     free(b);
 }
+
+/* ---- L'échéance en cours (3.53, grammaire § 23.7) ----
+ * Une échéance garde la base en écriture pendant tout son bloc (une occurrence, une transaction). Pendant ce temps,
+ * celui qui la joue l'annonce dans un petit fichier à côté de la base, « base.grymd-echeance » : sa clé, son
+ * occurrence, l'instant où elle a commencé. Un autre programme qui trouve la base prise (SQLITE_BUSY, après les 2 s
+ * d'attente de SQLite) et lit cette annonce attend la fin de l'échéance, jusqu'à ATTENTE_ECHEANCE secondes de plus ;
+ * au-delà, son message dit la vraie cause. L'annonce ne décide de rien d'autre : la justesse (une occurrence, une fois)
+ * reste à la marque écrite dans la transaction. Une annonce plus vieille qu'une heure (un veilleur arrêté net) ne
+ * compte plus. */
+enum { ATTENTE_ECHEANCE = 30, ANNONCE_PERIMEE = 3600 };
+
+/* À côté du fichier lui-même, liens résolus (comme SQLite le fait pour son journal) : deux programmes qui ouvrent la base
+ * par deux chemins lisent la même annonce. */
+static char *chemin_annonce(const char *fichier) {
+    char *absolu = chemin_absolu(fichier);
+    char *r = grym_formater("%s-echeance", absolu ? absolu : fichier);
+    free(absolu);
+    return r;
+}
+
+void base_annoncer_echeance(const char *fichier, const char *cle, const char *occurrence) {
+    if (!fichier || !strcmp(fichier, ":memory:")) return;
+    char *chemin = chemin_annonce(fichier);
+    FILE *f = grym_fopen(chemin, "wb");
+    if (f) {
+        fprintf(f, "%s\n%s\n%lld\n", cle, occurrence, (long long)time(NULL));
+        fclose(f);
+    }
+    free(chemin);
+}
+
+void base_retirer_annonce(const char *fichier) {
+    if (!fichier || !strcmp(fichier, ":memory:")) return;
+    char *chemin = chemin_annonce(fichier);
+    grym_supprimer(chemin);
+    free(chemin);
+}
+
+/* L'échéance annoncée sur cette base : 1, sa clé et son occurrence (« 2027-03-15T07:00 ») et son début ; 0 sans annonce
+ * lisible et récente. */
+static int annonce_lire(const char *fichier, char cle[256], char occurrence[32], time_t *debut) {
+    if (!fichier) return 0;
+    char *chemin = chemin_annonce(fichier);
+    FILE *f = grym_fopen(chemin, "rb");
+    free(chemin);
+    if (!f) return 0;
+    char t[64] = "";
+    long long d = 0;
+    const int lu = fgets(cle, 256, f) && fgets(occurrence, 32, f) && fgets(t, sizeof t, f) && sscanf(t, "%lld", &d) == 1;
+    fclose(f);
+    if (!lu) return 0;
+    cle[strcspn(cle, "\r\n")] = 0;
+    occurrence[strcspn(occurrence, "\r\n")] = 0;
+    *debut = (time_t)d;
+    const double age = difftime(time(NULL), *debut);
+    return age >= -60 && age < ANNONCE_PERIMEE;
+}
+
+/* L'attente permise derrière une échéance en cours : ATTENTE_ECHEANCE, ou GRYM_ATTENTE_ECHEANCE (secondes, pour les
+ * essais). */
+static int attente_echeance(void) {
+    const char *v = getenv("GRYM_ATTENTE_ECHEANCE");
+    char *fin = NULL;
+    const long n = v && *v ? strtol(v, &fin, 10) : -1;
+    return n >= 0 && n <= 3600 && fin && !*fin ? (int)n : ATTENTE_ECHEANCE;
+}
+
+int base_occupee(const Base *b) { return b && b->occupee; }
 
 int base_commencer(Base *b, char **erreur) {
     if (b->transaction) return 1;
     /* IMMEDIATE : la base est réservée en écriture dès le début de l'exécution (§ 16.6). */
+    const time_t depart = time(NULL);
     int rc = sqlite3_exec(b->db, "BEGIN IMMEDIATE;", NULL, NULL, NULL);
+    char cle[256], occurrence[32];
+    time_t debut = 0;
+    int annoncee = 0;
+    if (rc == SQLITE_BUSY && annonce_lire(b->fichier, cle, occurrence, &debut)) {
+        /* une échéance tient la base : on attend qu'elle finisse, chaque essai attendant encore 2 s dans SQLite ; en
+         * tout, depuis le premier essai, l'attente permise au plus (et ses 2 s de SQLite) */
+        annoncee = 1;
+        const int permise = attente_echeance();
+        while (rc == SQLITE_BUSY && difftime(time(NULL), depart) < permise) {
+            rc = sqlite3_exec(b->db, "BEGIN IMMEDIATE;", NULL, NULL, NULL);
+            if (rc == SQLITE_BUSY && !annonce_lire(b->fichier, cle, occurrence, &debut)) { annoncee = 0; break; }
+        }
+    }
+    b->occupee = rc == SQLITE_BUSY;
     if (rc == SQLITE_BUSY) {
-        *erreur = grym_formater("La base « %s » est utilisée par un autre programme.", b->chemin);
+        if (annoncee) {
+            char *phrase = echeance_phrase_de_cle(cle);
+            Moment m;
+            char *quand = moment_lire(occurrence, &m) ? moment_en_clair(m) : grym_dupliquer(occurrence);
+            *erreur = grym_formater("La base « %s » est occupée par une échéance en cours (« %s » du %s, depuis %.0f s) : "
+                                    "réessaie dans un instant.", b->chemin, phrase, quand, difftime(time(NULL), debut));
+            free(quand);
+            free(phrase);
+        } else *erreur = grym_formater("La base « %s » est utilisée par un autre programme.", b->chemin);
         return 0;
     }
     if (rc != SQLITE_OK) {

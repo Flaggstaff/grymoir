@@ -10370,6 +10370,7 @@ int machine_executer_echeance(Machine *m, Module *module, const char *cle, const
     m->prevue = occ;
     m->echeance_prise = 0;
     m->en_echeance = 1;   /* toute l'exécution est l'occurrence : personne n'est devant l'écran */
+    base_annoncer_echeance(m->chemin_base, cle, iso);   /* 3.53 : un poste qui trouve la base prise sait pourquoi */
     const int ok = machine_executer(m, module, sortie, diag);
     const int prise = m->echeance_prise;
     m->en_echeance = 0;
@@ -10377,6 +10378,7 @@ int machine_executer_echeance(Machine *m, Module *module, const char *cle, const
     m->cle_courante = NULL;
     free(m->echeance_cle);
     m->echeance_cle = NULL;
+    base_retirer_annonce(m->chemin_base);
     if (ok) return prise ? 1 : 0;
     if (!prise || !m->base) return -2;   /* rien n'a commencé (la base occupée, une migration refusée) : à réessayer */
     /* la transaction de l'échéance est annulée ; une seconde écrit l'échec et la marque, si personne ne l'a faite depuis */
@@ -10397,8 +10399,8 @@ int machine_executer_echeance(Machine *m, Module *module, const char *cle, const
     return -1;
 }
 
-int machine_echeance_due(Machine *m, const Module *module, const char *cle, time_t maintenant, char occurrence[17],
-                         char **erreur) {
+int machine_echeance_a_faire(Machine *m, const Module *module, const char *cle, time_t maintenant, char occurrence[17],
+                             char **erreur) {
     Echeance e;
     *erreur = NULL;
     occurrence[0] = '\0';
@@ -10413,13 +10415,12 @@ int machine_echeance_due(Machine *m, const Module *module, const char *cle, time
         const int connue = faite && moment_lire(faite, &f);
         const int quoi = echeance_a_jouer(&e, maintenant, connue ? &f : NULL, &occ);
         moment_iso(occ, occurrence);
-        if (quoi == ECHEANCE_A_JOUER) r = 1;
-        else if (quoi == ECHEANCE_NAISSANCE || quoi == ECHEANCE_FAUSSEE)
+        if (quoi == ECHEANCE_NAISSANCE || quoi == ECHEANCE_FAUSSEE)
             r = base_echeance_noter(m->base, cle, occurrence, quoi == ECHEANCE_NAISSANCE ? "née" : "repartie", erreur)
-                && base_valider(m->base, erreur) ? 0 : -1;
-        else r = 0;
-        if (r != 1) occurrence[0] = '\0';
-    }
+                && base_valider(m->base, erreur) ? quoi : -1;
+        else r = quoi;
+        if (r == ECHEANCE_RIEN || r < 0) occurrence[0] = '\0';
+    } else if (base_occupee(m->base)) r = -2;
     free(faite);
     base_annuler(m->base);   /* sans effet après une validation */
     if (!deja) {   /* la prochaine exécution rouvre la base elle-même, avec sa copie avant mise à jour */
@@ -10427,4 +10428,80 @@ int machine_echeance_due(Machine *m, const Module *module, const char *cle, time
         m->base = NULL;
     }
     return r;
+}
+
+int machine_base_occupee(const Machine *m) { return m->base && base_occupee(m->base); }
+
+int machine_echeance_due(Machine *m, const Module *module, const char *cle, time_t maintenant, char occurrence[17],
+                         char **erreur) {
+    const int r = machine_echeance_a_faire(m, module, cle, maintenant, occurrence, erreur);
+    if (r != ECHEANCE_A_JOUER) occurrence[0] = '\0';
+    return r == ECHEANCE_A_JOUER ? 1 : r < 0 ? -1 : 0;
+}
+
+/* Ce qu'une échéance demande à l'interface (3.53) : le code accessible depuis le bloc depart (ses appels suivis par nom,
+ * toutes les versions d'une formule comprises), lu instruction par instruction. */
+static const char *besoin_du_bloc(const Machine *m, const Module *module, const Bloc *b, char **sources, size_t nb_sources) {
+    for (size_t ip = 0; ip < b->taille_code;) {
+        const CodeInstruction code = (CodeInstruction)b->code[ip];
+        const unsigned op = instruction_a_operande(code) && ip + 2 < b->taille_code
+                          ? (unsigned)b->code[ip + 1] | ((unsigned)b->code[ip + 2] << 8) : 0;
+        const char *nom = (code == I_LIRE_CHAMP || code == I_ECRIRE_CHAMP || code == I_INITIALISER_CHAMP) && op < b->nb_noms
+                        ? b->noms[op] : NULL;
+        if (code == I_ENVOI && !m->iface.envoyer) return "elle envoie sur internet";
+        if (code == I_COURRIEL && !m->iface.courriel) return "elle envoie un courriel";
+        if (code == I_LIGNES && op == 1 && !m->iface.transcrire_segments) return "elle transcrit un son";
+        if (code == I_LIGNES && (op == 2 || op == 3) && !m->iface.separer_voix) return "elle sépare les voix d'un son";
+        if (nom && code == I_LIRE_CHAMP && !strcmp(nom, "transcription") && !m->iface.transcrire) return "elle transcrit un son";
+        if (nom && code != I_LIRE_CHAMP && !m->iface.transcrire)
+            for (size_t k = 0; k < nb_sources; k++)
+                if (!strcmp(nom, sources[k])) return "elle transcrit un son";
+        const size_t t = instruction_taille(code);
+        ip += t ? t : 1;
+    }
+    (void)module;
+    return NULL;
+}
+
+const char *machine_echeance_manque(const Machine *m, const Module *module, size_t depart) {
+    if (!module || depart >= module->nb || !module->blocs[depart]) return NULL;
+    /* les champs (des sons) que d'autres champs transcrivent : « texte␜mémo » dans le type du champ transcrit (§ 15.8) */
+    size_t nb_champs = 0, nb_sources = 0;
+    for (size_t c = 0; c < module->nb_classes; c++) nb_champs += module->classes[c].nb_champs;
+    char **sources = grym_allouer((nb_champs ? nb_champs : 1) * sizeof *sources);
+    for (size_t c = 0; c < module->nb_classes; c++) {
+        const ClasseModule *cl = &module->classes[c];
+        for (size_t k = 0; cl->types && k < cl->nb_champs; k++) {
+            const char *x = cl->types[k] ? strchr(cl->types[k], '\x1c') : NULL;
+            if (x) sources[nb_sources++] = (char *)(x + 1);
+        }
+    }
+    unsigned char *vus = grym_allouer(module->nb ? module->nb : 1);
+    memset(vus, 0, module->nb ? module->nb : 1);
+    size_t *file = grym_allouer((module->nb ? module->nb : 1) * sizeof *file), n = 0;
+    file[n++] = depart;
+    vus[depart] = 1;
+    const char *manque = NULL;
+    while (n && !manque) {
+        const Bloc *b = module->blocs[file[--n]];
+        if (!b) continue;
+        manque = besoin_du_bloc(m, module, b, sources, nb_sources);
+        for (size_t ip = 0; ip < b->taille_code && !manque;) {   /* les formules appelées : toutes leurs versions */
+            const CodeInstruction code = (CodeInstruction)b->code[ip];
+            if (code == I_APPELER && ip + 2 < b->taille_code) {
+                const unsigned op = (unsigned)b->code[ip + 1] | ((unsigned)b->code[ip + 2] << 8);
+                for (size_t k = 0; op < b->nb_noms && k < module->nb; k++)
+                    if (!vus[k] && module->blocs[k] && module->blocs[k]->nom && !strcmp(module->blocs[k]->nom, b->noms[op])) {
+                        vus[k] = 1;
+                        file[n++] = k;
+                    }
+            }
+            const size_t t = instruction_taille(code);
+            ip += t ? t : 1;
+        }
+    }
+    free(file);
+    free(vus);
+    free(sources);
+    return manque;
 }

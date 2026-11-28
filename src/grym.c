@@ -4,6 +4,7 @@
  *   grym lancer fichier.grym            compile puis exécute
  *   grym lancer fichier.grymb           exécute un bytecode compilé
  *   grym servir fichier.grym            l'application dans le navigateur (docs/v2.md)
+ *   grym veiller fichier.grym           le veilleur : les échéances jouées à leur heure (grammaire § 23.7)
  *   grym compiler fichier.grym          produit fichier.grymb
  *   grym desassembler fichier.grym(b)   affiche les instructions (docs/vm.md, § 12)
  */
@@ -20,6 +21,7 @@
 #include "vm.h"
 #include "serveur.h"
 #include "aiguilleur.h"
+#include "veilleur.h"
 #include "tls.h"
 #include "lsp.h"
 #include "texte.h"
@@ -386,6 +388,7 @@ static int echeances(const char *chemin) {
     if (moment_local(t, &maintenant)) ecrire_moment(maintenant, quand, sizeof quand);
     else snprintf(quand, sizeof quand, "à une heure que le système ne sait pas dire");
     printf("« %s » : %lu échéance%s, %s.\n", chemin, (unsigned long)n, n > 1 ? "s" : "", quand);
+    Machine *console = machine_creer();   /* l'interface de la console, celle de « grym veiller » */
     for (size_t k = 0; k < b->nb; k++) {
         const Bloc *bloc = b->blocs[k];
         if (!bloc || !bloc->nom || strncmp(bloc->nom, PREFIXE, sizeof PREFIXE - 1) != 0) continue;
@@ -409,12 +412,22 @@ static int echeances(const char *chemin) {
             }
         } else snprintf(prochaine, sizeof prochaine, "aucune");
         char *phrase = echeance_phrase(e.sorte, e.minute, e.valeur, 0);
-        printf("%s : dernière %s, prochaine %s.\n", phrase, derniere, prochaine);
+        /* 3.53 : ce que le veilleur de la console ne sait pas faire, l'application le fera à son ouverture */
+        const char *manque = machine_echeance_manque(console, b, k);
+        printf("%s : dernière %s, prochaine %s.", phrase, derniere, prochaine);
+        if (manque) printf(" Elle attend l'application : %s.", manque);
+        putchar('\n');
         free(phrase);
     }
+    machine_detruire(console);
     module_detruire(b);
     return EXIT_SUCCESS;
 }
+
+/* grym veiller (3.53, grammaire § 23.7) : le veilleur. Le programme doit se compiler et avoir des échéances ; sans
+ * échéance, une phrase, et le succès. Le mot de passe d'une base chiffrée : dans le trousseau (--trousseau), dans
+ * GRYM_MOT_DE_PASSE_BASE, ou tapé une fois si quelqu'un est au clavier ; sans personne et sans lui, refusé. */
+static int veiller(const char *chemin, const char *base, const char *ecriture, const char *trousseau, int un_tour);
 
 /* grym exemples : vérifie les « Exemple : … vaut … » du programme, sans exécuter le reste (grammaire, § 9.6). La base
  * est une base vide, en mémoire : un exemple ne dépend pas des données du jour. */
@@ -689,15 +702,16 @@ static int option_de_chemin(char **argv, int k) {
 }
 
 /* Les options de la commande à relancer, l'option de démarrage retirée, les chemins absolus : dans le tableau donné,
- * à libérer par l'appelant ; rend leur nombre. */
+ * à libérer par l'appelant ; rend leur nombre. « servir » reçoit « --sans-navigateur » ; « veiller » (3.53), rien. */
 static int options_de_demarrage(int argc, char **argv, const char *forme, char **options) {
+    const int servir = strcmp(argv[1], "servir") == 0;
     int n = 0;
     for (int k = 3; k < argc; k++) {
         if (strcmp(argv[k], forme) == 0) continue;
         char *absolu = option_de_chemin(argv, k) ? chemin_absolu(argv[k]) : NULL;
         options[n++] = absolu ? absolu : grym_dupliquer(argv[k]);
     }
-    options[n++] = grym_dupliquer("--sans-navigateur");
+    if (servir) options[n++] = grym_dupliquer("--sans-navigateur");
     return n;
 }
 
@@ -733,6 +747,7 @@ static void argument_windows(Chaine *c, const char *s) {
 }
 
 static int demarrage(int argc, char **argv, const char *forme) {
+    const char *commande = argv[1];   /* « servir », ou « veiller » (3.53) : la commande relancée */
     char *grym = chemin_de_grym(argv[0]), *prog = chemin_absolu(argv[2]);
     if (!grym || !prog) {
         fprintf(stderr, "%s : le chemin de grym ou du programme ne se résout pas.\n", forme);
@@ -742,12 +757,15 @@ static int demarrage(int argc, char **argv, const char *forme) {
     }
     const char *nom = prog;
     for (const char *p = prog; *p; p++) if (*p == '/' || *p == '\\') nom = p + 1;
-    char *etiquette = etiquette_de(nom);
+    /* le veilleur a son étiquette et son journal à lui : il peut s'installer à côté du service du même programme */
+    const char *genre = strcmp(commande, "veiller") == 0 ? "veilleur-" : "";
+    char *nom_service = grym_formater("%s%s", genre, nom);
+    char *etiquette = etiquette_de(nom_service);
     char *options[64];
-    const int n = argc - 3 + 1 <= 64 ? options_de_demarrage(argc, argv, forme, options) : 0;
-    if (!n) {
+    const int n = argc - 3 + 1 <= 64 ? options_de_demarrage(argc, argv, forme, options) : -1;
+    if (n < 0) {
         fprintf(stderr, "%s : trop d'options.\n", forme);
-        free(etiquette); free(grym); free(prog);
+        free(etiquette); free(nom_service); free(grym); free(prog);
         return EXIT_FAILURE;
     }
     const char *home = getenv("HOME") ? getenv("HOME") : "/tmp";
@@ -758,7 +776,7 @@ static int demarrage(int argc, char **argv, const char *forme) {
         xml(etiquette);
         printf("</string>\n    <key>ProgramArguments</key>\n    <array>\n        <string>");
         xml(grym);
-        printf("</string>\n        <string>servir</string>\n        <string>");
+        printf("</string>\n        <string>%s</string>\n        <string>", commande);
         xml(prog);
         printf("</string>\n");
         for (int k = 0; k < n; k++) {
@@ -770,17 +788,18 @@ static int demarrage(int argc, char **argv, const char *forme) {
                "    <key>StandardOutPath</key>\n    <string>");
         xml(home);
         printf("/Library/Logs/GrymoiR-");
-        xml(nom);
+        xml(nom_service);
         printf(".log</string>\n    <key>StandardErrorPath</key>\n    <string>");
         xml(home);
         printf("/Library/Logs/GrymoiR-");
-        xml(nom);
+        xml(nom_service);
         printf(".log</string>\n</dict>\n</plist>\n");
     } else if (strcmp(forme, "--systemd") == 0) {
         /* une unité de l'utilisateur (~/.config/systemd/user/), relancée toujours ; le journal, par journalctl --user */
-        printf("[Unit]\nDescription=GrymoiR, le service %s\nAfter=network.target\n\n[Service]\nType=simple\nExecStart=", nom);
+        printf("[Unit]\nDescription=GrymoiR, %s %s\nAfter=network.target\n\n[Service]\nType=simple\nExecStart=",
+               *genre ? "le veilleur de" : "le service", nom);
         argument_systemd(grym);
-        printf(" servir ");
+        printf(" %s ", commande);
         argument_systemd(prog);
         for (int k = 0; k < n; k++) { putchar(' '); argument_systemd(options[k]); }
         printf("\nRestart=always\nRestartSec=5\n\n[Install]\nWantedBy=default.target\n");
@@ -789,7 +808,8 @@ static int demarrage(int argc, char **argv, const char *forme) {
          * session, relancée sur échec (RestartOnFailure), sans limite de durée (PT0S) */
         printf("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
                "<Task version=\"1.2\" xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\">\n"
-               "  <RegistrationInfo>\n    <Description>GrymoiR, le service ");
+               "  <RegistrationInfo>\n    <Description>GrymoiR, ");
+        fputs(*genre ? "le veilleur de " : "le service ", stdout);
         xml(nom);
         printf("</Description>\n  </RegistrationInfo>\n  <Triggers>\n    <LogonTrigger>\n      <Enabled>true</Enabled>\n"
                "    </LogonTrigger>\n  </Triggers>\n  <Settings>\n    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>\n"
@@ -799,7 +819,7 @@ static int demarrage(int argc, char **argv, const char *forme) {
                "    <RestartOnFailure>\n      <Interval>PT1M</Interval>\n      <Count>999</Count>\n    </RestartOnFailure>\n"
                "  </Settings>\n  <Actions Context=\"Author\">\n    <Exec>\n      <Command>");
         xml(grym);
-        printf("</Command>\n      <Arguments>servir ");
+        printf("</Command>\n      <Arguments>%s ", commande);
         {   /* la ligne d'arguments, citée pour Windows, puis protégée pour le XML */
             Chaine c = {0};
             argument_windows(&c, prog);
@@ -811,16 +831,56 @@ static int demarrage(int argc, char **argv, const char *forme) {
         printf("</Arguments>\n    </Exec>\n  </Actions>\n</Task>\n");
     }
     for (int k = 0; k < n; k++) free(options[k]);
+    free(nom_service);
     free(etiquette);
     free(grym);
     free(prog);
     return EXIT_SUCCESS;
 }
 
+/* Le nombre d'échéances d'un module : les actions que le compilateur en fait (« \x01échéance » suivi de la clé). */
+static size_t nombre_d_echeances(const Module *b) {
+    static const char PREFIXE[] = "\x01" "échéance ";
+    size_t n = 0;
+    for (size_t k = 0; k < b->nb; k++)
+        if (b->blocs[k] && b->blocs[k]->nom && strncmp(b->blocs[k]->nom, PREFIXE, sizeof PREFIXE - 1) == 0) n++;
+    return n;
+}
+
+/* L'hôte d'un programme à échéances lance-t-il son veilleur (3.53) ? Pas une session de l'aiguilleur (l'aiguilleur a le
+ * sien), pas un bytecode (le veilleur compile chaque échéance depuis la source), pas une base chiffrée sans son mot de
+ * passe en main : une ligne le dit alors. */
+static int veilleur_utile(const char *chemin, const Module *b) {
+    const size_t n = nombre_d_echeances(b);
+    if (!n || getenv("GRYM_SESSION")) return 0;
+    const char *point = strrchr(chemin, '.');
+    if (point && strcmp(point, ".grymb") == 0) {
+        printf("« %s » a %lu échéance%s : le veilleur les joue depuis la source (« grym veiller fichier.grym »), pas "
+               "depuis le bytecode.\n", chemin, (unsigned long)n, n > 1 ? "s" : "");
+        return 0;
+    }
+    if (b->base_chiffree && !getenv("GRYM_MOT_DE_PASSE_BASE")) {
+        printf("« %s » a %lu échéance%s, mais sa base est chiffrée : sans son mot de passe, le veilleur ne la lit pas. "
+               "Sers-le avec « --sessions --trousseau nom », ou lance « grym veiller %s --trousseau nom ».\n", chemin,
+               (unsigned long)n, n > 1 ? "s" : "", chemin);
+        return 0;
+    }
+    return 1;
+}
+
+/* SIGTERM pour grym servir quand il a lancé un veilleur : comme Ctrl+C, l'arrêt propre, qui arrête aussi le veilleur. */
+static void sur_arret(int signal_recu) {
+    (void)signal_recu;
+    grym_interruption = 1;
+}
+
 /* grym servir : l'application dans le navigateur (docs/v2.md). */
-static int servir(const char *chemin, int port, int navigateur, const char *base, const char *ecriture) {
+static int servir(const char *grym, const char *chemin, int port, int navigateur, const char *base, const char *ecriture) {
     Module *b = charger(chemin);
     if (!b) return EXIT_FAILURE;
+    VeilleurFils veilleur;
+    memset(&veilleur, 0, sizeof veilleur);
+    const int avec_veilleur = veilleur_utile(chemin, b);
     const char *nom = strrchr(chemin, '/');
     char *erreur = NULL;
     Serveur *s = serveur_ouvrir(port, nom ? nom + 1 : chemin, &erreur);
@@ -832,6 +892,13 @@ static int servir(const char *chemin, int port, int navigateur, const char *base
     }
     printf("« %s » est servi à l'adresse :\n  %s\nCtrl+C pour arrêter.\n", chemin, serveur_adresse(s));
     fflush(stdout);
+    if (avec_veilleur && veilleur_fils_lancer(&veilleur, grym, chemin, base, ecriture)) {
+#ifndef _WIN32
+        signal(SIGTERM, sur_arret);
+#else
+        (void)sur_arret;
+#endif
+    }
     if (navigateur) ouvrir_navigateur(serveur_adresse(s));
     Machine *m = machine_creer();
     Interface i = serveur_interface(s);
@@ -857,6 +924,7 @@ static int servir(const char *chemin, int port, int navigateur, const char *base
     }
     grym_interruption = 0;
     if (!interrompu) serveur_terminer(s, &sortie, message, annule);   /* Ctrl+C : on s'arrête tout de suite */
+    veilleur_fils_arreter(&veilleur);
     free(message);
     free(annule);
     free(sortie.d);
@@ -1058,6 +1126,59 @@ static int boucle(const char *base) {
     return EXIT_SUCCESS;
 }
 
+static int veiller(const char *chemin, const char *base, const char *ecriture, const char *trousseau, int un_tour) {
+    time_t t;
+    char *erreur = NULL;
+    if (!echeances_maintenant(&t, &erreur)) {
+        fprintf(stderr, "%s\n", erreur);
+        free(erreur);
+        return EXIT_FAILURE;
+    }
+    const char *point = strrchr(chemin, '.');
+    if (point && strcmp(point, ".grymb") == 0) {
+        fprintf(stderr, "%s : erreur : le veilleur lit la source (.grym ou .grymc) : il compile chaque échéance à part.\n", chemin);
+        return EXIT_FAILURE;
+    }
+    Module *b = charger(chemin);
+    if (!b) return EXIT_FAILURE;
+    const size_t n = nombre_d_echeances(b);
+    const int chiffree = b->base_chiffree;
+    module_detruire(b);
+    fflush(stderr);
+    if (!n) {
+        printf("« %s » n'a aucune échéance : rien à veiller.\n", chemin);
+        return EXIT_SUCCESS;
+    }
+    if (chiffree && trousseau) {
+        char *pb = NULL, *mdp = lire_trousseau(trousseau, &pb);
+        if (!mdp) {
+            fprintf(stderr, "%s\n", pb);
+            free(pb);
+            return EXIT_FAILURE;
+        }
+        poser_env("GRYM_MOT_DE_PASSE_BASE", mdp);
+        memset(mdp, 0, strlen(mdp));
+        free(mdp);
+    }
+    if (chiffree && !getenv("GRYM_MOT_DE_PASSE_BASE")) {
+        if (!terminal()) {
+            fprintf(stderr, "La base de « %s » est chiffrée : sans personne au clavier, le veilleur prend son mot de passe dans "
+                            "le trousseau du système (--trousseau nom) ou dans GRYM_MOT_DE_PASSE_BASE.\n", chemin);
+            return EXIT_FAILURE;
+        }
+        char *mdp = lire_masque("Mot de passe de la base, pour le veilleur : ");
+        if (!mdp || !*mdp) {
+            fputs("Sans le mot de passe de la base, rien ne s'ouvre.\n", stderr);
+            free(mdp);
+            return EXIT_FAILURE;
+        }
+        poser_env("GRYM_MOT_DE_PASSE_BASE", mdp);
+        memset(mdp, 0, strlen(mdp));
+        free(mdp);
+    }
+    return veilleur_veiller(chemin, base, ecriture, un_tour);
+}
+
 int main(int argc, char **argv) {
 #ifdef _WIN32
     SetConsoleOutputCP(CP_UTF8);
@@ -1105,6 +1226,9 @@ int main(int argc, char **argv) {
             Module *b = charger(argv[2]);
             if (!b) return EXIT_FAILURE;
             const int chiffree = b->base_chiffree;
+            const int a_echeances = nombre_d_echeances(b) > 0;
+            const char *point = strrchr(argv[2], '.');
+            const int depuis_bytecode = point && strcmp(point, ".grymb") == 0;
             module_detruire(b);
             if (chiffree && trousseau) {   /* sans personne au clavier : le démarrage automatique (§ 11) */
                 char *pb = NULL, *mdp = lire_trousseau(trousseau, &pb);
@@ -1130,9 +1254,30 @@ int main(int argc, char **argv) {
                 memset(mdp, 0, strlen(mdp));
                 free(mdp);
             }
-            return aiguilleur_servir(argv[0], argv[2], port, navigateur, inactivite, reseau, base, ecriture, ouvrir_navigateur);
+            /* 3.53 : le veilleur du programme, s'il a des échéances (le mot de passe de la base est maintenant connu) */
+            const int avec_veilleur = a_echeances && !depuis_bytecode;
+            if (a_echeances && depuis_bytecode)
+                printf("« %s » a des échéances : le veilleur les joue depuis la source (« grym veiller fichier.grym »), pas "
+                       "depuis le bytecode.\n", argv[2]);
+            return aiguilleur_servir(argv[0], argv[2], port, navigateur, inactivite, reseau, base, ecriture, ouvrir_navigateur,
+                                     avec_veilleur);
         }
-        if (bon) return servir(argv[2], port, navigateur, base, ecriture);
+        if (bon) return servir(argv[0], argv[2], port, navigateur, base, ecriture);
+    }
+    if (argc >= 3 && strcmp(argv[1], "veiller") == 0) {   /* grym veiller app.grym [--base f] [--un-tour] … (§ 23.7) */
+        for (int k = 3; k < argc; k++)
+            if (strcmp(argv[k], "--plist") == 0 || strcmp(argv[k], "--systemd") == 0 || strcmp(argv[k], "--tache") == 0)
+                return demarrage(argc, argv, argv[k]);
+        const char *base = NULL, *ecriture = NULL, *trousseau = NULL;
+        int un_tour = 0, bon = 1;
+        for (int k = 3; k < argc && bon; k++) {
+            if (strcmp(argv[k], "--base") == 0 && k + 1 < argc) base = argv[++k];
+            else if (strcmp(argv[k], "--ecriture") == 0 && k + 1 < argc) ecriture = argv[++k];
+            else if (strcmp(argv[k], "--trousseau") == 0 && k + 1 < argc) trousseau = argv[++k];
+            else if (strcmp(argv[k], "--un-tour") == 0) un_tour = 1;
+            else bon = 0;
+        }
+        if (bon) return veiller(argv[2], base, ecriture, trousseau, un_tour);
     }
     if (argc >= 5 && strcmp(argv[1], "certificat") == 0)   /* grym certificat dossier cabinet nom… (docs/v2.md, § 12) */
         return certificat(argv[2], argv[3], (const char *const *)(argv + 4), (size_t)(argc - 4));
@@ -1156,6 +1301,11 @@ int main(int argc, char **argv) {
             "    [--plist] [--systemd] [--tache]   le fichier qui démarre ce service à l'ouverture de session :\n"
             "                                      launchd (macOS), systemd (Linux), tâche planifiée (Windows)\n"
             "    [--port N] [--sans-navigateur]\n"
+            "  grym veiller fichier.grym           le veilleur : joue les échéances à leur heure, sans personne (§ 23.7)\n"
+            "    [--base f.grymd] [--ecriture d]   la base et le dossier d'écriture d'une application fabriquée\n"
+            "    [--trousseau nom]                 le mot de passe de la base, pris dans le trousseau du système\n"
+            "    [--un-tour]                       un seul tour, puis l'arrêt (un planificateur extérieur)\n"
+            "    [--plist] [--systemd] [--tache]   le fichier qui démarre ce veilleur à l'ouverture de session\n"
             "  grym certificat dossier cabinet nom…  l'autorité du cabinet et le certificat du serveur (§ 12)\n"
             "  grym compiler fichier.grym          produit fichier.grymb\n"
             "  grym migration fichier.grym         ce que le prochain lancement fera à la base, sans rien changer\n"

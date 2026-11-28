@@ -100,6 +100,18 @@ int machine_executer_echeance(Machine *m, Module *module, const char *cle, const
  * occurrence passée comme faite, sans la jouer) ; −1 et *erreur (à libérer). */
 int machine_echeance_due(Machine *m, const Module *module, const char *cle, time_t maintenant, char occurrence[17],
                          char **erreur);
+/* Le veilleur (3.53, grammaire § 23.7) : comme machine_echeance_due, mais rend ce qui se passe, pour son journal :
+ * ECHEANCE_A_JOUER et *occurrence ; ECHEANCE_NAISSANCE ou ECHEANCE_FAUSSEE et *occurrence, notée faite sans être jouée ;
+ * ECHEANCE_RIEN ; −2 la base occupée par un autre programme (à redemander plus tard) ; −1 et *erreur (à libérer). */
+int machine_echeance_a_faire(Machine *m, const Module *module, const char *cle, time_t maintenant, char occurrence[17],
+                             char **erreur);
+/* Après une exécution : 1 si elle n'a pas pu commencer parce qu'un autre programme tenait la base (3.53). */
+int machine_base_occupee(const Machine *m);
+/* Ce que le code accessible depuis le bloc depart (une échéance : son bloc, ou le bloc 0 de son module compilé en mode
+ * échéance) demande et que l'interface de la machine ne sait pas faire : « elle envoie un courriel », « elle envoie sur
+ * internet », « elle transcrit un son », « elle sépare les voix d'un son » ; NULL si rien ne manque. Lu dans le bytecode,
+ * avant de jouer : la console (grym veiller) n'envoie ni courriel ni requête, et ne transcrit pas. */
+const char *machine_echeance_manque(const Machine *m, const Module *module, size_t depart);
 /* À l'ouverture (grym lancer) : les échecs d'échéances que la base n'a pas encore montrés passent à montrer, un texte
  * chacun, avant que le programme s'exécute ; ils sont alors notés montrés, dans sa transaction. */
 void machine_montrer_echecs(Machine *m, void (*montrer)(void *contexte, const char *texte), void *contexte);

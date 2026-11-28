@@ -1,0 +1,389 @@
+#!/bin/sh
+# Le veilleur (3.53, grammaire § 23.7) : « grym veiller », le processus qui joue les échéances à leur heure.
+# Le temps réel ne passe que de quelques secondes : GRYM_HORLOGE (avec ses secondes) place « maintenant » juste avant
+# une occurrence, et l'horloge avance ensuite avec le temps réel. Les essais longs tournent ensemble, en arrière-plan,
+# sur une dizaine de secondes : 7:01 tombe trois secondes après leur départ.
+# - Un programme sans échéance : une phrase, et le succès. Un tour seul (--un-tour) : la naissance, le rattrapage unique.
+# - Un veilleur qui dure : il rattrape au démarrage, dort jusqu'à l'occurrence suivante (sans chauffer le processeur), la
+#   joue à son heure, et s'arrête proprement sur SIGTERM et SIGINT.
+# - L'échec sans personne : écrit dans la base, consommé, une ligne au journal.
+# - La base occupée par un autre programme : dit une fois, réessayé plus tard ; l'occurrence n'est pas perdue.
+# - Le verrou d'une échéance longue (quatre secondes) : ce qui arrive à un poste qui écrit pendant ce temps (la mesure).
+# - La relecture : le programme ou un fichier qu'il utilise change, il se relit au tour suivant ; cassé, l'ancienne
+#   version reste.
+# - Deux veilleurs sur une base (deux postes, simulés par deux chemins vers le même fichier) : une seule exécution par
+#   occurrence, sur 200 occurrences ; deux veilleurs pour une base sur une machine : le second ne double pas.
+# - Une échéance qui envoie un courriel attend l'application : ni jouée, ni consommée, ni échec écrit.
+# - « grym servir » et l'aiguilleur lancent le veilleur d'un programme à échéances, et l'arrêtent avec eux ; sans
+#   échéance, aucun veilleur.
+# Aucun processus ne reste derrière l'essai, même en cas d'échec (trap). Sauté sous Windows (signaux POSIX).
+case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) echo "veilleur : sauté (Windows)"; exit 0;; esac
+racine=$(cd "$(dirname "$0")/.." && pwd)
+G="$racine/grym"
+E="$racine/essai_echeance"
+d=$(cd "$(mktemp -d)" && pwd -P)   # le chemin réel : sous macOS, /var est un lien vers /private/var
+pids=""
+nettoyer() {
+    for p in $pids; do kill "$p" 2> /dev/null; done
+    for p in $pids; do wait "$p" 2> /dev/null; done
+    # un veilleur lancé par un hôte que l'hôte n'aurait pas arrêté : l'essai l'a déjà compté en échec ; rien ne reste
+    pkill -f "veiller $d/" 2> /dev/null
+    rm -rf "$d"
+}
+trap nettoyer EXIT
+trap 'exit 1' INT TERM
+total=0; echecs=0
+egal() {   # egal "titre" "attendu" "obtenu"
+    total=$((total + 1))
+    if [ "$2" != "$3" ]; then echecs=$((echecs + 1)); printf 'ÉCHEC : %s\n  attendu : %s\n  obtenu  : %s\n' "$1" "$2" "$3"; fi
+}
+contient() {   # contient "titre" "fragment" "texte"
+    total=$((total + 1))
+    if ! printf '%s' "$3" | grep -qF -- "$2"; then echecs=$((echecs + 1)); printf 'ÉCHEC : %s\n  attendu : %s\n  obtenu  : %s\n' "$1" "$2" "$3"; fi
+}
+nombre() { printf '%s\n' "$2" | grep -cF -- "$1"; }   # nombre "fragment" "texte" : les lignes qui le contiennent
+attendre() {   # attendre fichier fragment dixièmes : jusqu'à ce que le fichier contienne le fragment
+    n=0
+    while ! grep -qF -- "$2" "$1" 2> /dev/null && [ "$n" -lt "$3" ]; do sleep 0.1; n=$((n + 1)); done
+}
+lancer() {   # lancer sortie commande… : en arrière-plan ; $dernier : son numéro de processus
+    s=$1; shift
+    "$@" > "$s" 2>&1 < /dev/null &
+    dernier=$!
+    pids="$pids $dernier"
+}
+arreter() {   # arreter signal pid : le code de sortie
+    kill "-$1" "$2" 2> /dev/null; wait "$2" 2> /dev/null
+}
+requete() { "$E" requete "$1" "$2"; }
+programme() {   # programme fichier mot : une trace par occurrence, chaque minute
+    cat > "$1" <<FIN
+Une trace, conservée, a : un mot (texte), une prévue (heure), facultative.
+Toutes les minutes :
+    La t vaut une nouvelle trace :
+        Le mot vaut « $2 ».
+        La prévue vaut l'heure prévue.
+    Conserver la t.
+FIN
+}
+tour() {   # tour heure programme [options…] : un tour seul, à cette heure ; sa sortie
+    h=$1; shift
+    GRYM_HORLOGE=$h "$G" veiller "$@" --un-tour 2>&1
+}
+
+# ---- Sans échéance ----
+printf 'Afficher 1.\n' > "$d/rien.grym"
+sortie=$(cd "$d" && "$G" veiller rien.grym 2>&1); code=$?
+egal "sans échéance : une phrase, et le succès" "0 « rien.grym » n'a aucune échéance : rien à veiller." "$code $sortie"
+egal "et aucune base n'est créée" "non" "$([ -f "$d/rien.grymd" ] && echo oui || echo non)"
+"$G" veiller "$d/absent.grym" > /dev/null 2>&1; code=$?
+egal "un programme introuvable : échec" "1" "$code"
+egal "une option inconnue : l'usage, et l'échec" "1" "$("$G" veiller "$d/rien.grym" --inconnue > /dev/null 2>&1; echo $?)"
+
+# ---- Un tour seul : la naissance, puis le rattrapage unique ----
+programme "$d/tour.grym" "tour"
+sortie=$(tour 2027-03-15T07:00:30 "$d/tour.grym"); code=$?
+# La seconde exacte de la ligne du journal dépend de la charge de la machine : ces essais ne la regardent pas.
+egal "un tour : réussit" "0" "$code"
+contient "la naissance se dit" "] « toutes les minutes » est neuve : l'occurrence du 15.03.2027 à 7:00 est notée faite, sans être jouée." "$sortie"
+egal "et ne joue rien" "0" "$(requete "$d/tour.grymd" 'SELECT count(*) FROM grym_objet')"
+sortie=$(tour 2027-03-15T07:00:40 "$d/tour.grym")
+egal "un second tour dans la même minute : rien à dire de l'échéance" "0" "$(nombre '« toutes les minutes »' "$sortie")"
+sortie=$(tour 2027-03-15T09:30:05 "$d/tour.grym")
+contient "l'ordinateur éteint deux heures et demie : une occurrence rattrapée, la dernière" "] « toutes les minutes » du 15.03.2027 à 9:30 : rattrapée, jouée en " "$sortie"
+egal "une seule trace, à l'heure prévue de la dernière" "1|09:30" "$(requete "$d/tour.grymd" 'SELECT count(*), "c prévue" FROM "e trace"')"
+egal "GRYM_HORLOGE mal écrite : refusée" "1" "$(GRYM_HORLOGE=demain "$G" veiller "$d/tour.grym" --un-tour > /dev/null 2>&1; echo $?)"
+
+# ---- Une échéance qui envoie un courriel : elle attend l'application ----
+cat > "$d/courriel.grym" <<'FIN'
+Une messagerie, conservée, a :
+    un nom (texte), unique,
+    une adresse de courriel (texte),
+    un serveur de courriel (texte),
+    un compte de courriel (texte),
+    une clé de courriel (texte).
+Pour prévenir :
+    Envoyer un courriel à « a@b.ch », avec l'objet « Rappel », depuis la messagerie conservée, et le texte suivant :
+        Bonjour.
+Chaque jour à 7:00 :
+    Prévenir.
+Toutes les minutes :
+    Afficher « minute ».
+FIN
+tour 2027-03-15T06:59:00 "$d/courriel.grym" > /dev/null
+sortie=$(tour 2027-03-15T07:00:10 "$d/courriel.grym")
+contient "elle attend l'application, et le veilleur le dit" "« chaque jour à 7:00 » attend l'application : elle envoie un courriel. Le veilleur ne la joue pas ; l'application la rattrapera à son ouverture." "$sortie"
+contient "l'autre échéance se joue, et ce qu'elle affiche va au journal" "minute" "$sortie"
+egal "rien n'est consommé ni écrit pour elle" "toutes les minutes|2027-03-15T07:00" "$(requete "$d/courriel.grymd" 'SELECT cle, faite FROM grym_echeance ORDER BY cle')"
+egal "aucun échec" "0" "$(requete "$d/courriel.grymd" "SELECT count(*) FROM sqlite_master WHERE name = 'grym_echec'")"
+contient "grym echeances le dit aussi" "Chaque jour à 7:00 : dernière le 15.03.2027 à 07:00, prochaine le 16.03.2027 à 07:00. Elle attend l'application : elle envoie un courriel." "$(GRYM_HORLOGE=2027-03-15T07:00 "$G" echeances "$d/courriel.grym")"
+
+# ---- Une base chiffrée : le mot de passe par GRYM_MOT_DE_PASSE_BASE ; sans personne et sans lui, refusé ----
+printf 'La base est chiffrée.\nUne trace, conservée, a : un mot (texte).\nToutes les minutes :\n    La t vaut une nouvelle trace :\n        Le mot vaut « secret ».\n    Conserver la t.\n' > "$d/chiffre.grym"
+printf 'La base est chiffrée.\nUne trace, conservée, a : un mot (texte).\nAfficher le nombre de traces conservées.\n' > "$d/chiffre-lu.grym"
+# une base neuve, née du veilleur : chiffrée dès sa naissance
+(export GRYM_MOT_DE_PASSE_BASE=secret123; tour 2027-03-15T07:00:10 "$d/chiffre.grym") > /dev/null
+sortie=$(export GRYM_MOT_DE_PASSE_BASE=secret123; tour 2027-03-15T07:01:10 "$d/chiffre.grym")
+contient "base chiffrée : l'occurrence se joue" "7:01 : rattrapée, jouée en " "$sortie"
+egal "une base née du veilleur est chiffrée (pas un fichier SQLite en clair), ses clés à côté" "non oui" \
+     "$(head -c 15 "$d/chiffre.grymd" | grep -q 'SQLite format' && echo oui || echo non) $([ -f "$d/chiffre.grymd.clés" ] && echo oui || echo non)"
+# une base chiffrée par le programme lui-même, puis veillée
+mkdir "$d/chiffre2"
+cp "$d/chiffre.grym" "$d/chiffre2/p.grym"; cp "$d/chiffre-lu.grym" "$d/chiffre2/p-lu.grym"
+(cd "$d/chiffre2" && GRYM_MOT_DE_PASSE_BASE=secret123 "$G" lancer p-lu.grym > /dev/null 2>&1 && mv p-lu.grymd p.grymd && mv p-lu.grymd.clés p.grymd.clés)
+(export GRYM_MOT_DE_PASSE_BASE=secret123; tour 2027-03-15T07:00:10 "$d/chiffre2/p.grym") > /dev/null
+sortie=$(export GRYM_MOT_DE_PASSE_BASE=secret123; tour 2027-03-15T07:01:10 "$d/chiffre2/p.grym")
+contient "une base déjà chiffrée : l'occurrence se joue" "7:01 : rattrapée, jouée en " "$sortie"
+(cd "$d/chiffre2" && mv p.grymd p-lu.grymd && mv p.grymd.clés p-lu.grymd.clés)
+egal "et le programme la relit avec son mot de passe" "1" "$(cd "$d/chiffre2" && GRYM_MOT_DE_PASSE_BASE=secret123 "$G" lancer p-lu.grym 2>&1)"
+# Une variable posée devant l'appel d'une fonction (« V=x tour … ») reste posée après lui dans le sh de macOS (bash 3.2
+# en mode POSIX) : le mot de passe des essais précédents se donne donc dans un sous-shell, et on s'en assure ici.
+unset GRYM_MOT_DE_PASSE_BASE
+sortie=$("$G" veiller "$d/chiffre.grym" --un-tour < /dev/null 2>&1); code=$?
+egal "sans personne au clavier et sans mot de passe : refusé" "1" "$code"
+contient "avec la raison" "le veilleur prend son mot de passe dans le trousseau du système (--trousseau nom) ou dans GRYM_MOT_DE_PASSE_BASE" "$sortie"
+
+# ---- Les essais longs, ensemble ----
+# les naissances d'abord, chacune en un tour
+programme "$d/dure.grym" "dure";    tour 2027-03-15T06:59:10 "$d/dure.grym" > /dev/null
+cat > "$d/rate.grym" <<'FIN'
+Une trace, conservée, a : un mot (texte).
+Toutes les minutes :
+    La t vaut une nouvelle trace :
+        Le mot vaut « avant l'échec ».
+    Conserver la t.
+    Afficher 1 ÷ 0.
+FIN
+tour 2027-03-15T07:00:10 "$d/rate.grym" > /dev/null
+programme "$d/occupe.grym" "occupe"; tour 2027-03-15T07:00:05 "$d/occupe.grym" --base "$d/partagee.grymd" > /dev/null
+cat > "$d/tient.grym" <<'FIN'
+Une trace, conservée, a : un mot (texte), une prévue (heure), facultative.
+La t vaut une nouvelle trace :
+    Le mot vaut « poste ».
+Conserver la t.
+Les arguments valent la liste « 5 ».
+Le r vaut la sortie de la commande « sleep » avec les arguments.
+Afficher « tenu ».
+FIN
+ln -s "$d/partagee.grymd" "$d/partagee-lien.grymd"
+ln -s "$d/partagee.grymd" "$d/tient.grymd"   # un autre programme, sur la même base (un lien : comme un partage)
+cat > "$d/longue.grym" <<'FIN'
+Une trace, conservée, a : un mot (texte), une prévue (heure), facultative.
+Toutes les minutes :
+    La t vaut une nouvelle trace :
+        Le mot vaut « échéance ».
+    Conserver la t.
+    Les arguments valent la liste « 4 ».
+    Le r vaut la sortie de la commande « sleep » avec les arguments.
+FIN
+tour 2027-03-15T07:00:01 "$d/longue.grym" > /dev/null
+cat > "$d/longue-poste.grym" <<'FIN'
+Une trace, conservée, a : un mot (texte), une prévue (heure), facultative.
+La t vaut une nouvelle trace :
+    Le mot vaut « poste ».
+Conserver la t.
+Afficher « écrit ».
+FIN
+ln -s "$d/longue.grymd" "$d/longue-poste.grymd"
+cat > "$d/longue2.grym" <<'FIN'
+Une trace, conservée, a : un mot (texte), une prévue (heure), facultative.
+Chaque jour à 5:00 :
+    Les arguments valent la liste « 4 ».
+    Le r vaut la sortie de la commande « sleep » avec les arguments.
+FIN
+mkdir "$d/relu" "$d/outil" "$d/casse"
+for r in relu outil; do
+    printf 'Une trace, conservée, a : un mot (texte), une prévue (heure), facultative.\nPour noter un message :\n    La t vaut une nouvelle trace :\n        Le mot vaut le message.\n    Conserver la t.\n' > "$d/$r/outils.grym"
+    printf 'Utiliser « outils ».\nToutes les minutes :\n    Noter « v1 ».\n' > "$d/$r/p.grym"
+    tour 2027-03-15T07:00:02 "$d/$r/p.grym" > /dev/null
+done
+programme "$d/casse/p.grym" "v1"; tour 2027-03-15T07:00:02 "$d/casse/p.grym" > /dev/null
+programme "$d/deux.grym" "deux";    tour 2027-03-15T07:00:03 "$d/deux.grym" > /dev/null
+ln -s "$d/deux.grymd" "$d/lien.grymd"
+
+# T0 : tout part ; 7:01 tombe à T0 + 3 s pour ceux qui partent à 7:00:57
+lancer "$d/tient.txt" "$G" lancer "$d/tient.grym"; p_tient=$dernier   # tient la base partagée cinq secondes
+for x in dure rate relu/p outil/p casse/p deux; do
+    lancer "$d/$(echo $x | tr / -).txt" env GRYM_HORLOGE=2027-03-15T07:00:57 "$G" veiller "$d/$x.grym"
+    eval "p_$(echo $x | tr / _)=$dernier"
+done
+lancer "$d/deuxB.txt" env GRYM_HORLOGE=2027-03-15T07:00:57 "$G" veiller "$d/deux.grym" --base "$d/lien.grymd"; p_deuxB=$dernier
+lancer "$d/longue.txt" env GRYM_HORLOGE=2027-03-15T07:00:59 "$G" veiller "$d/longue.grym"; p_longue=$dernier
+sleep 0.3
+lancer "$d/occupe-tour.txt" env GRYM_HORLOGE=2027-03-15T07:01:10 "$G" veiller "$d/occupe.grym" --base "$d/partagee-lien.grymd" --un-tour
+p_occupe_tour=$dernier
+lancer "$d/occupe.txt" env GRYM_HORLOGE=2027-03-15T07:01:20 "$G" veiller "$d/occupe.grym" --base "$d/partagee.grymd"
+p_occupe=$dernier
+sleep 0.7
+# T0 + 1 s : les fichiers changent, avant 7:01 (une taille différente : la date de modification peut rester la même seconde)
+printf 'Utiliser « outils ».\nToutes les minutes :\n    Noter « version 2 ».\n' > "$d/relu/p.grym"
+sed 's/Le mot vaut le message\./Le mot vaut « outil changé »./' "$d/outil/outils.grym" > "$d/outil/x" && mv "$d/outil/x" "$d/outil/outils.grym"
+printf 'Une trace, conservée, a : un mot (texte).\nToutes les minutes :\n    Afficher.\n' > "$d/casse/p.grym"
+attendre "$d/deux.txt" "Veilleur de" 30
+lancer "$d/deuxC.txt" env GRYM_HORLOGE=2027-03-15T07:00:57 "$G" veiller "$d/deux.grym"; p_deuxC=$dernier
+# T0 + 2 s : l'échéance longue a commencé à 7:01 (T0 + 1 s) et dort quatre secondes ; un poste écrit
+sleep 0.8
+kill -TERM "$p_longue"   # au milieu de son échéance : elle finit d'abord
+t0=$(date +%s)
+sortie=$(cd "$d" && "$G" lancer longue-poste.grym 2>&1); code=$?
+t1=$(date +%s)
+duree=$((t1 - t0))
+egal "pendant une échéance longue, le geste d'un poste attend qu'elle finisse, puis écrit" "0 écrit" "$code $sortie"
+egal "il attend la fin de l'échéance (de 1 à 4 s), pas plus" "oui" "$([ "$duree" -ge 1 ] && [ "$duree" -le 4 ] && echo oui || echo non)"
+echo "veilleur : mesure : un poste a écrit après ${duree} s d'attente, pendant une échéance de 4 s ($(echo "$sortie" | tr '\n' ' '))"
+# au-delà de l'attente permise (GRYM_ATTENTE_ECHEANCE, pour les essais) : l'échec dit la vraie cause
+"$E" jouer "$d/longue2.grym" "$d/longue.grymd" "chaque jour à 05:00" 2027-03-15T05:00 > "$d/longue2.txt" 2>&1 &
+p_l2=$!; pids="$pids $p_l2"
+sleep 0.5
+t0=$(date +%s)
+sortie=$(cd "$d" && GRYM_ATTENTE_ECHEANCE=1 "$G" lancer longue-poste.grym 2>&1); code=$?
+t1=$(date +%s)
+egal "l'attente dépassée : le geste échoue" "1" "$code"
+contient "et dit qu'une échéance est en cours" "est occupée par une échéance en cours (« chaque jour à 5:00 » du 15.03.2027 à 5:00" "$sortie"
+echo "veilleur : mesure : attente permise 1 s dépassée, échec après $((t1 - t0)) s : $(echo "$sortie" | head -1)"
+wait "$p_l2"
+
+# les occurrences de 7:01, jouées
+for x in dure relu-p outil-p casse-p deux; do attendre "$d/$x.txt" "7:01 : jouée" 60; done
+attendre "$d/rate.txt" "7:01 a échoué" 60
+attendre "$d/longue.txt" "7:01 : jouée" 60
+wait "$p_occupe_tour"
+attendre "$d/occupe.txt" "7:01 : rattrapée" 100
+
+# ---- Le veilleur qui dure ----
+dure=$(cat "$d/dure.txt")
+contient "il démarre et le dit" "Veilleur de « $d/dure.grym » : 1 échéance, base « $d/dure.grymd »." "$dure"
+contient "il rattrape 7:00 au démarrage" "] « toutes les minutes » du 15.03.2027 à 7:00 : rattrapée, jouée en " "$dure"
+contient "il dort jusqu'à 7:01 et la joue à son heure (à la seconde près : l'horloge faussée part d'une seconde entamée)" "[15.03.2027 07:01:0" "$dure"
+contient "sans la dire rattrapée" "« toutes les minutes » du 15.03.2027 à 7:01 : jouée en " "$dure"
+egal "deux traces, 7:00 et 7:01" "07:00 07:01" "$(requete "$d/dure.grymd" 'SELECT "c prévue" FROM "e trace" ORDER BY 1' | tr '\n' ' ' | sed 's/ $//')"
+if [ -r "/proc/$p_dure/stat" ]; then   # utime + stime, en centièmes de seconde : il dort, il ne tourne pas
+    cpu=$(awk '{ print $14 + $15 }' "/proc/$p_dure/stat")
+    egal "en dormant, il ne chauffe pas le processeur (moins d'un quart de seconde en tout)" "oui" "$([ "$cpu" -lt 25 ] && echo oui || echo non)"
+fi
+arreter TERM "$p_dure"; code=$?
+egal "SIGTERM : il s'arrête proprement, avec succès" "0" "$code"
+contient "et le dit" "Le veilleur s'arrête." "$(cat "$d/dure.txt")"
+
+# ---- L'échec sans personne ----
+rate=$(cat "$d/rate.txt")
+contient "l'échec est une ligne du journal" "L'échéance « toutes les minutes » du 15.03.2027 à 7:01 a échoué : Division par zéro (ligne 6). Rien n'a été écrit." "$rate"
+egal "rien de ce que le bloc a écrit ne reste" "0" "$(requete "$d/rate.grymd" 'SELECT count(*) FROM grym_objet')"
+egal "l'échec est écrit dans la base, l'occurrence consommée" "1|toutes les minutes|2027-03-15T07:01|0 2027-03-15T07:01|échouée" \
+     "$(requete "$d/rate.grymd" 'SELECT count(*), cle, prevue, montre FROM grym_echec') $(requete "$d/rate.grymd" 'SELECT faite, issue FROM grym_echeance')"
+egal "et ne se retente pas" "1" "$(nombre 'a échoué' "$rate")"
+arreter INT "$p_rate"; code=$?
+egal "SIGINT : il s'arrête aussi proprement" "0" "$code"
+
+# ---- La base occupée ----
+sortie=$(cat "$d/occupe-tour.txt")
+contient "un tour sur une base occupée : il le dit" "« toutes les minutes » du 15.03.2027 à 7:01 : la base est occupée" "$sortie"
+contient "l'occurrence reste à jouer" "l'occurrence reste à jouer" "$sortie"
+wait "$p_tient"
+occupe=$(cat "$d/occupe.txt")
+egal "le veilleur qui dure le dit une fois" "1" "$(nombre 'la base est occupée' "$occupe")"
+contient "puis la joue, quand la base se libère" "« toutes les minutes » du 15.03.2027 à 7:01 : rattrapée, jouée en " "$occupe"
+egal "une fois" "1" "$(requete "$d/partagee.grymd" "SELECT count(*) FROM \"e trace\" WHERE \"c mot\" = 'occupe'")"
+arreter TERM "$p_occupe" > /dev/null
+
+# ---- L'échéance longue ----
+egal "l'échéance longue s'est jouée une fois, le poste a écrit une fois" "poste|1 échéance|1" \
+     "$(requete "$d/longue.grymd" 'SELECT "c mot", count(*) FROM "e trace" GROUP BY "c mot" ORDER BY "c mot"' | tr '\n' ' ' | sed 's/ $//')"
+wait "$p_longue"; code=$?
+contient "sa durée est au journal" "7:01 : jouée en 4," "$(cat "$d/longue.txt")"
+egal "SIGTERM au milieu d'une échéance : elle finit, puis le veilleur s'arrête, avec succès" "0 Le veilleur s'arrête." \
+     "$code $(tail -1 "$d/longue.txt" | sed 's/^\[[^]]*\] //')"
+
+# ---- La relecture ----
+contient "le programme changé se relit au tour suivant" "« $d/relu/p.grym » a changé : relu, 1 échéance." "$(cat "$d/relu-p.txt")"
+egal "et la nouvelle version joue 7:01" "version 2" "$(requete "$d/relu/p.grymd" 'SELECT "c mot" FROM "e trace"')"
+contient "un fichier utilisé changé : de même" "a changé : relu, 1 échéance." "$(cat "$d/outil-p.txt")"
+egal "et sa nouvelle version joue 7:01" "outil changé" "$(requete "$d/outil/p.grymd" 'SELECT "c mot" FROM "e trace"')"
+contient "un programme cassé : le veilleur le dit, et garde la version d'avant" "« $d/casse/p.grym » a changé mais ne se compile plus" "$(cat "$d/casse-p.txt")"
+contient "avec la faute" "Le veilleur garde la version d'avant." "$(cat "$d/casse-p.txt")"
+egal "la version d'avant joue 7:01" "v1" "$(requete "$d/casse/p.grymd" 'SELECT "c mot" FROM "e trace"')"
+
+# ---- Deux veilleurs ----
+egal "deux veilleurs sur une base (deux postes) : une seule exécution de 7:01" "1" "$(requete "$d/deux.grymd" 'SELECT count(*) FROM "e trace"')"
+deuxC=$(cat "$d/deuxC.txt")
+contient "deux veilleurs pour une base sur une machine : le second le voit" "Un veilleur tourne déjà pour la base « $d/deux.grymd »" "$deuxC"
+egal "et ne joue rien" "0" "$(nombre 'jouée' "$deuxC")"
+arreter TERM "$p_deux" > /dev/null
+attendre "$d/deuxC.txt" "prend le relais" 80
+contient "le premier arrêté, le second prend le relais" "Le veilleur prend le relais." "$(cat "$d/deuxC.txt")"
+for p in "$p_relu_p" "$p_outil_p" "$p_casse_p" "$p_deuxB" "$p_deuxC"; do arreter TERM "$p" > /dev/null; done
+
+# ---- Deux postes, 200 occurrences ----
+# Deux veilleurs d'un tour chacun, lancés ensemble, à chaque minute de 7:00 à 10:20 : l'horloge réelle ne peut pas faire
+# passer 200 minutes en quelques secondes ; un tour est exactement ce que le veilleur fait à chaque réveil.
+cat > "$d/course.grym" <<'FIN'
+Une trace, conservée, a : un mot (texte), une prévue (heure), facultative.
+Toutes les minutes :
+    Le x vaut 0.
+    Répéter 2000 fois :
+        Le x devient x + 1.
+    La t vaut une nouvelle trace :
+        Le mot vaut « course ».
+        La prévue vaut l'heure prévue.
+    Conserver la t.
+FIN
+ln -s "$d/course.grymd" "$d/course-lien.grymd"
+: > "$d/course.txt"
+m=0
+while [ $m -le 200 ]; do
+    h=$(printf '2027-03-15T%02d:%02d:00' $((7 + m / 60)) $((m % 60)))
+    GRYM_HORLOGE=$h "$G" veiller "$d/course.grym" --un-tour > "$d/cA.txt" 2>&1 &
+    a=$!
+    GRYM_HORLOGE=$h "$G" veiller "$d/course.grym" --base "$d/course-lien.grymd" --un-tour > "$d/cB.txt" 2>&1
+    wait $a
+    cat "$d/cA.txt" "$d/cB.txt" >> "$d/course.txt"
+    m=$((m + 1))
+done
+course=$(cat "$d/course.txt")
+egal "200 occurrences, deux veilleurs : 200 traces, toutes d'heures différentes" "200|200" "$(requete "$d/course.grymd" 'SELECT count(*), count(DISTINCT "c prévue") FROM "e trace"')"
+egal "200 lignes « jouée » en tout, aucun double" "200" "$(nombre ' : jouée en ' "$course")"
+egal "aucun échec" "0" "$(nombre 'a échoué' "$course")"
+echo "veilleur : course : 200 occurrences, $(nombre 'déjà faite' "$course") fois le second veilleur a trouvé la marque du premier"
+
+# ---- Le démarrage automatique du veilleur seul ----
+sortie=$("$G" veiller "$d/dure.grym" --base "$d/dure.grymd" --systemd 2>&1)
+contient "--systemd : la commande « veiller », chemins absolus" "veiller \"$d/dure.grym\" \"--base\" \"$d/dure.grymd\"" "$sortie"
+egal "sans « --sans-navigateur »" "0" "$(nombre 'sans-navigateur' "$sortie")"
+contient "--plist : son étiquette à lui, à côté de celle du service" "<string>ch.grymoir.veilleur-dure.grym</string>" "$("$G" veiller "$d/dure.grym" --plist 2>&1)"
+contient "--tache : de même" "<Arguments>veiller $d/dure.grym</Arguments>" "$("$G" veiller "$d/dure.grym" --tache 2>&1)"
+
+# ---- Les hôtes : grym servir, l'aiguilleur ----
+cat > "$d/servi.grym" <<'FIN'
+Une trace, conservée, a : un mot (texte), une prévue (heure), facultative.
+Toutes les minutes :
+    La t vaut une nouvelle trace :
+        Le mot vaut « servi ».
+        La prévue vaut l'heure prévue.
+    Conserver la t.
+La r vaut la réponse à « Ton nom ? ».
+FIN
+printf 'La r vaut la réponse à « Ton nom ? ».\n' > "$d/sans.grym"
+lancer "$d/servi.txt" env GRYM_HORLOGE=2027-03-15T07:00:30 "$G" servir "$d/servi.grym" --sans-navigateur; p_servi=$dernier
+lancer "$d/sans.txt" "$G" servir "$d/sans.grym" --sans-navigateur; p_sans=$dernier
+lancer "$d/aig.txt" env GRYM_HORLOGE=2027-03-15T07:00:30 "$G" servir "$d/servi.grym" --sessions --base "$d/aig.grymd" --sans-navigateur
+p_aig=$dernier
+attendre "$d/servi.txt" "est neuve" 50
+attendre "$d/aig.txt" "est neuve" 50
+attendre "$d/sans.txt" "Ctrl+C" 50
+contient "grym servir lance le veilleur de son programme" "« toutes les minutes » est neuve" "$(cat "$d/servi.txt")"
+egal "un veilleur, fils de grym servir" "1" "$(pgrep -f "veiller $d/servi.grym$" | wc -l | tr -d ' ')"
+contient "l'aiguilleur aussi, sur la base imposée" "Veilleur de « $d/servi.grym » : 1 échéance, base « $d/aig.grymd »." "$(cat "$d/aig.txt")"
+egal "un veilleur, fils de l'aiguilleur" "1" "$(pgrep -f "veiller $d/servi.grym --base $d/aig.grymd" | wc -l | tr -d ' ')"
+egal "sans échéance : aucun veilleur" "0" "$(pgrep -f "veiller $d/sans.grym" | wc -l | tr -d ' ')"
+egal "et la sortie de grym servir reste la même" "« $d/sans.grym » est servi à l'adresse :|Ctrl+C pour arrêter.|3" \
+     "$(sed -n 1p "$d/sans.txt")|$(sed -n 3p "$d/sans.txt")|$(wc -l < "$d/sans.txt" | tr -d ' ')"
+arreter TERM "$p_servi" > /dev/null
+arreter TERM "$p_aig" > /dev/null
+arreter TERM "$p_sans" > /dev/null
+sleep 0.2
+egal "grym servir arrêté : son veilleur aussi" "0" "$(pgrep -f "veiller $d/servi.grym$" | wc -l | tr -d ' ')"
+egal "l'aiguilleur arrêté : son veilleur aussi" "0" "$(pgrep -f "veiller $d/servi.grym --base" | wc -l | tr -d ' ')"
+contient "qui le dit dans le journal de l'aiguilleur" "Le veilleur s'arrête." "$(cat "$d/aig.txt")"
+
+echo "$((total - echecs))/$total tests réussis"
+[ "$echecs" -eq 0 ]

@@ -175,6 +175,15 @@ int base_echecs_a_montrer(Base *b, char ****lignes, size_t *n, char **erreur);
  * une écriture des entités (les règles ne se revérifient pas pour lui). */
 int base_echecs_montres(Base *b, long jusqua, char **erreur);
 
+/* Le veilleur (3.53, grammaire § 23.7). base_occupee : la dernière base_commencer a échoué parce qu'un autre programme
+ * tenait la base (SQLITE_BUSY), ce qui se réessaie plus tard. base_annoncer_echeance, base_retirer_annonce : pendant
+ * qu'une échéance tient la base (sa transaction), le fichier « base.grymd-echeance » le dit ; un autre programme qui trouve
+ * la base prise attend alors la fin de l'échéance, 30 s de plus au plus (GRYM_ATTENTE_ECHEANCE pour les essais), et son
+ * message dit la vraie cause. Sans effet pour une base en mémoire (NULL, « :memory: »). */
+int base_occupee(const Base *b);
+void base_annoncer_echeance(const char *fichier, const char *cle, const char *occurrence);
+void base_retirer_annonce(const char *fichier);
+
 /* Deux textes dans l'ordre de la base, celui de « par nom » : le dictionnaire, sans accents ni casse, puis les octets
  * (collation GRYM_TEXTE) ; −1, 0, 1. Le tri des listes l'emploie (grammaire, § 13.12). */
 int base_comparer_textes(const char *a, const char *b);

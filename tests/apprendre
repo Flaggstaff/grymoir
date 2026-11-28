@@ -2,5 +2,18 @@
 # L'application pour apprendre (docs/site/apprendre.html, 9 novembre 2026) : son moteur et ses leçons, éprouvés dans
 # Node par apprendre/essayer.mjs. Sautée sans Node (la page se reconstruit avec wasi-sdk : apprendre/LISEZMOI.md).
 racine="$(cd "$(dirname "$0")/.." && pwd)"
+# D'abord, sans Node ni wasi-sdk (28 novembre 2026) : la liste de sources d'apprendre/construire est complète. Chaque
+# en-tête du cœur qu'une de ces sources inclut et qui a son fichier .c doit y figurer, sinon l'édition de liens de la page
+# échoue le jour où on la reconstruit : la 3.52 a fait dépendre vm.c d'echeances.c sans l'ajouter à cette liste.
+sources=$(sed -n '/^SOURCES="/,/"$/p' "$racine/apprendre/construire" | tr -d '"' | sed 's/^SOURCES=//' | tr '\n' ' ')
+manque=""
+for f in $sources; do
+    for h in $(grep -ho '#include "[a-z_]*\.h"' "$racine/$f" | sed 's/#include "//; s/\.h"//'); do
+        if [ -f "$racine/src/$h.c" ]; then
+            case " $sources " in *" src/$h.c "*) ;; *) manque="$manque src/$h.c (inclus par $f)";; esac
+        fi
+    done
+done
+if [ -n "$manque" ]; then echo "ÉCHEC : apprendre/construire oublie :$manque"; exit 1; fi
 if ! command -v node > /dev/null 2>&1; then echo "apprendre : sauté (Node absent)"; exit 0; fi
 exec node "$racine/apprendre/essayer.mjs"

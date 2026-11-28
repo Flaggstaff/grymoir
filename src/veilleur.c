@@ -1,0 +1,818 @@
+/* GrymoiR : le veilleur (3.53, grammaire § 23.7 ; conception « le programme qui vit seul », § 4.1 à 4.3).
+ *
+ * Le tour du veilleur :
+ * - il relit le programme si sa source, ou celle d'un fichier qu'il utilise, a changé ; une version qui ne se compile
+ *   plus est dite au journal, et l'ancienne reste ;
+ * - pour chaque échéance, ce qu'il y a à faire maintenant (machine_echeance_a_faire) : la naissance (notée sans être
+ *   jouée), rien, ou l'occurrence due, qu'il joue (machine_executer_echeance), une ligne au journal par occurrence ;
+ * - puis il dort jusqu'à la prochaine occurrence, 30 s au plus (l'ordinateur mis en veille, l'horloge réglée : au réveil,
+ *   le tour suivant rattrape), sans jamais tourner à vide : POSIX, poll() sur un tube que les signaux remplissent ;
+ *   Windows, WaitForMultipleObjects().
+ * Une base occupée par un autre programme n'est pas un échec : l'occurrence reste à jouer, le veilleur le dit une fois
+ * et réessaie 5 s plus tard, puis 10, 20, 30 s. Une échéance qui demande ce que la console ne sait pas faire (un
+ * courriel, un envoi sur internet, une transcription) est laissée à l'application, qui la rattrapera à son ouverture.
+ * Un seul veilleur par base sur une machine : le fichier « base.grymd-veilleur », verrouillé tant qu'il vit (POSIX :
+ * fcntl ; Windows : ouvert sans partage d'écriture) ; un second attend qu'il s'arrête pour prendre le relais.
+ *
+ * localtime(), echeances_maintenant() et les machines : un seul fil d'exécution. */
+#ifndef _WIN32
+#define _POSIX_C_SOURCE 200809L
+#endif
+
+#include "veilleur.h"
+#include "analyseur.h"
+#include "bytecode.h"
+#include "chemins.h"
+#include "compilateur.h"
+#include "echeances.h"
+#include "texte.h"
+#include "vm.h"
+
+#include <stdarg.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+
+#ifdef _WIN32
+#include <windows.h>
+#else
+#include <errno.h>
+#include <fcntl.h>
+#include <poll.h>
+#include <signal.h>
+#include <sys/time.h>
+#include <sys/types.h>
+#include <sys/wait.h>
+#include <unistd.h>
+#endif
+
+enum { SOMMEIL_MAX = 30, RELAIS = 5, PREMIER_ESSAI = 5, UNE_HEURE = 3600, EN_RETARD = 5 };
+
+static const char PREFIXE[] = "\x01" "échéance ";
+
+/* ---------------------------------------------------------------- */
+/* L'arrêt demandé, et le sommeil qui l'entend                       */
+/* ---------------------------------------------------------------- */
+
+#ifdef _WIN32
+static volatile LONG arret_demande = 0;
+static HANDLE reveil = NULL;            /* Ctrl+C, la fermeture de la console */
+static HANDLE arret_hote = NULL;        /* l'événement de l'hôte (GRYM_VEILLEUR_ARRET) */
+static HANDLE hote = NULL;              /* le processus de l'hôte (GRYM_VEILLEUR_PARENT) : sa fin réveille */
+
+static BOOL WINAPI sur_ctrl(DWORD t) {
+    (void)t;
+    arret_demande = 1;
+    if (reveil) SetEvent(reveil);
+    return TRUE;
+}
+
+static HANDLE poignee_de(const char *variable) {
+    const char *v = getenv(variable);
+    if (!v || !*v) return NULL;
+    return (HANDLE)(uintptr_t)strtoull(v, NULL, 10);
+}
+
+static void preparer_arret(void) {
+    reveil = CreateEventW(NULL, TRUE, FALSE, NULL);
+    arret_hote = poignee_de("GRYM_VEILLEUR_ARRET");
+    hote = poignee_de("GRYM_VEILLEUR_PARENT");
+    SetConsoleCtrlHandler(sur_ctrl, TRUE);
+}
+
+/* Dort jusqu'à `secondes`, ou jusqu'à une demande d'arrêt. */
+static void dormir(int secondes) {
+    HANDLE h[3];
+    DWORD n = 0;
+    if (reveil) h[n++] = reveil;
+    if (arret_hote) h[n++] = arret_hote;
+    if (hote) h[n++] = hote;
+    if (!n) { Sleep((DWORD)secondes * 1000); return; }
+    const DWORD r = WaitForMultipleObjects(n, h, FALSE, (DWORD)secondes * 1000);
+    if (r >= WAIT_OBJECT_0 && r < WAIT_OBJECT_0 + n) arret_demande = 1;
+}
+
+static int hote_parti(void) { return hote && WaitForSingleObject(hote, 0) == WAIT_OBJECT_0; }
+
+static double horloge_fine(void) { return (double)GetTickCount() / 1000.0; }   /* une durée : le retour à zéro tous les 49 jours ne compte pas */
+#else
+static volatile sig_atomic_t arret_demande = 0;
+static int tube[2] = { -1, -1 };   /* un octet par signal : le sommeil s'interrompt sans course */
+static long pid_hote = 0;          /* GRYM_VEILLEUR_PARENT : s'il n'est plus notre père, l'hôte a disparu */
+
+static void sur_signal(int n) {
+    (void)n;
+    arret_demande = 1;
+    if (tube[1] >= 0) {
+        const char x = 1;
+        ssize_t e = write(tube[1], &x, 1);
+        (void)e;
+    }
+}
+
+static void preparer_arret(void) {
+    if (pipe(tube) == 0) {
+        for (int k = 0; k < 2; k++) {
+            fcntl(tube[k], F_SETFD, FD_CLOEXEC);
+            fcntl(tube[k], F_SETFL, fcntl(tube[k], F_GETFL) | O_NONBLOCK);
+        }
+    }
+    struct sigaction sa;
+    memset(&sa, 0, sizeof sa);
+    sa.sa_handler = sur_signal;
+    sa.sa_flags = SA_RESTART;   /* une commande en cours (§ 15.10) n'est pas interrompue : l'occurrence finit d'abord */
+    sigemptyset(&sa.sa_mask);
+    sigaction(SIGINT, &sa, NULL);
+    sigaction(SIGTERM, &sa, NULL);
+    const char *p = getenv("GRYM_VEILLEUR_PARENT");
+    if (p && *p) pid_hote = strtol(p, NULL, 10);
+}
+
+static void dormir(int secondes) {
+    if (arret_demande) return;
+    struct pollfd q = { tube[0], POLLIN, 0 };
+    if (tube[0] < 0) { sleep((unsigned)secondes); return; }
+    if (poll(&q, 1, secondes * 1000) > 0) {
+        char b[16];
+        while (read(tube[0], b, sizeof b) > 0) {}
+    }
+}
+
+static int hote_parti(void) { return pid_hote > 0 && (long)getppid() != pid_hote; }
+
+static double horloge_fine(void) {
+    struct timeval t;
+    gettimeofday(&t, NULL);
+    return (double)t.tv_sec + (double)t.tv_usec / 1e6;
+}
+#endif
+
+/* ---------------------------------------------------------------- */
+/* Le journal                                                       */
+/* ---------------------------------------------------------------- */
+
+/* Une ligne : « [15.03.2027 07:00:57] … », à l'heure du veilleur (celle de GRYM_HORLOGE dans les essais). */
+static void journal(time_t t, const char *format, ...) {
+    const struct tm *l = localtime(&t);
+    if (l) printf("[%02d.%02d.%04d %02d:%02d:%02d] ", l->tm_mday, l->tm_mon + 1, l->tm_year + 1900, l->tm_hour, l->tm_min,
+                  l->tm_sec);
+    va_list a;
+    va_start(a, format);
+    vprintf(format, a);
+    va_end(a);
+    putchar('\n');
+    fflush(stdout);
+}
+
+static time_t maintenant(void) {
+    time_t t;
+    char *erreur = NULL;
+    if (!echeances_maintenant(&t, &erreur)) { free(erreur); t = time(NULL); }   /* vérifiée au démarrage */
+    return t;
+}
+
+/* « 4,0 s » */
+static void duree_en_clair(double s, char texte[32]) {
+    snprintf(texte, 32, "%.1f s", s < 0 ? 0.0 : s);
+    char *point = strchr(texte, '.');
+    if (point) *point = ',';
+}
+
+/* ---------------------------------------------------------------- */
+/* Le programme, compilé une fois par échéance                      */
+/* ---------------------------------------------------------------- */
+
+typedef struct {
+    char *cle;          /* « chaque jour à 07:00 » */
+    char *phrase;       /* « chaque jour à 7:00 », pour le journal */
+    Echeance e;
+    unsigned char *octets;   /* son module compilé (compilateur_mode_echeance), sérialisé : une machine prend les blocs du
+                                module qu'elle exécute, chaque usage en relit donc une copie fraîche */
+    size_t taille;
+    const char *manque; /* ce que la console ne sait pas faire, ou NULL */
+    /* la base occupée */
+    time_t reessai;     /* pas avant ce moment ; 0 : tout de suite */
+    int delai;
+    time_t occupee_depuis;
+    int occupee_dite, heure_dite;
+    char *erreur_dite;  /* la dernière erreur dite, pour ne pas la répéter à chaque tour */
+} Veillee;
+
+typedef struct {
+    char *chemin;
+    char *contenu;      /* tel qu'il était lu : la relecture compare */
+    size_t taille;
+} Source;
+
+typedef struct {
+    Veillee *v;
+    size_t n;
+    Source *sources;
+    size_t nb_sources;
+} Version;
+
+static void version_liberer(Version *x) {
+    for (size_t k = 0; k < x->n; k++) {
+        free(x->v[k].cle);
+        free(x->v[k].phrase);
+        free(x->v[k].erreur_dite);
+        free(x->v[k].octets);
+    }
+    free(x->v);
+    for (size_t k = 0; k < x->nb_sources; k++) {
+        free(x->sources[k].chemin);
+        free(x->sources[k].contenu);
+    }
+    free(x->sources);
+    memset(x, 0, sizeof *x);
+}
+
+static int est_compact(const char *chemin) {
+    const size_t l = strlen(chemin);
+    return l > 6 && strcmp(chemin + l - 6, ".grymc") == 0;
+}
+
+static char *texte_erreur(const char *chemin, const Diagnostic *d) {
+    const char *f = d->fichier ? d->fichier : chemin;
+    return d->ligne ? grym_formater("%s:%d:%d : erreur : %s", f, d->ligne, d->colonne, d->message ? d->message : "")
+                    : grym_formater("%s : erreur : %s", f, d->message ? d->message : "");
+}
+
+/* Analyse puis compile la source ; cle : NULL (le programme) ou l'échéance. NULL et *erreur sinon. */
+static Module *compiler_source(const char *chemin, const char *source, size_t taille, const char *cle, Programme *garde,
+                               char **erreur) {
+    Portee *portee = portee_creer();
+    portee_fichier(portee, chemin);
+    Programme p;
+    Diagnostic d;
+    memset(&d, 0, sizeof d);
+    Module *m = NULL;
+    const int lu = est_compact(chemin) ? analyser_compact(source, taille, portee, &p, &d)
+                                       : analyser(source, taille, portee, 0, &p, &d);
+    if (lu) {
+        compilateur_mode_echeance(cle);
+        m = compiler(&p, &d);
+        compilateur_mode_echeance(NULL);
+        if (garde && m) *garde = p;
+        else programme_liberer(&p);
+    }
+    if (!m) *erreur = texte_erreur(chemin, &d);
+    diagnostic_liberer(&d);
+    portee_detruire(portee);
+    return m;
+}
+
+static void ajouter_source(Version *x, const char *chemin, char *contenu, size_t taille) {
+    Source *s = grym_allouer((x->nb_sources + 1) * sizeof *s);
+    if (x->nb_sources) memcpy(s, x->sources, x->nb_sources * sizeof *s);
+    free(x->sources);
+    x->sources = s;
+    s[x->nb_sources].chemin = grym_dupliquer(chemin);
+    s[x->nb_sources].contenu = contenu;
+    s[x->nb_sources].taille = taille;
+    x->nb_sources++;
+}
+
+/* Le programme et ses échéances : 1 et *x ; 0 et *erreur. */
+static int charger_version(const char *chemin, Version *x, char **erreur) {
+    memset(x, 0, sizeof *x);
+    size_t taille = 0;
+    char *source = chemin_lire(chemin, &taille);
+    if (!source) { *erreur = grym_formater("Impossible d'ouvrir « %s ».", chemin); return 0; }
+    Programme p;
+    memset(&p, 0, sizeof p);
+    Module *tout = compiler_source(chemin, source, taille, NULL, &p, erreur);
+    if (!tout) { free(source); return 0; }
+    char *copie = grym_allouer(taille + 1);
+    memcpy(copie, source, taille);
+    copie[taille] = 0;
+    ajouter_source(x, chemin, copie, taille);
+    for (size_t k = 0; k < p.nb_fichiers; k++) {   /* les fichiers utilisés (§ 21) : la relecture les surveille aussi */
+        if (!p.fichiers[k]) continue;
+        size_t t = 0;
+        char *c = chemin_lire(p.fichiers[k], &t);
+        ajouter_source(x, p.fichiers[k], c, c ? t : 0);
+    }
+    programme_liberer(&p);
+    size_t n = 0;
+    for (size_t k = 0; k < tout->nb; k++)
+        if (tout->blocs[k] && tout->blocs[k]->nom && !strncmp(tout->blocs[k]->nom, PREFIXE, sizeof PREFIXE - 1)) n++;
+    x->v = grym_allouer((n ? n : 1) * sizeof *x->v);
+    memset(x->v, 0, (n ? n : 1) * sizeof *x->v);
+    Machine *console = machine_creer();   /* l'interface de la console : ce qu'elle ne sait pas faire */
+    int ok = 1;
+    for (size_t k = 0; k < tout->nb && ok; k++) {
+        const Bloc *b = tout->blocs[k];
+        if (!b || !b->nom || strncmp(b->nom, PREFIXE, sizeof PREFIXE - 1) != 0) continue;
+        const char *cle = b->nom + sizeof PREFIXE - 1;
+        Veillee *v = &x->v[x->n];
+        if (!echeance_lire_cle(cle, &v->e)) continue;   /* une sorte qu'une version plus récente connaît */
+        Module *mod = compiler_source(chemin, source, taille, cle, NULL, erreur);
+        if (!mod) { ok = 0; break; }
+        v->cle = grym_dupliquer(cle);
+        v->phrase = echeance_phrase_de_cle(cle);
+        v->manque = machine_echeance_manque(console, mod, 0);
+        v->octets = module_serialiser(mod, &v->taille);
+        module_detruire(mod);
+        v->delai = PREMIER_ESSAI;
+        x->n++;
+    }
+    machine_detruire(console);
+    module_detruire(tout);
+    free(source);
+    if (!ok) { version_liberer(x); return 0; }
+    return 1;
+}
+
+/* Une source a-t-elle changé depuis la lecture ? */
+static int version_changee(const Version *x) {
+    for (size_t k = 0; k < x->nb_sources; k++) {
+        size_t t = 0;
+        char *c = chemin_lire(x->sources[k].chemin, &t);
+        const int pareil = (!c && !x->sources[k].contenu)
+                        || (c && x->sources[k].contenu && t == x->sources[k].taille && !memcmp(c, x->sources[k].contenu, t));
+        free(c);
+        if (!pareil) return 1;
+    }
+    return 0;
+}
+
+/* ---------------------------------------------------------------- */
+/* Un seul veilleur par base sur une machine                        */
+/* ---------------------------------------------------------------- */
+
+#ifdef _WIN32
+typedef HANDLE Verrou;
+#define VERROU_NUL INVALID_HANDLE_VALUE
+static wchar_t *large(const char *s) {
+    int n = MultiByteToWideChar(CP_UTF8, 0, s, -1, NULL, 0);
+    wchar_t *w = grym_allouer((size_t)(n > 0 ? n : 1) * sizeof *w);
+    if (n <= 0 || !MultiByteToWideChar(CP_UTF8, 0, s, -1, w, n)) w[0] = 0;
+    return w;
+}
+/* Ouvert en écriture sans partage d'écriture : un second veilleur ne peut pas l'ouvrir ; Windows le ferme à la fin du
+ * processus, même tué. */
+static Verrou verrouiller(const char *chemin, long *autre) {
+    wchar_t *w = large(chemin);
+    HANDLE h = CreateFileW(w, GENERIC_WRITE, FILE_SHARE_READ, NULL, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    free(w);
+    *autre = 0;
+    if (h == INVALID_HANDLE_VALUE) return VERROU_NUL;
+    char t[32];
+    DWORD ecrit = 0;
+    snprintf(t, sizeof t, "%lu\n", (unsigned long)GetCurrentProcessId());
+    SetEndOfFile(h);
+    WriteFile(h, t, (DWORD)strlen(t), &ecrit, NULL);
+    return h;
+}
+static void deverrouiller(Verrou v) { if (v != VERROU_NUL) CloseHandle(v); }
+#else
+typedef int Verrou;
+#define VERROU_NUL (-1)
+/* fcntl : le verrou tombe avec le processus, même tué ; un fichier à part, jamais la base (SQLite pose ses propres
+ * verrous fcntl sur elle, et en fermer un autre descripteur les ferait tomber). */
+static Verrou verrouiller(const char *chemin, long *autre) {
+    *autre = 0;
+    int f = open(chemin, O_RDWR | O_CREAT, 0644);
+    if (f < 0) return VERROU_NUL;
+    fcntl(f, F_SETFD, FD_CLOEXEC);
+    struct flock l;
+    memset(&l, 0, sizeof l);
+    l.l_type = F_WRLCK;
+    l.l_whence = SEEK_SET;
+    if (fcntl(f, F_SETLK, &l) != 0) {
+        if (fcntl(f, F_GETLK, &l) == 0 && l.l_type != F_UNLCK) *autre = (long)l.l_pid;
+        close(f);
+        return VERROU_NUL;
+    }
+    char t[32];
+    snprintf(t, sizeof t, "%ld\n", (long)getpid());
+    if (ftruncate(f, 0) == 0 && write(f, t, strlen(t)) < 0) { /* le numéro n'est qu'une indication */ }
+    return f;
+}
+static void deverrouiller(Verrou v) { if (v != VERROU_NUL) close(v); }
+#endif
+
+/* ---------------------------------------------------------------- */
+/* Le tour                                                          */
+/* ---------------------------------------------------------------- */
+
+typedef struct {
+    const char *programme, *base, *ecriture, *dossier;
+    int un_tour;
+} Veilleur;
+
+/* Une copie fraîche du module d'une échéance ; NULL (impossible : il a été écrit par ce même grym). */
+static Module *module_de(const Veillee *v) {
+    char *erreur = NULL;
+    Module *m = module_lire(v->octets, v->taille, &erreur);
+    free(erreur);
+    return m;
+}
+
+static Machine *machine_pour(const Veilleur *w) {
+    Machine *m = machine_creer();
+    if (w->dossier) machine_dossier(m, w->dossier);
+    machine_base(m, w->base);
+    if (w->ecriture) machine_dossier_ecriture(m, w->ecriture);
+    return m;
+}
+
+/* « « chaque jour à 7:00 » du 15.03.2027 à 7:00 » : dans texte, à libérer */
+static char *designer(const Veillee *v, const char *occurrence) {
+    Moment m;
+    char *quand = moment_lire(occurrence, &m) ? moment_en_clair(m) : grym_dupliquer(occurrence);
+    char *r = grym_formater("« %s » du %s", v->phrase, quand);
+    free(quand);
+    return r;
+}
+
+/* La base est occupée (ou l'occurrence n'a pas pu commencer) : dit une fois, réessayé plus tard. */
+static void occupee(const Veilleur *w, Veillee *v, time_t t, const char *occurrence, const char *pourquoi, int base_prise) {
+    char *qui = designer(v, occurrence);
+    if (!v->occupee_dite) {
+        if (base_prise)
+            journal(t, "%s : la base est occupée (%s) ; l'occurrence reste à jouer%s", qui, pourquoi,
+                    w->un_tour ? "." : ", le veilleur réessaie dans un instant.");
+        else
+            journal(t, "%s n'a pas pu commencer : %s L'occurrence reste à jouer%s", qui, pourquoi,
+                    w->un_tour ? "." : ", le veilleur réessaie dans un instant.");
+        v->occupee_dite = 1;
+        v->occupee_depuis = t;
+    } else if (!v->heure_dite && t - v->occupee_depuis >= UNE_HEURE) {
+        journal(t, "%s attend depuis une heure : %s Le veilleur réessaie encore.", qui, pourquoi);
+        v->heure_dite = 1;
+    }
+    free(qui);
+    v->reessai = t + v->delai;
+    v->delai = v->delai * 2 > SOMMEIL_MAX ? SOMMEIL_MAX : v->delai * 2;
+}
+
+static void libre(Veillee *v) {
+    v->occupee_dite = v->heure_dite = 0;
+    v->reessai = 0;
+    v->delai = PREMIER_ESSAI;
+}
+
+static void dire_erreur(Veillee *v, time_t t, const char *erreur) {
+    if (v->erreur_dite && !strcmp(v->erreur_dite, erreur)) return;
+    journal(t, "« %s » : %s Le veilleur réessaie au tour suivant.", v->phrase, erreur);
+    free(v->erreur_dite);
+    v->erreur_dite = grym_dupliquer(erreur);
+}
+
+static void jouer(const Veilleur *w, Veillee *v, const char *occurrence) {
+    Machine *m = machine_pour(w);
+    Chaine sortie = {0};
+    Diagnostic d;
+    Module *mod = module_de(v);
+    const double debut = horloge_fine();
+    int r = -2;
+    if (mod) r = machine_executer_echeance(m, mod, v->cle, occurrence, &sortie, &d);
+    else { memset(&d, 0, sizeof d); d.message = grym_dupliquer("Le module de l'échéance ne se relit pas."); }
+    const double duree = horloge_fine() - debut;
+    const int prise = machine_base_occupee(m);
+    machine_detruire(m);
+    module_detruire(mod);
+    const time_t t = maintenant();
+    char *qui = designer(v, occurrence), duree_texte[32];
+    duree_en_clair(duree, duree_texte);
+    if (r == 1) {
+        Moment o;
+        time_t joue = t;
+        if (moment_lire(occurrence, &o)) moment_instant(o, &joue);
+        if (t - joue >= EN_RETARD) journal(t, "%s : rattrapée, jouée en %s.", qui, duree_texte);
+        else journal(t, "%s : jouée en %s.", qui, duree_texte);
+    } else if (r == 0) {
+        journal(t, "%s : déjà faite ailleurs, rien à jouer.", qui);
+    } else if (r == -1) {
+        char *texte = echeance_texte_echec(v->cle, occurrence, d.message, d.fichier, d.ligne);
+        journal(t, "%s L'échec est écrit dans la base (en %s).", texte, duree_texte);
+        free(texte);
+    } else {
+        occupee(w, v, t, occurrence, d.message ? d.message : "raison inconnue.", prise);
+    }
+    if (r != -2) libre(v);
+    if (sortie.d && *sortie.d) {   /* ce que le bloc affiche (« Afficher », « Signaler ») : au journal, en retrait */
+        for (char *l = sortie.d; *l;) {
+            char *fin = strchr(l, '\n');
+            if (fin) *fin = 0;
+            printf("    %s\n", l);
+            if (!fin) break;
+            l = fin + 1;
+        }
+        fflush(stdout);
+    }
+    free(sortie.d);
+    if (r != 1 && r != 0) diagnostic_liberer(&d);
+    free(qui);
+}
+
+static void tour(Veilleur *w, Version *x) {
+    for (size_t k = 0; k < x->n && !arret_demande; k++) {
+        Veillee *v = &x->v[k];
+        if (v->manque) continue;
+        const time_t t = maintenant();
+        if (v->reessai && t < v->reessai) continue;
+        Machine *m = machine_pour(w);
+        Module *mod = module_de(v);
+        char occurrence[17] = "", *erreur = NULL;
+        const int r = mod ? machine_echeance_a_faire(m, mod, v->cle, t, occurrence, &erreur) : -1;
+        if (!mod) erreur = grym_dupliquer("Le module de l'échéance ne se relit pas.");
+        machine_detruire(m);
+        module_detruire(mod);
+        if (r == ECHEANCE_A_JOUER) jouer(w, v, occurrence);
+        else if (r == ECHEANCE_NAISSANCE || r == ECHEANCE_FAUSSEE) {
+            Moment o;
+            char *quand = moment_lire(occurrence, &o) ? moment_en_clair(o) : grym_dupliquer(occurrence);
+            if (r == ECHEANCE_NAISSANCE)
+                journal(t, "« %s » est neuve : l'occurrence du %s est notée faite, sans être jouée.", v->phrase, quand);
+            else
+                journal(t, "« %s » : sa marque était plus d'un jour dans l'avenir (une horloge réglée trop loin, puis "
+                           "corrigée) ; l'occurrence du %s est notée faite, sans être jouée.", v->phrase, quand);
+            free(quand);
+        } else if (r == -2) {
+            Moment o;
+            char derniere[17] = "";
+            if (echeance_derniere(&v->e, t, &o, NULL)) moment_iso(o, derniere);
+            occupee(w, v, t, derniere, erreur ? erreur : "raison inconnue.", 1);
+        } else if (r < 0) {
+            dire_erreur(v, t, erreur ? erreur : "raison inconnue.");
+            v->reessai = 0;
+        }
+        if (r >= 0 && r != ECHEANCE_A_JOUER) libre(v);
+        free(erreur);
+    }
+}
+
+/* Combien dormir : jusqu'à la prochaine occurrence d'une échéance que le veilleur joue, ou au prochain essai d'une base
+ * occupée ; une seconde au moins, SOMMEIL_MAX au plus. */
+static int sommeil(const Version *x) {
+    const time_t t = maintenant();
+    long s = SOMMEIL_MAX;
+    for (size_t k = 0; k < x->n; k++) {
+        const Veillee *v = &x->v[k];
+        if (v->manque) continue;
+        Moment o;
+        time_t joue;
+        if (echeance_prochaine(&v->e, t, &o, &joue) && (long)(joue - t) < s) s = (long)(joue - t);
+        if (v->reessai && (long)(v->reessai - t) < s) s = (long)(v->reessai - t);
+    }
+    return s < 1 ? 1 : (int)s;
+}
+
+static void dire_laissees(const Version *x, time_t t) {
+    for (size_t k = 0; k < x->n; k++)
+        if (x->v[k].manque)
+            journal(t, "« %s » attend l'application : %s. Le veilleur ne la joue pas ; l'application la rattrapera à son "
+                       "ouverture.", x->v[k].phrase, x->v[k].manque);
+}
+
+/* Le chemin de la base, comme grym lancer la situe (à côté du programme : factures.grym → factures.grymd), ou --base. */
+static char *base_du_programme(const char *programme) {
+    const size_t l = strlen(programme);
+    const size_t coupe = l > 6 && (!strcmp(programme + l - 6, ".grymc") || !strcmp(programme + l - 6, ".grymb")) ? l - 6
+                       : l > 5 && !strcmp(programme + l - 5, ".grym") ? l - 5 : l;
+    return grym_formater("%.*s.grymd", (int)coupe, programme);
+}
+
+int veilleur_veiller(const char *programme, const char *base, const char *ecriture, int un_tour) {
+    time_t t;
+    char *erreur = NULL;
+    if (!echeances_maintenant(&t, &erreur)) {
+        fprintf(stderr, "%s\n", erreur);
+        free(erreur);
+        return EXIT_FAILURE;
+    }
+    Version x;
+    if (!charger_version(programme, &x, &erreur)) {
+        fprintf(stderr, "%s\n", erreur);
+        free(erreur);
+        return EXIT_FAILURE;
+    }
+    /* une échéance donne le même résultat où qu'elle tourne : « le service à plusieurs postes » n'est pas le sien */
+#ifdef _WIN32
+    _putenv_s("GRYM_SESSION", "");
+#else
+    unsetenv("GRYM_SESSION");
+#endif
+    Veilleur w;
+    memset(&w, 0, sizeof w);
+    char *chemin_base = base ? grym_dupliquer(base) : base_du_programme(programme);
+    const char *barre = strrchr(programme, '/');
+    char *dossier = barre ? grym_formater("%.*s", (int)(barre - programme), programme) : NULL;
+    if (dossier && !*dossier) { free(dossier); dossier = grym_dupliquer("/"); }
+    w.programme = programme;
+    w.base = chemin_base;
+    w.ecriture = ecriture;
+    w.dossier = dossier;
+    w.un_tour = un_tour;
+    preparer_arret();
+    printf("Veilleur de « %s » : %lu échéance%s, base « %s ».%s\n", programme, (unsigned long)x.n, x.n > 1 ? "s" : "",
+           chemin_base, un_tour ? "" : " Ctrl+C pour arrêter.");
+    fflush(stdout);
+    char *chemin_verrou = grym_formater("%s-veilleur", chemin_base);
+    long autre = 0;
+    Verrou verrou = verrouiller(chemin_verrou, &autre);
+    if (verrou == VERROU_NUL) {
+        char pid[48] = "";
+        if (autre > 0) snprintf(pid, sizeof pid, " (processus %ld)", autre);
+        if (un_tour) {
+            printf("Un veilleur tourne déjà pour la base « %s »%s : ce tour n'a rien à faire.\n", chemin_base, pid);
+        } else {
+            printf("Un veilleur tourne déjà pour la base « %s »%s : celui-ci attend qu'il s'arrête pour prendre le relais.\n",
+                   chemin_base, pid);
+            fflush(stdout);
+            while (verrou == VERROU_NUL && !arret_demande && !hote_parti()) {
+                dormir(RELAIS);
+                if (!arret_demande) verrou = verrouiller(chemin_verrou, &autre);
+            }
+            if (verrou != VERROU_NUL) journal(maintenant(), "Le veilleur prend le relais.");
+        }
+    }
+    if (verrou != VERROU_NUL) {
+        dire_laissees(&x, maintenant());
+        while (!arret_demande) {
+            if (version_changee(&x)) {   /* relire : à un tour, avant de jouer */
+                Version y;
+                char *pb = NULL;
+                const time_t tr = maintenant();
+                if (charger_version(programme, &y, &pb)) {
+                    version_liberer(&x);
+                    x = y;
+                    journal(tr, "« %s » a changé : relu, %lu échéance%s.", programme, (unsigned long)x.n, x.n > 1 ? "s" : "");
+                    dire_laissees(&x, tr);
+                } else {
+                    journal(tr, "« %s » a changé mais ne se compile plus : %s Le veilleur garde la version d'avant.",
+                            programme, pb);
+                    free(pb);
+                    /* ne pas le redire à chaque tour : les sources lues deviennent celles du disque */
+                    for (size_t k = 0; k < x.nb_sources; k++) {
+                        size_t n = 0;
+                        free(x.sources[k].contenu);
+                        x.sources[k].contenu = chemin_lire(x.sources[k].chemin, &n);
+                        x.sources[k].taille = x.sources[k].contenu ? n : 0;
+                    }
+                }
+            }
+            tour(&w, &x);
+            if (un_tour || arret_demande) break;
+            if (hote_parti()) { journal(maintenant(), "L'hôte du veilleur s'est arrêté."); break; }
+            dormir(sommeil(&x));
+        }
+        if (!un_tour) journal(maintenant(), "Le veilleur s'arrête.");
+    }
+    deverrouiller(verrou);
+    free(chemin_verrou);
+    version_liberer(&x);
+    free(chemin_base);
+    free(dossier);
+    return EXIT_SUCCESS;
+}
+
+/* ---------------------------------------------------------------- */
+/* Le veilleur, fils d'un hôte                                      */
+/* ---------------------------------------------------------------- */
+
+#ifdef _WIN32
+/* Les arguments, cités selon les règles de la bibliothèque C de Microsoft (comme l'aiguilleur). */
+static void citer(Chaine *c, const char *x) {
+    chaine_ajouter(c, " \"");
+    size_t barres = 0;
+    for (const char *p = x; *p; p++) {
+        char u[2] = { *p, 0 };
+        if (*p == '\\') { barres++; chaine_ajouter(c, u); continue; }
+        if (*p == '"') { for (size_t k = 0; k <= barres; k++) chaine_ajouter(c, "\\"); }
+        barres = 0;
+        chaine_ajouter(c, u);
+    }
+    for (size_t k = 0; k < barres; k++) chaine_ajouter(c, "\\");
+    chaine_ajouter(c, "\"");
+}
+
+int veilleur_fils_lancer(VeilleurFils *v, const char *grym, const char *programme, const char *base, const char *ecriture) {
+    (void)grym;
+    memset(v, 0, sizeof *v);
+    wchar_t exe[4096];
+    const DWORD le = GetModuleFileNameW(NULL, exe, 4096);
+    if (le == 0 || le >= 4096) { fputs("Le veilleur ne part pas : le chemin de grym est introuvable.\n", stderr); return 0; }
+    SECURITY_ATTRIBUTES sa = { sizeof sa, NULL, TRUE };
+    HANDLE arret = CreateEventW(&sa, TRUE, FALSE, NULL), moi = NULL;
+    DuplicateHandle(GetCurrentProcess(), GetCurrentProcess(), GetCurrentProcess(), &moi, SYNCHRONIZE, TRUE, 0);
+    char valeur[32];
+    snprintf(valeur, sizeof valeur, "%llu", (unsigned long long)(uintptr_t)arret);
+    SetEnvironmentVariableA("GRYM_VEILLEUR_ARRET", valeur);
+    snprintf(valeur, sizeof valeur, "%llu", (unsigned long long)(uintptr_t)moi);
+    SetEnvironmentVariableA("GRYM_VEILLEUR_PARENT", valeur);
+    Chaine c = {0};
+    chaine_ajouter(&c, "grym");
+    citer(&c, "veiller");
+    citer(&c, programme);
+    if (base) { citer(&c, "--base"); citer(&c, base); }
+    if (ecriture) { citer(&c, "--ecriture"); citer(&c, ecriture); }
+    wchar_t *ligne = large(c.d);
+    free(c.d);
+    STARTUPINFOW si;
+    memset(&si, 0, sizeof si);
+    si.cb = sizeof si;
+    si.dwFlags = STARTF_USESTDHANDLES;
+    si.hStdOutput = GetStdHandle(STD_OUTPUT_HANDLE);
+    si.hStdError = GetStdHandle(STD_ERROR_HANDLE);
+    si.hStdInput = GetStdHandle(STD_INPUT_HANDLE);
+    PROCESS_INFORMATION pi;
+    memset(&pi, 0, sizeof pi);
+    const BOOL ok = CreateProcessW(exe, ligne, NULL, NULL, TRUE, CREATE_NO_WINDOW, NULL, NULL, &si, &pi);
+    free(ligne);
+    SetEnvironmentVariableA("GRYM_VEILLEUR_ARRET", NULL);
+    SetEnvironmentVariableA("GRYM_VEILLEUR_PARENT", NULL);
+    if (moi) CloseHandle(moi);   /* le fils a sa copie */
+    if (!ok) {
+        if (arret) CloseHandle(arret);
+        fputs("Le veilleur ne part pas (CreateProcessW).\n", stderr);
+        return 0;
+    }
+    CloseHandle(pi.hThread);
+    v->processus = pi.hProcess;
+    v->arret = arret;
+    return 1;
+}
+
+int veilleur_fils_termine(VeilleurFils *v, int *code) {
+    if (!v->processus || WaitForSingleObject(v->processus, 0) != WAIT_OBJECT_0) return 0;
+    DWORD c = 0;
+    *code = GetExitCodeProcess(v->processus, &c) ? (int)c : -1;
+    CloseHandle(v->processus);
+    if (v->arret) CloseHandle(v->arret);
+    v->processus = v->arret = NULL;
+    return 1;
+}
+
+void veilleur_fils_arreter(VeilleurFils *v) {
+    if (!v->processus) return;
+    if (v->arret) SetEvent(v->arret);
+    if (WaitForSingleObject(v->processus, 30000) != WAIT_OBJECT_0) {
+        TerminateProcess(v->processus, 1);
+        WaitForSingleObject(v->processus, 5000);
+    }
+    CloseHandle(v->processus);
+    if (v->arret) CloseHandle(v->arret);
+    v->processus = v->arret = NULL;
+}
+#else
+int veilleur_fils_lancer(VeilleurFils *v, const char *grym, const char *programme, const char *base, const char *ecriture) {
+    v->pid = 0;
+    char hote[32];
+    snprintf(hote, sizeof hote, "%ld", (long)getpid());
+    fflush(stdout);
+    const pid_t p = fork();
+    if (p < 0) { fputs("Le veilleur ne part pas : plus de processus disponible.\n", stderr); return 0; }
+    if (p == 0) {
+        /* rien de l'hôte ne passe au veilleur, sauf ses trois sorties : sa prise d'écoute resterait ouverte (et son port
+         * pris) tant que le veilleur vit */
+        long max = sysconf(_SC_OPEN_MAX);
+        for (long f = 3; f < (max > 0 && max < 4096 ? max : 4096); f++) close((int)f);
+        setenv("GRYM_VEILLEUR_PARENT", hote, 1);   /* s'il n'est plus notre père, l'hôte a disparu sans nous arrêter */
+        unsetenv("GRYM_SESSION");
+        signal(SIGPIPE, SIG_DFL);
+        const char *argv[10];
+        int n = 0;
+        argv[n++] = grym;
+        argv[n++] = "veiller";
+        argv[n++] = programme;
+        if (base) { argv[n++] = "--base"; argv[n++] = base; }
+        if (ecriture) { argv[n++] = "--ecriture"; argv[n++] = ecriture; }
+        argv[n] = NULL;
+        execvp(grym, (char *const *)argv);
+        _exit(127);
+    }
+    v->pid = (long)p;
+    return 1;
+}
+
+int veilleur_fils_termine(VeilleurFils *v, int *code) {
+    if (v->pid <= 0) return 0;
+    int etat = 0;
+    const pid_t r = waitpid((pid_t)v->pid, &etat, WNOHANG);
+    if (r == 0) return 0;
+    *code = r > 0 && WIFEXITED(etat) ? WEXITSTATUS(etat) : -1;   /* ramassé ailleurs (ECHILD) : inconnu */
+    v->pid = 0;
+    return 1;
+}
+
+void veilleur_fils_arreter(VeilleurFils *v) {
+    if (v->pid <= 0) return;
+    kill((pid_t)v->pid, SIGTERM);
+    int etat = 0;
+    for (int k = 0; k < 300; k++) {   /* 30 s : l'occurrence en cours finit */
+        const pid_t r = waitpid((pid_t)v->pid, &etat, WNOHANG);
+        if (r != 0) { v->pid = 0; return; }
+        struct timespec dixieme = { 0, 100000000L };
+        nanosleep(&dixieme, NULL);
+    }
+    kill((pid_t)v->pid, SIGKILL);
+    waitpid((pid_t)v->pid, &etat, 0);
+    v->pid = 0;
+}
+#endif

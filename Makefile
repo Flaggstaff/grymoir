@@ -43,8 +43,8 @@ $(MBEDTLS_A): $(MBEDTLS_OBJ)
 $(SQLITE_O): vendor/sqlite/sqlite3.c vendor/sqlite/sqlite3.h
 	$(CC) $(SQLITE_FLAGS) -c -o $@ vendor/sqlite/sqlite3.c
 
-grym: src/grym.c src/lsp.c src/serveur.c src/aiguilleur.c $(TLS) $(EXECUTION) $(ENTETES) src/lsp.h src/json.h src/serveur.h src/aiguilleur.h src/tls.h
-	$(CC) $(CFLAGS) $(CPPFLAGS) -isystem vendor/mbedtls/include -o $@ src/grym.c src/lsp.c src/serveur.c src/aiguilleur.c $(TLS) $(EXECUTION) $(RESEAU) -lm $(DL)
+grym: src/grym.c src/lsp.c src/serveur.c src/aiguilleur.c src/veilleur.c $(TLS) $(EXECUTION) $(ENTETES) src/lsp.h src/json.h src/serveur.h src/aiguilleur.h src/veilleur.h src/tls.h
+	$(CC) $(CFLAGS) $(CPPFLAGS) -isystem vendor/mbedtls/include -o $@ src/grym.c src/lsp.c src/serveur.c src/aiguilleur.c src/veilleur.c $(TLS) $(EXECUTION) $(RESEAU) -lm $(DL)
 
 outils/windows/grym-ressources.o: outils/windows/grym.rc outils/windows/grymoir.manifest
 	$(WINDRES) -I outils/windows -i outils/windows/grym.rc -o $@
@@ -117,6 +117,7 @@ test: grym grym-arbre test_lexeur test_analyseur test_machine test_imprimeur tes
 	sh tests/verifier
 	sh tests/echeances-liste
 	sh tests/echeances-jouees
+	sh tests/veilleur
 	sh tests/ecran-objet
 	sh tests/avertissements-types
 	sh tests/recherche-par-cle

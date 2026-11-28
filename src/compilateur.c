@@ -2400,6 +2400,10 @@ Module *compiler(const Programme *p, Diagnostic *diag) {
             c.echec = 1;
             diag->message = grym_formater("« %s » n'est pas une échéance du programme.", mode_echeance);
         } else {
+            /* « La base est chiffrée. » (2.37) : une marque du module, lue avant d'ouvrir la base ; sans elle, une échéance
+             * ouvrait une base chiffrée comme une base en clair, et en faisait naître une en clair (corrigé en 3.53) */
+            for (size_t k = 0; k < p->nb; k++)
+                if (p->phrases[k]->type == P_BASE_CHIFFREE) m->base_chiffree = 1;
             emettre(&c, I_ECHEANCE, 5, e->ligne, e->colonne);
             size_t vers_fin = bloc_emettre_saut(c.b, I_SAUTER_SI_FAUX, e->ligne, e->colonne);
             Noeud **garde = grym_allouer((p->nb ? p->nb : 1) * sizeof *garde);

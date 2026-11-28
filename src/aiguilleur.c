@@ -21,6 +21,7 @@
 #endif
 
 #include "aiguilleur.h"
+#include "veilleur.h"
 #include "empreinte.h"
 #include "texte.h"
 #include "tls.h"
@@ -135,6 +136,9 @@ typedef struct {
     size_t nb_hotes;
     Session s[MAX_SESSIONS];
     int inactivite;          /* en secondes */
+    int avec_veilleur;       /* le programme a des échéances : son veilleur (3.53) */
+    VeilleurFils veilleur;
+    time_t relance_veilleur; /* 0, ou quand le relancer */
 } Aiguilleur;
 
 static int hex_aleatoire(char *hex) {
@@ -489,8 +493,30 @@ static Session *session_de(Aiguilleur *a, const char *v, size_t n) {
     return NULL;
 }
 
-/* Recopie ce que les sessions écrivent (leurs messages, leurs erreurs) ; ferme les sessions terminées. */
-static void veiller(Aiguilleur *a) {
+/* Le veilleur du programme (3.53) : ramassé avant les sessions (POSIX : waitpid(-1) le prendrait sinon) ; mort en échec,
+ * relancé 30 s plus tard ; fini avec succès (plus rien à veiller, ou un autre veilleur tient la base), laissé tel quel. */
+static void surveiller_veilleur(Aiguilleur *a) {
+    if (!a->avec_veilleur) return;
+    int code = 0;
+    const time_t t = time(NULL);
+    if (veilleur_fils_termine(&a->veilleur, &code)) {
+        if (code == 0) a->avec_veilleur = 0;
+        else {
+            printf("Le veilleur s'est arrêté (code %d) : il repart dans 30 s.\n", code);
+            fflush(stdout);
+            a->relance_veilleur = t + 30;
+        }
+    }
+    if (a->relance_veilleur && t >= a->relance_veilleur) {
+        a->relance_veilleur = 0;
+        if (!veilleur_fils_lancer(&a->veilleur, a->grym, a->programme, a->base, a->ecriture)) a->relance_veilleur = t + 30;
+    }
+}
+
+/* Recopie ce que les sessions écrivent (leurs messages, leurs erreurs) ; ferme les sessions terminées. (« veiller »
+ * jusqu'à la 3.52 : renommée, le veilleur des échéances étant autre chose.) */
+static void surveiller_sessions(Aiguilleur *a) {
+    surveiller_veilleur(a);
     char b[4096];
 #ifdef _WIN32
     for (int k = 0; k < MAX_SESSIONS; k++) {
@@ -637,7 +663,7 @@ static void accueillir(Aiguilleur *a, int fd, uint32_t ip) {
              * reprise. Avant (28 novembre 2026), une place ne se libérait jamais : au 33e visiteur depuis le lancement,
              * 503 jusqu'au redémarrage, alors qu'un navigateur fermé perd son cookie et revient en nouveau visiteur. Le
              * visiteur délogé, s'il revient avec son ancien cookie, est renvoyé à l'adresse affichée. */
-            veiller(a);   /* les sessions qui viennent de finir */
+            surveiller_sessions(a);   /* les sessions qui viennent de finir */
             for (int k = 0; k < MAX_SESSIONS; k++)
                 if (a->s[k].pid == 0 && (!s || a->s[k].derniere < s->derniere)) s = &a->s[k];
             if (s) {
@@ -708,7 +734,8 @@ fin:
 }
 
 int aiguilleur_servir(const char *grym, const char *programme, int port, int navigateur, int inactivite,
-                      const char *reseau, const char *base, const char *ecriture, void (*ouvrir)(const char *adresse)) {
+                      const char *reseau, const char *base, const char *ecriture, void (*ouvrir)(const char *adresse),
+                      int avec_veilleur) {
     Aiguilleur a;
     memset(&a, 0, sizeof a);
     a.base = base;
@@ -807,6 +834,7 @@ int aiguilleur_servir(const char *grym, const char *programme, int port, int nav
     sigaction(SIGINT, &sa, NULL);
     sigaction(SIGTERM, &sa, NULL);
 #endif
+    if (avec_veilleur) a.avec_veilleur = veilleur_fils_lancer(&a.veilleur, grym, programme, base, ecriture);
     if (navigateur && ouvrir) ouvrir(adresse);
     while (!arreter) {
 #ifdef _WIN32
@@ -818,7 +846,7 @@ int aiguilleur_servir(const char *grym, const char *programme, int port, int nav
         const int r = poll(&q, 1, 1000);
         const int pret = r > 0 && (q.revents & POLLIN);
 #endif
-        veiller(&a);
+        surveiller_sessions(&a);
         if (pret) {
             struct sockaddr_in de;
 #ifdef _WIN32
@@ -832,7 +860,9 @@ int aiguilleur_servir(const char *grym, const char *programme, int port, int nav
         }
     }
     printf("Arrêt : les sessions se ferment.\n");
+    fflush(stdout);
     for (int k = 0; k < MAX_SESSIONS; k++) arreter_session(&a.s[k]);
+    veilleur_fils_arreter(&a.veilleur);
 #ifndef _WIN32
     while (waitpid(-1, NULL, WNOHANG) > 0) {}
 #endif

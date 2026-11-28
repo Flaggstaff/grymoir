@@ -294,10 +294,18 @@ int echeances_maintenant(time_t *t, char **erreur) {
         return 1;
     }
     Moment m;
-    if (!moment_lire(h, &m) || !moment_instant(m, &depart_horloge)) {
-        *erreur = grym_formater("GRYM_HORLOGE « %s » : une date et une heure locales, sous la forme « 2027-03-15T06:59 ».", h);
+    char minute[17];
+    /* 3.53 : les secondes aussi (« 2027-03-15T06:59:57 »), pour placer le veilleur juste avant une occurrence */
+    const size_t l = strlen(h);
+    const int avec_secondes = l == 19 && h[16] == ':' && h[17] >= '0' && h[17] <= '5' && h[18] >= '0' && h[18] <= '9';
+    const int secondes = avec_secondes ? (h[17] - '0') * 10 + (h[18] - '0') : 0;
+    snprintf(minute, sizeof minute, "%.16s", h);
+    if ((l != 16 && !avec_secondes) || !moment_lire(minute, &m) || !moment_instant(m, &depart_horloge)) {
+        *erreur = grym_formater("GRYM_HORLOGE « %s » : une date et une heure locales, sous la forme « 2027-03-15T06:59 » "
+                                "(ou « 2027-03-15T06:59:57 »).", h);
         return 0;
     }
+    depart_horloge += secondes;
     if (!fixee) {   /* au premier appel : l'horloge part de ce moment, puis avance avec le temps réel */
         depart_reel = time(NULL);
         fixee = 1;
