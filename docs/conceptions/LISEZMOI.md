@@ -1,0 +1,42 @@
+# Conceptions : huit chantiers (28 novembre 2026)
+
+Huit plans de chantier pour GrymoiR, écrits le 28 novembre 2026 après la campagne d'essais du cœur (grammaires 3.44 à
+3.49). Chacun suit le même plan : thèse, ce qui existe déjà, le langage, l'architecture, sécurité et compatibilité, les
+étapes livrables, les questions de logique, ce qui reste hors du chantier.
+
+**Ce sont des plans, pas des décisions.** Chaque fichier a été écrit par une IA qui a lu le code (le modèle est noté
+ci-dessous) ; seule la partie « langage » du premier a été relue en entier. Ce qu'un plan affirme sur le code se
+vérifie dans le dépôt, qui fait foi. La section 7 de chaque plan pose des questions de logique : aucune n'est tranchée
+tant que le mainteneur n'a pas répondu, sauf celles du chantier 1, notées plus bas. Une décision prise passe dans la
+charte et la grammaire par une révision numérotée ; elle ne vit pas ici.
+
+| # | Fichier | Chantier | Écrit par | État |
+|---|---------|----------|-----------|------|
+| 1 | `1-programme-qui-vit-seul.md` | Les échéances (`Chaque jour à 7:00 :`) et le dossier surveillé | Claude Opus | étape 1 sur 6 faite (grammaire 3.50, § 23) |
+| 2 | `2-recevoir-du-monde.md` | Une requête web entrante, le courriel entrant, l'agenda iCalendar | Claude Opus | plan |
+| 3 | `3-web-public.md` | `grym publier` (jalon W2) et servir derrière un serveur frontal | Claude Sonnet | plan |
+| 4 | `4-telephone.md` | Le navigateur du téléphone, puis la base emportée et rapportée | Claude Opus | plan |
+| 5 | `5-ecole-blocs.md` | L'éditeur par blocs, vue du texte, et le mode classe | Claude Opus | plan |
+| 6 | `6-donnees-des-autres.md` | Reprendre un ancien système ; l'entité extérieure | Claude Sonnet | plan |
+| 7 | `7-plusieurs-langues.md` | L'interface et les documents d'une application en plusieurs langues | Claude Sonnet | plan |
+| 8 | `8-catalogue.md` | Partager des bibliothèques et des modèles d'application | Claude Sonnet | plan |
+
+## Décisions prises pour le chantier 1 (Flaggstaff, 28 novembre 2026)
+
+- Une occurrence manquée (ordinateur éteint) se rattrape une fois au démarrage, même si plusieurs ont sauté.
+- Un échec sans personne devant l'écran : la transaction est annulée, l'échec va dans un journal de la base, et
+  l'application le montre à la prochaine ouverture.
+- Le bloc d'une échéance voit les déclarations et la base, jamais les variables du programme.
+- `aujourd'hui` reste le jour réel ; `la date prévue` et `l'heure prévue` donnent l'occurrence.
+- Un fichier arrivé reste en place ; la base s'en souvient.
+
+## Constats à vérifier d'abord, parce qu'ils touchent ce qui est déjà publié
+
+Lus dans le code par les auteurs des plans, pas encore reproduits par un essai :
+
+- plan 4, étape A1 : l'aiguilleur répond 403 à un marque-page rouvert avec un cookie encore valable, et ne libère
+  jamais les places de visiteurs (503 au 33e jusqu'au redémarrage) ;
+- plan 4, étape A2 : l'agenda et `large de N caractères` écrivent des attributs `style` que la politique de sécurité
+  de la page (`style-src 'self'`) doit faire ignorer par le navigateur ;
+- plan 3 : servi sur internet, le premier visiteur créerait le premier compte (grammaire, § 16.20) ;
+- plan 3 : `docs/web.md`, § 6.4, cite encore Argon2id alors que la décision du 16 octobre 2026 est PBKDF2.
