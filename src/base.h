@@ -147,6 +147,34 @@ int base_journaliser(Base *b, const char *entite, long objet, const char *design
                      const char *apres, const char *auteur, char **erreur);
 int base_journal(Base *b, const char *entite, long objet, size_t max, char ****lignes, size_t *n, char **erreur);
 
+/* Les échéances (3.52, grammaire § 23.6). Deux tables internes, nées au premier besoin dans la transaction en cours, comme
+ * grym_journal, sans changer BASE_FORMAT : une base qui n'a jamais joué d'échéance ne les reçoit jamais, et un grym qui
+ * ne les connaît pas les ignore (il ne lit que les tables « e … » et celles de grym qu'il connaît).
+ *   grym_echeance (cle TEXT PRIMARY KEY, faite TEXT NOT NULL, poste TEXT, issue TEXT) : la dernière occurrence faite de
+ *     chaque échéance (« 2027-03-15T07:00 », heure locale), et comment (« faite », « échouée », « née », « repartie ») ;
+ *   grym_echec (id INTEGER PRIMARY KEY AUTOINCREMENT, moment TEXT NOT NULL, cle TEXT, prevue TEXT, motif TEXT, sorte TEXT,
+ *     fichier TEXT, ligne INTEGER, montre INTEGER NOT NULL DEFAULT 0) : chaque échec, son moment réel en UTC (comme
+ *     grym_journal), et s'il a été montré.
+ * Les textes des occurrences se comparent comme des moments. */
+/* La dernière occurrence faite de cle : *faite (à libérer), NULL si la base ne la connaît pas ; sans rien créer. */
+int base_echeance_lire(Base *b, const char *cle, char **faite, char **erreur);
+/* Dans la transaction en cours : si la base n'a pas déjà fait cette occurrence ou une plus récente, elle est notée faite
+ * (*prise = 1) ; sinon rien (*prise = 0). La marque part ou s'annule avec ce que l'échéance écrit ensuite. */
+int base_echeance_prendre(Base *b, const char *cle, const char *occurrence, const char *poste, int *prise, char **erreur);
+/* Dans la transaction en cours : l'occurrence notée faite, sans condition (la naissance, l'horloge faussée). */
+int base_echeance_noter(Base *b, const char *cle, const char *occurrence, const char *issue, char **erreur);
+/* Dans la transaction en cours (la seconde, après l'annulation de celle de l'échéance) : seulement si la base n'a pas
+ * fait cette occurrence ou une plus récente entre-temps, elle est notée faite (« échouée ») et l'échec s'écrit
+ * (*ecrit = 1) ; sinon rien (*ecrit = 0). */
+int base_echeance_echec(Base *b, const char *cle, const char *occurrence, const char *motif, const char *sorte,
+                        const char *fichier, long ligne, const char *poste, int *ecrit, char **erreur);
+/* Les échecs pas encore montrés, du plus ancien au plus récent : pour chacun, six textes (identifiant, clé, occurrence,
+ * motif, fichier, ligne ; NULL pour une valeur absente). Sans table, aucun ; rien ne se crée. */
+int base_echecs_a_montrer(Base *b, char ****lignes, size_t *n, char **erreur);
+/* Dans la transaction en cours : les échecs jusqu'à l'identifiant jusqua sont montrés. Ce changement ne compte pas comme
+ * une écriture des entités (les règles ne se revérifient pas pour lui). */
+int base_echecs_montres(Base *b, long jusqua, char **erreur);
+
 /* Deux textes dans l'ordre de la base, celui de « par nom » : le dictionnaire, sans accents ni casse, puis les octets
  * (collation GRYM_TEXTE) ; −1, 0, 1. Le tri des listes l'emploie (grammaire, § 13.12). */
 int base_comparer_textes(const char *a, const char *b);

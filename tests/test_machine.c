@@ -7,6 +7,7 @@
 #include "coffre.h"
 #include "base.h"
 #include "date.h"
+#include "echeances.h"
 #include "imprimeur.h"
 #include "sqlite3.h"
 #include "texte.h"
@@ -1648,6 +1649,349 @@ static void essais_echeances(void) {
          "ERREUR 3:15 « secondes » ou « minutes » attendu : « Toutes les 10 secondes dans l'écran … : ».");
     PROG("Toutes les 10 secondes dans l'écran de veille :\n    Afficher 1.\n",
          "ERREUR 1:37 Écran « de veille » inconnu : déclare-le avant, avec « L'écran de veille montre : ».");
+}
+
+/* Les échéances, étape 3 (3.52, § 23.6) : une occurrence jouée, une fois, dans un scénario ; « On est le … à … »,
+ * « On attend jusqu'au … », « On rallume l'ordinateur le … », « On voit l'échec « … » ». */
+#define RAPPEL_E \
+    "Un rappel, conservé, a : un texte (texte), une date (date), une heure (heure), un constat (date), un moment (heure).\n" \
+    "Chaque jour à 7:00 :\n" \
+    "    Le r vaut un nouveau rappel :\n" \
+    "        Le texte vaut « matin ».\n" \
+    "        La date vaut la date prévue.\n" \
+    "        L'heure vaut l'heure prévue.\n" \
+    "        Le constat vaut aujourd'hui.\n" \
+    "        Le moment vaut maintenant.\n" \
+    "    Conserver le r.\n" \
+    "Pour montrer :\n" \
+    "    Pour chaque rappel conservé :\n" \
+    "        Afficher la date du rappel puis l'heure du rappel puis le constat du rappel puis le moment du rappel.\n"
+#define ECHEC_E \
+    "Un rappel, conservé, a : un texte (texte).\n" \
+    "Chaque jour à 7:00 :\n" \
+    "    Le r vaut un nouveau rappel :\n" \
+    "        Le texte vaut « matin ».\n" \
+    "    Conserver le r.\n" \
+    "    Afficher 1 ÷ 0.\n"
+static void essais_echeances_jouees(void) {
+    /* « On est le … à … » fixe aussi l'heure ; sans « à », rien ne change (3.21) */
+    SCENARIO("Scénario « s » :\n    On est le 15.03.2027 à 6:00.\n    Afficher aujourd'hui puis maintenant.\n", 1, "15.03.2027 06:00");
+    SCENARIO("Scénario « s » :\n    On est le (15.03.2027 + 1 jour) à (06:00 + 90 minutes).\n    Afficher aujourd'hui puis maintenant.\n",
+             1, "16.03.2027 07:30");
+    SCENARIO("Scénario « s » :\n    On est le 15.03.2027 à « six heures ».\n", 1,
+             "ERREUR 2:5 « On est le … à … » attend une heure : « On est le 15.03.2027 à 6:00. »");
+    /* une occurrence jouée à son heure, puis pas rejouée ; « la date prévue » et « aujourd'hui » coïncident */
+    SCENARIO(RAPPEL_E "Scénario « à son heure » :\n    On est le 15.03.2027 à 6:00.\n"
+             "    On attend jusqu'au 15.03.2027 à 6:59.\n    Vérifier que le nombre de rappels conservés = 0.\n"
+             "    On attend jusqu'au 15.03.2027 à 7:05.\n    Vérifier que le nombre de rappels conservés = 1.\n"
+             "    On attend jusqu'au 15.03.2027 à 9:00.\n    Vérifier que le nombre de rappels conservés = 1.\n"
+             "    Afficher aujourd'hui puis maintenant.\n    Montrer.\n", 1,
+             "15.03.2027 09:00\n15.03.2027 07:00 15.03.2027 07:00");
+    /* l'ordinateur éteint du 04 au 15 : dix occurrences sautées, une seule jouée, la dernière ; « la date prévue » ≠
+     * « aujourd'hui » */
+    SCENARIO(RAPPEL_E "Scénario « rallumé » :\n    On est le 04.03.2027 à 8:00.\n"
+             "    On rallume l'ordinateur le 15.03.2027 à 6:30.\n    Vérifier que le nombre de rappels conservés = 1.\n"
+             "    Montrer.\n    Afficher aujourd'hui puis maintenant.\n"
+             "    On attend jusqu'au 15.03.2027 à 7:00.\n    Vérifier que le nombre de rappels conservés = 2.\n", 1,
+             "14.03.2027 07:00 15.03.2027 06:30\n15.03.2027 06:30");
+    /* la naissance : une occurrence passée avant le moment du scénario n'est pas rattrapée */
+    SCENARIO(RAPPEL_E "Scénario « naissance » :\n    On est le 15.03.2027 à 7:30.\n"
+             "    On attend jusqu'au 15.03.2027 à 8:00.\n    On rallume l'ordinateur le 15.03.2027 à 9:00.\n"
+             "    Vérifier que le nombre de rappels conservés = 0.\n    On attend jusqu'au 16.03.2027 à 7:00.\n"
+             "    Vérifier que le nombre de rappels conservés = 1.\n    Afficher « né ».\n", 1, "né");
+    /* « On attend » part d'un moment connu, et le temps ne recule pas */
+    SCENARIO(RAPPEL_E "Scénario « s » :\n    On attend jusqu'au 15.03.2027 à 7:05.\n", 1,
+             "ERREUR 14:5 « On attend » part d'un moment connu : écris d'abord « On est le 15.03.2027 à 6:00. ».");
+    SCENARIO(RAPPEL_E "Scénario « s » :\n    On est le 15.03.2027.\n    On rallume l'ordinateur le 16.03.2027 à 9:00.\n", 1,
+             "ERREUR 15:5 « On rallume l'ordinateur » part d'un moment connu : écris d'abord « On est le 15.03.2027 à 6:00. ».");
+    SCENARIO(RAPPEL_E "Scénario « s » :\n    On est le 15.03.2027 à 6:00.\n    On attend jusqu'au 14.03.2027 à 7:05.\n", 1,
+             "ERREUR 15:5 Le 14.03.2027 à 7:05 est avant le moment du scénario, le 15.03.2027 à 6:00 : le temps ne recule pas.");
+    SCENARIO(RAPPEL_E "Scénario « s » :\n    On est le 15.03.2027 à 6:00.\n    On attend jusqu'au 16.03.2027 à « midi ».\n", 1,
+             "ERREUR 15:5 « On attend jusqu'au … à … » attend une date et une heure : « On attend jusqu'au 15.03.2027 à 7:05. »");
+    /* plusieurs échéances, dans l'ordre du temps ; au même instant, dans l'ordre du programme */
+    SCENARIO("Une trace, conservée, a : un mot (texte), un numéro (nombre entier), une heure (heure).\n"
+             "Pour tracer un texte :\n    La t vaut une nouvelle trace :\n        Le mot vaut texte.\n"
+             "        Le numéro vaut le nombre de traces conservées + 1.\n        L'heure vaut maintenant.\n    Conserver la t.\n"
+             "Chaque heure :\n    Tracer « heure ».\nToutes les 30 minutes :\n    Tracer « demi ».\nChaque jour à 7:15 :\n    Tracer « jour ».\n"
+             "Scénario « ordre » :\n    On est le 15.03.2027 à 6:50.\n    On attend jusqu'au 15.03.2027 à 8:00.\n"
+             "    Pour chaque trace conservée, par numéro :\n        Afficher le numéro de la trace puis le mot de la trace puis l'heure de la trace.\n",
+             1, "1 heure 07:00\n2 demi 07:00\n3 jour 07:15\n4 demi 07:30\n5 heure 08:00\n6 demi 08:00");
+    /* un échec annule tout ce que le bloc a écrit, laisse sa trace, consomme l'occurrence : rien ne boucle */
+    SCENARIO(ECHEC_E "Scénario « échec attendu » :\n    On est le 15.03.2027 à 6:00.\n    On attend jusqu'au 15.03.2027 à 7:05.\n"
+             "    On voit l'échec « Division par zéro ».\n    Vérifier que le nombre de rappels conservés = 0.\n"
+             "    On attend jusqu'au 15.03.2027 à 23:00.\n    On rallume l'ordinateur le 20.03.2027 à 9:00.\n"
+             "    On voit l'échec « zéro ».\n    Vérifier que le nombre de rappels conservés = 0.\n    Afficher « deux échecs, pas plus ».\n",
+             1, "deux échecs, pas plus");
+    SCENARIO(ECHEC_E "Scénario « échec imprévu » :\n    On est le 15.03.2027 à 6:00.\n    On attend jusqu'au 15.03.2027 à 7:05.\n"
+             "    Afficher « jamais ».\n", 1,
+             "ERREUR 9:5 L'échéance « chaque jour à 7:00 » du 15.03.2027 à 7:00 a échoué : Division par zéro (ligne 6). "
+             "Rien n'a été écrit. Un échec attendu s'écrit « On voit l'échec « … ». », juste après.");
+    SCENARIO(ECHEC_E "Scénario « échec qui ne vient pas » :\n    On est le 15.03.2027 à 7:30.\n    On attend jusqu'au 15.03.2027 à 8:00.\n"
+             "    On voit l'échec « zéro ».\n", 1, "ERREUR 10:5 Aucune échéance n'a échoué : « zéro » était attendu.");
+    SCENARIO(ECHEC_E "Scénario « autre échec » :\n    On est le 15.03.2027 à 6:00.\n    On attend jusqu'au 15.03.2027 à 7:05.\n"
+             "    On voit l'échec « Calendly ».\n", 1,
+             "ERREUR 10:5 L'échéance « chaque jour à 7:00 » a échoué avec « Division par zéro. », pas « Calendly ».");
+    SCENARIO(ECHEC_E "Scénario « trois jours » :\n    On est le 15.03.2027 à 6:00.\n    On attend jusqu'au 17.03.2027 à 7:05.\n"
+             "    On voit l'échec « zéro ».\n    On voit l'échec « zéro ».\n    Afficher « un de trop ».\n", 1,
+             "ERREUR 11:5 L'échéance « chaque jour à 7:00 » du 17.03.2027 à 7:00 a échoué : Division par zéro (ligne 6). "
+             "Rien n'a été écrit. Un échec attendu s'écrit « On voit l'échec « … ». », juste après.");
+    /* les règles se vérifient à la fin du bloc : celle qui est violée annule son échéance seule */
+    SCENARIO("Un rappel, conservé, a : un texte (texte).\n"
+             "Chaque rappel conservé vérifie : le texte du rappel ≠ « interdit », sinon « Texte interdit. ».\n"
+             "Chaque jour à 7:00 :\n    Le r vaut un nouveau rappel :\n        Le texte vaut « interdit ».\n    Conserver le r.\n"
+             "Toutes les 30 minutes :\n    Le r vaut un nouveau rappel :\n        Le texte vaut « permis ».\n    Conserver le r.\n"
+             "Scénario « règle » :\n    On est le 15.03.2027 à 6:50.\n    On attend jusqu'au 15.03.2027 à 7:10.\n"
+             "    On voit l'échec « Texte interdit ».\n    Vérifier que le nombre de rappels conservés = 1.\n    Afficher « la règle a tenu ».\n",
+             1, "la règle a tenu");
+    /* une action appelée par l'échéance qui ouvre un écran : personne n'est là */
+    SCENARIO("L'écran x montre :\n    un bouton « OK ».\nQuand on clique sur « OK » dans l'écran x :\n    Fermer l'écran.\nPour regarder :\n    Ouvrir l'écran x.\nChaque jour à 7:00 :\n    Regarder.\n"
+             "Scénario « personne » :\n    On est le 15.03.2027 à 6:00.\n    On attend jusqu'au 15.03.2027 à 7:05.\n"
+             "    On voit l'échec « ne se fait pas dans une échéance ».\n    Afficher « refusé ».\n",
+             1, "refusé");
+    /* mille occurrences au plus par geste */
+    SCENARIO("Un tic, conservé, a : une heure (heure).\nToutes les minutes :\n    Le t vaut un nouveau tic :\n        L'heure vaut l'heure prévue.\n"
+             "    Conserver le t.\nScénario « mille » :\n    On est le 15.03.2027 à 0:00.\n    On attend jusqu'au 15.03.2027 à 16:40.\n"
+             "    Afficher le nombre de tics conservés.\n", 1, "1000");
+    SCENARIO("Toutes les minutes :\n    Afficher 1.\nScénario « trop » :\n    On est le 15.03.2027 à 0:00.\n"
+             "    On attend jusqu'au 17.03.2027 à 0:00.\n", 1,
+             "ERREUR 5:5 Ce temps ferait jouer 2'880 occurrences : un scénario en joue 1'000 au plus.");
+    /* sans échéance, « On attend » avance l'horloge du scénario, et rien d'autre */
+    SCENARIO("Scénario « s » :\n    On est le 15.03.2027 à 6:00.\n    On attend jusqu'au 16.03.2027 à 7:05.\n"
+             "    Afficher aujourd'hui puis maintenant.\n", 1, "16.03.2027 07:05");
+    /* hors d'un scénario, les gestes sont refusés */
+    PROG("On attend jusqu'au 15.03.2027 à 7:05.", "ERREUR 1:1 Un geste (« On clique sur … ») s'écrit dans un scénario (§ 9.7).");
+    PROG("On rallume l'ordinateur le 15.03.2027 à 7:05.", "ERREUR 1:1 Un geste (« On clique sur … ») s'écrit dans un scénario (§ 9.7).");
+    PROG("On voit l'échec « zéro ».", "ERREUR 1:1 Un geste (« On clique sur … ») s'écrit dans un scénario (§ 9.7).");
+    compilateur_mode_scenario(1);
+    PROG("Scénario « s » :\n    On attend jusqu'au 15.03.2027.\n", "ERREUR 2:34 « à 7:05 » attendu : l'heure où l'attente s'arrête.");
+    PROG("Scénario « s » :\n    On attend le 15.03.2027 à 7:05.\n",
+         "ERREUR 2:15 « On attend jusqu'au 15.03.2027 à 7:05. » attendu : le jour et l'heure où l'attente s'arrête.");
+    PROG("Scénario « s » :\n    On rallume le 15.03.2027 à 7:05.\n",
+         "ERREUR 2:16 « On rallume l'ordinateur le 19.03.2027 à 9:00. » attendu : le jour et l'heure où il se rallume.");
+    PROG("Scénario « s » :\n    On voit l'échec.\n", "ERREUR 2:20 « On voit l'échec « … ». » attendu : le texte que l'échec doit contenir.");
+    compilateur_mode_scenario(0);
+}
+
+/* Un texte lu directement dans une base : les colonnes de chaque ligne, séparées par « | », les lignes par « ; ».
+ * À libérer. */
+static char *sql_texte(const char *chemin, const char *sql) {
+    sqlite3 *db = NULL;
+    sqlite3_stmt *st = NULL;
+    Chaine c = {0};
+    chaine_ajouter(&c, "");
+    if (sqlite3_open_v2(chemin, &db, SQLITE_OPEN_READONLY, NULL) == SQLITE_OK && sqlite3_prepare_v2(db, sql, -1, &st, NULL) == SQLITE_OK) {
+        int premiere = 1;
+        while (sqlite3_step(st) == SQLITE_ROW) {
+            if (!premiere) chaine_ajouter(&c, ";");
+            premiere = 0;
+            for (int k = 0; k < sqlite3_column_count(st); k++) {
+                const unsigned char *t = sqlite3_column_text(st, k);
+                if (k) chaine_ajouter(&c, "|");
+                chaine_ajouter(&c, t ? (const char *)t : "∅");
+            }
+        }
+    }
+    sqlite3_finalize(st);
+    sqlite3_close(db);
+    return chaine_rendre(&c);
+}
+#define SQL_TEXTE(chemin, sql, att) do { \
+        total++; \
+        char *r_ = sql_texte(chemin, sql); \
+        if (strcmp(r_, att) != 0) signaler(__LINE__, sql, att, r_); \
+        free(r_); \
+    } while (0)
+
+/* Une échéance jouée sur une base réelle (machine_executer_echeance, 3.52) : rend « jouée », « déjà faite »,
+ * « échouée : motif » ou « pas commencée : motif ». */
+static char *jouer_echeance(const char *base, const char *src, const char *cle, const char *occurrence) {
+    Programme p;
+    Diagnostic d;
+    Portee *portee = portee_creer();
+    if (!analyser(src, strlen(src), portee, 0, &p, &d)) {
+        char *x = grym_formater("ERREUR %d:%d %s", d.ligne, d.colonne, d.message);
+        diagnostic_liberer(&d);
+        portee_detruire(portee);
+        return x;
+    }
+    compilateur_mode_echeance(cle);
+    Module *mod = compiler(&p, &d);
+    compilateur_mode_echeance(NULL);
+    programme_liberer(&p);
+    portee_detruire(portee);
+    if (!mod) {
+        char *x = grym_formater("ERREUR %d:%d %s", d.ligne, d.colonne, d.message);
+        diagnostic_liberer(&d);
+        return x;
+    }
+    Machine *m = machine_creer();
+    machine_base(m, base);
+    Chaine s = {0};
+    const int r = machine_executer_echeance(m, mod, cle, occurrence, &s, &d);
+    free(chaine_rendre(&s));
+    char *x = r == 1 ? grym_dupliquer("jouée") : r == 0 ? grym_dupliquer("déjà faite")
+            : grym_formater("%s : %s", r == -1 ? "échouée" : "pas commencée", d.message ? d.message : "");
+    if (r < 0) diagnostic_liberer(&d);
+    machine_detruire(m);
+    module_detruire(mod);
+    return x;
+}
+#define JOUER(base, src, cle, occ, att) do { \
+        total++; \
+        char *r_ = jouer_echeance(base, src, cle, occ); \
+        if (strcmp(r_, att) != 0) signaler(__LINE__, src, att, r_); \
+        free(r_); \
+    } while (0)
+
+/* Ce qu'il y a à jouer à ce moment (machine_echeance_due, 3.52) : « due 2027-03-16T07:00 » ou « rien ». */
+static char *echeance_due(const char *base, const char *src, const char *cle, const char *moment) {
+    Programme p;
+    Diagnostic d;
+    Portee *portee = portee_creer();
+    if (!analyser(src, strlen(src), portee, 0, &p, &d)) { diagnostic_liberer(&d); portee_detruire(portee); return grym_dupliquer("analyse"); }
+    compilateur_mode_echeance(cle);
+    Module *mod = compiler(&p, &d);
+    compilateur_mode_echeance(NULL);
+    programme_liberer(&p);
+    portee_detruire(portee);
+    if (!mod) { diagnostic_liberer(&d); return grym_dupliquer("compilation"); }
+    Moment mo;
+    time_t t = 0;
+    if (!moment_lire(moment, &mo) || !moment_instant(mo, &t)) { module_detruire(mod); return grym_dupliquer("moment"); }
+    Machine *m = machine_creer();
+    machine_base(m, base);
+    char occ[17] = "", *erreur = NULL;
+    const int r = machine_echeance_due(m, mod, cle, t, occ, &erreur);
+    char *x = r == 1 ? grym_formater("due %s", occ) : r == 0 ? grym_dupliquer("rien") : grym_formater("erreur : %s", erreur ? erreur : "");
+    free(erreur);
+    machine_detruire(m);
+    module_detruire(mod);
+    return x;
+}
+#define DUE(base, src, cle, moment, att) do { \
+        total++; \
+        char *r_ = echeance_due(base, src, cle, moment); \
+        if (strcmp(r_, att) != 0) signaler(__LINE__, src, att, r_); \
+        free(r_); \
+    } while (0)
+
+/* Les échecs montrés à l'ouverture (3.52) : chaque texte, suivi d'un saut de ligne. */
+static void noter_echec(void *contexte, const char *texte) {
+    chaine_ajouter(contexte, texte);
+    chaine_ajouter(contexte, "\n");
+}
+static char *lancer_et_montrer(const char *chemin, const char *src) {
+    Portee *p = portee_creer();
+    Machine *m = machine_creer();
+    machine_base(m, chemin);
+    Chaine vus = {0};
+    chaine_ajouter(&vus, "");
+    machine_montrer_echecs(m, noter_echec, &vus);
+    char *r = executer_source(p, m, src, 0);
+    machine_detruire(m);
+    portee_detruire(p);
+    char *x = grym_formater("[%s]%s", vus.d, r);
+    free(vus.d);
+    free(r);
+    return x;
+}
+#define MONTRER(chemin, src, att) do { \
+        total++; \
+        char *r_ = lancer_et_montrer(chemin, src); \
+        if (strcmp(r_, att) != 0) signaler(__LINE__, src, att, r_); \
+        free(r_); \
+    } while (0)
+
+/* Les échéances sur une base réelle (3.52) : la marque « faite » dans la transaction de l'action, l'échec dans une
+ * seconde transaction, la naissance, le rattrapage unique, les échecs montrés une fois ; et un programme sans échéance
+ * qui ne reçoit aucune table nouvelle. */
+static void essais_echeances_base(void) {
+    const char *b = "_essai_echeances.grymd";
+    remove(b);
+    const char *src =
+        "Un rappel, conservé, a : un texte (texte), une date (date), une heure (heure).\n"
+        "Chaque jour à 7:00 :\n    Le r vaut un nouveau rappel :\n        Le texte vaut « matin ».\n"
+        "        La date vaut la date prévue.\n        L'heure vaut l'heure prévue.\n    Conserver le r.\n"
+        "Toutes les 15 minutes :\n    Le r vaut un nouveau rappel :\n        Le texte vaut « quart ».\n        La date vaut aujourd'hui.\n"
+        "        L'heure vaut maintenant.\n    Conserver le r.\n"
+        "    Si le nombre de rappels conservés > 0, afficher 1 ÷ 0.\n"
+        "Afficher « jamais ».\n";
+    const char *jour = "chaque jour à 07:00", *quart = "toutes les 15 minutes";
+    JOUER(b, src, jour, "2027-03-15T07:00", "jouée");
+    SQL_TEXTE(b, "SELECT \"c texte\", \"c date\", \"c heure\" FROM \"e rappel\"", "matin|2027-03-15|07:00");
+    SQL_TEXTE(b, "SELECT cle, faite, issue FROM grym_echeance", "chaque jour à 07:00|2027-03-15T07:00|faite");
+    JOUER(b, src, jour, "2027-03-15T07:00", "déjà faite");   /* une seule fois */
+    JOUER(b, src, jour, "2027-03-14T07:00", "déjà faite");   /* ni une plus ancienne */
+    SQL_TEXTE(b, "SELECT count(*) FROM \"e rappel\"", "1");
+    /* l'échec : rien de ce que le bloc a écrit ne reste ; la marque et la trace, par une seconde transaction */
+    JOUER(b, src, quart, "2027-03-15T07:15", "échouée : Division par zéro.");
+    SQL_TEXTE(b, "SELECT count(*) FROM \"e rappel\"", "1");
+    SQL_TEXTE(b, "SELECT cle, faite, issue FROM grym_echeance ORDER BY cle",
+              "chaque jour à 07:00|2027-03-15T07:00|faite;toutes les 15 minutes|2027-03-15T07:15|échouée");
+    SQL_TEXTE(b, "SELECT id, cle, prevue, motif, sorte, fichier, ligne, montre, length(moment) FROM grym_echec",
+              "1|toutes les 15 minutes|2027-03-15T07:15|Division par zéro.|division|∅|14|0|20");
+    JOUER(b, src, quart, "2027-03-15T07:15", "déjà faite");   /* consommée : elle ne se retente pas */
+    SQL_TEXTE(b, "SELECT count(*) FROM grym_echec", "1");
+    JOUER(b, src, "chaque jour à 08:00", "2027-03-15T08:00", "ERREUR 0:0 « chaque jour à 08:00 » n'est pas une échéance du programme.");
+    /* les échecs non vus, montrés une fois à l'ouverture, avant ce que le programme affiche */
+    const char *lecteur = "Un rappel, conservé, a : un texte (texte), une date (date), une heure (heure).\n"
+                          "Afficher le nombre de rappels conservés.\n";
+    MONTRER(b, lecteur, "[L'échéance « toutes les 15 minutes » du 15.03.2027 à 7:15 a échoué : Division par zéro (ligne 14). "
+                        "Rien n'a été écrit.\n]1");
+    MONTRER(b, lecteur, "[]1");
+    SQL_TEXTE(b, "SELECT montre FROM grym_echec", "1");
+    /* une exécution qui échoue ne les marque pas vus : ils se montreront encore */
+    JOUER(b, src, quart, "2027-03-15T07:30", "échouée : Division par zéro.");
+    MONTRER(b, "Un rappel, conservé, a : un texte (texte), une date (date), une heure (heure).\nAfficher 1 ÷ 0.\n",
+            "[L'échéance « toutes les 15 minutes » du 15.03.2027 à 7:30 a échoué : Division par zéro (ligne 14). "
+            "Rien n'a été écrit.\n]ERREUR 2:12 Division par zéro.");
+    MONTRER(b, lecteur, "[L'échéance « toutes les 15 minutes » du 15.03.2027 à 7:30 a échoué : Division par zéro (ligne 14). "
+                        "Rien n'a été écrit.\n]1");
+    MONTRER(b, lecteur, "[]1");
+    remove(b);
+
+    /* la naissance : la dernière occurrence passée notée faite, sans la jouer ; puis le rattrapage d'une seule */
+    DUE(b, src, jour, "2027-03-15T07:30", "rien");
+    SQL_TEXTE(b, "SELECT cle, faite, issue FROM grym_echeance", "chaque jour à 07:00|2027-03-15T07:00|née");
+    SQL_TEXTE(b, "SELECT count(*) FROM sqlite_master WHERE name = 'e rappel'", "0");   /* rien n'a été joué */
+    DUE(b, src, jour, "2027-03-15T23:59", "rien");
+    DUE(b, src, jour, "2027-03-16T07:00", "due 2027-03-16T07:00");
+    DUE(b, src, jour, "2027-03-25T09:00", "due 2027-03-25T07:00");   /* dix matins manqués : le dernier seulement */
+    JOUER(b, src, jour, "2027-03-25T07:00", "jouée");
+    DUE(b, src, jour, "2027-03-25T09:00", "rien");
+    SQL_TEXTE(b, "SELECT \"c date\" FROM \"e rappel\"", "2027-03-25");
+    /* l'horloge faussée : une marque plus d'un jour dans l'avenir ne bloque pas tout jusque-là */
+    sql_direct(b, "UPDATE grym_echeance SET faite = '2030-01-01T07:00'");
+    DUE(b, src, jour, "2027-03-26T09:00", "rien");
+    SQL_TEXTE(b, "SELECT faite, issue FROM grym_echeance", "2027-03-26T07:00|repartie");
+    DUE(b, src, jour, "2027-03-27T09:00", "due 2027-03-27T07:00");
+    remove(b);
+
+    /* un programme sans échéance ne reçoit aucune table nouvelle, même s'il montre les échecs */
+    const char *simple = "Un client, conservé, a : un nom (texte).\nLe c vaut un nouveau client :\n    Le nom vaut « Ana ».\nConserver le c.\n";
+    free(lancer_sur(b, simple));
+    char *avant = sql_texte(b, "SELECT type, name FROM sqlite_master ORDER BY name");
+    free(lancer_sur(b, simple));
+    MONTRER(b, simple, "[]");
+    char *apres = sql_texte(b, "SELECT type, name FROM sqlite_master ORDER BY name");
+    total++;
+    if (strcmp(avant, apres) != 0 || strstr(apres, "grym_echec") || strstr(apres, "grym_echeance"))
+        signaler(__LINE__, simple, avant, apres);
+    free(avant);
+    free(apres);
+    remove(b);
+
+    /* une échéance sans entité : la base naît pour la marque ; son échec se montre quand même */
+    const char *nue = "Chaque heure :\n    Afficher 1 ÷ 0.\nAfficher « lancé ».\n";
+    JOUER(b, nue, "chaque heure", "2027-03-15T07:00", "échouée : Division par zéro.");
+    MONTRER(b, nue, "[L'échéance « chaque heure » du 15.03.2027 à 7:00 a échoué : Division par zéro (ligne 2). Rien n'a été écrit.\n]lancé");
+    MONTRER(b, nue, "[]lancé");
+    remove(b);
+    /* sans base et sans échéance, rien ne naît */
+    MONTRER(b, "Afficher 2.\n", "[]2");
+    total++;
+    FILE *f = fopen(b, "rb");
+    if (f) { fclose(f); signaler(__LINE__, "Afficher 2.", "aucune base", "une base est née"); remove(b); }
 }
 
 static void essais_minuterie(void) {   /* 3.03 : « Toutes les 10 secondes dans l'écran X : » */
@@ -5958,6 +6302,8 @@ int main(void) {
     essais_agenda();
     essais_minuterie();
     essais_echeances();
+    essais_echeances_jouees();
+    essais_echeances_base();
     essais_morse();
     essais_etats_ecran();
     essais_ecoute();

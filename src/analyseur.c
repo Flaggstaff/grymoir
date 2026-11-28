@@ -12567,7 +12567,9 @@ static Noeud *geste(Analyse *a, const Jeton *t) {
     if (!a->scenario) return erreur(a, t, grym_dupliquer("Un geste (« On clique sur … ») s'écrit dans un scénario (§ 9.7)."));
     const Jeton *verbe = voir(a, 1);
     const int creneau = est_mot(verbe, "choisit") && est_mot(voir(a, 2), "le") && est_mot(voir(a, 3), "créneau");
-    const int forme = creneau ? 7 : est_mot(verbe, "est") ? 10 : est_mot(verbe, "déplace") ? 8 : est_mot(verbe, "voit") ? 9
+    const int echec = est_mot(verbe, "voit") && est_mot(voir(a, 3), "échec");
+    const int forme = creneau ? 7 : est_mot(verbe, "est") ? 10 : est_mot(verbe, "déplace") ? 8 : echec ? 13 : est_mot(verbe, "voit") ? 9
+                    : est_mot(verbe, "attend") ? 11 : est_mot(verbe, "rallume") ? 12
                     : est_mot(verbe, "écrit") ? 1
                     : est_mot(verbe, "choisit") ? 2 : est_mot(verbe, "clique") ? 3 : est_mot(verbe, "ferme") ? 4
                     : est_mot(verbe, "confirme") ? 5 : 6;
@@ -12580,9 +12582,58 @@ static Noeud *geste(Analyse *a, const Jeton *t) {
             return erreur(a, cour(a), grym_dupliquer("« On est le 15.03.2027. » attendu : la date du jour du scénario."));
         }
         avancer(a);
+        arrets(a, "à", NULL);
         Noeud *d = valeur(a);
+        arrets(a, NULL, NULL);
         if (!d) { noeud_liberer(n); return NULL; }
         noeud_ajouter(n, d);
+        if (est_mot(cour(a), "à")) {   /* « On est le 15.03.2027 à 6:00. » (3.52) : l'heure aussi */
+            avancer(a);
+            Noeud *h = valeur(a);
+            if (!h) { noeud_liberer(n); return NULL; }
+            noeud_ajouter(n, h);
+        }
+        if (!fin_phrase(a, 0)) { noeud_liberer(n); return NULL; }
+        n->fin = fin_jeton(&a->j[a->i - 1]);
+        return n;
+    }
+    if (forme == 11 || forme == 12) {
+        /* « On attend jusqu'au 15.03.2027 à 7:05. », « On rallume l'ordinateur le 19.03.2027 à 9:00. » (3.52) : le temps
+         * du scénario avance, et les échéances dues se jouent */
+        const int attend = forme == 11;
+        const int juste = attend ? cour(a)->type == J_ELISION && strcmp(cour(a)->valeur, "jusqu") == 0 && est_mot(voir(a, 1), "au")
+                                 : cour(a)->type == J_ELISION && strcmp(cour(a)->valeur, "l") == 0 && est_mot(voir(a, 1), "ordinateur")
+                                   && est_mot(voir(a, 2), "le");
+        if (!juste) {
+            noeud_liberer(n);
+            return erreur(a, cour(a), grym_dupliquer(attend
+                ? "« On attend jusqu'au 15.03.2027 à 7:05. » attendu : le jour et l'heure où l'attente s'arrête."
+                : "« On rallume l'ordinateur le 19.03.2027 à 9:00. » attendu : le jour et l'heure où il se rallume."));
+        }
+        a->i += attend ? 2 : 3;
+        Noeud *d = expression_avant(a, "à", NULL);
+        if (!d) { noeud_liberer(n); return NULL; }
+        noeud_ajouter(n, d);
+        if (!est_mot(cour(a), "à")) {
+            noeud_liberer(n);
+            return erreur(a, cour(a), grym_dupliquer(attend ? "« à 7:05 » attendu : l'heure où l'attente s'arrête."
+                                                            : "« à 9:00 » attendu : l'heure où l'ordinateur se rallume."));
+        }
+        avancer(a);
+        Noeud *h = valeur(a);
+        if (!h) { noeud_liberer(n); return NULL; }
+        noeud_ajouter(n, h);
+        if (!fin_phrase(a, 0)) { noeud_liberer(n); return NULL; }
+        n->fin = fin_jeton(&a->j[a->i - 1]);
+        return n;
+    }
+    if (forme == 13) {   /* « On voit l'échec « … ». » (3.52) : l'échec attendu de l'échéance que le geste précédent a jouée */
+        if (voir(a, 2)->type != J_TEXTE) {
+            noeud_liberer(n);
+            return erreur(a, voir(a, 2), grym_dupliquer("« On voit l'échec « … ». » attendu : le texte que l'échec doit contenir."));
+        }
+        n->texte = grym_dupliquer(voir(a, 2)->valeur);
+        a->i += 3;
         if (!fin_phrase(a, 0)) { noeud_liberer(n); return NULL; }
         n->fin = fin_jeton(&a->j[a->i - 1]);
         return n;
@@ -12964,8 +13015,10 @@ static Noeud *phrase(Analyse *a, int colonne) {
     if (est_mot(t, "on") && (est_mot(voir(a, 1), "écrit") || est_mot(voir(a, 1), "choisit") || est_mot(voir(a, 1), "clique")
                              || est_mot(voir(a, 1), "ferme") || est_mot(voir(a, 1), "confirme") || est_mot(voir(a, 1), "renonce")
                              || est_mot(voir(a, 1), "déplace") || (est_mot(voir(a, 1), "est") && est_mot(voir(a, 2), "le"))
-                             || (est_mot(voir(a, 1), "voit") && voir(a, 2)->type == J_ELISION && est_mot(voir(a, 3), "erreur"))))
-        return geste(a, t);   /* 3.08 ; « On voit l'erreur « … » » (3.19) */
+                             || (est_mot(voir(a, 1), "voit") && voir(a, 2)->type == J_ELISION && est_mot(voir(a, 3), "erreur"))
+                             || (est_mot(voir(a, 1), "voit") && voir(a, 2)->type == J_ELISION && est_mot(voir(a, 3), "échec"))
+                             || est_mot(voir(a, 1), "attend") || est_mot(voir(a, 1), "rallume")))
+        return geste(a, t);   /* 3.08 ; « On voit l'erreur « … » » (3.19) ; le temps qui passe (3.52) */
     if (est_mot(t, "vérifier") && est_mot(voir(a, 1), "que") && !visible(a, "vérifier que")) {   /* § 9.7 */
         if (!a->scenario) return erreur(a, t, grym_dupliquer("« Vérifier que … » s'écrit dans un scénario (§ 9.7)."));
         a->i += 2;

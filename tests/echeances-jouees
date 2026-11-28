@@ -1,0 +1,149 @@
+#!/bin/sh
+# Les échéances jouées (3.52, grammaire § 23.6) : ce qui demande plusieurs processus ou deux versions de grym.
+# - Deux exécutants sur une même base (tests/essai_echeance, ce que fera le veilleur de l'étape 4) : chaque occurrence
+#   ne se joue qu'une fois, la marque « faite » étant écrite dans la transaction de l'action (BEGIN IMMEDIATE).
+# - Une base née d'un grym d'avant les échéances reçoit les tables grym_echeance et grym_echec ; puis ce grym d'avant
+#   l'ouvre encore. Il se trouve par GRYM_ANCIEN (le chemin d'un grym 3.49), ou dans /tmp/frais2.*/grymoir/grym ; sans
+#   lui, cette partie est sautée, et le dit.
+# - « grym lancer » montre une fois, sur la sortie d'erreur, les échecs que la base n'a pas encore montrés ; il ne joue
+#   aucune échéance.
+# - Le changement d'heure, sous TZ=Europe/Zurich, par « grym scenarios » (sauté si le système n'a pas ce fuseau).
+racine=$(cd "$(dirname "$0")/.." && pwd)
+G="$racine/grym"
+E="$racine/essai_echeance"
+d=$(mktemp -d); trap 'rm -rf "$d"' EXIT
+total=0; echecs=0
+egal() {   # egal "titre" "attendu" "obtenu"
+    total=$((total + 1))
+    if [ "$2" != "$3" ]; then echecs=$((echecs + 1)); printf 'ÉCHEC : %s\n  attendu : %s\n  obtenu  : %s\n' "$1" "$2" "$3"; fi
+}
+contient() {   # contient "titre" "fragment" "texte"
+    total=$((total + 1))
+    if ! printf '%s' "$3" | grep -qF -- "$2"; then echecs=$((echecs + 1)); printf 'ÉCHEC : %s\n  attendu : %s\n  obtenu  : %s\n' "$1" "$2" "$3"; fi
+}
+
+# ---- Deux exécutants, une seule exécution par occurrence ----
+cat > "$d/deux.grym" <<'FIN'
+Une trace, conservée, a : une date (date), une heure (heure).
+Toutes les minutes :
+    Le x vaut 0.
+    Répéter 3000 fois :
+        Le x devient x + 1.
+    La t vaut une nouvelle trace :
+        La date vaut la date prévue.
+        L'heure vaut l'heure prévue.
+    Conserver la t.
+FIN
+i=0
+while [ $i -lt 40 ]; do
+    occ=$(printf '2027-03-15T07:%02d' $i)
+    "$E" jouer "$d/deux.grym" "$d/deux.grymd" "toutes les minutes" "$occ" > "$d/a$i.txt" 2>&1 &
+    "$E" jouer "$d/deux.grym" "$d/deux.grymd" "toutes les minutes" "$occ" > "$d/b$i.txt" 2>&1 &
+    "$E" jouer "$d/deux.grym" "$d/deux.grymd" "toutes les minutes" "$occ" > "$d/c$i.txt" 2>&1 &
+    wait
+    i=$((i + 1))
+done
+egal "trois exécutants, quarante occurrences : quarante jouées" "40" "$(cat "$d"/a*.txt "$d"/b*.txt "$d"/c*.txt | grep -c '^jouée$')"
+egal "les autres trouvent la marque" "80" "$(cat "$d"/a*.txt "$d"/b*.txt "$d"/c*.txt | grep -c '^déjà faite$')"
+egal "quarante traces, toutes différentes" "40|40" "$("$E" requete "$d/deux.grymd" 'SELECT count(*), count(DISTINCT "c heure") FROM "e trace"')"
+egal "la marque : la dernière occurrence" "toutes les minutes|2027-03-15T07:39|faite" "$("$E" requete "$d/deux.grymd" 'SELECT cle, faite, issue FROM grym_echeance')"
+egal "une occurrence plus ancienne ne se joue plus" "déjà faite" "$("$E" jouer "$d/deux.grym" "$d/deux.grymd" "toutes les minutes" 2027-03-15T07:10)"
+
+# ---- « grym lancer » ne joue rien, et montre les échecs une fois ----
+cat > "$d/app.grym" <<'FIN'
+Un rappel, conservé, a : un texte (texte).
+Afficher « rappels : » puis le nombre de rappels conservés.
+FIN
+cat > "$d/app-echeances.grym" <<'FIN'
+Un rappel, conservé, a : un texte (texte).
+Chaque jour à 7:00 :
+    Le r vaut un nouveau rappel :
+        Le texte vaut « matin ».
+    Conserver le r.
+Toutes les 15 minutes :
+    Le r vaut un nouveau rappel :
+        Le texte vaut « quart ».
+    Conserver le r.
+    Afficher 1 ÷ 0.
+Afficher « jamais ».
+FIN
+cp "$d/app-echeances.grym" "$d/lance.grym"
+sortie=$(cd "$d" && "$G" lancer lance.grym 2>&1)
+egal "grym lancer ne joue pas d'échéance" "jamais" "$sortie"
+egal "et ne crée pas leurs tables" "" "$("$E" requete "$d/lance.grymd" "SELECT name FROM sqlite_master WHERE name LIKE 'grym_ech%'")"
+
+ancien=${GRYM_ANCIEN:-$(ls -d /tmp/frais2.*/grymoir/grym 2> /dev/null | head -1)}
+if [ -n "$ancien" ] && [ -x "$ancien" ]; then
+    # une base née d'un grym d'avant (3.49)
+    sortie=$(cd "$d" && "$ancien" lancer app.grym 2>&1); code=$?
+    egal "l'ancien grym crée la base" "0 rappels : 0" "$code $sortie"
+    avant=$("$E" requete "$d/app.grymd" "SELECT type, name FROM sqlite_master ORDER BY name" | tr '\n' ' ')
+    sortie=$(cd "$d" && "$G" lancer app.grym 2>&1); code=$?
+    egal "le grym nouveau l'ouvre" "0 rappels : 0" "$code $sortie"
+    egal "un programme sans échéance ne crée aucune table" "$avant" "$("$E" requete "$d/app.grymd" "SELECT type, name FROM sqlite_master ORDER BY name" | tr '\n' ' ')"
+    egal "elle reçoit une échéance jouée" "jouée" "$("$E" jouer "$d/app-echeances.grym" "$d/app.grymd" "chaque jour à 07:00" 2027-03-15T07:00)"
+    egal "et un échec" "échouée : Division par zéro." "$("$E" jouer "$d/app-echeances.grym" "$d/app.grymd" "toutes les 15 minutes" 2027-03-15T07:15)"
+    egal "les deux tables sont là" "grym_echeance grym_echec " "$("$E" requete "$d/app.grymd" "SELECT name FROM sqlite_master WHERE name LIKE 'grym_ech%' ORDER BY name" | tr '\n' ' ')"
+    sortie=$(cd "$d" && "$ancien" lancer app.grym 2>&1); code=$?
+    egal "l'ancien grym ouvre encore la base touchée" "0 rappels : 1" "$code $sortie"
+    printf 'Un rappel, conservé, a : un texte (texte).\nLe r vaut un nouveau rappel :\n    Le texte vaut « ancien ».\nConserver le r.\nAfficher le nombre de rappels conservés.\n' > "$d/ecrit.grym"
+    cp "$d/app.grymd" "$d/ecrit.grymd"
+    sortie=$(cd "$d" && "$ancien" lancer ecrit.grym 2>&1); code=$?
+    egal "et y écrit" "0 2" "$code $sortie"
+    egal "sans toucher aux tables des échéances" "1|toutes les 15 minutes|0" "$("$E" requete "$d/ecrit.grymd" 'SELECT count(*), cle, montre FROM grym_echec')"
+else
+    echo "echeances-jouees : essai de l'ancien grym sauté (ancien grym absent : GRYM_ANCIEN)"
+    egal "elle reçoit une échéance jouée" "jouée" "$("$E" jouer "$d/app-echeances.grym" "$d/app.grymd" "chaque jour à 07:00" 2027-03-15T07:00)"
+    egal "et un échec" "échouée : Division par zéro." "$("$E" jouer "$d/app-echeances.grym" "$d/app.grymd" "toutes les 15 minutes" 2027-03-15T07:15)"
+fi
+# les échecs non vus : une fois, sur la sortie d'erreur, avant ce que le programme affiche
+(cd "$d" && "$G" lancer app.grym > "$d/sortie.txt" 2> "$d/erreurs.txt"); code=$?
+egal "grym lancer réussit" "0" "$code"
+egal "la sortie du programme reste propre" "rappels : 1" "$(cat "$d/sortie.txt")"
+egal "l'échec se montre sur la sortie d'erreur" "L'échéance « toutes les 15 minutes » du 15.03.2027 à 7:15 a échoué : Division par zéro (ligne 10). Rien n'a été écrit." "$(cat "$d/erreurs.txt")"
+egal "une fois seulement" "rappels : 1" "$(cd "$d" && "$G" lancer app.grym 2>&1)"
+egal "la base le sait" "1" "$("$E" requete "$d/app.grymd" 'SELECT montre FROM grym_echec')"
+
+# ---- Le changement d'heure, sous TZ=Europe/Zurich ----
+if [ -f /usr/share/zoneinfo/Europe/Zurich ]; then
+    cat > "$d/heures.grym" <<'FIN'
+Une trace, conservée, a : un mot (texte), une prévue (heure), une jouée (heure).
+Chaque jour à 2:30 :
+    La t vaut une nouvelle trace :
+        Le mot vaut « jour ».
+        La prévue vaut l'heure prévue.
+        La jouée vaut maintenant.
+    Conserver la t.
+Toutes les 15 minutes :
+    La t vaut une nouvelle trace :
+        Le mot vaut « quart ».
+        La prévue vaut l'heure prévue.
+        La jouée vaut maintenant.
+    Conserver la t.
+Scénario « printemps » :
+    On est le 29.03.2026 à 1:00.
+    On attend jusqu'au 29.03.2026 à 4:00.
+    Pour chaque trace conservée dont le mot = « jour » :
+        Afficher la prévue de la trace puis la jouée de la trace.
+    Afficher le nombre de traces conservées dont le mot = « quart ».
+Scénario « automne » :
+    On est le 25.10.2026 à 1:00.
+    On attend jusqu'au 25.10.2026 à 4:00.
+    Afficher le nombre de traces conservées dont le mot = « jour ».
+    Afficher le nombre de traces conservées dont le mot = « quart ».
+FIN
+    sortie=$(cd "$d" && TZ=Europe/Zurich "$G" scenarios heures.grym 2>&1); code=$?
+    egal "le 29.03.2026 : 2:30 se joue à 3:00 et garde son heure ; les quarts de l'heure absente, une fois" \
+         "0 02:30 03:00
+8
+✓ « printemps »
+1
+12
+✓ « automne »
+2 scénarios, 2 réussis : tout est juste." "$code $sortie"
+else
+    echo "echeances-jouees : changement d'heure sauté (pas de fuseau Europe/Zurich)"
+fi
+
+echo "$((total - echecs))/$total tests réussis"
+[ "$echecs" -eq 0 ]

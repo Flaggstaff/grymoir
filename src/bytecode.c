@@ -275,6 +275,7 @@ const char *instruction_nom(CodeInstruction code) {
     case I_CONNECTE:       return "CONNECTÉ";
     case I_POSTES:         return "POSTES";
     case I_PREVUE:         return "PREVUE";
+    case I_ECHEANCE:       return "ECHEANCE";
     case I_CHANGER_MDP_BASE: return "CHANGER_MDP_BASE";
     }
     return "INCONNUE";
@@ -298,7 +299,7 @@ int instruction_a_operande(CodeInstruction code) {
         || code == I_TABLE || code == I_TABLE_LIRE || code == I_TABLE_ECRIRE || code == I_TABLE_LISTE
         || code == I_COURRIEL || code == I_MATH || code == I_TRIER || code == I_PERMIS
         || code == I_LIGNES || code == I_JSON || code == I_MINUTERIE || code == I_COMMANDE || code == I_VERIFIER || code == I_GESTE
-        || code == I_NATIF || code == I_ECOUTER || code == I_AMORCER_LANGUES || code == I_PREVUE;
+        || code == I_NATIF || code == I_ECOUTER || code == I_AMORCER_LANGUES || code == I_PREVUE || code == I_ECHEANCE;
 }
 
 static int est_saut(CodeInstruction code) {
@@ -390,6 +391,8 @@ int bloc_verifier(const Bloc *b, char **erreur) {
             ok = refuser(erreur, grym_formater("EXTRAIRE : forme %u inconnue (octet %lu).", op, (unsigned long)d));
         else if (c == I_PREVUE && op > 1)   /* 0 la date, 1 l'heure de l'occurrence (3.50) */
             ok = refuser(erreur, grym_formater("PREVUE : forme %u inconnue (octet %lu).", op, (unsigned long)d));
+        else if (c == I_ECHEANCE && (op < 1 || op > 5))   /* 1 suivante, 2 rang, 3 ratée, 4 fin, 5 prendre (3.52) */
+            ok = refuser(erreur, grym_formater("ECHEANCE : forme %u inconnue (octet %lu).", op, (unsigned long)d));
         else if (c == I_RANG && op > 5)   /* 0 un rang, 1 le premier, 2 le dernier (§ 13.10) ; 3, 4, 5 : les tranches (3.48) */
             ok = refuser(erreur, grym_formater("RANG : forme %u inconnue (octet %lu).", op, (unsigned long)d));
         else if (c == I_AFFICHER && op == 0)
@@ -514,15 +517,18 @@ int bloc_verifier(const Bloc *b, char **erreur) {
             case I_CONNECTE: besoin = 0; effet = 1; break;
             case I_POSTES: besoin = 0; effet = 1; break;
             case I_PREVUE: besoin = 0; effet = 1; break;
+            case I_ECHEANCE: besoin = op == 3 ? 1 : 0; effet = op == 3 ? -1 : op == 4 ? 0 : 1; break;   /* 3.52 */
             case I_NATIF: {   /* « n␟bibliothèque␟fonction » : dépile n, empile 1 (3.14) */
                 const char *dn = op < b->nb_constantes && b->constantes[op].type == C_TEXTE ? b->constantes[op].texte : "";
                 besoin = strtol(dn, NULL, 10);
                 effet = 1 - besoin;
                 break;
             }
-            case I_GESTE: {   /* écrire (1) et choisir (2) dépilent leur valeur */
+            case I_GESTE: {   /* écrire (1), choisir (2), la date (10) dépilent leur valeur ; un créneau (7), la date et l'heure
+                               (11 attendre, 12 rallumer, 14 la date et l'heure du scénario, 3.52), deux ; un déplacement (8), trois */
                 const char *dg = op < b->nb_constantes && b->constantes[op].type == C_TEXTE ? b->constantes[op].texte : "";
-                besoin = dg[0] == '1' || dg[0] == '2' ? 1 : dg[0] == '7' ? 2 : dg[0] == '8' ? 3 : 0;
+                const long fg = strtol(dg, NULL, 10);
+                besoin = fg == 1 || fg == 2 || fg == 10 ? 1 : fg == 7 || fg == 11 || fg == 12 || fg == 14 ? 2 : fg == 8 ? 3 : 0;
                 effet = -besoin;
                 break;
             }

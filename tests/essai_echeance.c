@@ -1,0 +1,129 @@
+/* Un outil d'essai des échéances jouées (3.52, grammaire § 23.6), pour le script tests/echeances-jouees : ce que fera le
+ * veilleur de l'étape 4, sans horloge ni boucle, une commande à la fois. Ce n'est pas une commande de grym : rien ne joue
+ * d'échéance seul avant le veilleur.
+ *
+ *   essai_echeance jouer programme.grym base.grymd « chaque jour à 07:00 » 2027-03-15T07:00
+ *       joue cette occurrence (machine_executer_echeance) ; écrit « jouée », « déjà faite », « échouée : … » ou
+ *       « pas commencée : … »
+ *   essai_echeance due programme.grym base.grymd « chaque jour à 07:00 » 2027-03-16T09:00
+ *       ce qu'il y a à jouer à ce moment, heure locale (machine_echeance_due) : « due 2027-03-16T07:00 » ou « rien »
+ *   essai_echeance requete base.grymd « SELECT … »
+ *       chaque ligne de la requête, ses colonnes séparées par « | » (la base ouverte en lecture seule)
+ *
+ * Code de sortie : 0 si la commande a pu se faire (quelle qu'en soit l'issue), 2 sinon. */
+#include "analyseur.h"
+#include "compilateur.h"
+#include "echeances.h"
+#include "sqlite3.h"
+#include "texte.h"
+#include "vm.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+/* Le programme, compilé pour une échéance ; NULL et un message sur la sortie d'erreur sinon. */
+static Module *compiler_pour(const char *chemin, const char *cle) {
+    FILE *f = fopen(chemin, "rb");
+    if (!f) { fprintf(stderr, "Impossible d'ouvrir « %s ».\n", chemin); return NULL; }
+    Chaine c = {0};
+    char tampon[4096];
+    size_t n;
+    while ((n = fread(tampon, 1, sizeof tampon - 1, f)) > 0) { tampon[n] = '\0'; chaine_ajouter(&c, tampon); }
+    fclose(f);
+    char *src = chaine_rendre(&c);
+    if (!src) src = grym_dupliquer("");
+    Programme p;
+    Diagnostic d;
+    Portee *portee = portee_creer();
+    Module *m = NULL;
+    if (analyser(src, strlen(src), portee, 0, &p, &d)) {
+        compilateur_mode_echeance(cle);
+        m = compiler(&p, &d);
+        compilateur_mode_echeance(NULL);
+        programme_liberer(&p);
+    }
+    if (!m) {
+        fprintf(stderr, "%s:%d:%d : erreur : %s\n", chemin, d.ligne, d.colonne, d.message ? d.message : "");
+        diagnostic_liberer(&d);
+    }
+    portee_detruire(portee);
+    free(src);
+    return m;
+}
+
+static int jouer(const char *programme, const char *base, const char *cle, const char *occurrence) {
+    Module *mod = compiler_pour(programme, cle);
+    if (!mod) return 2;
+    Machine *m = machine_creer();
+    machine_base(m, base);
+    Chaine sortie = {0};
+    Diagnostic d;
+    const int r = machine_executer_echeance(m, mod, cle, occurrence, &sortie, &d);
+    if (sortie.d) fputs(sortie.d, stdout);
+    free(sortie.d);
+    if (r == 1) puts("jouée");
+    else if (r == 0) puts("déjà faite");
+    else {
+        printf("%s : %s\n", r == -1 ? "échouée" : "pas commencée", d.message ? d.message : "");
+        diagnostic_liberer(&d);
+    }
+    machine_detruire(m);
+    module_detruire(mod);
+    return 0;
+}
+
+static int due(const char *programme, const char *base, const char *cle, const char *moment) {
+    Moment mo;
+    time_t t;
+    if (!moment_lire(moment, &mo) || !moment_instant(mo, &t)) {
+        fprintf(stderr, "« %s » : un moment local, sous la forme « 2027-03-15T06:59 ».\n", moment);
+        return 2;
+    }
+    Module *mod = compiler_pour(programme, cle);
+    if (!mod) return 2;
+    Machine *m = machine_creer();
+    machine_base(m, base);
+    char occurrence[17] = "", *erreur = NULL;
+    const int r = machine_echeance_due(m, mod, cle, t, occurrence, &erreur);
+    if (r == 1) printf("due %s\n", occurrence);
+    else if (r == 0) puts("rien");
+    else printf("erreur : %s\n", erreur ? erreur : "");
+    free(erreur);
+    machine_detruire(m);
+    module_detruire(mod);
+    return r < 0 ? 2 : 0;
+}
+
+static int requete(const char *base, const char *sql) {
+    sqlite3 *db = NULL;
+    sqlite3_stmt *st = NULL;
+    if (sqlite3_open_v2(base, &db, SQLITE_OPEN_READONLY, NULL) != SQLITE_OK
+        || sqlite3_prepare_v2(db, sql, -1, &st, NULL) != SQLITE_OK) {
+        fprintf(stderr, "Requête impossible : %s\n", db ? sqlite3_errmsg(db) : "base introuvable");
+        sqlite3_finalize(st);
+        sqlite3_close(db);
+        return 2;
+    }
+    while (sqlite3_step(st) == SQLITE_ROW) {
+        for (int k = 0; k < sqlite3_column_count(st); k++) {
+            const unsigned char *x = sqlite3_column_text(st, k);
+            printf("%s%s", k ? "|" : "", x ? (const char *)x : "∅");
+        }
+        putchar('\n');
+    }
+    sqlite3_finalize(st);
+    sqlite3_close(db);
+    return 0;
+}
+
+int main(int argc, char **argv) {
+    if (argc == 6 && strcmp(argv[1], "jouer") == 0) return jouer(argv[2], argv[3], argv[4], argv[5]);
+    if (argc == 6 && strcmp(argv[1], "due") == 0) return due(argv[2], argv[3], argv[4], argv[5]);
+    if (argc == 4 && strcmp(argv[1], "requete") == 0) return requete(argv[2], argv[3]);
+    fputs("Usage :\n"
+          "  essai_echeance jouer programme.grym base.grymd clé 2027-03-15T07:00\n"
+          "  essai_echeance due programme.grym base.grymd clé 2027-03-16T09:00\n"
+          "  essai_echeance requete base.grymd « SELECT … »\n", stderr);
+    return 2;
+}

@@ -95,6 +95,20 @@ static void essais_echeances(void) {
     /* la forme canonique : « Le 1er », l'heure sans zéro devant, une heure d'intervalle dite « Chaque heure » */
     LITT("Le 1 de chaque mois à 06:00 :\n    Afficher 1.\nToutes les 1 heure :\n    Afficher 2.\nChaque jour à 07:05 :\n    Afficher 3.\n",
          "Le 1er de chaque mois à 6:00 :\n    Afficher 1.\nChaque heure :\n    Afficher 2.\nChaque jour à 7:05 :\n    Afficher 3.\n");
+    /* les gestes du temps (3.52, § 23.6) : la forme canonique, son point fixe et la forme compacte */
+    const char *temps =
+        "Scénario « a » :\n    On est le 15.03.2027 à 6:00.\n    On attend jusqu'au 15.03.2027 à 7:05.\n"
+        "    On rallume l'ordinateur le 19.03.2027 à 9:00.\n    On voit l'échec « Calendly ».\n";
+    LITT(temps, temps);
+    FIXE(temps);
+    COMP(temps, "_scénario « a »\n    _on_est 15.03.2027 ; 6:00\n    _on_attend 15.03.2027 ; 7:05\n"
+                "    _on_rallume 19.03.2027 ; 9:00\n    _on_voit_échec « Calendly »\n_fin\n");
+    const char *calcule =
+        "Scénario « a » :\n    On est le (aujourd'hui + 1 jour) à (maintenant + 5 minutes).\n"
+        "    On attend jusqu'au (aujourd'hui + 2 jours) à 7:00.\n    On rallume l'ordinateur le (aujourd'hui + 3 jours) à 9:00.\n";
+    LITT(calcule, calcule);
+    FIXE(calcule);
+    LITT("Scénario « a » :\n    on attend jusqu'au 15.03.2027 à 07:05.\n", "Scénario « a » :\n    On attend jusqu'au 15.03.2027 à 7:05.\n");
     /* un nom déclaré « date prévue » reste un nom */
     COMP("La date prévue vaut 01.01.2027.\nAfficher la date prévue.\n", "_la date_prévue << 01.01.2027\n_afficher date_prévue\n");
 }

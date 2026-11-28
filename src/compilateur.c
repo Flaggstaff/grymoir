@@ -13,6 +13,8 @@ static int mode_scenario = 0;   /* grym scenarios (§ 9.7) : le rang du scénari
 static int nb_scenarios_vus = 0;
 static int declaration_de_scenario(TypeNoeud t);
 static char *titre_scenario = NULL;   /* le titre du scénario compilé en mode scénario */
+static char *mode_echeance = NULL;    /* la clé de l'échéance compilée seule (3.52), NULL hors de ce mode */
+static const Noeud *phrase_suivante = NULL;   /* la phrase qui suit celle qu'on compile dans son bloc, ou NULL (3.52) */
 
 typedef struct {
     size_t suivant;          /* cible de « Passer », si elle est déjà connue */
@@ -862,7 +864,37 @@ static void selon(Compilation *c, const Noeud *ph) {
 }
 
 static void phrases(Compilation *c, Noeud *const *liste, size_t nb) {
-    for (size_t i = 0; i < nb && !c->echec; i++) phrase(c, liste[i]);
+    const Noeud *garde = phrase_suivante;
+    for (size_t i = 0; i < nb && !c->echec; i++) {
+        phrase_suivante = i + 1 < nb ? liste[i + 1] : NULL;   /* « On attend … » suivi de « On voit l'échec … » (3.52) */
+        phrase(c, liste[i]);
+    }
+    phrase_suivante = garde;
+}
+
+/* Les échéances du programme, dans l'ordre écrit, celles d'un programme éprouvé par un fichier de scénarios comprises
+ * (3.52) : leur rang (à partir de 1) est celui que ÉCHÉANCE 2 empile. */
+static void echeances_de(Noeud *const *ph, size_t n, const Noeud ***liste, size_t *nb) {
+    for (size_t k = 0; k < n; k++) {
+        if (ph[k]->type == P_UTILISER) echeances_de(ph[k]->enfants, ph[k]->nb_enfants, liste, nb);
+        if (ph[k]->type != P_ECHEANCE) continue;
+        const Noeud **t = grym_allouer((*nb + 1) * sizeof *t);
+        if (*nb) memcpy(t, *liste, *nb * sizeof *t);
+        free(*liste);
+        *liste = t;
+        (*liste)[(*nb)++] = ph[k];
+    }
+}
+
+/* « chaque jour à 07:00␞toutes les 15 minutes » : les clés, dans l'ordre des rangs. */
+static char *cles_echeances(const Noeud *const *liste, size_t nb) {
+    Chaine ch = {0};
+    chaine_ajouter(&ch, "");
+    for (size_t k = 0; k < nb; k++) {
+        if (k) chaine_ajouter(&ch, "\x1e");
+        chaine_ajouter(&ch, liste[k]->texte);
+    }
+    return chaine_rendre(&ch);
 }
 
 static void phrase(Compilation *c, const Noeud *ph);
@@ -1247,6 +1279,69 @@ static void enregistrer_objet(Compilation *c, const Noeud *e, int l, int col) {
     bloc_corriger_saut(c->b, vers_fin, c->b->taille_code);
 }
 
+/* Les gestes du temps d'un scénario (3.52, § 23.6). « On est le D à H. » : GESTE « 14␟ligne␟␟clés » (la date et l'heure,
+ * la naissance des échéances). « On attend jusqu'au D à H. », « On rallume l'ordinateur le D à H. » : GESTE
+ * « 11␟ligne␟v␟clés » (12 pour rallumer ; « v » si « On voit l'échec » suit) prépare les occurrences dues, puis :
+ *     tour : ÉCHÉANCE 1 ; SAUTER_SI_FAUX → fin ; ESSAYER → ratée ; ÉCHÉANCE 5 ; SAUTER_SI_FAUX → après ;
+ *            [ÉCHÉANCE 2 ; CONSTANTE k ; ÉGAL ; SAUTER_SI_FAUX → suivant ; APPELER l'échéance k ; SAUTER → après ;
+ *            suivant :] pour chaque échéance ; après : les règles ; FIN_ESSAI ; SAUTER → tour ;
+ *     ratée : ÉCHÉANCE 3 ; SAUTER → tour ; fin : ÉCHÉANCE 4.
+ * Chaque occurrence est un essai, comme un événement : un échec annule ce qu'elle a écrit, en base et en mémoire.
+ * « On voit l'échec « … ». » : GESTE « 13␟ligne␟v␟texte ». */
+static void geste_du_temps(Compilation *c, const Noeud *ph) {
+    const Noeud **liste = NULL;
+    size_t nb = 0;
+    echeances_de(c->programme->phrases, c->programme->nb, &liste, &nb);
+    const int suivi = phrase_suivante && phrase_suivante->type == P_GESTE && phrase_suivante->forme == 13;
+    char *cles = cles_echeances(liste, nb);
+    char *d = ph->forme == 13 ? grym_formater("13\x1f%d\x1f%s\x1f%s", ph->ligne, suivi ? "v" : "", ph->texte ? ph->texte : "")
+            : grym_formater("%d\x1f%d\x1f%s\x1f%s", ph->forme == 10 ? 14 : ph->forme, ph->ligne, suivi ? "v" : "", cles);
+    free(cles);
+    long k = bloc_constante(c->b, C_TEXTE, d);
+    free(d);
+    if (k < 0) { free(liste); trop_grand(c, ph); return; }
+    for (size_t q = 0; q < ph->nb_enfants; q++) expression(c, ph->enfants[q]);   /* la date, puis l'heure */
+    emettre(c, I_GESTE, k, ph->ligne, ph->colonne);
+    if (ph->forme == 10 || ph->forme == 13) { free(liste); return; }
+    const int l = ph->ligne, co = ph->colonne;
+    size_t tour = c->b->taille_code;
+    emettre(c, I_ECHEANCE, 1, l, co);
+    size_t vers_fin = bloc_emettre_saut(c->b, I_SAUTER_SI_FAUX, l, co);
+    size_t vers_ratee = bloc_emettre_saut(c->b, I_ESSAYER, l, co);
+    emettre(c, I_ECHEANCE, 5, l, co);
+    size_t *vers_apres = grym_allouer((nb + 1) * sizeof *vers_apres);
+    size_t nb_apres = 0;
+    vers_apres[nb_apres++] = bloc_emettre_saut(c->b, I_SAUTER_SI_FAUX, l, co);
+    for (size_t q = 0; q < nb && !c->echec; q++) {
+        emettre(c, I_ECHEANCE, 2, l, co);
+        char rang[24];
+        snprintf(rang, sizeof rang, "%lu", (unsigned long)(q + 1));
+        emettre(c, I_CONSTANTE, bloc_constante(c->b, C_NOMBRE, rang), l, co);
+        emettre(c, I_EGAL, 0, l, co);
+        size_t suivant = bloc_emettre_saut(c->b, I_SAUTER_SI_FAUX, l, co);
+        char *nom = grym_formater("\x01échéance %s", liste[q]->texte);
+        long kn = bloc_nom(c->b, nom);
+        free(nom);
+        if (kn < 0) { free(vers_apres); free(liste); trop_grand(c, ph); return; }
+        bloc_emettre_appel(c->b, (uint16_t)kn, 0, 0, l, co);
+        vers_apres[nb_apres++] = bloc_emettre_saut(c->b, I_SAUTER, l, co);
+        bloc_corriger_saut(c->b, suivant, c->b->taille_code);
+    }
+    for (size_t q = 0; q < nb_apres; q++) bloc_corriger_saut(c->b, vers_apres[q], c->b->taille_code);
+    free(vers_apres);
+    free(liste);
+    verifier_regles(c, l, co);   /* dans l'essai : une règle violée n'annule que cette occurrence (§ 16.14) */
+    emettre(c, I_FIN_ESSAI, 0, l, co);
+    size_t retour = bloc_emettre_saut(c->b, I_SAUTER, l, co);
+    bloc_corriger_saut(c->b, retour, tour);
+    bloc_corriger_saut(c->b, vers_ratee, c->b->taille_code);
+    emettre(c, I_ECHEANCE, 3, l, co);
+    size_t retour2 = bloc_emettre_saut(c->b, I_SAUTER, l, co);
+    bloc_corriger_saut(c->b, retour2, tour);
+    bloc_corriger_saut(c->b, vers_fin, c->b->taille_code);
+    emettre(c, I_ECHEANCE, 4, l, co);
+}
+
 static void phrase(Compilation *c, const Noeud *ph) {
     switch (ph->type) {
     case P_CONTRAT:   /* une version abstraite : sans code ; l'analyse a vérifié les versions concrètes (§ 13.7 bis) */
@@ -1340,6 +1435,10 @@ static void phrase(Compilation *c, const Noeud *ph) {
     case P_SCENARIO:   /* § 9.7 : ne se compile qu'en mode scénario, à part (voir compiler) */
         return;
     case P_GESTE: {   /* [la valeur,] puis GESTE « forme␟ligne␟écran␟élément » (3.08) */
+        if ((ph->forme == 10 && ph->nb_enfants == 2) || ph->forme == 11 || ph->forme == 12 || ph->forme == 13) {
+            geste_du_temps(c, ph);   /* 3.52 */
+            return;
+        }
         char *d = grym_formater("%d\x1f%d\x1f%s\x1f%s", ph->forme, ph->ligne, ph->texte3 ? ph->texte3 : "", ph->texte ? ph->texte : "");
         long k = bloc_constante(c->b, C_TEXTE, d);
         free(d);
@@ -2227,6 +2326,10 @@ static int declaration_de_scenario(TypeNoeud t) {
         || t == P_TYPE || t == P_CONTRAT || t == P_ECRAN || t == P_QUAND || t == P_XML || t == P_BIBLIOTHEQUE || t == P_INTERNE
         || t == P_ECHEANCE;
 }
+void compilateur_mode_echeance(const char *cle) {
+    free(mode_echeance);
+    mode_echeance = cle ? grym_dupliquer(cle) : NULL;
+}
 void compilateur_mode_scenario(int rang) {
     mode_scenario = rang;
     if (rang < 0) { free(titre_scenario); titre_scenario = NULL; mode_scenario = 0; }   /* -1 : tout rendre */
@@ -2283,6 +2386,34 @@ Module *compiler(const Programme *p, Diagnostic *diag) {
             long nom = bloc_nom(c.b, action.texte);
             if (nom >= 0) bloc_emettre_appel(c.b, (uint16_t)nom, 0, 0, sc->ligne, sc->colonne);
             free(action.texte);
+        }
+    } else if (mode_echeance) {
+        /* une échéance seule (3.52) : la marque d'abord ; prise, les déclarations et l'état de départ, puis son bloc */
+        const Noeud **liste = NULL;
+        size_t nb = 0;
+        echeances_de(p->phrases, p->nb, &liste, &nb);
+        const Noeud *e = NULL;
+        for (size_t k = 0; k < nb && !e; k++)
+            if (strcmp(liste[k]->texte, mode_echeance) == 0) e = liste[k];
+        free(liste);
+        if (!e) {
+            c.echec = 1;
+            diag->message = grym_formater("« %s » n'est pas une échéance du programme.", mode_echeance);
+        } else {
+            emettre(&c, I_ECHEANCE, 5, e->ligne, e->colonne);
+            size_t vers_fin = bloc_emettre_saut(c.b, I_SAUTER_SI_FAUX, e->ligne, e->colonne);
+            Noeud **garde = grym_allouer((p->nb ? p->nb : 1) * sizeof *garde);
+            size_t n = 0;
+            for (size_t k = 0; k < p->nb; k++)
+                if (declaration_de_scenario(p->phrases[k]->type)) garde[n++] = p->phrases[k];
+            phrases(&c, garde, n);
+            free(garde);
+            char *nom = grym_formater("\x01échéance %s", e->texte);
+            long kn = bloc_nom(c.b, nom);
+            free(nom);
+            if (kn >= 0) bloc_emettre_appel(c.b, (uint16_t)kn, 0, 0, e->ligne, e->colonne);
+            else trop_grand(&c, e);
+            bloc_corriger_saut(c.b, vers_fin, c.b->taille_code);
         }
     } else if (mode_exemples) {   /* les déclarations et les exemples seulement : rien d'autre ne s'exécute (§ 9.6) */
         Noeud **garde = grym_allouer((p->nb ? p->nb : 1) * sizeof *garde);

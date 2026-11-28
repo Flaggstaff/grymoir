@@ -339,6 +339,14 @@ int main(void) {
     ERR("_chaque_mois 6:00\n    _afficher 1\n_fin\n", 1, 1, "Forme attendue : « _chaque_mois 1 6:00 »");
     ERR("_toutes_les 7 _minutes\n    _afficher 1\n_fin\n", 1, 13, "7 minutes ne tombent pas juste dans une heure");
     ERR("_toutes_les 10 _secondes\n    _afficher 1\n_fin\n", 1, 16, "Une échéance se compte en minutes");
+    /* les gestes du temps (3.52, § 23.6) */
+    ALLER_RETOUR("_scénario « a »\n    _on_est 15.03.2027 ; 6:00\n    _on_attend 15.03.2027 ; 7:05\n"
+                 "    _on_rallume 19.03.2027 ; 9:00\n    _on_voit_échec « zéro »\n_fin\n",
+                 "Scénario « a » :\n    On est le 15.03.2027 à 6:00.\n    On attend jusqu'au 15.03.2027 à 7:05.\n"
+                 "    On rallume l'ordinateur le 19.03.2027 à 9:00.\n    On voit l'échec « zéro ».\n");
+    ERR("_scénario « a »\n    _on_attend 15.03.2027\n_fin\n", 2, 5, "Forme attendue : « _on_attend 15.03.2027 ; 7:05 »");
+    ERR("_scénario « a »\n    _on_rallume 15.03.2027\n_fin\n", 2, 5, "Forme attendue : « _on_rallume 19.03.2027 ; 9:00 »");
+    ERR("_scénario « a »\n    _on_voit_échec\n_fin\n", 2, 5, "Forme attendue : « _on_voit_échec « Calendly ne répond pas » »");
     ALLER_RETOUR("_scénario « a »\n    _on_confirme\n    _on_renonce\n    _les d << _documents_sortis\n_fin\n", NULL);
     ERR("_les l << _liste 1 ; 2\n_afficher _élément(l)\n", 2, 11, "« _élément » prend la liste et le rang : _élément(étapes ; 3).");
     ERR("_les l << _liste 1 ; 2\n_afficher _premier(l ; 2)\n", 2, 11, "« _premier » prend la liste seule : _premier(étapes).");

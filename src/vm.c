@@ -13,6 +13,7 @@
 #include "base.h"
 #include "lexeur.h"
 #include "date.h"
+#include "echeances.h"
 #include "decimal.h"
 #include "types.h"
 #include "empreinte.h"
@@ -295,7 +296,41 @@ struct Machine {
     Objet *tas;             /* tous les objets vivants ou non encore ramassés */
     size_t nb_objets, depuis_ramassage, seuil;
     long jour_fixe;         /* « On est le … » d'un scénario (3.21) : la date du jour, 0 : celle de l'horloge */
+    long minute_fixe;       /* « On est le … à 6:00 » (3.52) : maintenant, en minutes ; −1 : celui de l'horloge */
+    time_t horloge;         /* le moment du scénario, quand minute_fixe le fixe (3.52) */
+    /* Les échéances jouées (3.52, grammaire § 23.6) */
+    char *echeance_cle;     /* machine_executer_echeance : la clé de l'échéance jouée sur la base ; NULL sinon */
+    int echeance_prise;     /* la marque « faite » a été prise dans cette exécution */
+    int en_echeance;        /* une occurrence se joue : « la date prévue » la dit, et personne n'est devant l'écran */
+    Moment prevue;          /* l'occurrence jouée */
+    const char *cle_courante;   /* sa clé */
+    char **cles_scenario;   /* les échéances du programme, par rang, que le dernier geste du temps a nommées */
+    size_t nb_cles_scenario;
+    struct OccurrenceScenario *file;   /* les occurrences que le geste va jouer, dans l'ordre du temps */
+    size_t nb_file, file_prochaine, rang_courant;
+    time_t fin_horloge;     /* le moment où l'attente s'arrête */
+    int attente_suivie;     /* « On voit l'échec » suit le geste : ses échecs l'attendent */
+    struct EchecScenario *echecs_scenario;   /* les échecs qu'aucun « On voit l'échec » n'a encore lus */
+    size_t nb_echecs_scenario;
+    void (*montrer_echecs)(void *contexte, const char *texte);   /* l'hôte montre les échecs non vus (3.52) */
+    void *contexte_echecs;
 };
+
+/* Une occurrence qu'un geste du temps va jouer (3.52) : son échéance (rang, à partir de 1), son moment écrit, et
+ * l'horloge pendant qu'elle se joue (« aujourd'hui », « maintenant »). */
+typedef struct OccurrenceScenario {
+    size_t rang;
+    Moment occurrence;
+    time_t ordre;           /* l'instant où elle se joue, pour l'ordre du temps */
+    time_t horloge;
+} OccurrenceScenario;
+
+/* Un échec d'échéance dans un scénario, en attente de « On voit l'échec « … ». » (3.52). */
+typedef struct EchecScenario {
+    char *phrase;           /* « chaque jour à 7:00 » */
+    char *motif;            /* « Division par zéro. » */
+    char *texte;            /* le texte complet, celui que la console montrerait */
+} EchecScenario;
 
 #define SEUIL_RAMASSAGE 10000   /* objets créés entre deux ramassages, au minimum */
 
@@ -340,6 +375,7 @@ size_t machine_exemples(const Machine *m, size_t *rates) {
 Machine *machine_creer(void) {
     Machine *m = grym_allouer(sizeof *m);
     memset(m, 0, sizeof *m);
+    m->minute_fixe = -1;
     m->iface = console_interface(&m->console);
     return m;
 }
@@ -835,6 +871,31 @@ size_t machine_gestes_restants(const Machine *m, char **texte) {
 
 static void ecran_detruire(EcranVM *e);
 
+/* Les occurrences préparées par un geste du temps, et (tout) les clés et les échecs en attente (3.52). */
+static void oublier_echeances_scenario(Machine *m, int tout) {
+    free(m->file);
+    m->file = NULL;
+    m->nb_file = m->file_prochaine = 0;
+    if (!tout) return;
+    for (size_t k = 0; k < m->nb_cles_scenario; k++) free(m->cles_scenario[k]);
+    free(m->cles_scenario);
+    m->cles_scenario = NULL;
+    m->nb_cles_scenario = 0;
+    for (size_t k = 0; k < m->nb_echecs_scenario; k++) {
+        free(m->echecs_scenario[k].phrase);
+        free(m->echecs_scenario[k].motif);
+        free(m->echecs_scenario[k].texte);
+    }
+    free(m->echecs_scenario);
+    m->echecs_scenario = NULL;
+    m->nb_echecs_scenario = 0;
+}
+
+void machine_montrer_echecs(Machine *m, void (*montrer)(void *contexte, const char *texte), void *contexte) {
+    m->montrer_echecs = montrer;
+    m->contexte_echecs = contexte;
+}
+
 void machine_detruire(Machine *m) {
     for (size_t k = 0; k < m->nb_gestes; k++) {
         free(m->gestes[k].ecran);
@@ -846,6 +907,8 @@ void machine_detruire(Machine *m) {
     free(m->geste_erreur);
     for (size_t k = 0; k < m->nb_documents; k++) free(m->documents[k]);
     free(m->documents);
+    oublier_echeances_scenario(m, 1);   /* 3.52 */
+    free(m->echeance_cle);
     if (m->hote) free(m->hote->erreur_ecran);
     free(m->hote);
     if (!m) return;
@@ -5343,6 +5406,196 @@ static int module_contient(const Module *module, CodeInstruction cherchee) {
     return 0;
 }
 
+/* ---------------------------------------------------------------- */
+/* Les échéances jouées (3.52, grammaire § 23.6)                    */
+/* ---------------------------------------------------------------- */
+
+#define PREFIXE_ECHEANCE "\x01échéance "
+
+/* Le module a-t-il des échéances (des actions « \x01échéance … ») ? */
+static int module_a_echeances(const Module *module) {
+    for (size_t k = 1; k < module->nb; k++)
+        if (module->blocs[k] && module->blocs[k]->nom
+            && strncmp(module->blocs[k]->nom, PREFIXE_ECHEANCE, sizeof PREFIXE_ECHEANCE - 1) == 0) return 1;
+    return 0;
+}
+
+/* Le fichier de la base existe-t-il déjà ? (Une base en mémoire n'existe pas d'avance.) */
+static int base_existe(const Machine *m) {
+    if (!m->chemin_base || strcmp(m->chemin_base, ":memory:") == 0) return 0;
+    FILE *f = grym_fopen(m->chemin_base, "rb");
+    if (f) fclose(f);
+    return f != NULL;
+}
+
+/* À l'ouverture (grym lancer) : les échecs que la base n'a pas encore montrés passent à l'hôte, puis sont notés montrés
+ * dans la transaction qui commence ; si l'exécution échoue, ils se montreront encore la fois suivante. Une lecture qui
+ * échoue ne montre rien et n'arrête pas le programme. */
+static void montrer_les_echecs(Machine *m) {
+    char ***l = NULL, *erreur = NULL;
+    size_t n = 0;
+    long dernier = 0;
+    if (base_echecs_a_montrer(m->base, &l, &n, &erreur)) {
+        for (size_t k = 0; k < n; k++) {
+            char *t = echeance_texte_echec(l[k][1] ? l[k][1] : "", l[k][2], l[k][3], l[k][4], l[k][5] ? atol(l[k][5]) : 0);
+            m->montrer_echecs(m->contexte_echecs, t);
+            free(t);
+            dernier = l[k][0] ? atol(l[k][0]) : dernier;
+        }
+        if (n && !base_echecs_montres(m->base, dernier, &erreur)) { free(erreur); erreur = NULL; }
+    }
+    free(erreur);
+    for (size_t k = 0; k < n; k++) {
+        for (int q = 0; q < 6; q++) free(l[k][q]);
+        free(l[k]);
+    }
+    free(l);
+}
+
+/* L'horloge du scénario à l'instant t : « aujourd'hui », « maintenant », et le moment d'où partira le geste suivant. */
+static int regler_horloge(Machine *m, time_t t, long *aujourdhui, long *maintenant) {
+    Moment mo;
+    if (!moment_local(t, &mo)) return 0;
+    m->horloge = t;
+    *aujourdhui = m->jour_fixe = mo.jour;
+    *maintenant = m->minute_fixe = mo.minute;
+    return 1;
+}
+
+/* « 35'040 » : un entier, les milliers séparés à la suisse (§ 4.1). */
+static char *entier_groupe(unsigned long n) {
+    char brut[32], r[48];
+    snprintf(brut, sizeof brut, "%lu", n);
+    const size_t l = strlen(brut);
+    size_t j = 0;
+    for (size_t k = 0; k < l; k++) {
+        if (k && (l - k) % 3 == 0) r[j++] = '\'';
+        r[j++] = brut[k];
+    }
+    r[j] = '\0';
+    return grym_dupliquer(r);
+}
+
+/* Les clés que le geste nomme (« chaque jour à 07:00␞toutes les 15 minutes ») : celles des échéances du programme, par
+ * rang. */
+static void lire_cles_scenario(Machine *m, const char *cles) {
+    for (size_t k = 0; k < m->nb_cles_scenario; k++) free(m->cles_scenario[k]);
+    free(m->cles_scenario);
+    m->cles_scenario = NULL;
+    m->nb_cles_scenario = 0;
+    if (!cles || !*cles) return;
+    size_t n = 1;
+    for (const char *p = cles; *p; p++) n += *p == '\x1e';
+    m->cles_scenario = grym_allouer(n * sizeof *m->cles_scenario);
+    const char *p = cles;
+    for (;;) {
+        const char *f = strchr(p, '\x1e');
+        m->cles_scenario[m->nb_cles_scenario++] = f ? grym_formater("%.*s", (int)(f - p), p) : grym_dupliquer(p);
+        if (!f) break;
+        p = f + 1;
+    }
+}
+
+/* La naissance des échéances au moment t (« On est le … à … ») : celle que la base ne connaît pas note sa dernière
+ * occurrence passée comme faite, sans la jouer. NULL, ou le motif d'un échec. */
+static char *noter_naissances(Machine *m, time_t t) {
+    for (size_t k = 0; k < m->nb_cles_scenario; k++) {
+        char *faite = NULL, *erreur = NULL;
+        Echeance e;
+        Moment d;
+        if (!base_echeance_lire(m->base, m->cles_scenario[k], &faite, &erreur)) return erreur;
+        const int connue = faite != NULL;
+        free(faite);
+        if (connue || !echeance_lire_cle(m->cles_scenario[k], &e) || !echeance_derniere(&e, t, &d, NULL)) continue;
+        char iso[17];
+        moment_iso(d, iso);
+        if (!base_echeance_noter(m->base, m->cles_scenario[k], iso, "née", &erreur)) return erreur;
+    }
+    return NULL;
+}
+
+static int ordre_occurrences(const void *a, const void *b) {
+    const OccurrenceScenario *x = a, *y = b;
+    if (x->ordre != y->ordre) return x->ordre < y->ordre ? -1 : 1;
+    return x->rang < y->rang ? -1 : x->rang > y->rang;
+}
+
+#define OCCURRENCES_MAX 1000      /* par geste du temps, dans un scénario */
+#define OCCURRENCES_COMPTEES 1000000   /* au-delà, le message ne compte plus */
+
+/* Les occurrences qu'un geste du temps joue, de l'horloge du scénario jusqu'à l'instant a : chaque occurrence due
+ * entre les deux, dans l'ordre du temps (attendre), ou la dernière due de chaque échéance, une seule (rallumer). NULL, ou
+ * le motif d'un refus. */
+static char *preparer_attente(Machine *m, time_t a, int rallumer) {
+    oublier_echeances_scenario(m, 0);
+    size_t cap = 0, compte = 0;
+    for (size_t k = 0; k < m->nb_cles_scenario; k++) {
+        Echeance e;
+        if (!echeance_lire_cle(m->cles_scenario[k], &e)) continue;
+        Moment occ;
+        time_t joue;
+        if (rallumer) {
+            if (!echeance_derniere(&e, a, &occ, &joue)) continue;
+            if (m->nb_file == cap) {
+                cap = cap ? 2 * cap : 8;
+                OccurrenceScenario *t = grym_allouer(cap * sizeof *t);
+                if (m->nb_file) memcpy(t, m->file, m->nb_file * sizeof *t);
+                free(m->file);
+                m->file = t;
+            }
+            OccurrenceScenario *o = &m->file[m->nb_file++];
+            o->rang = k + 1;
+            o->occurrence = occ;
+            o->ordre = joue;
+            o->horloge = a;   /* l'ordinateur rallumé : aujourd'hui et maintenant sont ceux du réveil */
+            compte++;
+            continue;
+        }
+        time_t t = m->horloge;
+        while (compte < OCCURRENCES_COMPTEES && echeance_prochaine(&e, t, &occ, &joue) && joue <= a) {
+            t = joue;
+            if (++compte > OCCURRENCES_MAX) continue;   /* on compte encore, pour le dire */
+            if (m->nb_file == cap) {
+                cap = cap ? 2 * cap : 16;
+                OccurrenceScenario *n = grym_allouer(cap * sizeof *n);
+                if (m->nb_file) memcpy(n, m->file, m->nb_file * sizeof *n);
+                free(m->file);
+                m->file = n;
+            }
+            OccurrenceScenario *o = &m->file[m->nb_file++];
+            o->rang = k + 1;
+            o->occurrence = occ;
+            o->ordre = joue;
+            o->horloge = joue;   /* l'ordinateur allumé : chaque occurrence à son heure */
+        }
+    }
+    if (compte > OCCURRENCES_MAX) {
+        oublier_echeances_scenario(m, 0);
+        char *n = entier_groupe(compte);
+        char *r = compte >= OCCURRENCES_COMPTEES
+            ? grym_formater("Ce temps ferait jouer plus de %s occurrences : un scénario en joue 1'000 au plus.", n)
+            : grym_formater("Ce temps ferait jouer %s occurrences : un scénario en joue 1'000 au plus.", n);
+        free(n);
+        return r;
+    }
+    if (m->nb_file > 1) qsort(m->file, m->nb_file, sizeof *m->file, ordre_occurrences);
+    return NULL;
+}
+
+/* Un échec que nul « On voit l'échec » n'a lu : le scénario s'arrête, avec son texte. */
+static char *echec_non_vu(const EchecScenario *e) {
+    return grym_formater("%s Un échec attendu s'écrit « On voit l'échec « … ». », juste après.", e->texte);
+}
+
+static void retirer_premier_echec(Machine *m) {
+    if (!m->nb_echecs_scenario) return;
+    free(m->echecs_scenario[0].phrase);
+    free(m->echecs_scenario[0].motif);
+    free(m->echecs_scenario[0].texte);
+    memmove(m->echecs_scenario, m->echecs_scenario + 1, (m->nb_echecs_scenario - 1) * sizeof *m->echecs_scenario);
+    m->nb_echecs_scenario--;
+}
+
 int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *diag) {
     diag->message = NULL;
     diag->ligne = diag->colonne = 0;
@@ -5356,7 +5609,7 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
         return 0;
     }
     /* un essai de migration n'exécute rien (A2-c) : qu'il y ait des écrans ne l'empêche pas */
-    if (!m->essai_migration && !m->scenario && !m->iface.ecran_ouvrir
+    if (!m->essai_migration && !m->scenario && !m->iface.ecran_ouvrir && !m->echeance_cle   /* une échéance : refusé à sa ligne */
         && (module_contient(module, I_ECRAN_OUVRIR) || module_contient(module, I_FICHE_ECRAN))) {
         diag->message = grym_dupliquer("Ce programme ouvre des écrans ou des documents : lance-le dans une fenêtre, avec grym-atelier.");
         return 0;
@@ -5554,6 +5807,12 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
         return 1;
     }
     const int imbrique = m->imbrique > 0;
+    /* une échéance jouée tient sa marque dans la base, même sans entité ; un scénario aussi, si le programme en a ; et les
+     * échecs d'une base qui existe se montrent à l'ouverture (3.52) */
+    if (!imbrique && !entites
+        && (m->echeance_cle || (m->scenario && module_a_echeances(module))
+            || (m->montrer_echecs && !m->scenario && module_a_echeances(module) && base_existe(m))))
+        entites = 1;
     const size_t nb_essais_dehors = m->nb_essais;
     const size_t seuil_dehors = m->seuil;
     if (imbrique) {
@@ -5588,6 +5847,7 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
             diag->message = erreur;
             return 0;
         }
+        if (m->montrer_echecs && !m->scenario && !m->echeance_cle) montrer_les_echecs(m);   /* 3.52 */
     }
     /* Enregistrement des formules (docs/vm.md, § 5) : une formule du même nom est remplacée. */
     size_t nb_avant = m->nb_formules;
@@ -5623,7 +5883,8 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
     m->epoque++;
     long aujourdhui = m->jour_fixe ? m->jour_fixe : date_aujourdhui();   /* un écran ouvert après « On est le … » aussi */
     long maintenant;
-    {
+    if (m->minute_fixe >= 0) maintenant = m->minute_fixe;   /* « On est le … à 6:00 » d'un scénario (3.52) */
+    else {
         time_t t = time(NULL);
         struct tm *l = localtime(&t);
         maintenant = l ? l->tm_hour * 60L + l->tm_min : 0;
@@ -6625,6 +6886,7 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
         }
         case I_DEMANDER: {
             /* « la réponse en nombre à « Âge ? » » (grammaire, § 17) : un formulaire d'un seul champ */
+            if (m->en_echeance) { ok = echouer(diag, b, debut, grym_dupliquer("Personne n'est devant l'écran : une échéance ne pose pas de question.")); break; }   /* 3.52 */
             Valeur q = depiler(&pile);
             if (q.type != V_TEXTE) {
                 char *m2 = grym_echec(ABSENCE(q.type), "La question se pose en texte : la valeur est %s.", nom_type(q.type));
@@ -6652,6 +6914,7 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
         }
         case I_SAISIR: {
             /* « un nouveau client saisi » : l'objet neuf est au sommet, il y reste (grammaire, § 19) */
+            if (m->en_echeance) { ok = echouer(diag, b, debut, grym_dupliquer("Personne n'est devant l'écran : une échéance ne pose pas de question.")); break; }   /* 3.52 */
             Valeur *vo = &pile.v[pile.n - 1];
             if (vo->type != V_OBJET || !vo->objet->classe->conserve) {
                 ok = echouer(diag, b, debut, grym_dupliquer("Seul un objet d'une entité se saisit."));
@@ -6663,6 +6926,10 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
         }
         case I_ECRAN_OUVRIR: {
             /* « Ouvrir l'écran X. » (grammaire, § 22.3) : l'écran se montre ; la boucle compilée attend ensuite */
+            if (m->en_echeance && strncmp(b->constantes[op].texte, "document ", 9) != 0) {   /* un document se fabrique (3.52) */
+                ok = echouer(diag, b, debut, grym_dupliquer("Personne n'est devant l'écran : « Ouvrir » ne se fait pas dans une échéance."));
+                break;
+            }
             char *probleme = NULL;
             EcranVM *e = ecran_lire(m, b->constantes[op].texte, &probleme);
             oublier_filtres(m);   /* servis à la lecture de l'écran (2.48) */
@@ -7031,6 +7298,7 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
             break;
         }
         case I_DOCUMENT: {
+            if (m->en_echeance && op) { ok = echouer(diag, b, debut, grym_dupliquer("Personne n'est devant l'écran : « Ouvrir » ne se fait pas dans une échéance.")); break; }   /* montrer : 3.52 */
             if (op == 2) {   /* « Ouvrir le justificatif du frais. » (2.26) : le fichier tel qu'il est rangé */
                 Valeur v = depiler(&pile);
                 char *probleme = NULL;
@@ -7484,6 +7752,7 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
             }
             break;
         case I_FICHE_ECRAN: {
+            if (m->en_echeance) { ok = echouer(diag, b, debut, grym_dupliquer("Personne n'est devant l'écran : « Ouvrir » ne se fait pas dans une échéance.")); break; }   /* 3.52 */
             if (m->scenario) {   /* § 9.7 : les gestes simulés d'un écran viendront */
                 ok = echouer(diag, b, debut, grym_dupliquer("Un scénario n'ouvre pas de fiche : cette action en ouvre une. Une fiche se montre, ses gestes ne se simulent pas."));
                 break;
@@ -8143,6 +8412,72 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
         case I_GESTE: {   /* un geste préparé (3.08) : rangé, joué par l'écran simulé à l'ouverture */
             const char *d = b->constantes[op].texte;
             const int forme = atoi(d);
+            if (forme >= 11 && forme <= 14) {   /* les gestes du temps (3.52) : « forme␟ligne␟drapeau␟clés ou texte » */
+                const char *g1 = strchr(d, '\x1f'), *g2 = g1 ? strchr(g1 + 1, '\x1f') : NULL, *g3 = g2 ? strchr(g2 + 1, '\x1f') : NULL;
+                const int suivi = g2 && g2[1] == 'v';
+                const char *reste = g3 ? g3 + 1 : "";
+                char *probleme = NULL;
+                if (forme == 13) {   /* « On voit l'échec « … ». » : le plus ancien échec non lu doit contenir ce texte */
+                    if (!m->nb_echecs_scenario)
+                        probleme = grym_formater("Aucune échéance n'a échoué : « %s » était attendu.", reste);
+                    else if (!strstr(m->echecs_scenario[0].motif, reste))
+                        probleme = grym_formater("L'échéance « %s » a échoué avec « %s », pas « %s ».", m->echecs_scenario[0].phrase,
+                                                 m->echecs_scenario[0].motif, reste);
+                    else {
+                        retirer_premier_echec(m);
+                        if (!suivi && m->nb_echecs_scenario) probleme = echec_non_vu(&m->echecs_scenario[0]);
+                    }
+                    if (probleme) ok = echouer(diag, b, debut, probleme);
+                    break;
+                }
+                Valeur vh = depiler(&pile), vd = depiler(&pile);
+                const int bon = vd.type == V_DATE && vh.type == V_HEURE;
+                const Moment vise = { vd.jours, (int)vh.jours };
+                const int vd_date = vd.type == V_DATE;
+                valeur_liberer(&vh);
+                valeur_liberer(&vd);
+                if (!bon) {
+                    probleme = forme == 14 ? grym_dupliquer(vd_date ? "« On est le … à … » attend une heure : « On est le 15.03.2027 à 6:00. »"
+                                                                    : "« On est le … » attend une date : « On est le 15.03.2027. »")
+                             : forme == 11 ? grym_dupliquer("« On attend jusqu'au … à … » attend une date et une heure : « On attend jusqu'au 15.03.2027 à 7:05. »")
+                                           : grym_dupliquer("« On rallume l'ordinateur le … à … » attend une date et une heure : « On rallume l'ordinateur le 19.03.2027 à 9:00. »");
+                    ok = echouer(diag, b, debut, probleme);
+                    break;
+                }
+                time_t t = 0;
+                if (!moment_instant(vise, &t)) {
+                    ok = echouer(diag, b, debut, grym_dupliquer("Ce moment est hors de ce que l'horloge de l'ordinateur sait compter."));
+                    break;
+                }
+                lire_cles_scenario(m, reste);
+                if (forme == 14) {   /* « On est le … à … » : l'horloge du scénario, et la naissance des échéances */
+                    regler_horloge(m, t, &aujourdhui, &maintenant);
+                    if (m->nb_cles_scenario && m->base) probleme = noter_naissances(m, t);
+                    if (probleme) { ok = echouer(diag, b, debut, probleme); fatal = 1; }
+                    break;
+                }
+                if (m->minute_fixe < 0) {
+                    ok = echouer(diag, b, debut, grym_formater("« %s » part d'un moment connu : écris d'abord « On est le 15.03.2027 à 6:00. ».",
+                                                               forme == 11 ? "On attend" : "On rallume l'ordinateur"));
+                    break;
+                }
+                if (t < m->horloge) {
+                    Moment ici;
+                    char *c = moment_local(m->horloge, &ici) ? moment_en_clair(ici) : grym_dupliquer("?");
+                    char *a2 = moment_en_clair(vise);
+                    probleme = grym_formater("Le %s est avant le moment du scénario, le %s : le temps ne recule pas.", a2, c);
+                    free(a2);
+                    free(c);
+                    ok = echouer(diag, b, debut, probleme);
+                    break;
+                }
+                probleme = preparer_attente(m, t, forme == 12);
+                if (probleme) { ok = echouer(diag, b, debut, probleme); break; }
+                m->fin_horloge = t;
+                m->attente_suivie = suivi;
+                if (forme == 12) regler_horloge(m, t, &aujourdhui, &maintenant);   /* l'ordinateur se rallume à ce moment */
+                break;
+            }
             if (forme == 10) {   /* « On est le 15.03.2027. » (3.21) : aujourd'hui, pour la suite du scénario */
                 Valeur vj = depiler(&pile);
                 if (vj.type != V_DATE) {
@@ -8151,6 +8486,12 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
                     break;
                 }
                 aujourdhui = m->jour_fixe = vj.jours;
+                if (m->minute_fixe >= 0) {   /* sans « à », l'heure redevient celle de l'horloge (3.52) */
+                    m->minute_fixe = -1;
+                    time_t t = time(NULL);
+                    struct tm *l = localtime(&t);
+                    maintenant = l ? l->tm_hour * 60L + l->tm_min : 0;
+                }
                 valeur_liberer(&vj);   /* une date porte un décimal vide : il fuyait (3.21) */
                 break;
             }
@@ -9328,6 +9669,7 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
         }
         case I_RESAISIR: {
             /* « Saisir à nouveau p. » : le formulaire de modification (grammaire, § 19) */
+            if (m->en_echeance) { ok = echouer(diag, b, debut, grym_dupliquer("Personne n'est devant l'écran : une échéance ne pose pas de question.")); break; }   /* 3.52 */
             Valeur vo = depiler(&pile);
             char *probleme = NULL;
             if (vo.type != V_OBJET || !vo.objet->classe->conserve)
@@ -9495,9 +9837,75 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
         case I_AUJOURDHUI:
             empiler(&pile, valeur_date(aujourdhui));   /* lue une fois, au début de l'exécution (§ 14.3) */
             break;
-        case I_PREVUE:   /* « la date prévue », « l'heure prévue » (3.50) : sans échéance jouée, le moment de l'exécution */
-            empiler(&pile, op ? valeur_heure(maintenant) : valeur_date(aujourdhui));
+        case I_PREVUE:   /* « la date prévue », « l'heure prévue » (3.50) : l'occurrence jouée (3.52) ; sinon, le moment de
+                            l'exécution */
+            if (m->en_echeance) empiler(&pile, op ? valeur_heure(m->prevue.minute) : valeur_date(m->prevue.jour));
+            else empiler(&pile, op ? valeur_heure(maintenant) : valeur_date(aujourdhui));
             break;
+        case I_ECHEANCE: {   /* une occurrence d'échéance jouée (3.52, docs/vm.md) */
+            char *probleme = NULL;
+            if (op == 1) {   /* SUIVANTE : la prochaine occurrence préparée que la base n'a pas faite */
+                m->en_echeance = 0;
+                int trouvee = 0;
+                while (!trouvee && !probleme && m->file_prochaine < m->nb_file) {
+                    const OccurrenceScenario *o = &m->file[m->file_prochaine++];
+                    if (o->rang < 1 || o->rang > m->nb_cles_scenario) continue;
+                    char *faite = NULL, iso[17];
+                    moment_iso(o->occurrence, iso);
+                    if (!base_echeance_lire(m->base, m->cles_scenario[o->rang - 1], &faite, &probleme)) break;
+                    trouvee = !faite || strcmp(faite, iso) < 0;
+                    free(faite);
+                    if (!trouvee) continue;
+                    m->rang_courant = o->rang;
+                    m->cle_courante = m->cles_scenario[o->rang - 1];
+                    m->prevue = o->occurrence;
+                    regler_horloge(m, o->horloge, &aujourdhui, &maintenant);
+                }
+                if (!probleme) empiler(&pile, valeur_booleen(trouvee));
+            } else if (op == 2) {   /* RANG */
+                char r[24];
+                snprintf(r, sizeof r, "%lu", (unsigned long)m->rang_courant);
+                empiler(&pile, valeur_nombre(dec_depuis_canonique(r)));
+            } else if (op == 3) {   /* RATÉE : l'essai a tout annulé ; l'échec s'écrit, la marque avec lui */
+                Valeur motif = depiler(&pile);
+                char *texte_motif = motif.type == V_TEXTE && motif.texte ? grym_dupliquer(motif.texte) : texte_valeur(m, &motif);
+                valeur_liberer(&motif);
+                m->en_echeance = 0;
+                char iso[17];
+                moment_iso(m->prevue, iso);
+                int ecrit = 0;
+                const char *cle = m->cle_courante ? m->cle_courante : "";
+                if (m->base && base_echeance_echec(m->base, cle, iso, texte_motif, m->sorte_echec, m->echec_fichier,
+                                                   m->echec_ligne, NULL, &ecrit, &probleme) && ecrit) {
+                    EchecScenario *t = grym_allouer((m->nb_echecs_scenario + 1) * sizeof *t);
+                    if (m->nb_echecs_scenario) memcpy(t, m->echecs_scenario, m->nb_echecs_scenario * sizeof *t);
+                    free(m->echecs_scenario);
+                    m->echecs_scenario = t;
+                    EchecScenario *e = &m->echecs_scenario[m->nb_echecs_scenario++];
+                    e->phrase = echeance_phrase_de_cle(cle);
+                    e->motif = grym_dupliquer(texte_motif);
+                    e->texte = echeance_texte_echec(cle, iso, texte_motif, m->echec_fichier, m->echec_ligne);
+                }
+                free(texte_motif);
+            } else if (op == 4) {   /* FIN : l'horloge au moment vise ; un échec que rien n'attend arrête le scénario */
+                m->en_echeance = 0;
+                oublier_echeances_scenario(m, 0);
+                regler_horloge(m, m->fin_horloge, &aujourdhui, &maintenant);
+                if (!m->attente_suivie && m->nb_echecs_scenario) probleme = echec_non_vu(&m->echecs_scenario[0]);
+            } else {   /* PRENDRE : la marque « faite », dans la transaction de l'occurrence */
+                int prise = 0;
+                char iso[17];
+                moment_iso(m->prevue, iso);
+                if (!m->base) probleme = grym_dupliquer("Une échéance se joue sur une base : aucune n'est ouverte.");
+                else if (base_echeance_prendre(m->base, m->cle_courante ? m->cle_courante : "", iso, NULL, &prise, &probleme)) {
+                    if (prise) { m->en_echeance = 1; m->echeance_prise = 1; }
+                    else if (!m->echeance_cle) m->en_echeance = 0;
+                    empiler(&pile, valeur_booleen(prise));
+                }
+            }
+            if (probleme) { ok = echouer(diag, b, debut, probleme); fatal = 1; }
+            break;
+        }
         case I_NOUVEAU: {
             const ClasseVM *cl = classe_vm(m, b->noms[op]);
             if (!cl) {
@@ -9935,4 +10343,88 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
     }
     free(remplaces);
     return ok;
+}
+
+/* ---------------------------------------------------------------- */
+/* Une échéance jouée sur la base (3.52, grammaire § 23.6)          */
+/* ---------------------------------------------------------------- */
+
+int machine_executer_echeance(Machine *m, Module *module, const char *cle, const char *occurrence, Chaine *sortie,
+                              Diagnostic *diag) {
+    Moment occ;
+    Echeance e;
+    memset(diag, 0, sizeof *diag);
+    if (!echeance_lire_cle(cle, &e)) {
+        diag->message = grym_formater("« %s » n'est pas une clé d'échéance.", cle);
+        return -2;
+    }
+    if (!moment_lire(occurrence, &occ)) {
+        diag->message = grym_formater("Occurrence « %s » : une date et une heure locales, sous la forme « 2027-03-15T07:00 ».", occurrence);
+        return -2;
+    }
+    char iso[17];
+    moment_iso(occ, iso);   /* la forme exacte que la base range */
+    free(m->echeance_cle);
+    m->echeance_cle = grym_dupliquer(cle);
+    m->cle_courante = m->echeance_cle;
+    m->prevue = occ;
+    m->echeance_prise = 0;
+    m->en_echeance = 1;   /* toute l'exécution est l'occurrence : personne n'est devant l'écran */
+    const int ok = machine_executer(m, module, sortie, diag);
+    const int prise = m->echeance_prise;
+    m->en_echeance = 0;
+    m->echeance_prise = 0;
+    m->cle_courante = NULL;
+    free(m->echeance_cle);
+    m->echeance_cle = NULL;
+    if (ok) return prise ? 1 : 0;
+    if (!prise || !m->base) return -2;   /* rien n'a commencé (la base occupée, une migration refusée) : à réessayer */
+    /* la transaction de l'échéance est annulée ; une seconde écrit l'échec et la marque, si personne ne l'a faite depuis */
+    char *erreur = NULL;
+    int ecrit = 0;
+    const char *sorte = diag->message ? grym_echec_sorte(diag->message) : NULL;
+    if (!base_commencer(m->base, &erreur)
+        || !base_echeance_echec(m->base, cle, iso, diag->message, sorte ? sorte : "autre", diag->fichier, diag->ligne, NULL,
+                                &ecrit, &erreur)
+        || !base_valider(m->base, &erreur)) {
+        base_annuler(m->base);
+        char *x = grym_formater("%s L'échec n'a pas pu s'écrire dans la base : %s", diag->message ? diag->message : "",
+                                erreur ? erreur : "raison inconnue.");
+        free(diag->message);
+        diag->message = x;
+    }
+    free(erreur);
+    return -1;
+}
+
+int machine_echeance_due(Machine *m, const Module *module, const char *cle, time_t maintenant, char occurrence[17],
+                         char **erreur) {
+    Echeance e;
+    *erreur = NULL;
+    occurrence[0] = '\0';
+    if (!echeance_lire_cle(cle, &e)) { *erreur = grym_formater("« %s » n'est pas une clé d'échéance.", cle); return -1; }
+    const int deja = m->base != NULL;
+    if (!m->base) m->base = ouvrir_la_base(m, module, erreur);
+    if (!m->base) return -1;
+    int r = -1;
+    char *faite = NULL;
+    if (base_commencer(m->base, erreur) && base_echeance_lire(m->base, cle, &faite, erreur)) {
+        Moment f, occ;
+        const int connue = faite && moment_lire(faite, &f);
+        const int quoi = echeance_a_jouer(&e, maintenant, connue ? &f : NULL, &occ);
+        moment_iso(occ, occurrence);
+        if (quoi == ECHEANCE_A_JOUER) r = 1;
+        else if (quoi == ECHEANCE_NAISSANCE || quoi == ECHEANCE_FAUSSEE)
+            r = base_echeance_noter(m->base, cle, occurrence, quoi == ECHEANCE_NAISSANCE ? "née" : "repartie", erreur)
+                && base_valider(m->base, erreur) ? 0 : -1;
+        else r = 0;
+        if (r != 1) occurrence[0] = '\0';
+    }
+    free(faite);
+    base_annuler(m->base);   /* sans effet après une validation */
+    if (!deja) {   /* la prochaine exécution rouvre la base elle-même, avec sa copie avant mise à jour */
+        base_fermer(m->base);
+        m->base = NULL;
+    }
+    return r;
 }

@@ -10,6 +10,7 @@
 #include "texte.h"
 
 #include <signal.h>
+#include <time.h>
 
 /* Mis à 1 par un gestionnaire de Ctrl+C : l'exécution en cours s'arrête proprement
  * au prochain saut arrière ou appel, et le journal l'annule (docs/vm.md, § 6). */
@@ -83,6 +84,25 @@ void machine_essai_migration(Machine *m, Chaine *rapport);
 void machine_mode_scenario(Machine *m, int actif);
 /* Les gestes d'un scénario restés sans écran (3.08) : leur nombre ; *texte (alloué) dit le premier. */
 size_t machine_gestes_restants(const Machine *m, char **texte);
+
+/* Les échéances (3.52, grammaire § 23.6). machine_executer_echeance joue UNE occurrence (« 2027-03-15T07:00 », heure
+ * locale) d'UNE échéance, avec un module compilé par compilateur_mode_echeance(cle) : comme un scénario, les déclarations,
+ * l'état de départ, puis le bloc, dans une transaction (BEGIN IMMEDIATE) où la marque « faite » se prend d'abord ; un
+ * second exécutant sur la même base attend, puis trouve la marque. « la date prévue » et « l'heure prévue » valent
+ * l'occurrence ; « aujourd'hui » et « maintenant », l'horloge. Rend 1 jouée ; 0 rien (la base l'avait déjà faite, ou une
+ * plus récente) ; −1 échouée : tout est annulé, puis une seconde transaction écrit l'échec et la marque (l'occurrence ne
+ * se retente pas), *diag dit le motif ; −2 pas commencée (la base occupée, une migration refusée) : rien n'est écrit,
+ * *diag dit pourquoi, l'occurrence reste à jouer. */
+int machine_executer_echeance(Machine *m, Module *module, const char *cle, const char *occurrence, Chaine *sortie,
+                              Diagnostic *diag);
+/* Ce qu'il y a à jouer à l'instant `maintenant` pour cette échéance (le rattrapage, echeance_a_jouer) : 1 et *occurrence,
+ * la dernière due, une seule ; 0 rien (une échéance neuve, ou une marque faussée dans l'avenir, note sa dernière
+ * occurrence passée comme faite, sans la jouer) ; −1 et *erreur (à libérer). */
+int machine_echeance_due(Machine *m, const Module *module, const char *cle, time_t maintenant, char occurrence[17],
+                         char **erreur);
+/* À l'ouverture (grym lancer) : les échecs d'échéances que la base n'a pas encore montrés passent à montrer, un texte
+ * chacun, avant que le programme s'exécute ; ils sont alors notés montrés, dans sa transaction. */
+void machine_montrer_echecs(Machine *m, void (*montrer)(void *contexte, const char *texte), void *contexte);
 
 /* Après une exécution ratée : ce qui a été annulé, à dire à l'utilisateur (§ 3.3), ou NULL
  * s'il n'y a rien à dire. À libérer. */

@@ -2682,11 +2682,28 @@ static void phrase(Impression *im, const Noeud *n, int niveau) {
             aj(im, ".\n");
             return;
         }
-        if (n->forme == 10) {   /* « On est le 15.03.2027. » ; « _on_est 15.03.2027 » (3.21) */
-            const int date = n->enfants[0]->type == N_DATE || n->enfants[0]->type == N_GROUPE;   /* une date, ou déjà « ( … ) » */
-            aj(im, c ? "_on_est " : date ? "On est le " : "On est le (");
-            expression(im, n->enfants[0]);
-            aj(im, c ? "\n" : date ? ".\n" : ").\n");
+        if (n->forme == 10 || n->forme == 11 || n->forme == 12) {
+            /* « On est le 15.03.2027 [à 6:00]. » ; « _on_est 15.03.2027 [; 6:00] » (3.21, 3.52) ; « On attend jusqu'au D à H. »,
+             * « _on_attend D ; H » ; « On rallume l'ordinateur le D à H. », « _on_rallume D ; H » (3.52) */
+            static const char *const LITT_TEMPS[] = { "On est le ", "On attend jusqu'au ", "On rallume l'ordinateur le " };
+            static const char *const COMP_TEMPS[] = { "_on_est ", "_on_attend ", "_on_rallume " };
+            aj(im, c ? COMP_TEMPS[n->forme - 10] : LITT_TEMPS[n->forme - 10]);
+            for (size_t q = 0; q < n->nb_enfants && q < 2; q++) {
+                const Noeud *x = n->enfants[q];
+                /* une date ou une heure telle quelle, ou déjà « ( … ) » ; une autre expression, entre parenthèses */
+                const int seule = x->type == (q ? N_HEURE : N_DATE) || x->type == N_GROUPE;
+                if (q) aj(im, c ? " ; " : " à ");
+                if (!c && !seule) aj(im, "(");
+                expression(im, x);
+                if (!c && !seule) aj(im, ")");
+            }
+            aj(im, c ? "\n" : ".\n");
+            return;
+        }
+        if (n->forme == 13) {   /* « On voit l'échec « … ». » ; « _on_voit_échec « … » » (3.52) */
+            aj(im, c ? "_on_voit_échec " : "On voit l'échec ");
+            ecrire_texte(im, n->texte);
+            aj(im, c ? "\n" : ".\n");
             return;
         }
         if (n->forme == 9) {   /* « On voit l'erreur « … » dans l'écran E. » ; « _on_voit « … » _écran E » (3.19) */

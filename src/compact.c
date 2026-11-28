@@ -3714,17 +3714,58 @@ static void instruction(Reecriture *r, size_t d, size_t f) {
             mot(r, "écran", &r->e[ke]);
             copier(r, &r->e[ke + 1]);
             point(r, f);
-        } else if (!strcmp(c, "on_est")) {   /* _on_est D → On est le (D). (3.21) */
-            if (f <= d + 1) {
-                echouer(r, t, grym_dupliquer("Forme attendue : « _on_est 15.03.2027 »."));
+        } else if (!strcmp(c, "on_est") || !strcmp(c, "on_attend") || !strcmp(c, "on_rallume")) {
+            /* _on_est D [; H] → On est le (D) [à (H)]. (3.21, 3.52) ; _on_attend D ; H → On attend jusqu'au (D) à (H). ;
+             * _on_rallume D ; H → On rallume l'ordinateur le (D) à (H). (3.52) */
+            const int est = !strcmp(c, "on_est"), attend = !strcmp(c, "on_attend");
+            size_t pv = 0, np = 0;
+            int p = 0;
+            for (size_t q = d + 1; q < f; q++) {
+                if (r->e[q].type == J_PAR_OUV) p++;
+                else if (r->e[q].type == J_PAR_FERM) p--;
+                else if (p == 0 && r->e[q].type == J_POINT_VIRGULE) { if (!np) pv = q; np++; }
+            }
+            if (f <= d + 1 || np > 1 || (!est && np != 1) || (np && (pv == d + 1 || pv + 1 == f))) {
+                echouer(r, t, grym_dupliquer(est ? "Forme attendue : « _on_est 15.03.2027 » ou « _on_est 15.03.2027 ; 6:00 »."
+                                           : attend ? "Forme attendue : « _on_attend 15.03.2027 ; 7:05 »."
+                                                    : "Forme attendue : « _on_rallume 19.03.2027 ; 9:00 »."));
+                return;
+            }
+            const size_t fd = np ? pv : f;
+            mot(r, "on", t);
+            if (est) {
+                mot(r, "est", t);
+                mot(r, "le", t);
+            } else if (attend) {
+                mot(r, "attend", t);
+                emettre(r, J_ELISION, "jusqu", t, 1);
+                mot(r, "au", t);
+            } else {
+                mot(r, "rallume", t);
+                emettre(r, J_ELISION, "l", t, 1);
+                mot(r, "ordinateur", t);
+                mot(r, "le", t);
+            }
+            emettre(r, J_PAR_OUV, NULL, &r->e[d + 1], 1);
+            expression(r, d + 1, fd);
+            emettre(r, J_PAR_FERM, NULL, &r->e[fd - 1], 1);
+            if (np) {
+                mot(r, "à", &r->e[pv]);
+                emettre(r, J_PAR_OUV, NULL, &r->e[pv + 1], 1);
+                expression(r, pv + 1, f);
+                emettre(r, J_PAR_FERM, NULL, &r->e[f - 1], 1);
+            }
+            point(r, f);
+        } else if (!strcmp(c, "on_voit_échec")) {   /* _on_voit_échec « … » → On voit l'échec « … ». (3.52) */
+            if (f != d + 2 || r->e[d + 1].type != J_TEXTE) {
+                echouer(r, t, grym_dupliquer("Forme attendue : « _on_voit_échec « Calendly ne répond pas » »."));
                 return;
             }
             mot(r, "on", t);
-            mot(r, "est", t);
-            mot(r, "le", t);
-            emettre(r, J_PAR_OUV, NULL, &r->e[d + 1], 1);
-            expression(r, d + 1, f);
-            emettre(r, J_PAR_FERM, NULL, &r->e[f - 1], 1);
+            mot(r, "voit", t);
+            emettre(r, J_ELISION, "l", t, 1);
+            mot(r, "échec", t);
+            copier(r, &r->e[d + 1]);
             point(r, f);
         } else if (!strcmp(c, "on_voit")) {   /* _on_voit « … » _écran E → On voit l'erreur « … » dans l'écran E. (3.19) */
             if (f != d + 4 || r->e[d + 1].type != J_TEXTE || !est_cle(&r->e[d + 2], "écran") || r->e[d + 3].type != J_CROCHETS) {

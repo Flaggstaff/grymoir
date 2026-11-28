@@ -3974,3 +3974,151 @@ int base_journal(Base *b, const char *entite, long objet, size_t max, char ****l
     rendre(b, st);
     return 1;
 }
+
+/* ---------------------------------------------------------------- */
+/* Les échéances (3.52)                                             */
+/* ---------------------------------------------------------------- */
+
+/* La table existe-t-elle ? Sans rien créer. */
+static int table_existe(Base *b, const char *nom) {
+    sqlite3_stmt *st = NULL;
+    int n = 0;
+    if (preparer(b, "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = ?", &st) == SQLITE_OK) {
+        sqlite3_bind_text(st, 1, nom, -1, SQLITE_TRANSIENT);
+        if (sqlite3_step(st) == SQLITE_ROW) n = sqlite3_column_int(st, 0);
+    }
+    rendre(b, st);
+    return n > 0;
+}
+
+/* Les tables des échéances, nées dans la transaction en cours : elles s'annulent avec elle. */
+static int tables_echeances(Base *b, int echecs, char **erreur) {
+    if (!b->transaction) {
+        *erreur = grym_formater("Base « %s » : une échéance s'écrit dans une transaction.", b->chemin);
+        return 0;
+    }
+    if (!executer(b, "CREATE TABLE IF NOT EXISTS grym_echeance (cle TEXT PRIMARY KEY, faite TEXT NOT NULL, poste TEXT, issue TEXT);",
+                  erreur))
+        return 0;
+    return !echecs
+        || executer(b, "CREATE TABLE IF NOT EXISTS grym_echec (id INTEGER PRIMARY KEY AUTOINCREMENT, moment TEXT NOT NULL, cle TEXT, "
+                       "prevue TEXT, motif TEXT, sorte TEXT, fichier TEXT, ligne INTEGER, montre INTEGER NOT NULL DEFAULT 0);",
+                    erreur);
+}
+
+static int erreur_sql(Base *b, char **erreur) {
+    *erreur = grym_formater("Base « %s » : %s.", b->chemin, sqlite3_errmsg(b->db));
+    return 0;
+}
+
+int base_echeance_lire(Base *b, const char *cle, char **faite, char **erreur) {
+    *faite = NULL;
+    if (!table_existe(b, "grym_echeance")) return 1;
+    sqlite3_stmt *st = NULL;
+    if (preparer(b, "SELECT faite FROM grym_echeance WHERE cle = ?", &st) != SQLITE_OK) { rendre(b, st); return erreur_sql(b, erreur); }
+    sqlite3_bind_text(st, 1, cle, -1, SQLITE_TRANSIENT);
+    const int rc = sqlite3_step(st);
+    if (rc == SQLITE_ROW && sqlite3_column_text(st, 0)) *faite = grym_dupliquer((const char *)sqlite3_column_text(st, 0));
+    rendre(b, st);
+    if (rc != SQLITE_ROW && rc != SQLITE_DONE) return erreur_sql(b, erreur);
+    return 1;
+}
+
+/* La marque : « INSERT … ON CONFLICT … WHERE » ne change la ligne que si la condition tient ; changes() le dit. */
+static int ecrire_marque(Base *b, const char *cle, const char *occurrence, const char *poste, const char *issue, int condition,
+                         int *ecrite, char **erreur) {
+    sqlite3_stmt *st = NULL;
+    const char *sql = condition
+        ? "INSERT INTO grym_echeance (cle, faite, poste, issue) VALUES (?1, ?2, ?3, ?4) "
+          "ON CONFLICT (cle) DO UPDATE SET faite = ?2, poste = ?3, issue = ?4 WHERE faite < ?2"
+        : "INSERT INTO grym_echeance (cle, faite, poste, issue) VALUES (?1, ?2, ?3, ?4) "
+          "ON CONFLICT (cle) DO UPDATE SET faite = ?2, poste = ?3, issue = ?4";
+    if (preparer(b, sql, &st) != SQLITE_OK) { rendre(b, st); return erreur_sql(b, erreur); }
+    sqlite3_bind_text(st, 1, cle, -1, SQLITE_TRANSIENT);
+    sqlite3_bind_text(st, 2, occurrence, -1, SQLITE_TRANSIENT);
+    if (poste) sqlite3_bind_text(st, 3, poste, -1, SQLITE_TRANSIENT);
+    else sqlite3_bind_null(st, 3);
+    sqlite3_bind_text(st, 4, issue, -1, SQLITE_TRANSIENT);
+    const int rc = sqlite3_step(st);
+    rendre(b, st);
+    if (rc != SQLITE_DONE) return erreur_sql(b, erreur);
+    if (ecrite) *ecrite = sqlite3_changes(b->db) > 0;
+    return 1;
+}
+
+int base_echeance_prendre(Base *b, const char *cle, const char *occurrence, const char *poste, int *prise, char **erreur) {
+    *prise = 0;
+    return tables_echeances(b, 0, erreur) && ecrire_marque(b, cle, occurrence, poste, "faite", 1, prise, erreur);
+}
+
+int base_echeance_noter(Base *b, const char *cle, const char *occurrence, const char *issue, char **erreur) {
+    return tables_echeances(b, 0, erreur) && ecrire_marque(b, cle, occurrence, NULL, issue, 0, NULL, erreur);
+}
+
+int base_echeance_echec(Base *b, const char *cle, const char *occurrence, const char *motif, const char *sorte,
+                        const char *fichier, long ligne, const char *poste, int *ecrit, char **erreur) {
+    *ecrit = 0;
+    if (!tables_echeances(b, 1, erreur) || !ecrire_marque(b, cle, occurrence, poste, "échouée", 1, ecrit, erreur)) return 0;
+    if (!*ecrit) return 1;   /* un autre exécutant l'a faite entre-temps : pas d'échec à dire */
+    sqlite3_stmt *st = NULL;
+    if (preparer(b, "INSERT INTO grym_echec (moment, cle, prevue, motif, sorte, fichier, ligne) "
+                    "VALUES (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), ?, ?, ?, ?, ?, ?)", &st) != SQLITE_OK) {
+        rendre(b, st);
+        *ecrit = 0;
+        return erreur_sql(b, erreur);
+    }
+    const char *t[5] = { cle, occurrence, motif, sorte, fichier };
+    for (int k = 0; k < 5; k++) {
+        if (t[k]) sqlite3_bind_text(st, 1 + k, t[k], -1, SQLITE_TRANSIENT);
+        else sqlite3_bind_null(st, 1 + k);
+    }
+    if (ligne > 0) sqlite3_bind_int64(st, 6, (sqlite3_int64)ligne);
+    else sqlite3_bind_null(st, 6);
+    const int rc = sqlite3_step(st);
+    rendre(b, st);
+    if (rc != SQLITE_DONE) { *ecrit = 0; return erreur_sql(b, erreur); }
+    return 1;
+}
+
+int base_echecs_a_montrer(Base *b, char ****lignes, size_t *n, char **erreur) {
+    *lignes = NULL;
+    *n = 0;
+    if (!table_existe(b, "grym_echec")) return 1;
+    sqlite3_stmt *st = NULL;
+    if (preparer(b, "SELECT id, cle, prevue, motif, fichier, ligne FROM grym_echec WHERE montre = 0 ORDER BY id", &st) != SQLITE_OK) {
+        rendre(b, st);
+        return erreur_sql(b, erreur);
+    }
+    int rc;
+    while ((rc = sqlite3_step(st)) == SQLITE_ROW) {
+        char ***t = grym_allouer((*n + 1) * sizeof *t);
+        if (*n) memcpy(t, *lignes, *n * sizeof *t);
+        free(*lignes);
+        *lignes = t;
+        char **l = grym_allouer(6 * sizeof *l);
+        for (int k = 0; k < 6; k++) {
+            const unsigned char *x = sqlite3_column_text(st, k);
+            l[k] = x ? grym_dupliquer((const char *)x) : NULL;
+        }
+        t[(*n)++] = l;
+    }
+    rendre(b, st);
+    if (rc != SQLITE_DONE) return erreur_sql(b, erreur);
+    return 1;
+}
+
+int base_echecs_montres(Base *b, long jusqua, char **erreur) {
+    sqlite3_stmt *st = NULL;
+    if (preparer(b, "UPDATE grym_echec SET montre = 1 WHERE montre = 0 AND id <= ?", &st) != SQLITE_OK) {
+        rendre(b, st);
+        return erreur_sql(b, erreur);
+    }
+    sqlite3_bind_int64(st, 1, (sqlite3_int64)jusqua);
+    const int avant = sqlite3_total_changes(b->db);
+    const int rc = sqlite3_step(st);
+    rendre(b, st);
+    if (rc != SQLITE_DONE) return erreur_sql(b, erreur);
+    /* ce n'est pas une écriture des entités : « la base a-t-elle changé ? » (les règles, § 16.14) n'en tient pas compte */
+    b->changements += sqlite3_total_changes(b->db) - avant;
+    return 1;
+}

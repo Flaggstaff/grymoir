@@ -79,4 +79,31 @@ int moment_lire(const char *texte, Moment *m);
  * 0 et *erreur (à libérer) si GRYM_HORLOGE est mal écrite. */
 int echeances_maintenant(time_t *t, char **erreur);
 
+/* « 2027-03-15T07:00 » : le texte d'un moment, tel que la base range une occurrence (grym_echeance, grym_echec). Les
+ * textes se comparent comme les moments (années 1000 à 9999). */
+void moment_iso(Moment m, char texte[17]);
+
+/* Le rattrapage (3.52, § 23.6) : à l'instant `maintenant`, sachant la dernière occurrence faite (`faite`, NULL si la base
+ * ne connaît pas encore l'échéance), ce qu'il y a à faire, et *occurrence :
+ * - ECHEANCE_A_JOUER : la dernière occurrence due, plus récente que `faite` ; une seule, même si dix ont sauté ;
+ * - ECHEANCE_NAISSANCE : l'échéance est neuve ; sa dernière occurrence passée se note faite, sans être jouée ;
+ * - ECHEANCE_FAUSSEE : `faite` est plus d'un jour dans l'avenir (une horloge réglée trop loin, puis corrigée) ; on
+ *   repart de la dernière occurrence passée, notée faite sans être jouée ;
+ * - ECHEANCE_RIEN : rien de dû (ou le calendrier ne sait pas dire). */
+enum { ECHEANCE_RIEN = 0, ECHEANCE_A_JOUER = 1, ECHEANCE_NAISSANCE = 2, ECHEANCE_FAUSSEE = 3 };
+int echeance_a_jouer(const Echeance *e, time_t maintenant, const Moment *faite, Moment *occurrence);
+
+/* Le texte d'un échec, tel que la console le montre et qu'un scénario le dit : « L'échéance « chaque jour à 7:00 » du
+ * 15.03.2027 à 7:00 a échoué : Division par zéro (actions.grym, ligne 4). Rien n'a été écrit. » cle : la clé de
+ * l'échéance ; prevue : l'occurrence (« 2027-03-15T07:00 ») ; fichier NULL pour le programme principal ; ligne 0 si elle
+ * n'est pas connue. À libérer. */
+char *echeance_texte_echec(const char *cle, const char *prevue, const char *motif, const char *fichier, long ligne);
+
+/* La phrase d'une clé, telle qu'un message la cite : « chaque jour à 7:00 » pour « chaque jour à 07:00 » ; la clé
+ * elle-même si elle ne se lit pas. À libérer. */
+char *echeance_phrase_de_cle(const char *cle);
+
+/* « 15.03.2027 à 7:00 » : un moment, tel qu'un message le dit. À libérer. */
+char *moment_en_clair(Moment m);
+
 #endif

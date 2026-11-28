@@ -305,3 +305,54 @@ int echeances_maintenant(time_t *t, char **erreur) {
     *t = depart_horloge + (time(NULL) - depart_reel);
     return 1;
 }
+
+/* ---- Le rattrapage et les textes des échecs (3.52, § 23.6) ---- */
+
+void moment_iso(Moment m, char texte[17]) {
+    int a, mo, j;
+    date_civile(m.jour, &a, &mo, &j);
+    /* bornés pour le compilateur : l'année tient sur quatre chiffres (DATE_MIN à DATE_MAX), la minute dans le jour */
+    const unsigned an = (unsigned)a % 10000u, mi = (unsigned)(m.minute < 0 ? 0 : m.minute) % 1440u;
+    snprintf(texte, 17, "%04u-%02u-%02uT%02u:%02u", an, (unsigned)mo % 100u, (unsigned)j % 100u, mi / 60u, mi % 60u);
+}
+
+int echeance_a_jouer(const Echeance *e, time_t maintenant, const Moment *faite, Moment *occurrence) {
+    Moment derniere, ici;
+    if (!echeance_derniere(e, maintenant, &derniere, NULL)) return ECHEANCE_RIEN;
+    *occurrence = derniere;
+    if (!faite) return ECHEANCE_NAISSANCE;
+    /* plus d'un jour dans l'avenir : l'horloge a été réglée trop loin, puis corrigée ; sans cela, plus rien ne se
+     * jouerait avant ce jour-là */
+    if (moment_local(maintenant, &ici) && moment_comparer(*faite, decaler(ici, 1440)) > 0) return ECHEANCE_FAUSSEE;
+    return moment_comparer(derniere, *faite) > 0 ? ECHEANCE_A_JOUER : ECHEANCE_RIEN;
+}
+
+char *moment_en_clair(Moment m) {
+    int a, mo, j;
+    date_civile(m.jour, &a, &mo, &j);
+    return grym_formater("%02d.%02d.%04d à %d:%02d", j, mo, a, m.minute / 60, m.minute % 60);
+}
+
+char *echeance_phrase_de_cle(const char *cle) {
+    Echeance e;
+    if (!echeance_lire_cle(cle, &e)) return grym_dupliquer(cle);
+    char *p = echeance_phrase(e.sorte, e.minute, e.valeur, 0);
+    if (p[0] >= 'A' && p[0] <= 'Z') p[0] = (char)(p[0] - 'A' + 'a');   /* « Chaque », « Toutes », « Le » : en ASCII */
+    return p;
+}
+
+char *echeance_texte_echec(const char *cle, const char *prevue, const char *motif, const char *fichier, long ligne) {
+    char *phrase = echeance_phrase_de_cle(cle);
+    Moment m;
+    char *quand = prevue && moment_lire(prevue, &m) ? moment_en_clair(m) : grym_dupliquer(prevue ? prevue : "?");
+    const char *t = motif && *motif ? motif : "raison inconnue";
+    size_t l = strlen(t);
+    if (l > 1 && t[l - 1] == '.') l--;   /* le point du motif : la parenthèse vient avant */
+    char *ou = ligne > 0 ? (fichier ? grym_formater(" (%s, ligne %ld)", fichier, ligne) : grym_formater(" (ligne %ld)", ligne))
+                         : grym_dupliquer("");
+    char *r = grym_formater("L'échéance « %s » du %s a échoué : %.*s%s. Rien n'a été écrit.", phrase, quand, (int)l, t, ou);
+    free(ou);
+    free(quand);
+    free(phrase);
+    return r;
+}

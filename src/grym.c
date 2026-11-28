@@ -290,10 +290,18 @@ static void situer(Machine *m, const char *chemin) {
     free(base);
 }
 
+/* Un échec d'échéance pas encore montré (3.52) : sur la sortie d'erreur, avant ce que le programme affiche. */
+static void montrer_echec(void *contexte, const char *texte) {
+    (void)contexte;
+    fprintf(stderr, "%s\n", texte);
+    fflush(stderr);
+}
+
 static int lancer(const char *chemin) {
     Module *b = charger(chemin);
     if (!b) return EXIT_FAILURE;
     Machine *m = machine_creer();
+    machine_montrer_echecs(m, montrer_echec, NULL);
     machine_lecteur(m, lire_pour_la_machine, NULL);
     machine_lecteur_masque(m, lire_masque_pour_la_machine);
     machine_terminal(m, sortie_terminal());

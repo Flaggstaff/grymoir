@@ -32,7 +32,7 @@ endif
 
 ENTETES   = src/echeances.h src/natif.h src/grym_natif.h src/qr.h src/coffre.h src/teinte.h src/chemins.h src/interface.h src/base.h src/vm_interne.h src/date.h src/compact.h src/imprimeur.h src/lexeur.h src/analyseur.h src/arbre.h src/texte.h src/compilateur.h src/vm.h src/bytecode.h src/decimal.h
 
-all: grym grym-lexeur grym-arbre grym-suites test_lexeur test_analyseur test_machine test_imprimeur test_compact test_base test_lsp test_serveur test_guide test_serie test_echeances
+all: grym grym-lexeur grym-arbre grym-suites test_lexeur test_analyseur test_machine test_imprimeur test_compact test_base test_lsp test_serveur test_guide test_serie test_echeances essai_echeance
 
 vendor/mbedtls/library/%.o: vendor/mbedtls/library/%.c
 	$(CC) -std=c99 -O2 -w -Ivendor/mbedtls/include -Ivendor/mbedtls/library -c -o $@ $<
@@ -65,6 +65,9 @@ test_serie: tests/test_serie.c src/serie.c src/texte.c src/serie.h $(RESSOURCES)
 test_echeances: tests/test_echeances.c src/echeances.c $(ANALYSEUR) $(ENTETES)
 	$(CC) $(CFLAGS) $(CPPFLAGS) -Isrc -o $@ tests/test_echeances.c src/echeances.c $(ANALYSEUR)
 
+essai_echeance: tests/essai_echeance.c $(EXECUTION) $(ENTETES)
+	$(CC) $(CFLAGS) $(CPPFLAGS) -Isrc -o $@ tests/essai_echeance.c $(EXECUTION) $(RESEAU) -lm $(DL)
+
 test_lexeur: tests/test_lexeur.c $(LEXEUR) $(ENTETES)
 	$(CC) $(CFLAGS) $(CPPFLAGS) -Isrc -o $@ tests/test_lexeur.c $(LEXEUR)
 
@@ -92,7 +95,7 @@ test_serveur: tests/test_serveur.c src/serveur.c $(EXECUTION) $(ENTETES) src/ser
 test_guide: tests/test_guide.c docs/guide.md $(EXECUTION) $(ENTETES)
 	$(CC) $(CFLAGS) $(CPPFLAGS) -Isrc -o $@ tests/test_guide.c $(EXECUTION) $(RESEAU) -lm $(DL)
 
-test: grym grym-arbre test_lexeur test_analyseur test_machine test_imprimeur test_compact test_base test_lsp test_serveur test_guide test_serie test_echeances
+test: grym grym-arbre test_lexeur test_analyseur test_machine test_imprimeur test_compact test_base test_lsp test_serveur test_guide test_serie test_echeances essai_echeance
 	./test_lexeur
 	./test_analyseur
 	./test_machine
@@ -113,6 +116,7 @@ test: grym grym-arbre test_lexeur test_analyseur test_machine test_imprimeur tes
 	sh tests/sortes
 	sh tests/verifier
 	sh tests/echeances-liste
+	sh tests/echeances-jouees
 	sh tests/ecran-objet
 	sh tests/avertissements-types
 	sh tests/recherche-par-cle
@@ -150,7 +154,7 @@ test: grym grym-arbre test_lexeur test_analyseur test_machine test_imprimeur tes
 	sh tests/balayer
 
 clean:
-	rm -f grym grym-lexeur grym-arbre grym-suites test_lexeur test_analyseur test_machine test_imprimeur test_compact test_base test_lsp test_serveur test_guide test_echeances *.exe outils/windows/grym-ressources.o
+	rm -f grym grym-lexeur grym-arbre grym-suites test_lexeur test_analyseur test_machine test_imprimeur test_compact test_base test_lsp test_serveur test_guide test_echeances essai_echeance *.exe outils/windows/grym-ressources.o
 
 # Recompiler SQLite prend une trentaine de secondes : « make clean » le garde, « make distclean » non.
 distclean: clean
