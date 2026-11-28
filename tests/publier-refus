@@ -305,6 +305,34 @@ Le site montre l'écran des comptes.
 EOF
 essai "un calcul pur passe" calcul.grym "« calcul.grym » : rien à signaler."
 
+# --- ce qu'une page fixe ne reproduirait pas (3.56) : l'heure, le hasard, une question, un envoi, une commande ; la
+#     publication les refuse à leur ligne, l'analyse les dit d'avance ---
+cat > "$d/varie.grym" <<'EOF'
+L'écran x montre :
+    le texte « Heure : » suivi de maintenant,
+    le texte « Dé : » suivi d'un nombre au hasard de 1 à 6,
+    le texte « Nom : » suivi de la réponse à « Nom ? »,
+    le texte « Météo : » suivi de la lecture de « https://exemple.ch/meteo »,
+    le texte « Date : » suivi de la sortie de la commande « date »,
+    le texte « Le » suivi d'aujourd'hui.
+Le site montre l'écran x.
+EOF
+essai "un texte calculé qui lit l'heure" varie.grym "varie.grym:2:5 : avertissement : Le texte de l'écran x (ligne 2) lit « maintenant » : une page fixe n'a pas d'heure (« aujourd'hui » se lit)."
+essai "un texte calculé qui tire au hasard" varie.grym "Le texte de l'écran x (ligne 3) tire au hasard : une page fixe montre toujours la même chose."
+essai "un texte calculé qui pose une question" varie.grym "Le texte de l'écran x (ligne 4) pose une question : personne n'est là pour répondre."
+essai "un texte calculé qui fait un envoi" varie.grym "Le texte de l'écran x (ligne 5) fait un envoi : une page fixe ne lit rien sur le réseau."
+essai "un texte calculé qui lance une commande" varie.grym "Le texte de l'écran x (ligne 6) lance une commande, ce que la publication ne fait pas."
+sans "aujourd'hui est permis, toujours" varie.grym "(ligne 7)"
+bilan "cinq avertissements" varie.grym "« varie.grym » : 5 avertissements, aucune erreur."
+# un calcul ne lit ni l'heure, ni le hasard, ni une question, ni une commande (l'analyse le refuse) ; un envoi, oui
+cat > "$d/calcul-envoi.grym" <<'EOF'
+La météo d'un nombre vaut la lecture de « https://exemple.ch/meteo ».
+L'écran x montre :
+    le texte « Temps : » suivi de la météo de 1.
+Le site montre l'écran x.
+EOF
+essai "un calcul qui fait un envoi" calcul-envoi.grym "Le texte de l'écran x (ligne 3) appelle le calcul « météo », qui fait un envoi (ligne 1)."
+
 # --- le mot « site » ne compte qu'ainsi placé ; un programme sans la phrase ne change en rien ---
 cat > "$d/mot.grym" <<'EOF'
 Le site vaut « toucheatout.ch ».

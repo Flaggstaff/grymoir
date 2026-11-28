@@ -1,6 +1,6 @@
 # Machine virtuelle et bytecode de GrymoiR
 
-Version 2.18 de la spécification, révisée le 28 novembre 2026.
+Version 2.19 de la spécification, révisée le 28 novembre 2026.
 Référence : Charte de GrymoiR v1.28, art. 2, 3, 7, 8, 10, 12 et 13 ; grammaire 1.36, § 3.3, § 4, § 5, § 9, § 10, § 13 à 19.
 Toute modification passe par une révision numérotée.
 
@@ -305,6 +305,7 @@ Un bloc qui échoue à la vérification ne s'exécute pas : « Fichier .grymb in
 - Conditions des champs multiples : `(I?k)` retient aussi un champ multiple de l'entité (`g.id IN (SELECT a … WHERE b = ?)`) ou de l'objet `?k` (`g.id IN (SELECT b … WHERE a = ?)`) ; `(M?k[champ])` désigne le champ multiple nommé de l'objet `?k`, et revient à `(I?k)` si l'objet ne l'a pas ; `(p[champ]?k)` : l'objet examiné a gagné `?k` dans ce champ (`parmi`).
 - `machine_annulation` dit, après une exécution ratée, ce qui a été annulé (grammaire, § 3.3).
 - Transaction : `BEGIN IMMEDIATE` au début de chaque exécution qui connaît une entité ; à la fin, écritures sur le disque, puis `COMMIT` ; en cas d'échec ou d'interruption, `ROLLBACK`, et les fichiers déjà écrits par cette fin d'exécution sont retirés.
+- *(2.19)* Lecture seule, pour la publication (grammaire 3.56, § 24) : `base_ouvrir_lecture` ouvre le fichier avec `SQLITE_OPEN_READONLY` (le système refuse toute écriture ; SQLite ne crée aucun journal pour une lecture). Rien de l'ouverture ordinaire ne se fait : ni restauration en attente, ni clés neuves, ni chiffrement sur place, ni tables communes, ni format écrit. Une base absente, d'un format plus ancien, sans ses tables communes à jour, avec une restauration en attente, ou chiffrée sans son mot de passe est refusée, avec ce qu'il faut faire. La préparation des tables (`base_renommer_entites`, `base_preparer`) est la même qu'au lancement : si elle voudrait écrire (une table, un champ, un renommage, un index), SQLite le refuse, et la machine dit « La base … n'est pas à jour pour ce programme : lance d'abord l'application une fois ». Les transactions y sont des lectures (`BEGIN` sans `IMMEDIATE`, rien n'est réservé) ; chaque fonction qui écrirait (conserver, écrire un champ, gagner, supprimer, rétablir, journal, échéances, mot de passe) rend « La base … est ouverte en lecture seule : la publication n'y écrit rien. ». Aucune copie avant mise à jour, aucun échec d'échéance montré.
 
 ## 9. Ramasse-miettes
 
@@ -397,6 +398,7 @@ Tout ce qui touche l'utilisateur passe par une interface (`src/interface.h`), qu
 - **Interface riche** (docs/v2.md, § 10) : la machine décrit aussi si un champ est facultatif et, pour un lien, les clés des objets conservés en suggestions. L'interface peut rendre les octets d'un fichier au lieu d'un chemin tapé, et afficher une image à sa place dans le fil ; sinon, la machine écrit sa description.
 - Deux implémentations : la console (`src/console.c`) et le navigateur (`src/serveur.c`, docs/v2.md, § 9 et § 10).
 - `machine_interface` remplace la console ; `machine_lecteur` et `machine_terminal` règlent la console.
+- *(2.19)* **La publication** (grammaire 3.56, § 24) : `compilateur_mode_publication(écran)` compile les déclarations (sans les créations de premier niveau), l'apparence des écrans, la marque de la base chiffrée, puis l'ouverture seule de l'écran : `ÉCRAN_FILTRE`, `ÉCRAN_OUVRIR`, ce qu'il relit (listes, titre, textes, images, états), `ÉCRAN_ATTENDRE`, deux `ÉCRIRE_LOCAL` (dans deux locaux réservés du bloc 0), `ÉCRAN_FERMER`. Ni « Quand on ouvre », ni boucle des événements, ni « Quand on ferme », ni vérification des règles. `machine_mode_publication` ouvre la base en lecture seule (§ 8) et refuse à leur ligne, sans rattrapage par un essai, `HASARD`, `MAINTENANT`, `DEMANDER`, `SAISIR`, `RESAISIR`, `CONNEXION`, `ENVOI_DEBUT`, `ENVOI`, `COURRIEL`, `COMMANDE`, `NATIF`, `PORTS`, `PORT_SERIE`, `WSJTX`, `ENREGISTRER`, `EXPORTER`, les trois `SAUVEGARDER`, `RESTAURER`, `CHANGER_MDP_BASE`, `CONSERVER`, `SUPPRIMER`, `SUPPRIMER_DEFINITIVEMENT`, `RETABLIR`, `GAGNER`, `PERDRE` (« … ne se fait pas à la publication »). `AUJOURDHUI` se lit. L'interface (`serveur_interface_publication`) rend l'attente aussitôt, sans événement, après avoir rendu la page fixe de l'écran. `machine_identifiants` donne, après chaque `ecran_lignes` d'une liste d'objets, l'identifiant et l'entité de chaque ligne : un rappel à part de l'`Interface` (`src/interface.h` ne change pas, l'atelier non plus). Aucune instruction nouvelle ; le format du `.grymb` ne change pas.
 
 ---
 
@@ -523,3 +525,4 @@ Tout ce qui touche l'utilisateur passe par une interface (`src/interface.h`), qu
 | 2.16 | 2026-11-28 | Instruction `PREVUE` (151) ; l'action d'une échéance, `\x01échéance` suivi de sa clé, compilée et jamais appelée (grammaire 3.50) |
 | 2.17 | 2026-11-28 | Instruction `ECHEANCE` (152) ; `GESTE` 11 (attendre), 12 (rallumer), 13 (voir l'échec), 14 (la date et l'heure du scénario) ; `PREVUE` dit l'occurrence jouée (grammaire 3.52) |
 | 2.18 | 2026-11-28 | Instruction `ARRIVE` (153) ; `ECHEANCE` 6 (déposé), et les formes 3 et 5 pour une arrivée ; `GESTE` 15 (« On dépose le fichier … ») (grammaire 3.54). Un bytecode qui les emploie est refusé par un grym plus ancien (instruction inconnue) ; le format du `.grymb` ne change pas |
+| 2.19 | 2026-11-28 | La publication (grammaire 3.56) : la base en lecture seule (§ 8), `compilateur_mode_publication`, `machine_mode_publication` et ses refus, `machine_identifiants` (§ 13). Aucune instruction nouvelle, `src/interface.h` inchangé |

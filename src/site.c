@@ -3,7 +3,8 @@
  * On part de l'écran que la phrase désigne, on suit les boutons dont l'événement est exactement « Ouvrir l'écran X. », et
  * pour chaque écran atteint on dit ce qu'une page fixe ne saurait pas faire : une zone de saisie, une écoute, une
  * minuterie, un événement qui écrit ou qui imprime, un texte qui lit une variable, l'utilisateur connecté, une zone ou une
- * ligne choisie. Tout se lit dans l'arbre, rien ne s'exécute. Un écran dont un bouton ouvre un écran qui ne se publie pas
+ * ligne choisie ; et (3.56) ce qu'elle ne reproduirait pas : l'heure, le hasard, une question, un envoi, une commande, une
+ * fonction C, un port. Tout se lit dans l'arbre, rien ne s'exécute. Un écran dont un bouton ouvre un écran qui ne se publie pas
  * ne se publie pas non plus : on le calcule jusqu'à ce que plus rien ne change.
  */
 #include "site.h"
@@ -128,23 +129,43 @@ static char *dit_choisi(const Noeud *n) {
     return r;
 }
 
-/* Dans le corps d'un calcul appelé : ce qui ne se calcule pas sans l'exécution. Rend la ligne, 0 sinon. Les variables du
- * programme n'y sont pas lisibles (grammaire § 9.4) : seuls restent l'utilisateur connecté et les appels imbriqués. */
-static int calcul_lit_connecte(const Site *s, const Noeud *n, const Noeud **pile, int profondeur) {
-    if (n->type == N_CONNECTE) return n->ligne;
+/* Ce qu'une expression fait et qu'une page fixe ne reproduirait pas, dit en deux temps : ce qu'elle fait (« tire au
+ * hasard »), puis, après lui, pourquoi une page fixe ne le peut pas (« : une page fixe … » ou « , ce que … ») ; NULL : rien.
+ * La publication refuse de même ces instructions à leur ligne (3.56, machine_mode_publication). */
+typedef struct { const char *fait, *raison; } Impurete;
+static int impurete(const Noeud *n, Impurete *i) {
+    switch (n->type) {
+    case N_CONNECTE: i->fait = "lit « l'utilisateur connecté »"; i->raison = " : une page fixe n'a pas d'utilisateur."; return 1;
+    case N_MAINTENANT: i->fait = "lit « maintenant »"; i->raison = " : une page fixe n'a pas d'heure (« aujourd'hui » se lit)."; return 1;
+    case N_HASARD: i->fait = "tire au hasard"; i->raison = " : une page fixe montre toujours la même chose."; return 1;
+    case N_REPONSE: i->fait = "pose une question"; i->raison = " : personne n'est là pour répondre."; return 1;
+    case N_ENVOI: i->fait = "fait un envoi"; i->raison = " : une page fixe ne lit rien sur le réseau."; return 1;
+    case N_COMMANDE: i->fait = "lance une commande"; i->raison = ", ce que la publication ne fait pas."; return 1;
+    case N_NATIF: i->fait = "appelle une fonction C"; i->raison = ", ce que la publication ne fait pas."; return 1;
+    case N_PORTS: case N_PORT_SERIE: case N_WSJTX:
+        i->fait = "interroge un port"; i->raison = ", ce que la publication ne fait pas."; return 1;
+    default: return 0;
+    }
+}
+
+/* Dans le corps d'un calcul appelé : ce qui ne se calcule pas sans l'exécution. Rend la ligne et *i, 0 sinon. Les variables
+ * du programme n'y sont pas lisibles (grammaire § 9.4), ni l'heure, ni le hasard, ni une question, ni une commande (l'analyse
+ * les refuse dans un calcul) : restent l'utilisateur connecté, un envoi, une fonction C, un port et les appels imbriqués. */
+static int calcul_impur(const Site *s, const Noeud *n, const Noeud **pile, int profondeur, Impurete *i) {
+    if (impurete(n, i)) return n->ligne;
     if (n->type == N_APPEL && profondeur < 32) {
         const Noeud *c = chercher(&s->calculs, n->texte);
         if (c) {
             for (int k = 0; k < profondeur; k++) if (pile[k] == c) return 0;
             pile[profondeur] = c;
             for (size_t k = 0; k < c->nb_enfants; k++) {
-                const int l = calcul_lit_connecte(s, c->enfants[k], pile, profondeur + 1);
+                const int l = calcul_impur(s, c->enfants[k], pile, profondeur + 1, i);
                 if (l) return l;
             }
         }
     }
     for (size_t k = 0; k < n->nb_enfants; k++) {
-        const int l = calcul_lit_connecte(s, n->enfants[k], pile, profondeur);
+        const int l = calcul_impur(s, n->enfants[k], pile, profondeur, i);
         if (l) return l;
     }
     return 0;
@@ -163,8 +184,6 @@ static char *lecture(const Site *s, const Noeud *n) {
             return r;
         }
         break;
-    case N_CONNECTE:
-        return grym_dupliquer("lit « l'utilisateur connecté » : une page fixe n'a pas d'utilisateur.");
     case N_ECRAN:
         return grym_dupliquer("lit « l'écran » : une page fixe n'a pas de zone.");
     case N_CHAMP:
@@ -176,10 +195,11 @@ static char *lecture(const Site *s, const Noeud *n) {
         if (c) {
             pile[0] = c;
             for (size_t k = 0; k < c->nb_enfants; k++) {
-                const int l = calcul_lit_connecte(s, c->enfants[k], pile, 1);
+                Impurete i;
+                const int l = calcul_impur(s, c->enfants[k], pile, 1, &i);
                 if (l) {
                     char *nom = dire(n->texte);
-                    char *r = grym_formater("appelle le calcul « %s », qui lit « l'utilisateur connecté » (ligne %d).", nom, l);
+                    char *r = grym_formater("appelle le calcul « %s », qui %s (ligne %d).", nom, i.fait, l);
                     free(nom);
                     return r;
                 }
@@ -187,7 +207,11 @@ static char *lecture(const Site *s, const Noeud *n) {
         }
         break;
     }
-    default: break;
+    default: {
+        Impurete i;
+        if (impurete(n, &i)) return grym_formater("%s%s", i.fait, i.raison);
+        break;
+    }
     }
     for (size_t k = 0; k < n->nb_enfants; k++) {
         char *r = lecture(s, n->enfants[k]);

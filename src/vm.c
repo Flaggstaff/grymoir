@@ -248,6 +248,8 @@ struct Machine {
     int essais_mdp;         /* plus de 1 : un mot de passe faux se redemande, l'hôte le sachant (6 novembre 2026) */
     Chaine *essai_migration;   /* non NULL : préparer la base, dire ce qui changerait, tout annuler (A2-c) */
     int scenario;              /* grym scenarios (§ 9.7) : les écrans sont simulés, joués par les gestes préparés (3.08) */
+    int publication;           /* la publication (3.56, § 24) : la base en lecture seule, ce qui varierait refusé à sa ligne */
+    void (*identifiants)(void *contexte, size_t element, const long *ids, const char *const *entites, size_t n);   /* 3.56 */
     struct Geste *gestes;      /* les gestes préparés par « On clique sur … », dans l'ordre (3.08) */
     size_t nb_gestes, cap_gestes, geste_prochain;
     char *geste_erreur;        /* un geste impossible : l'attente s'interrompt avec ce message (3.08) */
@@ -512,6 +514,16 @@ void machine_essais_mot_de_passe(Machine *m, int essais) { m->essais_mdp = essai
  * l'hôte a donné, sinon la variable d'environnement GRYM_MOT_DE_PASSE_BASE (les essais automatiques), sinon celui que
  * l'hôte demande (nouveau : le fichier des clés n'existe pas encore). Un mot de passe refusé est oublié. */
 static Base *ouvrir_la_base(Machine *m, const Module *module, char **erreur) {
+    if (m->publication) {   /* 3.56 : en lecture seule ; le mot de passe par la même voie qu'un lancement, jamais un nouveau */
+        if (!module->base_chiffree) return base_ouvrir_lecture(m->chemin_base, NULL, erreur);
+        if (!m->mdp_base && getenv("GRYM_MOT_DE_PASSE_BASE")) m->mdp_base = grym_dupliquer(getenv("GRYM_MOT_DE_PASSE_BASE"));
+        if (!m->mdp_base && m->demander_mdp && m->chemin_base && base_cles_existent(m->chemin_base))
+            m->mdp_base = m->demander_mdp(m->contexte_mdp, 0);
+        if (!m->mdp_base) { *erreur = grym_dupliquer("Cette base est chiffrée : sans son mot de passe, rien ne s'ouvre."); return NULL; }
+        Base *b = base_ouvrir_lecture(m->chemin_base, m->mdp_base, erreur);
+        if (!b) oublier_mdp(m);
+        return b;
+    }
     if (!module->base_chiffree || !m->chemin_base) return base_ouvrir(m->chemin_base, erreur);
     /* un essai de migration ne crée ni clés ni chiffrement : une base encore en clair s'y lit telle quelle */
     if (m->essai_migration && !base_cles_existent(m->chemin_base)) return base_ouvrir(m->chemin_base, erreur);
@@ -837,6 +849,12 @@ static Issue sim_formulaire(void *c, Chaine *s, Champ *ch, size_t n, size_t *arr
     (void)c; (void)s; (void)ch; (void)n; (void)v; (void)vc;
     *arret = 0;
     return ISSUE_FIN;
+}
+
+void machine_mode_publication(Machine *m, int actif) { m->publication = actif != 0; }
+
+void machine_identifiants(Machine *m, void (*identifiants)(void *, size_t, const long *, const char *const *, size_t)) {
+    m->identifiants = identifiants;
 }
 
 void machine_mode_scenario(Machine *m, int actif) {
@@ -4974,6 +4992,8 @@ static char *ecran_montrer_liste(Machine *m, EcranVM *e, size_t k, Valeur *l) {
     } else if (!erreur) {
         /* seulement les lignes remplies : un objet qui ne se charge plus (une ligne coupée) laissait des cellules au hasard */
         m->iface.ecran_lignes(m->iface.contexte, k, (const char *const *)cellules, nc ? faites / nc : 0);
+        if (m->identifiants && nc)   /* 3.56 : l'objet de chaque ligne envoyée, pour une page fixe qui la lie à la sienne */
+            m->identifiants(m->iface.contexte, k, l->liste->ids, (const char *const *)l->liste->classes, faites / nc);
         valeur_liberer(&e->listes[k]);
         e->listes[k] = valeur_copier(l);
     }
@@ -5629,6 +5649,35 @@ static void retirer_premier_echec(Machine *m) {
     m->nb_echecs_scenario--;
 }
 
+/* La publication (3.56, grammaire § 24) : ce qu'une page fixe ne reproduirait pas à l'identique, ou qui toucherait le monde,
+ * refusé à sa ligne avant de s'exécuter ; NULL : l'instruction se fait. Une écriture dans la base qui passerait ailleurs (un
+ * champ d'objet conservé, le journal) est refusée par la base elle-même, ouverte en lecture seule. « aujourd'hui » se lit :
+ * la page dira le jour de sa publication. */
+static const char *refus_de_publication(CodeInstruction code) {
+    switch (code) {
+    case I_HASARD: return "Le hasard ne se tire pas à la publication : une page fixe montre toujours la même chose.";
+    case I_MAINTENANT: return "« maintenant » ne se lit pas à la publication : une page fixe n'a pas d'heure (« aujourd'hui » se lit).";
+    case I_DEMANDER: case I_SAISIR: case I_RESAISIR: case I_CONNEXION:
+        return "Une question ne se pose pas à la publication : personne n'est là pour répondre.";
+    case I_ENVOI_DEBUT: case I_ENVOI: return "Un envoi ne se fait pas à la publication : une page fixe ne lit rien sur le réseau.";
+    case I_COURRIEL: return "Un courriel ne s'envoie pas à la publication.";
+    case I_COMMANDE: return "Une commande ne se lance pas à la publication.";
+    case I_NATIF: return "Une fonction C ne s'appelle pas à la publication.";
+    case I_PORTS: case I_PORT_SERIE: case I_WSJTX: return "Un port ne s'interroge pas à la publication.";
+    case I_ENREGISTRER: case I_EXPORTER: case I_SAUVEGARDER: case I_SAUVEGARDER_COFFRE: case I_SAUVEGARDER_JOUR:
+        return "Un fichier ne s'écrit pas à la publication.";
+    case I_RESTAURER: return "La base ne se restaure pas à la publication : elle est ouverte en lecture seule.";
+    case I_CHANGER_MDP_BASE: return "Le mot de passe de la base ne change pas à la publication : elle est ouverte en lecture seule.";
+    case I_CONSERVER: return "« Conserver » ne se fait pas à la publication : la base est ouverte en lecture seule.";
+    case I_SUPPRIMER: return "« Supprimer » ne se fait pas à la publication : la base est ouverte en lecture seule.";
+    case I_SUPPRIMER_DEFINITIVEMENT:
+        return "« Supprimer définitivement » ne se fait pas à la publication : la base est ouverte en lecture seule.";
+    case I_RETABLIR: return "« Rétablir » ne se fait pas à la publication : la base est ouverte en lecture seule.";
+    case I_GAGNER: case I_PERDRE: return "« gagnent » et « perdent » ne se font pas à la publication : la base est ouverte en lecture seule.";
+    default: return NULL;
+    }
+}
+
 int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *diag) {
     diag->message = NULL;
     diag->ligne = diag->colonne = 0;
@@ -5842,7 +5891,7 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
     const int imbrique = m->imbrique > 0;
     /* une échéance jouée tient sa marque dans la base, même sans entité ; un scénario aussi, si le programme en a ; et les
      * échecs d'une base qui existe se montrent à l'ouverture (3.52) */
-    if (!imbrique && !entites
+    if (!imbrique && !entites && !m->publication   /* une publication ne lit que les entités (3.56) */
         && (m->echeance_cle || (m->scenario && module_a_echeances(module))
             || (m->montrer_echecs && !m->scenario && module_a_echeances(module) && base_existe(m))))
         entites = 1;
@@ -5865,22 +5914,29 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
         int pret = m->base != NULL;
         /* un programme mis à jour qui va changer les tables d'une base qui a des données : d'abord une copie du fichier,
          * à côté, que rien n'efface ; sans elle, rien ne change (25 octobre 2026) */
-        if (pret && premiere_ouverture && !getenv("GRYM_SANS_COPIE_DE_MISE_A_JOUR")
+        if (pret && premiere_ouverture && !m->publication && !getenv("GRYM_SANS_COPIE_DE_MISE_A_JOUR")
             && base_schema_change(m->base, m->classes, m->nb_classes)) {
             char *copie = base_copie_avant_mise_a_jour(m->base, &erreur);
             pret = copie != NULL;
             free(copie);
         }
         pret = pret && base_commencer(m->base, &erreur);
+        const int preparation = pret;   /* la base est ouverte, la transaction commencée : les tables se préparent */
         if (pret) pret = base_renommer_entites(m->base, m->classes, m->nb_classes, &erreur);   /* § 16.7 */
         for (size_t i = m->nb_classes - module->nb_classes; pret && i < m->nb_classes; i++)
             pret = base_preparer(m->base, m->classes[i], &erreur);
+        if (!pret && preparation && m->publication) {
+            /* 3.56 : la préparation, la même qu'au lancement, n'a rien pu écrire dans la base ouverte en lecture seule ; si
+             * elle a voulu le faire (une table, un champ, un renommage, un index), la base n'est pas à jour */
+            free(erreur);
+            erreur = base_message_pas_a_jour(m->base);
+        }
         if (!pret) {
             if (m->base) base_annuler(m->base);
             diag->message = erreur;
             return 0;
         }
-        if (m->montrer_echecs && !m->scenario && !m->echeance_cle) montrer_les_echecs(m);   /* 3.52 */
+        if (m->montrer_echecs && !m->scenario && !m->echeance_cle && !m->publication) montrer_les_echecs(m);   /* 3.52 */
     }
     /* Enregistrement des formules (docs/vm.md, § 5) : une formule du même nom est remplacée. */
     size_t nb_avant = m->nb_formules;
@@ -5980,6 +6036,10 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
             continue;
         }
 
+        if (m->publication) {   /* 3.56 : refusé à sa ligne, sans rattrapage : la publication s'arrête */
+            const char *refus = refus_de_publication(code);
+            if (refus) { ok = echouer(diag, b, debut, grym_dupliquer(refus)); fatal = 1; break; }
+        }
         switch (code) {
         case I_CONSTANTE: {
             const Constante *k = &b->constantes[op];

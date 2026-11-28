@@ -82,6 +82,19 @@ void machine_essai_migration(Machine *m, Chaine *rapport);
 /* grym scenarios (§ 9.7) : un programme qui contient des écrans tourne quand même ; ouvrir un écran, une fiche ou un
  * document y échoue, à sa ligne. */
 void machine_mode_scenario(Machine *m, int actif);
+/* La publication (3.56, grammaire § 24) : la machine photographie un écran, avec un module de compilateur_mode_publication
+ * et une interface dont l'attente rend la main sans événement (serveur_interface_publication). La base (machine_base) s'ouvre
+ * en lecture seule (base_ouvrir_lecture), jamais créée ni migrée : une base qui n'est pas à jour est refusée. Ce qui ne
+ * donnerait pas toujours la même page, ou toucherait le monde, échoue à sa ligne, sans rattrapage par « Essayer » : le
+ * hasard, « maintenant », une question, un envoi, un courriel, une commande, une fonction C, un port, l'écriture d'un
+ * fichier ou d'une copie de la base, toute écriture dans la base. « aujourd'hui » se lit. */
+void machine_mode_publication(Machine *m, int actif);
+/* La publication (3.56) : juste après chaque ecran_lignes d'une liste d'objets (ni graphique, ni document), l'identifiant et
+ * l'entité de l'objet de chaque ligne envoyée, dans l'ordre, rendus à `identifiants` avec le contexte de l'interface en place.
+ * Ce rappel est à part de l'Interface (interface.h, partagée avec l'atelier) : la console, le navigateur et l'atelier n'ont
+ * rien à changer. NULL (l'état de départ) : rien n'est appelé. */
+void machine_identifiants(Machine *m, void (*identifiants)(void *contexte, size_t element, const long *ids,
+                                                           const char *const *entites, size_t n));
 /* Les gestes d'un scénario restés sans écran (3.08) : leur nombre ; *texte (alloué) dit le premier. */
 size_t machine_gestes_restants(const Machine *m, char **texte);
 

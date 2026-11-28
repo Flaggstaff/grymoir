@@ -45,6 +45,30 @@ Interface serveur_interface(Serveur *s);
  * tout s'est bien passé). Sert la page finale une fois, puis rend la main. */
 void serveur_terminer(Serveur *s, Chaine *sortie, const char *erreur, const char *annulation);
 
+/* La publication (3.56, grammaire § 24) : la page FIXE d'un écran, rendue comme celle de `grym servir` mais sans formulaire,
+ * sans champ caché, sans jeton, sans script, sans bouton qui poste, sans fil ni affichage. Les adresses viennent de
+ * l'appelant (le patch suivant les fixera) ; chaque rappel rend une adresse à libérer, ou NULL :
+ * - adresse_fichier : « style.css » (la feuille), « places » (la feuille des positions libres), « logo », « signature »,
+ *   « image » (l'image de l'élément `element`) ; NULL : rien n'est lié (une image manque).
+ * - adresse_bouton : le lien d'un bouton ; NULL : le bouton est omis de la page (« Fermer l'écran. », un bouton qui
+ *   ferait autre chose qu'ouvrir une page).
+ * - adresse_ligne : le lien d'une ligne de liste vers la page de son objet (id, entité) ; NULL : la ligne reste du texte. */
+typedef struct {
+    void *contexte;
+    char *(*adresse_fichier)(void *contexte, const char *quoi, size_t element);
+    char *(*adresse_bouton)(void *contexte, size_t element, const ElementEcran *bouton);
+    char *(*adresse_ligne)(void *contexte, size_t element, size_t ligne, long id, const char *entite);
+} OptionsPage;
+
+/* L'interface de la machine en mode publication (machine_mode_publication) : celle du navigateur, sauf qu'aucune question ne
+ * se pose et que l'attente d'un écran rend la main aussitôt, sans événement, après avoir rendu sa page fixe avec `o` (qui
+ * doit vivre jusque-là). Les objets des lignes arrivent par serveur_identifiants, que l'appelant branche sur la machine. */
+Interface serveur_interface_publication(Serveur *s, const OptionsPage *o);
+/* La page fixe du dernier écran photographié (à libérer), ou NULL si aucun écran n'a attendu. */
+char *serveur_page_publiee(Serveur *s);
+/* Les objets des lignes d'une liste, pour leurs liens : à donner à machine_identifiants (le contexte est le serveur). */
+void serveur_identifiants(void *serveur, size_t element, const long *ids, const char *const *entites, size_t n);
+
 /* Thème (docs/web.md, § 2.2) : la couleur d'un jeton (« fond », « accent »…) en mode clair ou sombre, pour un
  * rang de la palette ; NULL si le jeton est inconnu. Le nom d'une couleur de la palette (« bleue »), ou NULL. */
 const char *serveur_jeton(int sombre, int accent, const char *nom);

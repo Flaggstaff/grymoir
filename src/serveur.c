@@ -86,6 +86,9 @@ typedef struct {
     int mot_faux;              /* la confirmation est revenue sans le bon mot (2.65) */
     char **grilles;            /* agenda (2.74) : sa grille, telle que la machine la donne avant chaque attente */
     long *deplace;             /* agenda : la ligne mise de côté par « Déplacer », que le prochain créneau dépose ; −1 */
+    long **ids;                /* la publication (3.56) : liste, l'objet de chaque ligne (identifiant, entité), ou NULL */
+    char ***entites;
+    size_t *nb_ids;
 } EcranWeb;
 
 static void erreurs_vider(EcranWeb *e) {
@@ -140,6 +143,8 @@ struct Serveur {
     unsigned char *signature;   /* l'image du bandeau (2.16), ou NULL */
     size_t taille_signature;
     const char *type_signature;
+    const OptionsPage *publication;   /* la publication (3.56) : les adresses de la page fixe ; NULL pour grym servir */
+    char *page_publiee;               /* la page fixe rendue à la dernière attente */
 };
 
 /* ---------------------------------------------------------------- */
@@ -1234,7 +1239,13 @@ static void valeur_de_fiche(Chaine *c, const char *t, char etiquette, int lien) 
 
 /* Une liste en cartes (2.19) : chaque ligne un bouton de choix ; la première colonne en grand, les étiquettes en haut à
  * droite, la deuxième colonne dessous, les autres jointes par « · ». La ligne de total n'en fait pas. */
-static void cartes(Chaine *c, const EcranWeb *e, size_t k) {
+/* La publication (3.56) : l'adresse de la page de l'objet de la ligne r de la liste k, ou NULL. */
+static char *adresse_de_ligne(const OptionsPage *o, const EcranWeb *e, size_t k, size_t r) {
+    if (!o || !o->adresse_ligne || !e->ids || !e->ids[k] || r >= e->nb_ids[k]) return NULL;
+    return o->adresse_ligne(o->contexte, k, r, e->ids[k][r], e->entites[k][r]);
+}
+
+static void cartes(Chaine *c, const EcranWeb *e, size_t k, const OptionsPage *o) {
     const ElementEcran *el = &e->el[k];
     const size_t nc = el->nb_colonnes;
     chaine_ajouter(c, "<div class=\"cartes\">");
@@ -1242,8 +1253,15 @@ static void cartes(Chaine *c, const EcranWeb *e, size_t k) {
     for (size_t r = 0; r < e->nb_lignes[k] && nc; r++) {
         char *const *ligne = &e->cellules[k][r * nc];
         if (ligne[0][0] == '\x1c') continue;
-        char *v = grym_formater("<button class=\"carte\" name=\"choix\" value=\"%lu.%lu\"><span class=\"tete\"><span class=\"grand\">",
-                                (unsigned long)k, (unsigned long)r);
+        char *lien = adresse_de_ligne(o, e, k, r);
+        char *v;
+        if (o && lien) {   /* une page fixe : la carte est un lien vers la page de son objet (3.56) */
+            chaine_ajouter(c, "<a class=\"carte\" href=\"");
+            echapper(c, lien);
+            v = grym_dupliquer("\"><span class=\"tete\"><span class=\"grand\">");
+        } else if (o) v = grym_dupliquer("<div class=\"carte\"><span class=\"tete\"><span class=\"grand\">");
+        else v = grym_formater("<button class=\"carte\" name=\"choix\" value=\"%lu.%lu\"><span class=\"tete\"><span class=\"grand\">",
+                               (unsigned long)k, (unsigned long)r);
         chaine_ajouter(c, v);
         free(v);
         cellule(c, ligne[0]);
@@ -1259,7 +1277,8 @@ static void cartes(Chaine *c, const EcranWeb *e, size_t k) {
             detail = 1;
         }
         if (detail) chaine_ajouter(c, "</span>");
-        chaine_ajouter(c, "</button>");
+        chaine_ajouter(c, !o ? "</button>" : lien ? "</a>" : "</div>");
+        free(lien);
     }
     chaine_ajouter(c, "</div>\n");
 }
@@ -1386,12 +1405,15 @@ static void agenda(Chaine *c, const EcranWeb *e, size_t k) {
     chaine_ajouter(c, "</div>\n");
 }
 
-static void liste(Chaine *c, const EcranWeb *e, size_t k) {
+/* Une liste ; o non NULL : sur une page fixe (3.56), sans colonne de sélection, chaque première cellule un lien vers la
+ * page de son objet, ou du texte ; un agenda s'y montre en tableau. */
+static void liste(Chaine *c, const EcranWeb *e, size_t k, const OptionsPage *o) {
     const ElementEcran *el = &e->el[k];
     const size_t nc = el->nb_colonnes;
-    if (el->cartes) { cartes(c, e, k); return; }
-    if (el->agenda) { agenda(c, e, k); return; }
-    chaine_ajouter(c, "<div class=\"liste\"><table class=\"liste\"><thead><tr><th class=\"selection\"></th>");
+    if (el->cartes) { cartes(c, e, k, o); return; }
+    if (el->agenda && !o) { agenda(c, e, k); return; }
+    chaine_ajouter(c, o ? "<div class=\"liste\"><table class=\"liste\"><thead><tr>"
+                        : "<div class=\"liste\"><table class=\"liste\"><thead><tr><th class=\"selection\"></th>");
     for (size_t q = 0; q < nc; q++) {
         chaine_ajouter(c, "<th>");
         echapper(c, el->colonnes[q]);
@@ -1401,12 +1423,31 @@ static void liste(Chaine *c, const EcranWeb *e, size_t k) {
     chaine_ajouter(c, "</tr></thead><tbody>");
     for (size_t r = 0; r < e->nb_lignes[k]; r++) {
         if (nc && e->cellules[k][r * nc][0] == '\x1c') {   /* une ligne de total (§ 22.3) : ni sélection, ni choix */
-            chaine_ajouter(c, "<tr class=\"total\"><td class=\"selection\"></td>");
+            chaine_ajouter(c, o ? "<tr class=\"total\">" : "<tr class=\"total\"><td class=\"selection\"></td>");
             for (size_t q = 0; q < nc; q++) {
                 chaine_ajouter(c, "<td>");
                 cellule(c, e->cellules[k][r * nc + q] + (q == 0));
                 chaine_ajouter(c, "</td>");
             }
+            chaine_ajouter(c, "</tr>");
+            continue;
+        }
+        if (o) {   /* une page fixe (3.56) : la première cellule mène à la page de l'objet, s'il en a une */
+            chaine_ajouter(c, "<tr>");
+            char *lien = adresse_de_ligne(o, e, k, r);
+            for (size_t q = 0; q < (nc ? nc : 1); q++) {
+                const char *t = nc ? e->cellules[k][r * nc + q] : "";
+                chaine_ajouter(c, "<td>");
+                if (q == 0 && lien) {
+                    chaine_ajouter(c, "<a href=\"");
+                    echapper(c, lien);
+                    chaine_ajouter(c, "\">");
+                    cellule(c, t);
+                    chaine_ajouter(c, "</a>");
+                } else cellule(c, t);
+                chaine_ajouter(c, "</td>");
+            }
+            free(lien);
             chaine_ajouter(c, "</tr>");
             continue;
         }
@@ -1435,44 +1476,80 @@ static void liste(Chaine *c, const EcranWeb *e, size_t k) {
         chaine_ajouter(c, "</tr>");
     }
     if (!e->nb_lignes[k]) {
-        char *v = grym_formater("<tr><td class=\"vide\" colspan=\"%lu\">Aucune ligne.</td></tr>", (unsigned long)(nc ? nc : 1) + 1);
+        char *v = grym_formater("<tr><td class=\"vide\" colspan=\"%lu\">Aucune ligne.</td></tr>", (unsigned long)(nc ? nc : 1) + (o ? 0 : 1));
         chaine_ajouter(c, v);
         free(v);
     }
     chaine_ajouter(c, "</tbody></table></div>");
 }
 
-/* La page de l'écran du dessus : un seul formulaire, qui envoie ses zones avec chaque événement. */
-static void page_ecran(Serveur *s) {
+/* La publication (3.56) : un bouton d'une page fixe, en lien ; inactif (« actif si » faux) ou sans adresse, il est omis. */
+static void ecrire_lien_de_bouton(Chaine *c, const ElementEcran *b, const char *a) {
+    chaine_ajouter(c, b->principal ? "<a class=\"bouton principal\" href=\"" : b->destructif ? "<a class=\"bouton destructif\" href=\""
+                                   : "<a class=\"bouton\" href=\"");
+    echapper(c, a);
+    chaine_ajouter(c, "\">");
+    echapper(c, b->texte);
+    chaine_ajouter(c, "</a>");
+}
+static void lien_de_bouton(Chaine *c, const OptionsPage *o, size_t k, const ElementEcran *b, unsigned char etat) {
+    char *a = (etat & 1) || !o->adresse_bouton ? NULL : o->adresse_bouton(o->contexte, k, b);
+    if (a) ecrire_lien_de_bouton(c, b, a);
+    free(a);
+}
+
+/* La publication (3.56) : l'adresse d'un fichier de la page fixe, écrite dans un attribut (« <img src=" » avant, « "> »
+ * après), ou rien si l'appelant n'en donne pas. Rend 1 si elle est écrite. */
+static int adresse_de_fichier(Chaine *c, const OptionsPage *o, const char *quoi, size_t k, const char *avant, const char *apres) {
+    char *a = o && o->adresse_fichier ? o->adresse_fichier(o->contexte, quoi, k) : NULL;
+    if (!a) return 0;
+    chaine_ajouter(c, avant);
+    echapper(c, a);
+    chaine_ajouter(c, apres);
+    free(a);
+    return 1;
+}
+
+/* La page de l'écran du dessus : un seul formulaire, qui envoie ses zones avec chaque événement. o non NULL : la page
+ * FIXE de la publication (3.56), rendue par le même chemin mais sans rien qui poste : ni formulaire, ni champ caché, ni
+ * numéro d'attente, ni script, ni croix du titre, ni zone, ni avis, fil, message, confirmation ou affichage ; un bouton est
+ * un lien si l'appelant lui en donne un, sinon il est omis ; les adresses des fichiers viennent de l'appelant. */
+static char *page_html(Serveur *s, const OptionsPage *o) {
     const EcranWeb *e = ecran_dessus(s);
+    const int pub = o != NULL;
     Chaine c = {0};
     chaine_ajouter(&c, "<!DOCTYPE html>\n<html lang=\"fr\"><head><meta charset=\"utf-8\">"
                        "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>");
     echapper(&c, e->titre);
-    chaine_ajouter(&c, "</title><link rel=\"stylesheet\" href=\"/style.css\">");
+    if (pub) {
+        chaine_ajouter(&c, "</title>");
+        adresse_de_fichier(&c, o, "style.css", 0, "<link rel=\"stylesheet\" href=\"", "\">");
+    } else chaine_ajouter(&c, "</title><link rel=\"stylesheet\" href=\"/style.css\">");
     for (size_t k = 0; k < e->n; k++)
         if (e->el[k].sorte == ELEMENT_LIBRE) {   /* les places du bloc en position libre (§ 22.9) */
+            if (pub) { adresse_de_fichier(&c, o, "places", 0, "<link rel=\"stylesheet\" href=\"", "\">"); break; }
             char *l = grym_formater("<link rel=\"stylesheet\" href=\"/ecran-style/%lu\">", e->serie);
             chaine_ajouter(&c, l);
             free(l);
             break;
         }
-    chaine_ajouter(&c, "<script src=\"/grym.js\" defer></script></head><body");
-    if (s->minuterie_ms > 0) {   /* 3.03 : grym.js renvoie le formulaire à l'échéance, avec « minuterie » */
+    chaine_ajouter(&c, pub ? "</head><body" : "<script src=\"/grym.js\" defer></script></head><body");
+    if (!pub && s->minuterie_ms > 0) {   /* 3.03 : grym.js renvoie le formulaire à l'échéance, avec « minuterie » */
         char *m = grym_formater(" data-minuterie=\"%ld\"", s->minuterie_ms);
         chaine_ajouter(&c, m);
         free(m);
     }
     chaine_ajouter(&c, s->nb_ecrans == 1 ? " class=\"accueil\"><main>\n" : "><main>\n");
-    if (s->avis) {
+    if (!pub && s->avis) {
         chaine_ajouter(&c, "<p class=\"avis\">");
         echapper(&c, s->avis);
         chaine_ajouter(&c, "</p>\n");
         free(s->avis);
         s->avis = NULL;
     }
-    if (s->signature) chaine_ajouter(&c, "<header class=\"bandeau\"><img src=\"/signature\" alt=\"\"></header>\n");   /* 2.16 */
-    if (s->nb_ecrans > 1) {   /* le fil : les écrans ouverts dessous, du premier au plus proche */
+    if (pub && s->signature) adresse_de_fichier(&c, o, "signature", 0, "<header class=\"bandeau\"><img src=\"", "\" alt=\"\"></header>\n");
+    else if (s->signature) chaine_ajouter(&c, "<header class=\"bandeau\"><img src=\"/signature\" alt=\"\"></header>\n");   /* 2.16 */
+    if (!pub && s->nb_ecrans > 1) {   /* le fil : les écrans ouverts dessous, du premier au plus proche */
         chaine_ajouter(&c, "<p class=\"fil\">");
         for (size_t k = 0; k + 1 < s->nb_ecrans; k++) {
             if (k) chaine_ajouter(&c, " › ");
@@ -1480,6 +1557,8 @@ static void page_ecran(Serveur *s) {
         }
         chaine_ajouter(&c, "</p>\n");
     }
+    if (pub) chaine_ajouter(&c, "<div class=\"ecran\">\n<div class=\"entete\">");   /* une page fixe : rien n'y poste */
+    else {
     char *num = grym_formater("%ld", s->numero);
     int fichiers = 0;   /* une zone de fichier : l'envoi se fait en multipart, le seul qui porte un fichier */
     for (size_t k = 0; k < e->n; k++) fichiers |= est_zone_fichier(&e->el[k]);
@@ -1491,13 +1570,16 @@ static void page_ecran(Serveur *s) {
     /* Entrée dans une zone envoie le premier bouton du formulaire : celui-ci, qui ne fait que valider les zones */
     chaine_ajouter(&c, "\"><button class=\"invisible\" name=\"valider\" value=\"1\" tabindex=\"-1\" aria-hidden=\"true\">"
                        "Valider</button>\n<div class=\"entete\">");
-    if (s->logo && !s->signature) chaine_ajouter(&c, "<img src=\"/logo\" alt=\"\">");   /* une signature le remplace (2.16) */
+    }
+    if (pub && s->logo && !s->signature) adresse_de_fichier(&c, o, "logo", 0, "<img src=\"", "\" alt=\"\">");
+    else if (s->logo && !s->signature) chaine_ajouter(&c, "<img src=\"/logo\" alt=\"\">");   /* une signature le remplace (2.16) */
     chaine_ajouter(&c, e->taille_titre > 0 ? "<h1 class=\"titre-grand\">" : e->taille_titre < 0 ? "<h1 class=\"titre-petit\">" : "<h1>");
     echapper(&c, e->titre);
     chaine_ajouter(&c, "</h1>");
     for (size_t k = 0; k < e->n; k++) {   /* les boutons « à côté du titre » (2.17), sur la ligne du titre */
         const ElementEcran *b = &e->el[k];
         if (b->sorte != ELEMENT_BOUTON || !b->a_cote_du_titre || (e->etats[k] & 2)) continue;
+        if (pub) { lien_de_bouton(&c, o, k, b, e->etats[k]); continue; }
         char *v = grym_formater("<button name=\"clic\" value=\"%lu\"%s%s%s>", (unsigned long)k, b->principal ? " class=\"principal\"" : b->destructif ? " class=\"destructif\"" : "",
                                 (e->etats[k] & 1) ? " disabled" : "", touche_d_acces(b));
         chaine_ajouter(&c, v);
@@ -1505,8 +1587,9 @@ static void page_ecran(Serveur *s) {
         echapper(&c, b->texte);
         chaine_ajouter(&c, "</button>");
     }
-    chaine_ajouter(&c, "<button name=\"fermer\" value=\"1\" title=\"Fermer l'écran\" aria-label=\"Fermer l'écran\">×</button></div>\n");
-    if (e->erreur && e->erreurs_zones) {   /* le résumé : ce qui ne va pas, chaque faute un lien vers sa zone (§ 22.6) */
+    chaine_ajouter(&c, pub ? "</div>\n" : "<button name=\"fermer\" value=\"1\" title=\"Fermer l'écran\" aria-label=\"Fermer l'écran\">×</button></div>\n");
+    if (pub) {}   /* une page fixe n'a ni message, ni signal, ni confirmation */
+    else if (e->erreur && e->erreurs_zones) {   /* le résumé : ce qui ne va pas, chaque faute un lien vers sa zone (§ 22.6) */
         size_t fautes = 0;
         for (size_t k = 0; k < e->n; k++) fautes += e->erreurs_zones[k] != NULL;
         char *titre = fautes == 1 ? grym_dupliquer("Il y a un problème :") : grym_formater("Il y a %lu problèmes :", (unsigned long)fautes);
@@ -1528,12 +1611,12 @@ static void page_ecran(Serveur *s) {
         echapper(&c, e->erreur);
         chaine_ajouter(&c, "</p>\n");
     }
-    if (e->signal && !e->erreur) {   /* « Signaler » (2.71) : sans bloquer, lu par les lecteurs d'écran */
+    if (!pub && e->signal && !e->erreur) {   /* « Signaler » (2.71) : sans bloquer, lu par les lecteurs d'écran */
         chaine_ajouter(&c, "<p class=\"signal\" role=\"status\">");
         echapper(&c, e->signal);
         chaine_ajouter(&c, "</p>\n");
     }
-    if (e->a_confirmer && e->a_confirmer <= e->n) {   /* la confirmation d'un bouton (2.65) : en haut, Annuler d'abord */
+    if (!pub && e->a_confirmer && e->a_confirmer <= e->n) {   /* la confirmation d'un bouton (2.65) : en haut, Annuler d'abord */
         const size_t k = e->a_confirmer - 1;
         const ElementEcran *b = &e->el[k];
         chaine_ajouter(&c, "<div class=\"confirmation\" role=\"alertdialog\" aria-labelledby=\"question-confirmation\">"
@@ -1597,6 +1680,12 @@ static void page_ecran(Serveur *s) {
                                     || el->sorte == ELEMENT_IMAGE))
             continue;   /* « visible si » faux : l'élément n'est pas dans la page (§ 22.6) */
         if (el->sorte == ELEMENT_BOUTON && el->a_cote_du_titre && !el->place) continue;   /* déjà dans l'en-tête (2.17) */
+        char *lien = NULL;   /* une page fixe (3.56) : un bouton est un lien, ou il n'est pas dans la page */
+        if (pub && el->sorte == ELEMENT_BOUTON) {
+            lien = (e->etats[k] & 1) || !o->adresse_bouton ? NULL : o->adresse_bouton(o->contexte, k, el);
+            if (!lien) continue;
+        }
+        if (pub && el->sorte == ELEMENT_ZONE) continue;   /* une page fixe ne reçoit rien (grym verifier le dit) */
         if ((el->sorte != ELEMENT_BOUTON || el->place || el->tuile) && boutons) { chaine_ajouter(&c, "</div>\n"); boutons = 0; }
         if ((el->sorte != ELEMENT_BOUTON || el->place || !el->tuile) && tuiles) { chaine_ajouter(&c, "</div>\n"); tuiles = 0; }
         if (el->place) {   /* un élément en position libre : sa boîte, que /ecran-style/… place (§ 22.9) */
@@ -1607,6 +1696,11 @@ static void page_ecran(Serveur *s) {
         switch (el->sorte) {
         case ELEMENT_LIBRE: chaine_ajouter(&c, "<div class=\"libre\">\n"); if (prof < 16) groupes[prof++] = el->place ? 2 : 0; break;
         case ELEMENT_ONGLETS: {   /* la barre des onglets, puis leurs panneaux (§ 22.10) */
+            if (pub) {   /* une page fixe, sans script : chaque panneau sous le précédent, avec son titre (3.56) */
+                chaine_ajouter(&c, "<div class=\"onglets\">\n");
+                if (prof < 16) groupes[prof++] = el->place ? 2 : 0;
+                break;
+            }
             char *v = grym_formater("<div class=\"onglets\"><input type=\"hidden\" name=\"o%lu\" value=\"%d\">"
                                     "<div class=\"barre\" role=\"tablist\">", (unsigned long)k, e->onglets[k]);
             chaine_ajouter(&c, v);
@@ -1625,6 +1719,13 @@ static void page_ecran(Serveur *s) {
             break;
         }
         case ELEMENT_ONGLET: {
+            if (pub) {
+                chaine_ajouter(&c, "<section class=\"panneau actif\"><h2 class=\"onglet\">");
+                echapper(&c, el->texte);
+                chaine_ajouter(&c, "</h2>\n");
+                if (prof < 16) groupes[prof++] = 4;
+                break;
+            }
             char *v = grym_formater("<section class=\"panneau%s\" role=\"tabpanel\" data-i=\"%d\">\n",
                                     rang[k] == e->onglets[parent[k]] ? " actif" : "", rang[k]);
             chaine_ajouter(&c, v);
@@ -1660,7 +1761,14 @@ static void page_ecran(Serveur *s) {
                 debut[el->valeur_depuis] = 0;
                 echapper(&c, debut);
                 free(debut);
-                if (el->octets && el->format) {   /* une image ou un son de la fiche (§ 15.7) : servi à part, comme une image */
+                if (pub && el->octets && el->format) {   /* une page fixe : le fichier à l'adresse que donne l'appelant */
+                    const int son = strncmp(type_image(el->format), "audio/", 6) == 0;
+                    if (adresse_de_fichier(&c, o, "image", k, son ? "<audio controls preload=\"metadata\" src=\"" : "<br><img src=\"",
+                                           son ? "\" aria-label=\"" : "\" alt=\"")) {
+                        echapper(&c, el->texte + el->valeur_depuis);
+                        chaine_ajouter(&c, son ? "\"></audio>" : "\">");
+                    } else echapper(&c, el->texte + el->valeur_depuis);
+                } else if (el->octets && el->format) {   /* une image ou un son de la fiche (§ 15.7) : servi à part, comme une image */
                     const int son = strncmp(type_image(el->format), "audio/", 6) == 0;
                     char *v = grym_formater(son ? "<audio controls preload=\"metadata\" src=\"/ecran-image/%lu/%lu\" aria-label=\""
                                                 : "<br><img src=\"/ecran-image/%lu/%lu\" alt=\"", e->serie, (unsigned long)k);
@@ -1673,10 +1781,15 @@ static void page_ecran(Serveur *s) {
             chaine_ajouter(&c, "</p>\n");
             break;
         case ELEMENT_ZONE: zone(&c, e, k); chaine_ajouter(&c, "\n"); break;
-        case ELEMENT_LISTE: liste(&c, e, k); chaine_ajouter(&c, "\n"); break;
+        case ELEMENT_LISTE: liste(&c, e, k, o); chaine_ajouter(&c, "\n"); break;
         case ELEMENT_GRAPHIQUE: graphique(&c, e, k); break;
         case ELEMENT_IMAGE: {   /* « l'image « plan.png » » (§ 22.8) : servie à part, la politique de sécurité n'admet que 'self' */
             if (el->calculee && !el->octets) { chaine_ajouter(&c, "<p class=\"image\"></p>\n"); break; }   /* absente */
+            if (pub) {
+                if (!adresse_de_fichier(&c, o, "image", k, "<p class=\"image\"><img src=\"", "\" alt=\"\"></p>\n"))
+                    chaine_ajouter(&c, "<p class=\"image\"></p>\n");
+                break;
+            }
             char *v = el->calculee   /* calculée : l'adresse porte sa version, le navigateur ne garde pas l'ancienne */
                       ? grym_formater("<p class=\"image\"><img src=\"/ecran-image/%lu/%lu/%lu\" alt=\"\"></p>\n", e->serie,
                                       (unsigned long)k, e->versions[k])
@@ -1688,6 +1801,23 @@ static void page_ecran(Serveur *s) {
         case ELEMENT_BOUTON: {
             if (el->tuile && !el->place) {   /* une tuile (2.15) : son titre, sa description, son image */
                 if (!tuiles) { chaine_ajouter(&c, "<div class=\"tuiles\">"); tuiles = 1; }
+                if (pub) {   /* une page fixe : la tuile est un lien (3.56) */
+                    chaine_ajouter(&c, el->principal ? "<a class=\"tuile principal\" href=\"" : "<a class=\"tuile\" href=\"");
+                    echapper(&c, lien);
+                    chaine_ajouter(&c, "\"><span class=\"tete\"><span class=\"titre\">");
+                    echapper(&c, el->texte);
+                    chaine_ajouter(&c, "</span>");
+                    if (el->octets) adresse_de_fichier(&c, o, "image", k, "<img src=\"", "\" alt=\"\">");
+                    chaine_ajouter(&c, "</span>");
+                    if (el->indication && *el->indication) {
+                        chaine_ajouter(&c, "<span class=\"description\">");
+                        echapper(&c, el->indication);
+                        chaine_ajouter(&c, "</span>");
+                    }
+                    chaine_ajouter(&c, "</a>");
+                    free(lien);
+                    break;
+                }
                 char *v = grym_formater("<button class=\"tuile%s\" name=\"clic\" value=\"%lu\"%s%s><span class=\"tete\"><span class=\"titre\">",
                                         el->principal ? " principal" : "", (unsigned long)k, (e->etats[k] & 1) ? " disabled" : "",
                                         touche_d_acces(el));
@@ -1710,6 +1840,7 @@ static void page_ecran(Serveur *s) {
                 break;
             }
             if (!boutons && !el->place) { chaine_ajouter(&c, "<div class=\"boutons\">"); boutons = 1; }
+            if (pub) { ecrire_lien_de_bouton(&c, el, lien); free(lien); break; }
             char *v = grym_formater("<button name=\"clic\" value=\"%lu\"%s%s%s>", (unsigned long)k,
                                     el->principal ? " class=\"principal\"" : el->destructif ? " class=\"destructif\"" : "",   /* 2.14, 2.72 */
                                     (e->etats[k] & 1) ? " disabled" : "",   /* « actif si » faux (§ 22.6) */
@@ -1732,17 +1863,22 @@ static void page_ecran(Serveur *s) {
     if (tuiles) chaine_ajouter(&c, "</div>\n");
     int zones = 0;
     for (size_t k = 0; k < e->n; k++) zones |= e->el[k].sorte == ELEMENT_ZONE;
-    if (zones)   /* sans script, un menu changé attend ce bouton (docs/web.md, § 3.1) */
+    if (zones && !pub)   /* sans script, un menu changé attend ce bouton (docs/web.md, § 3.1) */
         chaine_ajouter(&c, "<noscript><div class=\"boutons\"><button name=\"valider\" value=\"1\">Valider les zones</button></div></noscript>\n");
-    chaine_ajouter(&c, "</form>\n");
-    if (s->affichage.n) {   /* ce que le programme a affiché : sous l'écran, comme la console de l'atelier */
+    chaine_ajouter(&c, pub ? "</div>\n" : "</form>\n");
+    if (!pub && s->affichage.n) {   /* ce que le programme a affiché : sous l'écran, comme la console de l'atelier */
         chaine_ajouter(&c, "<h2 class=\"journal\">Affichage</h2><pre class=\"sortie\">");
         echapper(&c, s->affichage.d);
         chaine_ajouter(&c, "</pre>\n");
     }
     chaine_ajouter(&c, "</main></body></html>\n");
-    repondre(s, "200 OK", "text/html; charset=utf-8", c.d, NULL);
-    free(c.d);
+    return chaine_rendre(&c);
+}
+
+static void page_ecran(Serveur *s) {
+    char *html = page_html(s, NULL);
+    repondre(s, "200 OK", "text/html; charset=utf-8", html, NULL);
+    free(html);
 }
 
 /* Les places d'un écran (§ 22.9) : « #p3{margin:16px 0 0 96px;width:240px} », et, sous la largeur du plus large bloc
@@ -2414,6 +2550,14 @@ static void ecran_liberer(EcranWeb *e) {
     free(e->onglets);
     for (size_t k = 0; e->grilles && k < e->n; k++) free(e->grilles[k]);
     free(e->grilles);
+    for (size_t k = 0; e->ids && k < e->n; k++) {   /* la publication (3.56) */
+        for (size_t r = 0; e->entites[k] && r < e->nb_ids[k]; r++) free(e->entites[k][r]);
+        free(e->entites[k]);
+        free(e->ids[k]);
+    }
+    free(e->ids);
+    free(e->entites);
+    free(e->nb_ids);
     free(e->deplace);
     free(e->titre);
     free(e->erreur);
@@ -2796,6 +2940,70 @@ static void serveur_ecran_texte(void *contexte, size_t k, const char *texte) {
     e->el[k].texte = grym_dupliquer(texte ? texte : "");
 }
 
+/* ---------------------------------------------------------------- */
+/* La publication (3.56, grammaire § 24)                            */
+/* ---------------------------------------------------------------- */
+
+/* Les objets des lignes d'une liste, que machine_identifiants rend après ecran_lignes : gardés pour les liens de la page. */
+void serveur_identifiants(void *contexte, size_t k, const long *ids, const char *const *entites, size_t n) {
+    EcranWeb *e = ecran_dessus(contexte);
+    if (!e || k >= e->n) return;
+    if (!e->ids) {
+        const size_t m = e->n ? e->n : 1;
+        e->ids = grym_allouer(m * sizeof *e->ids);
+        e->entites = grym_allouer(m * sizeof *e->entites);
+        e->nb_ids = grym_allouer(m * sizeof *e->nb_ids);
+        for (size_t q = 0; q < m; q++) { e->ids[q] = NULL; e->entites[q] = NULL; e->nb_ids[q] = 0; }
+    }
+    for (size_t r = 0; e->entites[k] && r < e->nb_ids[k]; r++) free(e->entites[k][r]);
+    free(e->entites[k]);
+    free(e->ids[k]);
+    e->ids[k] = grym_allouer((n ? n : 1) * sizeof *e->ids[k]);
+    e->entites[k] = grym_allouer((n ? n : 1) * sizeof *e->entites[k]);
+    for (size_t r = 0; r < n; r++) {
+        e->ids[k][r] = ids[r];
+        e->entites[k][r] = grym_dupliquer(entites && entites[r] ? entites[r] : "");
+    }
+    e->nb_ids[k] = n;
+}
+
+/* Personne ne répond à une publication : la machine refuse déjà toute question à sa ligne ; ceci n'attend rien. */
+static int publication_disponible(void *contexte) { (void)contexte; return 0; }
+static Issue publication_formulaire(void *contexte, Chaine *sortie, Champ *champs, size_t n, size_t *arret, Validation v,
+                                    void *vc) {
+    (void)contexte; (void)sortie; (void)champs; (void)n; (void)v; (void)vc;
+    *arret = 0;
+    return ISSUE_FIN;
+}
+
+/* L'attente de la photographie : l'écran est tel que la machine l'a décrit (listes, textes, états, images) ; sa page fixe
+ * se rend maintenant, puis la main revient sans événement (une fermeture), sans écouter personne. */
+static Issue publication_attendre(void *contexte, Chaine *sortie, Evenement *ev) {
+    Serveur *s = contexte;
+    absorber(s, sortie);
+    free(s->page_publiee);
+    s->page_publiee = ecran_dessus(s) && s->publication ? page_html(s, s->publication) : NULL;
+    memset(ev, 0, sizeof *ev);
+    ev->sorte = EVENEMENT_FERMETURE;
+    return ISSUE_REPONDU;
+}
+
+Interface serveur_interface_publication(Serveur *s, const OptionsPage *o) {
+    Interface i = serveur_interface(s);
+    s->publication = o;
+    i.disponible = publication_disponible;
+    i.formulaire = publication_formulaire;
+    i.ecran_attendre = publication_attendre;
+    i.ecran_minuterie = NULL;
+    return i;
+}
+
+char *serveur_page_publiee(Serveur *s) {
+    char *p = s->page_publiee;
+    s->page_publiee = NULL;
+    return p;
+}
+
 Interface serveur_interface(Serveur *s) {
     Interface i = { s, serveur_disponible, serveur_formulaire, serveur_effacer, 1, serveur_afficher_image,
                     serveur_afficher_fiche, serveur_ecran_ouvrir, serveur_ecran_lignes, serveur_ecran_attendre,
@@ -2862,6 +3070,7 @@ void serveur_fermer(Serveur *s) {
     free(s->titre);
     free(s->affichage.d);
     free(s->avis);
+    free(s->page_publiee);
     free(s);
 }
 

@@ -23,5 +23,13 @@ const char *compilateur_titre_scenario(void);   /* celui du scénario compilé ;
  * programme, l'appel du bloc de l'échéance, les règles. cle : sa clé (« chaque jour à 07:00 ») ; NULL : mode ordinaire.
  * Une clé qui n'est pas une échéance du programme est une erreur de compilation. */
 void compilateur_mode_echeance(const char *cle);
+/* Mode publication (3.56, grammaire § 24) : le module qui photographie UN écran. Bloc 0 = les déclarations (entités,
+ * classes, calculs, actions, écrans, événements compilés en blocs que rien n'appelle, apparence des écrans, style des
+ * nombres, « La base est chiffrée. »), puis l'ouverture de l'écran : ses filtres, ÉCRAN_OUVRIR, ce qu'il relit (listes,
+ * textes, titre, images, états calculés), une attente, la fermeture. Aucune phrase de premier niveau (ni création, ni
+ * « Ouvrir », ni « Afficher », ni connexion), ni « Quand on ouvre », ni « Quand on ferme », ni aucun événement ; pas de
+ * vérification des règles (rien ne s'écrit). ecran : son nom tel que P_ECRAN le porte (« des œuvres ») ; NULL : mode
+ * ordinaire. Un écran qui n'existe pas, ou un document, est une erreur de compilation. */
+void compilateur_mode_publication(const char *ecran);
 
 #endif

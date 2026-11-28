@@ -60,7 +60,10 @@ struct Base {
     unsigned char cle[32];
     int occupee;                    /* la dernière base_commencer a trouvé la base prise par un autre programme (3.53) */
     char *fichier;                  /* le chemin du fichier, NULL en mémoire : l'annonce d'une échéance en cours (3.53) */
+    int lecture_seule;              /* la publication (3.56) : ouverte par base_ouvrir_lecture, rien ne s'y écrit */
 };
+
+static int refuser_ecriture(const Base *b, char **erreur);   /* la publication (3.56) */
 
 static void noms_vider(Noms *n) {
     for (size_t k = 0; k < n->n; k++) free(n->noms[k]);
@@ -851,6 +854,7 @@ Base *base_ouvrir_chiffree(const char *chemin, const char *mdp, const unsigned c
 }
 
 int base_changer_mot_de_passe(Base *b, const char *ancien, const char *nouveau, char **erreur) {
+    if (refuser_ecriture(b, erreur)) return 0;   /* la publication (3.56) */
     if (!b->chiffree) { *erreur = grym_dupliquer("Cette base n'est pas chiffrée : elle n'a pas de mot de passe."); return 0; }
     char *fichier_cles = grym_formater("%s.clés", b->chemin);
     size_t n = 0, nn = 0;
@@ -1070,6 +1074,155 @@ void base_fermer(Base *b) {
     free(b);
 }
 
+/* ---- La base en lecture seule : la publication (3.56, grammaire § 24) ----
+ * Le fichier s'ouvre avec SQLITE_OPEN_READONLY : le système lui-même refuse toute écriture, et SQLite ne crée ni journal
+ * ni fichier voisin pour une lecture. Rien de ce que fait une ouverture ordinaire ne se fait : ni restauration en attente,
+ * ni clés neuves, ni chiffrement sur place, ni tables de départ, ni format écrit. Ce qui demanderait l'une de ces écritures
+ * est refusé : l'application, lancée une fois, la fera. */
+
+int base_lecture_seule(const Base *b) { return b && b->lecture_seule; }
+
+char *base_message_pas_a_jour(const Base *b) {
+    return grym_formater("La base « %s » n'est pas à jour pour ce programme : lance d'abord l'application une fois, elle la "
+                         "mettra à jour (« grym migration » dit ce qui changera). La publication ne l'a pas modifiée.",
+                         b ? b->chemin : "?");
+}
+
+/* Le refus de toute écriture, dit en français (les fonctions qui écrivent le demandent d'abord). */
+static int refuser_ecriture(const Base *b, char **erreur) {
+    if (!b->lecture_seule) return 0;
+    *erreur = grym_formater("La base « %s » est ouverte en lecture seule : la publication n'y écrit rien.", b->chemin);
+    return 1;
+}
+
+/* Vrai si la table existe (et, si colonne n'est pas NULL, qu'elle a cette colonne). */
+static int table_presente(Base *b, const char *table, const char *colonne) {
+    sqlite3_stmt *st = NULL;
+    int n = 0;
+    if (colonne) {
+        if (preparer(b, "SELECT count(*) FROM pragma_table_info(?1) WHERE name = ?2", &st) == SQLITE_OK) {
+            sqlite3_bind_text(st, 1, table, -1, SQLITE_TRANSIENT);
+            sqlite3_bind_text(st, 2, colonne, -1, SQLITE_TRANSIENT);
+            if (sqlite3_step(st) == SQLITE_ROW) n = sqlite3_column_int(st, 0);
+        }
+    } else if (preparer(b, "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = ?1", &st) == SQLITE_OK) {
+        sqlite3_bind_text(st, 1, table, -1, SQLITE_TRANSIENT);
+        if (sqlite3_step(st) == SQLITE_ROW) n = sqlite3_column_int(st, 0);
+    }
+    rendre(b, st);
+    return n > 0;
+}
+
+Base *base_ouvrir_lecture(const char *chemin, const char *mdp, char **erreur) {
+    *erreur = NULL;
+    if (!chemin || !*chemin || strcmp(chemin, ":memory:") == 0) {
+        *erreur = grym_dupliquer("La publication lit la base d'une application : donne le chemin de son fichier.");
+        return NULL;
+    }
+    FILE *f = grym_fopen(chemin, "rb");
+    if (!f) {
+        *erreur = grym_formater("La base « %s » n'existe pas : lance d'abord l'application, qui la crée ; la publication ne "
+                                "crée rien.", chemin);
+        return NULL;
+    }
+    fclose(f);
+    char *attente = grym_formater("%s.restaurer", chemin);
+    f = grym_fopen(attente, "rb");
+    free(attente);
+    if (f) {
+        fclose(f);
+        *erreur = grym_formater("Une restauration attend de prendre la place de la base « %s » : lance d'abord l'application, "
+                                "qui la fera ; la publication ne la fait pas.", chemin);
+        return NULL;
+    }
+    unsigned char cle[32];
+    const int chiffree = mdp != NULL;
+    if (chiffree) {
+        if (!*mdp) { *erreur = grym_dupliquer("Cette base est chiffrée : sans son mot de passe, rien ne s'ouvre."); return NULL; }
+        if (fichier_en_clair(chemin)) {   /* un lancement la chiffrerait sur place : c'est une mise à jour */
+            *erreur = grym_formater("La base « %s » est encore en clair : lance d'abord l'application une fois, elle la chiffrera. "
+                                    "La publication ne l'a pas modifiée.", chemin);
+            return NULL;
+        }
+        char *fichier_cles = grym_formater("%s.clés", chemin);
+        size_t n = 0;
+        unsigned char *cles = lire_tout_fichier(fichier_cles, &n);
+        free(fichier_cles);
+        if (!cles) {
+            *erreur = grym_formater("La base « %s » est chiffrée et le fichier de ses clés manque, à côté d'elle : sans lui, elle ne "
+                                    "s'ouvre pas.", chemin);
+            return NULL;
+        }
+        const int ok = cles_ouvrir(cles, n, mdp, cle, erreur);
+        memset(cles, 0, n);
+        free(cles);
+        if (!ok) return NULL;
+    } else if (base_cles_existent(chemin) && !fichier_en_clair(chemin)) {
+        *erreur = grym_formater("La base « %s » est chiffrée : écris « La base est chiffrée. » en tête du programme.", chemin);
+        return NULL;
+    }
+    Base *b = grym_allouer(sizeof *b);
+    memset(b, 0, sizeof *b);
+    b->chemin = grym_dupliquer(chemin);
+    b->fichier = grym_dupliquer(chemin);
+    b->lecture_seule = 1;
+    if (sqlite3_open_v2(chemin, &b->db, SQLITE_OPEN_READONLY, NULL) != SQLITE_OK) {
+        *erreur = grym_formater("Base « %s » : ouverture impossible (%s).", b->chemin, b->db ? sqlite3_errmsg(b->db) : "mémoire épuisée");
+        base_fermer(b);
+        if (chiffree) memset(cle, 0, sizeof cle);
+        return NULL;
+    }
+    if (chiffree) {   /* la clé avant toute lecture (§ 16.18), jamais sqlite3_rekey : rien ne se chiffre ici */
+        char h[65];
+        cle_hex(cle, h);
+        const int rc = sqlite3_key(b->db, h, 64);
+        memset(h, 0, sizeof h);
+        memcpy(b->cle, cle, 32);
+        memset(cle, 0, sizeof cle);
+        b->chiffree = 1;
+        if (rc != SQLITE_OK) {
+            *erreur = grym_formater("Base « %s » : le chiffrement ne se pose pas (%s).", b->chemin, sqlite3_errmsg(b->db));
+            base_fermer(b);
+            return NULL;
+        }
+    }
+    sqlite3_busy_timeout(b->db, 2000);
+    if (!base_collations(b->db)) {
+        *erreur = grym_formater("Base « %s » : collations impossibles.", b->chemin);
+        base_fermer(b);
+        return NULL;
+    }
+    long format = -1;
+    {
+        sqlite3_stmt *sv = NULL;
+        if (preparer(b, "PRAGMA user_version;", &sv) != SQLITE_OK) {
+            *erreur = grym_formater("Base « %s » : fichier illisible (%s).", b->chemin, sqlite3_errmsg(b->db));
+            rendre(b, sv);
+            base_fermer(b);
+            return NULL;
+        }
+        if (sqlite3_step(sv) == SQLITE_ROW) format = (long)sqlite3_column_int64(sv, 0);
+        rendre(b, sv);
+    }
+    if (format > BASE_FORMAT) {
+        *erreur = grym_formater("La base « %s » a le format %ld, plus récent que celui de ce grym (%d) : "
+                                "ouvre-la avec une version plus récente de grym. Elle n'a pas été modifiée.",
+                                b->chemin, format, BASE_FORMAT);
+        base_fermer(b);
+        return NULL;
+    }
+    /* un format plus ancien, des tables de départ absentes, une corbeille d'avant (§ 16.12), des fichiers d'avant le format
+     * 2 : un lancement écrirait ; la publication ne le fait pas */
+    if (format < BASE_FORMAT || !table_presente(b, "grym_objet", "supprime") || !table_presente(b, "grym_schema", NULL)
+        || !table_presente(b, "grym_fichier", NULL)) {
+        *erreur = base_message_pas_a_jour(b);
+        base_fermer(b);
+        return NULL;
+    }
+    b->fichiers_prets = 1;   /* grym_fichier existe : base_commencer n'a rien à créer */
+    return b;
+}
+
 /* ---- L'échéance en cours (3.53, grammaire § 23.7) ----
  * Une échéance garde la base en écriture pendant tout son bloc (une occurrence, une transaction). Pendant ce temps,
  * celui qui la joue l'annonce dans un petit fichier à côté de la base, « base.grymd-echeance » : sa clé, son
@@ -1142,7 +1295,8 @@ int base_commencer(Base *b, char **erreur) {
     if (b->transaction) return 1;
     /* IMMEDIATE : la base est réservée en écriture dès le début de l'exécution (§ 16.6). */
     const time_t depart = time(NULL);
-    int rc = sqlite3_exec(b->db, "BEGIN IMMEDIATE;", NULL, NULL, NULL);
+    /* en lecture seule (la publication, 3.56) : une lecture, qui ne réserve rien ; un autre programme écrit pendant ce temps */
+    int rc = sqlite3_exec(b->db, b->lecture_seule ? "BEGIN;" : "BEGIN IMMEDIATE;", NULL, NULL, NULL);
     char cle[256], occurrence[512];
     time_t debut = 0;
     int annoncee = 0;
@@ -2462,6 +2616,7 @@ static char *message_contrainte(Base *b, const Objet *o) {
 static int fichier_unique(Base *b, const Objet *o, size_t k, long id, char **erreur);
 
 int base_conserver(Base *b, const Objet *o, long *id, char **erreur) {
+    if (refuser_ecriture(b, erreur)) return 0;   /* la publication (3.56) */
     ecrit(b, o->classe);
     const ClasseVM *c = o->classe;
     for (size_t k = 0; k < c->nb_champs; k++)
@@ -2566,6 +2721,7 @@ static int fichier_unique(Base *b, const Objet *o, size_t k, long id, char **err
 }
 
 int base_ecrire_champ(Base *b, const Objet *o, size_t k, char **erreur) {
+    if (refuser_ecriture(b, erreur)) return 0;   /* la publication (3.56) */
     ecrit(b, o->classe);
     const ClasseVM *c = o->classe;
     const ClasseVM *table = c->proprietaires[k];
@@ -2626,6 +2782,7 @@ int base_ecrire_champ(Base *b, const Objet *o, size_t k, char **erreur) {
 /* ---------------------------------------------------------------- */
 
 int base_gagner(Base *b, const Objet *o, size_t k, const Valeur *v, int perdre, char **erreur) {
+    if (refuser_ecriture(b, erreur)) return 0;   /* la publication (3.56) */
     ecrit(b, o->classe);
     const ClasseVM *c = o->classe;
     const Objet *x = v->objet;
@@ -2799,6 +2956,7 @@ static const char *ce(const ClasseVM *c) {
 
 int base_supprimer(Base *b, struct Machine *m, const Objet *o, ClasseVM *const *classes, size_t nb_classes,
                    int definitif, char **erreur) {
+    if (refuser_ecriture(b, erreur)) return 0;   /* la publication (3.56) */
     ecrit_tout(b);   /* ce qui disparaît avec l'objet peut être de toute entité */
     const ClasseVM *oc = o->classe;
     if (!definitif && base_est_supprime(b, o->id)) {
@@ -2918,6 +3076,7 @@ int base_supprimer(Base *b, struct Machine *m, const Objet *o, ClasseVM *const *
 }
 
 int base_retablir(Base *b, const Objet *o, ClasseVM *const *classes, size_t nb_classes, char **erreur) {
+    if (refuser_ecriture(b, erreur)) return 0;   /* la publication (3.56) */
     ecrit_tout(b);   /* ce qui revient avec l'objet peut être de toute entité */
     const ClasseVM *oc = o->classe;
     sqlite3_stmt *st = NULL;
@@ -4001,6 +4160,7 @@ static int journal_a_auteur(Base *b) {
 
 int base_journaliser(Base *b, const char *entite, long objet, const char *designation, const char *champ, const char *avant,
                      const char *apres, const char *auteur, char **erreur) {
+    if (refuser_ecriture(b, erreur)) return 0;   /* la publication (3.56) */
     if (!b->journal_pret) {
         if (!executer(b, "CREATE TABLE IF NOT EXISTS grym_journal (id INTEGER PRIMARY KEY AUTOINCREMENT, moment TEXT NOT NULL, "
                          "entite TEXT NOT NULL, objet INTEGER NOT NULL, designation TEXT, champ TEXT, avant TEXT, apres TEXT, "
@@ -4148,11 +4308,13 @@ static int ecrire_marque(Base *b, const char *cle, const char *occurrence, const
 }
 
 int base_echeance_prendre(Base *b, const char *cle, const char *occurrence, const char *poste, int *prise, char **erreur) {
+    if (refuser_ecriture(b, erreur)) return 0;   /* la publication (3.56) */
     *prise = 0;
     return tables_echeances(b, 0, erreur) && ecrire_marque(b, cle, occurrence, poste, "faite", 1, prise, erreur);
 }
 
 int base_echeance_noter(Base *b, const char *cle, const char *occurrence, const char *issue, char **erreur) {
+    if (refuser_ecriture(b, erreur)) return 0;   /* la publication (3.56) */
     return tables_echeances(b, 0, erreur) && ecrire_marque(b, cle, occurrence, NULL, issue, 0, NULL, erreur);
 }
 
@@ -4180,6 +4342,7 @@ static int inserer_echec(Base *b, const char *cle, const char *occurrence, const
 
 int base_echeance_echec(Base *b, const char *cle, const char *occurrence, const char *motif, const char *sorte,
                         const char *fichier, long ligne, const char *poste, int *ecrit, char **erreur) {
+    if (refuser_ecriture(b, erreur)) return 0;   /* la publication (3.56) */
     *ecrit = 0;
     if (!tables_echeances(b, 1, erreur) || !ecrire_marque(b, cle, occurrence, poste, "échouée", 1, ecrit, erreur)) return 0;
     if (!*ecrit) return 1;   /* un autre exécutant l'a faite entre-temps : pas d'échec à dire */
@@ -4211,6 +4374,7 @@ int base_arrivee_connue(Base *b, const char *cle, const char *nom, long long tai
 
 int base_arrivee_noter(Base *b, const char *cle, const char *nom, long long taille, const char *modifie, const char *issue,
                        int *note, char **erreur) {
+    if (refuser_ecriture(b, erreur)) return 0;   /* la publication (3.56) */
     *note = 0;
     if (!b->transaction) {
         *erreur = grym_formater("Base « %s » : une arrivée s'écrit dans une transaction.", b->chemin);
@@ -4240,6 +4404,7 @@ int base_arrivee_noter(Base *b, const char *cle, const char *nom, long long tail
 
 int base_arrivee_echec(Base *b, const char *cle, const char *nom, long long taille, const char *modifie, const char *motif,
                        const char *sorte, const char *fichier, long ligne, int *ecrit, char **erreur) {
+    if (refuser_ecriture(b, erreur)) return 0;   /* la publication (3.56) */
     *ecrit = 0;
     if (!tables_echeances(b, 1, erreur) || !base_arrivee_noter(b, cle, nom, taille, modifie, "échoué", ecrit, erreur)) return 0;
     if (!*ecrit) return 1;   /* un autre exécutant l'a traité entre-temps : pas d'échec à dire */
@@ -4275,6 +4440,7 @@ int base_echecs_a_montrer(Base *b, char ****lignes, size_t *n, char **erreur) {
 }
 
 int base_echecs_montres(Base *b, long jusqua, char **erreur) {
+    if (refuser_ecriture(b, erreur)) return 0;   /* la publication (3.56) */
     sqlite3_stmt *st = NULL;
     if (preparer(b, "UPDATE grym_echec SET montre = 1 WHERE montre = 0 AND id <= ?", &st) != SQLITE_OK) {
         rendre(b, st);

@@ -81,6 +81,42 @@ int main(void) {
         remove(f);
     }
 
+    {   /* la lecture seule de la publication (3.56, base_ouvrir_lecture) : ce que SQLite garantit, et sur quoi elle compte.
+           SQLITE_OPEN_READONLY ne crée pas un fichier absent ; une écriture y échoue (SQLITE_READONLY), dans une
+           transaction comme dehors ; CREATE … IF NOT EXISTS d'un objet déjà là passe (la préparation des tables d'une
+           base à jour ne change rien), d'un objet absent échoue (la base n'est pas à jour) ; BEGIN sans IMMEDIATE lit ;
+           aucun journal ne naît à côté */
+        const char *f = "_essai_lecture.db";
+        remove(f);
+        sqlite3 *c = NULL;
+        V(sqlite3_open_v2(f, &c, SQLITE_OPEN_READONLY, NULL) != SQLITE_OK, "lecture seule : un fichier absent ne s'ouvre pas");
+        sqlite3_close(c);
+        FILE *h = fopen(f, "rb");
+        V(h == NULL, "lecture seule : le fichier absent n'est pas créé");
+        if (h) fclose(h);
+        sqlite3_open(f, &c);
+        executer(c, "CREATE TABLE t (a TEXT); CREATE INDEX i ON t (a); INSERT INTO t VALUES ('x');");
+        sqlite3_close(c);
+        V(sqlite3_open_v2(f, &c, SQLITE_OPEN_READONLY, NULL) == SQLITE_OK, "lecture seule : ouverte");
+        V(executer(c, "INSERT INTO t VALUES ('y');") == SQLITE_READONLY, "lecture seule : une insertion échoue");
+        V(executer(c, "BEGIN;") == SQLITE_OK, "lecture seule : BEGIN");
+        V(egal(lire(c, "SELECT count(*) FROM t"), "1"), "lecture seule : on lit");
+        V(executer(c, "UPDATE t SET a = 'z';") == SQLITE_READONLY, "lecture seule : une modification échoue dans la transaction");
+        V(executer(c, "SAVEPOINT p; RELEASE p;") == SQLITE_OK, "lecture seule : les points de reprise d'« Essayer »");
+        V(executer(c, "COMMIT;") == SQLITE_OK, "lecture seule : COMMIT d'une lecture");
+        V(executer(c, "CREATE INDEX IF NOT EXISTS i ON t (a); CREATE TABLE IF NOT EXISTS t (a TEXT);") == SQLITE_OK,
+          "lecture seule : CREATE … IF NOT EXISTS d'un objet présent ne change rien et passe");
+        V(executer(c, "CREATE TABLE IF NOT EXISTS u (b TEXT);") == SQLITE_READONLY,
+          "lecture seule : une table nouvelle échoue");
+        V(executer(c, "ALTER TABLE t ADD COLUMN b TEXT;") == SQLITE_READONLY, "lecture seule : un champ nouveau échoue");
+        V(executer(c, "PRAGMA user_version = 9;") == SQLITE_READONLY, "lecture seule : le format ne s'écrit pas");
+        sqlite3_close(c);
+        h = fopen("_essai_lecture.db-journal", "rb");
+        V(h == NULL, "lecture seule : aucun journal à côté");
+        if (h) fclose(h);
+        remove(f);
+    }
+
     sqlite3 *b = NULL;
     V(sqlite3_open(":memory:", &b) == SQLITE_OK, "ouverture d'une base en mémoire");
     V(egal(lire(b, "PRAGMA foreign_keys"), "1"), "clés étrangères actives par défaut");

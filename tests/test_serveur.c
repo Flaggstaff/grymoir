@@ -22,6 +22,7 @@
 /* opendir et stat : POSIX, et fournis aussi par MinGW-w64 sous Windows (copier_dossier, les sauvegardes) */
 #include <dirent.h>
 #include <sys/stat.h>
+#include <utime.h>   /* la publication : la date d'une base remise à une valeur connue, qu'aucune écriture ne garderait */
 
 static int total = 0, echecs = 0;
 
@@ -409,6 +410,401 @@ static void preparer_praxis(void) {
 #define NE_CONTIENT_PAS(r, f) verifier(__LINE__, #r, r, f, 0)
 #define REQUETES(...) do { char *liste[] = { __VA_ARGS__ }; sc.n = sizeof liste / sizeof *liste; \
     sc.requetes = malloc(sizeof liste); memcpy(sc.requetes, liste, sizeof liste); } while (0)
+
+/* ---------------------------------------------------------------- */
+/* La publication (3.56, grammaire § 24) : la photographie d'un écran */
+/* ---------------------------------------------------------------- */
+
+static char *rien_a_recevoir(void *contexte, size_t *taille, int *interrompu) {
+    (void)contexte; *taille = 0; *interrompu = 0; return NULL;
+}
+static void rien_a_envoyer(void *contexte, const char *donnees, size_t taille) { (void)contexte; (void)donnees; (void)taille; }
+
+/* Des adresses factices, que la commande du patch suivant remplacera : de quoi voir chaque lien dans la page. */
+static char *pub_fichier(void *contexte, const char *quoi, size_t k) {
+    (void)contexte;
+    if (strcmp(quoi, "image") == 0) return grym_formater("fichiers/image-%lu.png", (unsigned long)k);
+    if (strcmp(quoi, "style.css") == 0) return grym_dupliquer("../style.css");
+    return NULL;
+}
+static char *pub_bouton(void *contexte, size_t k, const ElementEcran *b) {
+    (void)contexte; (void)k;
+    return strcmp(b->texte, "Fermer") == 0 || strcmp(b->texte, "Retour") == 0 ? NULL : grym_formater("ecran/%s.html", b->texte);
+}
+static char *pub_ligne(void *contexte, size_t k, size_t r, long id, const char *entite) {
+    (void)contexte; (void)r;
+    return grym_formater("objet/%s/%ld.html?liste=%lu", entite, id, (unsigned long)k);
+}
+
+/* La page fixe de l'écran `ecran` de src, sur la base `base` ouverte en lecture seule ; NULL et *erreur sinon. */
+static char *publier_ecran(const char *src, const char *base, const char *ecran, char **erreur) {
+    *erreur = NULL;
+    Portee *portee = portee_creer();
+    Programme p;
+    Diagnostic d;
+    char *page = NULL;
+    if (!analyser(src, strlen(src), portee, 0, &p, &d)) {
+        *erreur = grym_formater("ANALYSE %s", d.message);
+        diagnostic_liberer(&d);
+        portee_detruire(portee);
+        return NULL;
+    }
+    compilateur_mode_publication(ecran);
+    Module *b = compiler(&p, &d);
+    compilateur_mode_publication(NULL);
+    if (!b) {
+        *erreur = grym_formater("COMPILATION %s", d.message);
+        diagnostic_liberer(&d);
+    } else {
+        Transport t = { NULL, rien_a_recevoir, rien_a_envoyer };
+        Serveur *s = serveur_creer(PORT, JETON, "essai.grym", t);
+        OptionsPage o = { NULL, pub_fichier, pub_bouton, pub_ligne };
+        Interface i = serveur_interface_publication(s, &o);
+        Machine *m = machine_creer();
+        machine_interface(m, &i);
+        machine_mode_publication(m, 1);
+        machine_identifiants(m, serveur_identifiants);
+        machine_base(m, base);
+        Chaine sortie = {0};
+        if (!machine_executer(m, b, &sortie, &d)) {
+            *erreur = grym_formater("Erreur, ligne %d : %s", d.ligne, d.message);
+            diagnostic_liberer(&d);
+        } else page = serveur_page_publiee(s);
+        free(sortie.d);
+        machine_detruire(m);
+        serveur_fermer(s);
+        module_detruire(b);
+    }
+    programme_liberer(&p);
+    portee_detruire(portee);
+    return page;
+}
+
+/* Un programme ordinaire, mode publication ou non, sans écran ni navigateur : 1 s'il a réussi ; sinon *erreur. */
+static int executer_sur(const char *src, const char *base, int publication, char **erreur) {
+    *erreur = NULL;
+    Portee *portee = portee_creer();
+    Programme p;
+    Diagnostic d;
+    int ok = 0;
+    if (!analyser(src, strlen(src), portee, 0, &p, &d)) {
+        *erreur = grym_formater("ANALYSE %s", d.message);
+        diagnostic_liberer(&d);
+        portee_detruire(portee);
+        return 0;
+    }
+    Module *b = compiler(&p, &d);
+    if (b) {
+        Transport t = { NULL, rien_a_recevoir, rien_a_envoyer };
+        Serveur *s = serveur_creer(PORT, JETON, "essai.grym", t);
+        OptionsPage o = { NULL, pub_fichier, pub_bouton, pub_ligne };
+        Interface i = serveur_interface_publication(s, &o);
+        Machine *m = machine_creer();
+        if (publication) { machine_interface(m, &i); machine_mode_publication(m, 1); }
+        machine_base(m, base);
+        Chaine sortie = {0};
+        ok = machine_executer(m, b, &sortie, &d);
+        if (!ok) { *erreur = grym_formater("Erreur, ligne %d : %s", d.ligne, d.message); diagnostic_liberer(&d); }
+        free(sortie.d);
+        machine_detruire(m);
+        serveur_fermer(s);
+        module_detruire(b);
+    } else {
+        *erreur = grym_formater("COMPILATION %s", d.message);
+        diagnostic_liberer(&d);
+    }
+    programme_liberer(&p);
+    portee_detruire(portee);
+    return ok;
+}
+
+/* L'empreinte d'une base : ses octets, sa date de modification (remise d'abord à une valeur connue, le 1er janvier 2020
+ * à midi), et les fichiers du dossier courant dont le nom commence par le sien (ses voisins : -journal, -wal, -shm,
+ * -echeance, -veilleur, .clés, copies). Deux empreintes égales : rien n'a changé, rien n'est né à côté. */
+typedef struct { char *octets; long taille; long date; char *voisins; } Empreinte;
+static void dater(const char *chemin) {
+    struct utimbuf u;
+    u.actime = u.modtime = (time_t)1577880000;
+    utime(chemin, &u);
+}
+static Empreinte empreinte(const char *chemin) {
+    Empreinte e = { NULL, -1, -1, NULL };
+    FILE *f = fopen(chemin, "rb");
+    if (f) {
+        fseek(f, 0, SEEK_END);
+        e.taille = ftell(f);
+        fseek(f, 0, SEEK_SET);
+        e.octets = grym_allouer((size_t)e.taille + 1);
+        if (fread(e.octets, 1, (size_t)e.taille, f) != (size_t)e.taille) e.taille = -2;
+        fclose(f);
+    }
+    struct stat st;
+    if (stat(chemin, &st) == 0) e.date = (long)st.st_mtime;
+    Chaine v = {0};
+    DIR *d = opendir(".");
+    for (struct dirent *x; d && (x = readdir(d));)
+        if (strncmp(x->d_name, chemin, strlen(chemin)) == 0) { chaine_ajouter(&v, x->d_name); chaine_ajouter(&v, "|"); }
+    if (d) closedir(d);
+    e.voisins = chaine_rendre(&v);
+    return e;
+}
+static int meme_empreinte(Empreinte a, Empreinte b) {
+    int ok = a.taille == b.taille && a.taille >= 0 && memcmp(a.octets, b.octets, (size_t)a.taille) == 0 && a.date == b.date
+          && strcmp(a.voisins, b.voisins) == 0;
+    if (!ok) printf("  empreintes : taille %ld/%ld, date %ld/%ld, voisins « %s » / « %s »\n", a.taille, b.taille, a.date, b.date,
+                    a.voisins, b.voisins);
+    free(a.octets); free(b.octets); free(a.voisins); free(b.voisins);
+    return ok;
+}
+static void retirer_base(const char *chemin) {
+    const char *suffixes[] = { "", "-journal", "-wal", "-shm", "-echeance", "-veilleur", ".clés", ".restaurer" };
+    for (size_t k = 0; k < sizeof suffixes / sizeof *suffixes; k++) {
+        char *c = grym_formater("%s%s", chemin, suffixes[k]);
+        remove(c);
+        free(c);
+    }
+}
+
+#define VRAI(cond, quoi) do { total++; if (!(cond)) { echecs++; printf("ÉCHEC (test ligne %d) : %s\n", __LINE__, quoi); } } while (0)
+
+#define OEUVRE "Une œuvre, conservée, a :\n    un titre (texte),\n    une année (nombre entier).\n"
+#define REMPLIR OEUVRE \
+    "Le a vaut une nouvelle œuvre :\n    Le titre vaut « Messe en si ».\n    L'année vaut 1749.\nConserver le a.\n" \
+    "Le b vaut une nouvelle œuvre :\n    Le titre vaut « Art de la fugue ».\n    L'année vaut 1750.\nConserver le b.\n" \
+    "Le c vaut une nouvelle œuvre :\n    Le titre vaut « Supprimée ».\n    L'année vaut 1700.\nConserver le c.\nSupprimer le c.\n"
+/* L'écran publié : une liste d'objets conservés, un texte calculé, une image, deux états, un lien, un bouton qui ferme ;
+ * un événement à l'ouverture et un premier niveau qui écriraient et afficheraient. */
+#define PUBLIE OEUVRE \
+    "L'écran des œuvres, « Partothèque », montre :\n" \
+    "    le texte « Œuvres du répertoire », en petites capitales,\n" \
+    "    la liste des œuvres conservées, par titre, avec le titre et l'année,\n" \
+    "    le texte « Œuvres : » suivi du nombre d'œuvres conservées,\n" \
+    "    l'image « exemples/pixel.png »,\n" \
+    "    le texte « Caché », visible si le nombre d'œuvres conservées > 100,\n" \
+    "    le texte « Montré », visible si le nombre d'œuvres conservées < 100,\n" \
+    "    un bouton « Compositeurs »,\n" \
+    "    un bouton « Fermer ».\n" \
+    "L'écran des compositeurs montre :\n    le texte « Rien ».\n" \
+    "Quand on ouvre l'écran des œuvres :\n" \
+    "    Le i vaut une nouvelle œuvre :\n        Le titre vaut « Intruse ».\n        L'année vaut 2000.\n" \
+    "    Conserver le i.\n    Afficher « ouvert ».\n" \
+    "Quand on clique sur « Compositeurs » dans l'écran des œuvres :\n    Ouvrir l'écran des compositeurs.\n" \
+    "Quand on clique sur « Fermer » dans l'écran des œuvres :\n    Fermer l'écran.\n" \
+    "Le x vaut une nouvelle œuvre :\n    Le titre vaut « Premier niveau ».\n    L'année vaut 1999.\nConserver le x.\n" \
+    "Afficher « premier niveau ».\nOuvrir l'écran des œuvres.\nLe site montre l'écran des œuvres.\n"
+
+static void essais_publication(void) {
+    const char *base = "_essai_pub.grymd";
+    char *erreur = NULL;
+    retirer_base(base);
+    VRAI(executer_sur(REMPLIR, base, 0, &erreur), erreur ? erreur : "la base se remplit");
+    free(erreur);
+
+    {   /* la page fixe : le contenu attendu, rien de ce qui poste, rien des événements ni du premier niveau */
+        dater(base);
+        Empreinte avant = empreinte(base);
+        char *page = publier_ecran(PUBLIE, base, "des œuvres", &erreur);
+        VRAI(page != NULL, erreur ? erreur : "la page se publie");
+        CONTIENT(page, "<!DOCTYPE html>");
+        CONTIENT(page, "<title>Partothèque</title>");
+        CONTIENT(page, "<h1>Partothèque</h1>");
+        CONTIENT(page, "Œuvres du répertoire");
+        CONTIENT(page, "Art de la fugue");
+        CONTIENT(page, "Messe en si");
+        CONTIENT(page, "1749");
+        CONTIENT(page, "<p class=\"texte\">Œuvres :2</p>");   /* le texte calculé (« suivi de » colle), sur la base telle qu'elle est */
+        CONTIENT(page, "<img src=\"fichiers/image-3.png\" alt=\"\">");   /* l'image, à l'adresse que l'appelant donne */
+        CONTIENT(page, "Montré");                           /* « visible si » vrai */
+        NE_CONTIENT_PAS(page, "Caché");                     /* « visible si » faux : absent de la page */
+        CONTIENT(page, "<a class=\"bouton\" href=\"ecran/Compositeurs.html\">Compositeurs</a>");
+        NE_CONTIENT_PAS(page, "Fermer");                    /* « Fermer l'écran. » : omis (le navigateur a son retour) */
+        /* chaque ligne liée à la page de SON objet : la Messe est le 1, l'Art de la fugue le 2 */
+        CONTIENT(page, "<a href=\"objet/œuvre/2.html?liste=1\">Art de la fugue</a>");
+        CONTIENT(page, "<a href=\"objet/œuvre/1.html?liste=1\">Messe en si</a>");
+        CONTIENT(page, "<link rel=\"stylesheet\" href=\"../style.css\">");
+        NE_CONTIENT_PAS(page, "Supprimée");                 /* à la corbeille (§ 16.12) : absente */
+        NE_CONTIENT_PAS(page, "Intruse");                   /* « Quand on ouvre » ne s'est pas exécuté */
+        NE_CONTIENT_PAS(page, "ouvert");
+        NE_CONTIENT_PAS(page, "Premier niveau");            /* ni le premier niveau */
+        NE_CONTIENT_PAS(page, "premier niveau");
+        NE_CONTIENT_PAS(page, "<form");
+        NE_CONTIENT_PAS(page, "name=\"q\"");
+        NE_CONTIENT_PAS(page, "/grym.js");
+        NE_CONTIENT_PAS(page, "<script");
+        NE_CONTIENT_PAS(page, "type=\"radio\"");
+        NE_CONTIENT_PAS(page, "type=\"hidden\"");
+        NE_CONTIENT_PAS(page, "<button");
+        NE_CONTIENT_PAS(page, "<input");
+        NE_CONTIENT_PAS(page, "method=\"post\"");
+        NE_CONTIENT_PAS(page, JETON);
+        NE_CONTIENT_PAS(page, "jeton");
+        NE_CONTIENT_PAS(page, "/ecran-image/");
+        NE_CONTIENT_PAS(page, "Affichage");
+        VRAI(meme_empreinte(avant, empreinte(base)), "la base est identique octet pour octet, même date, aucun voisin né");
+        free(page);
+        free(erreur);
+        /* et la base n'a rien reçu : un lancement ordinaire compte toujours deux œuvres */
+        VRAI(executer_sur(OEUVRE "Si le nombre d'œuvres conservées ≠ 2, Refuser « compte faux ».\n", base, 0, &erreur),
+             erreur ? erreur : "deux œuvres, toujours");
+        free(erreur);
+    }
+    {   /* les autres formes : bouton à côté du titre, onglets (tous les panneaux, sans script), cartes liées à leurs
+           objets, tuile, menu ; un bouton inactif ou qui ferme : omis ; un écran d'un objet : refusé */
+        const char *src = OEUVRE
+            "L'écran des formes, « Formes », montre :\n"
+            "    un bouton « Compositeurs », à côté du titre,\n"
+            "    les onglets :\n"
+            "        l'onglet « Cartes » :\n"
+            "            la liste des œuvres conservées, par titre, avec le titre et l'année, en cartes,\n"
+            "        l'onglet « Tuiles » :\n"
+            "            un bouton « Liste », en tuile, avec la description « Leur liste »,\n"
+            "    un bouton « Inactif », actif si faux,\n"
+            "    un bouton « Retour », qui ferme l'écran,\n"
+            "    le menu « Aller » :\n"
+            "        un bouton « Voir ».\n"
+            "L'écran des compositeurs montre :\n    le texte « Rien ».\n"
+            "Quand on clique sur « Compositeurs » dans l'écran des formes :\n    Ouvrir l'écran des compositeurs.\n"
+            "Quand on clique sur « Inactif » dans l'écran des formes :\n    Ouvrir l'écran des compositeurs.\n"
+            "Quand on clique sur « Liste » dans l'écran des formes :\n    Ouvrir l'écran des compositeurs.\n"
+            "Quand on clique sur « Voir » dans l'écran des formes :\n    Ouvrir l'écran des compositeurs.\n";
+        char *page = publier_ecran(src, base, "des formes", &erreur);
+        VRAI(page != NULL, erreur ? erreur : "les formes se publient");
+        CONTIENT(page, "<div class=\"entete\"><h1>Formes</h1><a class=\"bouton\" href=\"ecran/Compositeurs.html\">Compositeurs</a></div>");
+        CONTIENT(page, "<section class=\"panneau actif\"><h2 class=\"onglet\">Cartes</h2>");
+        CONTIENT(page, "<section class=\"panneau actif\"><h2 class=\"onglet\">Tuiles</h2>");
+        CONTIENT(page, "<a class=\"carte\" href=\"objet/œuvre/2.html?liste=3\"><span class=\"tete\"><span class=\"grand\">Art de la fugue");
+        CONTIENT(page, "<a class=\"tuile\" href=\"ecran/Liste.html\"><span class=\"tete\"><span class=\"titre\">Liste</span></span>"
+                       "<span class=\"description\">Leur liste</span></a>");
+        CONTIENT(page, "<details class=\"menu\"><summary>Aller</summary>");
+        CONTIENT(page, "<a class=\"bouton\" href=\"ecran/Voir.html\">Voir</a>");
+        NE_CONTIENT_PAS(page, "Inactif");
+        NE_CONTIENT_PAS(page, "Retour");
+        NE_CONTIENT_PAS(page, "<button");
+        NE_CONTIENT_PAS(page, "<input");
+        NE_CONTIENT_PAS(page, "role=\"tab\"");
+        free(page);
+        free(erreur);
+        page = publier_ecran(OEUVRE "L'écran de l'œuvre, pour une œuvre, montre :\n    un titre (texte).\n", base, "de l'œuvre", &erreur);
+        VRAI(page == NULL, "un écran d'un objet ne se publie pas");
+        CONTIENT(erreur, "montre un objet « œuvre » avec des zones liées : une page fixe ne modifie rien.");
+        free(erreur);
+    }
+    {   /* l'autre écran, que le lien désigne ; un écran qui n'existe pas, un document : refusés à la compilation */
+        char *page = publier_ecran(PUBLIE, base, "des compositeurs", &erreur);
+        CONTIENT(page, "Rien");
+        free(page);
+        free(erreur);
+        page = publier_ecran(PUBLIE, base, "de saisie", &erreur);
+        VRAI(page == NULL, "un écran absent ne se publie pas");
+        CONTIENT(erreur, "L'écran « de saisie » n'existe pas");
+        free(erreur);
+        page = publier_ecran(OEUVRE "Le document de reçu montre :\n    le texte « Reçu ».\n", base, "document de reçu", &erreur);
+        VRAI(page == NULL, "un document ne se publie pas");
+        CONTIENT(erreur, "est un document : il ne se publie pas");
+        free(erreur);
+    }
+    {   /* une base absente n'est pas créée ; une base qui demande une migration est refusée, intacte */
+        const char *absente = "_essai_pub_absente.grymd";
+        retirer_base(absente);
+        char *page = publier_ecran(PUBLIE, absente, "des œuvres", &erreur);
+        VRAI(page == NULL, "une base absente ne se publie pas");
+        CONTIENT(erreur, "La base « _essai_pub_absente.grymd » n'existe pas : lance d'abord l'application");
+        VRAI(!fichier_present(absente), "la base absente n'est pas créée");
+        free(erreur);
+        dater(base);
+        Empreinte avant = empreinte(base);
+        page = publier_ecran("Une œuvre, conservée, a :\n    un titre (texte),\n    une année (nombre entier),\n    un genre (texte), facultatif.\n"
+                             "L'écran des œuvres montre :\n    la liste des œuvres conservées, par titre.\n", base, "des œuvres", &erreur);
+        VRAI(page == NULL, "un champ ajouté : la base n'est pas à jour");
+        CONTIENT(erreur, "n'est pas à jour pour ce programme : lance d'abord l'application une fois");
+        free(erreur);
+        page = publier_ecran(OEUVRE "Un genre, conservé, a :\n    un nom (texte).\n"
+                             "L'écran des œuvres montre :\n    la liste des genres conservés, par nom.\n", base, "des œuvres", &erreur);
+        VRAI(page == NULL, "une entité nouvelle : la base n'est pas à jour");
+        CONTIENT(erreur, "n'est pas à jour pour ce programme");
+        free(erreur);
+        VRAI(meme_empreinte(avant, empreinte(base)), "refusée, la base est intacte");
+    }
+    {   /* une écriture tentée : refusée à sa ligne, en français, même par un module ordinaire en mode publication */
+        dater(base);
+        Empreinte avant = empreinte(base);
+        VRAI(!executer_sur(OEUVRE "Le o vaut une nouvelle œuvre :\n    Le titre vaut « Ajout ».\n    L'année vaut 1.\nConserver le o.\n",
+                           base, 1, &erreur), "« Conserver » échoue à la publication");
+        CONTIENT(erreur, "Erreur, ligne 7 : « Conserver » ne se fait pas à la publication : la base est ouverte en lecture seule.");
+        free(erreur);
+        VRAI(!executer_sur(OEUVRE "Le o vaut l'œuvre conservée dont le titre est « Messe en si ».\nL'année du o devient 1.\n",
+                           base, 1, &erreur), "un champ changé échoue à la publication");
+        CONTIENT(erreur, "Erreur, ligne 5 : La base « _essai_pub.grymd » est ouverte en lecture seule : la publication n'y écrit rien.");
+        free(erreur);
+        VRAI(!executer_sur(OEUVRE "Supprimer l'œuvre conservée dont le titre est « Messe en si ».\n", base, 1, &erreur),
+             "« Supprimer » échoue à la publication");
+        CONTIENT(erreur, "Erreur, ligne 4 : « Supprimer » ne se fait pas à la publication");
+        free(erreur);
+        remove("_essai_pub_sortie.txt");
+        VRAI(!executer_sur("Enregistrer « x » dans « _essai_pub_sortie.txt ».\n", base, 1, &erreur), "« Enregistrer » échoue");
+        CONTIENT(erreur, "Erreur, ligne 1 : Un fichier ne s'écrit pas à la publication.");
+        VRAI(!fichier_present("_essai_pub_sortie.txt"), "aucun fichier écrit");
+        free(erreur);
+        VRAI(meme_empreinte(avant, empreinte(base)), "après les écritures tentées, la base est intacte");
+    }
+    {   /* ce qu'une page fixe ne reproduirait pas : refusé à sa ligne ; « aujourd'hui » se lit */
+        static const char *const CAS[][2] = {
+            { "maintenant", "« maintenant » ne se lit pas à la publication" },
+            { "un nombre au hasard de 1 à 6", "Le hasard ne se tire pas à la publication" },
+            { "la sortie de la commande « date »", "Une commande ne se lance pas à la publication" },
+            { "la réponse à « Nom ? »", "Une question ne se pose pas à la publication" },
+            { "la lecture de « https://exemple.ch/a »", "Un envoi ne se fait pas à la publication" },
+        };
+        for (size_t k = 0; k < sizeof CAS / sizeof *CAS; k++) {
+            char *src = grym_formater(OEUVRE "L'écran x montre :\n    le texte « T : » suivi de %s.\n", CAS[k][0]);
+            char *page = publier_ecran(src, base, "x", &erreur);
+            VRAI(page == NULL, CAS[k][0]);
+            char *attendu = grym_formater("Erreur, ligne 5 : %s", CAS[k][1]);
+            CONTIENT(erreur, attendu);
+            free(attendu);
+            free(erreur);
+            free(page);
+            free(src);
+        }
+        char *page = publier_ecran(OEUVRE "L'écran x montre :\n    le texte « Le » suivi de aujourd'hui.\n", base, "x", &erreur);
+        VRAI(page != NULL, erreur ? erreur : "« aujourd'hui » se lit");
+        free(page);
+        free(erreur);
+    }
+    {   /* une base chiffrée : publiée avec son mot de passe, par la voie de servir (GRYM_MOT_DE_PASSE_BASE) ; sans lui, ou
+           avec un faux, refusée ; dans tous les cas, ni la base ni ses clés ne changent */
+        const char *chiffree = "_essai_pub_chiffree.grymd";
+        retirer_base(chiffree);
+        mot_de_passe_essais("sésame-de-test");
+        VRAI(executer_sur("La base est chiffrée.\n" REMPLIR, chiffree, 0, &erreur), erreur ? erreur : "la base chiffrée se remplit");
+        free(erreur);
+        dater(chiffree);
+        dater("_essai_pub_chiffree.grymd.clés");
+        Empreinte avant = empreinte(chiffree), avant_cles = empreinte("_essai_pub_chiffree.grymd.clés");
+        char *page = publier_ecran("La base est chiffrée.\n" PUBLIE, chiffree, "des œuvres", &erreur);
+        CONTIENT(page, "Messe en si");
+        free(page);
+        free(erreur);
+        mot_de_passe_essais("faux");
+        page = publier_ecran("La base est chiffrée.\n" PUBLIE, chiffree, "des œuvres", &erreur);
+        VRAI(page == NULL, "un mot de passe faux : refusée");
+        CONTIENT(erreur, "Mot de passe faux.");
+        free(erreur);
+        mot_de_passe_essais(NULL);
+        page = publier_ecran("La base est chiffrée.\n" PUBLIE, chiffree, "des œuvres", &erreur);
+        VRAI(page == NULL, "sans mot de passe : refusée");
+        CONTIENT(erreur, "Cette base est chiffrée : sans son mot de passe, rien ne s'ouvre.");
+        free(erreur);
+        page = publier_ecran(PUBLIE, chiffree, "des œuvres", &erreur);
+        VRAI(page == NULL, "un programme qui ne la dit pas chiffrée : refusée");
+        CONTIENT(erreur, "est chiffrée : écris « La base est chiffrée. » en tête du programme.");
+        free(erreur);
+        VRAI(meme_empreinte(avant, empreinte(chiffree)), "la base chiffrée est intacte");
+        VRAI(meme_empreinte(avant_cles, empreinte("_essai_pub_chiffree.grymd.clés")), "ses clés sont intactes");
+        retirer_base(chiffree);
+    }
+    retirer_base(base);
+}
 
 int main(void) {
 #ifdef _WIN32
@@ -2749,6 +3145,7 @@ int main(void) {
         CONTIENT(sc.reponses[2], "Béa / 60 / 1");
         liberer(&sc);
     }
+    essais_publication();
     printf("%d/%d tests réussis\n", total - echecs, total);
     return echecs ? 1 : 0;
 }

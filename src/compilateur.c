@@ -14,6 +14,7 @@ static int nb_scenarios_vus = 0;
 static int declaration_de_scenario(TypeNoeud t);
 static char *titre_scenario = NULL;   /* le titre du scénario compilé en mode scénario */
 static char *mode_echeance = NULL;    /* la clé de l'échéance compilée seule (3.52), NULL hors de ce mode */
+static char *mode_publication = NULL; /* l'écran photographié seul (3.56), NULL hors de ce mode */
 static const Noeud *phrase_suivante = NULL;   /* la phrase qui suit celle qu'on compile dans son bloc, ou NULL (3.52) */
 
 typedef struct {
@@ -2385,6 +2386,42 @@ void compilateur_mode_echeance(const char *cle) {
     free(mode_echeance);
     mode_echeance = cle ? grym_dupliquer(cle) : NULL;
 }
+void compilateur_mode_publication(const char *ecran) {
+    free(mode_publication);
+    mode_publication = ecran ? grym_dupliquer(ecran) : NULL;
+}
+
+/* Ce que la publication garde d'un programme (3.56) : les déclarations d'un scénario, sans les créations de premier niveau
+ * (elles s'exécuteraient), avec l'apparence des écrans et la marque de la base chiffrée. Les événements (P_QUAND) et les
+ * échéances se compilent en blocs que rien n'appelle. */
+static int declaration_de_publication(TypeNoeud t) {
+    return (declaration_de_scenario(t) && t != P_CREATION) || t == P_APPARENCE || t == P_BASE_CHIFFREE;
+}
+
+/* L'ouverture d'un écran pour sa photographie (3.56) : ses filtres, ÉCRAN_OUVRIR, ce qu'il relit (relire_ecran, comme
+ * avant chaque attente), une attente que l'interface de publication rend aussitôt, la fermeture. Ni valeurs de départ des
+ * zones (une page fixe n'en a pas), ni « Quand on ouvre », ni boucle des événements, ni « Quand on ferme » : rien de ce que
+ * « Ouvrir l'écran » compile autour (case P_OUVRIR) ne s'y trouve. L'objet et le code que l'attente empile vont dans deux
+ * locaux du bloc 0, réservés ici. */
+static void photographier_ecran(Compilation *c, const Noeud *e) {
+    Noeud ouvrir = *e;   /* une position pour les instructions : celle de la déclaration de l'écran */
+    ouvrir.type = P_OUVRIR;
+    ouvrir.forme = 0;
+    ouvrir.nb_enfants = 0;
+    ouvrir.enfants = NULL;
+    const long kd = description_ecran(c, e, &ouvrir);
+    if (kd < 0) return;
+    const int ev = c->b->nb_locaux;
+    c->b->nb_locaux += 2;
+    filtres_de_zones(c, e, &ouvrir);
+    emettre(c, I_ECRAN_OUVRIR, kd, e->ligne, e->colonne);
+    relire_ecran(c, e, &ouvrir);
+    emettre(c, I_ECRAN_ATTENDRE, 0, e->ligne, e->colonne);
+    emettre(c, I_ECRIRE_LOCAL, ev, e->ligne, e->colonne);
+    emettre(c, I_ECRIRE_LOCAL, ev + 1, e->ligne, e->colonne);
+    emettre(c, I_ECRAN_FERMER, 0, e->ligne, e->colonne);
+}
+
 void compilateur_mode_scenario(int rang) {
     mode_scenario = rang;
     if (rang < 0) { free(titre_scenario); titre_scenario = NULL; mode_scenario = 0; }   /* -1 : tout rendre */
@@ -2474,6 +2511,28 @@ Module *compiler(const Programme *p, Diagnostic *diag) {
             else trop_grand(&c, e);
             bloc_corriger_saut(c.b, vers_fin, c.b->taille_code);
         }
+    } else if (mode_publication) {
+        /* un écran photographié (3.56) : les déclarations, puis son ouverture seule ; aucune phrase de premier niveau */
+        const Noeud *e = trouver_ecran(p->phrases, p->nb, mode_publication);
+        if (!e) {
+            c.echec = 1;
+            diag->message = grym_formater("L'écran « %s » n'existe pas : il ne se publie pas.", mode_publication);
+        } else if (strncmp(e->texte, "document ", 9) == 0) {
+            c.echec = 1;
+            diag->message = grym_formater("« le %s » est un document : il ne se publie pas (il s'imprime).", e->texte);
+        } else if (e->texte3) {
+            c.echec = 1;
+            diag->message = grym_formater("L'écran %s montre un objet « %s » avec des zones liées : une page fixe ne modifie rien.",
+                                          e->texte, e->texte3);
+        } else {
+            Noeud **garde = grym_allouer((p->nb ? p->nb : 1) * sizeof *garde);
+            size_t n = 0;
+            for (size_t k = 0; k < p->nb; k++)
+                if (declaration_de_publication(p->phrases[k]->type)) garde[n++] = p->phrases[k];
+            phrases(&c, garde, n);
+            free(garde);
+            photographier_ecran(&c, e);
+        }
     } else if (mode_exemples) {   /* les déclarations et les exemples seulement : rien d'autre ne s'exécute (§ 9.6) */
         Noeud **garde = grym_allouer((p->nb ? p->nb : 1) * sizeof *garde);
         size_t n = 0;
@@ -2494,8 +2553,9 @@ Module *compiler(const Programme *p, Diagnostic *diag) {
     while (derniere > 0 && p->phrases[derniere - 1]->type == P_SITE) derniere--;
     int ligne = derniere ? p->phrases[derniere - 1]->ligne : 0;
     c.b = m->blocs[0];
-    if (!mode_exemples) verifier_regles(&c, ligne, 0);   /* la fin du programme valide tout (§ 16.14) ; un scénario aussi */
-    if (!mode_exemples && c.nb_regles && !c.echec) {
+    /* la fin du programme valide tout (§ 16.14) ; un scénario aussi ; une publication n'écrit rien, n'a rien à valider */
+    if (!mode_exemples && !mode_publication) verifier_regles(&c, ligne, 0);
+    if (!mode_exemples && !mode_publication && c.nb_regles && !c.echec) {
         /* les mêmes vérifications, en action sous un nom réservé : la machine l'appelle là où elle valide elle-même
          * une saisie, hors du code compilé (« Modifier » d'une fiche déduite, § 22.3 ; docs/vm.md, § 3.3) */
         Bloc *r = bloc_creer();

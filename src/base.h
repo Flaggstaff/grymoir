@@ -42,6 +42,19 @@ unsigned char *base_coffre(Base *b, size_t *taille, char **erreur);
 unsigned char *base_coffre_depuis(Base *b, const unsigned char *clair, size_t n, size_t *taille, char **erreur);
 void base_fermer(Base *b);
 
+/* La publication (3.56, grammaire § 24) : la base ouverte en LECTURE SEULE (SQLITE_OPEN_READONLY), qui ne peut rien
+ * écrire. Rien ne naît : ni la base, ni ses clés, ni table, ni journal ; aucune restauration en attente ne prend sa place,
+ * aucune migration ne se fait, aucun format ne change. mdp : son mot de passe si le programme dit « La base est
+ * chiffrée. », NULL sinon. Refusée, avec un message qui dit quoi faire : une base absente, une base dont le format ou les
+ * tables demandent une mise à jour (« lance d'abord l'application »), une restauration en attente, une base plus récente
+ * que ce grym, une base chiffrée sans son mot de passe ou avec un faux. Ses transactions sont des lectures (BEGIN sans
+ * IMMEDIATE : rien n'est réservé en écriture) ; chaque écriture demandée échoue, avec un message en français. */
+Base *base_ouvrir_lecture(const char *chemin, const char *mdp, char **erreur);
+int base_lecture_seule(const Base *b);
+/* Le message d'une base qui n'est pas à jour pour le programme (à libérer) : la publication le donne quand la préparation
+ * des tables voudrait écrire. */
+char *base_message_pas_a_jour(const Base *b);
+
 /* Transaction d'une exécution (§ 16.6). */
 int base_commencer(Base *b, char **erreur);
 int base_valider(Base *b, char **erreur);
