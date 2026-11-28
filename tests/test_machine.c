@@ -1644,6 +1644,15 @@ static void essais_echeances(void) {
     PROG("Toutes les 10 secondes :\n    Afficher 1.\n",
          "ERREUR 1:15 Une échéance se compte en minutes : « Toutes les 10 secondes » ne vaut que dans un écran ouvert "
          "(« Toutes les 10 secondes dans l'écran de veille : »).");
+    /* « Le site montre l'écran … » (3.55, § 24) : rien ne s'exécute, rien n'est compilé ; un écran déclaré, jamais ouvert, ne gêne pas */
+    PROG("L'écran des œuvres montre :\n    le texte « a ».\nLe site montre l'écran des œuvres.\nAfficher 1.\n", "1");
+    PROG("Le site montre l'écran des œuvres.\nL'écran des œuvres montre :\n    le texte « a ».\nAfficher 1.\n", "1");
+    PROG("Le site vaut « s ».\nL'écran des œuvres montre :\n    le texte « a ».\nLe site montre l'écran des œuvres.\nAfficher le site.\n", "s");
+    /* art. 13 : une variable nommée « site montre », acceptée avant la 3.55, garde son sens (trouvé au contrôle : la
+     * tournure la prenait pour elle) */
+    PROG("Le site montre vaut 3.\nLe site montre devient le site montre + 1.\nAfficher le site montre.\n", "4");
+    PROG("L'écran des œuvres montre :\n    le texte « a ».\nAfficher 1 ÷ 0.\nLe site montre l'écran des œuvres.\n",
+         "ERREUR 3:12 Division par zéro.");
     /* la minuterie d'écran garde son sens et ses refus */
     PROG("L'écran de veille montre :\n    un bouton « Fermer ».\nToutes les 10 heures dans l'écran de veille :\n    Afficher 1.\n",
          "ERREUR 3:15 « secondes » ou « minutes » attendu : « Toutes les 10 secondes dans l'écran … : ».");

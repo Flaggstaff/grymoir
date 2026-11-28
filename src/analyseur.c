@@ -617,6 +617,11 @@ typedef struct {
     int bibliotheque_vue;    /* « Cette bibliothèque est … » : une seule fois (2.61) */
     int interne_vu;          /* « Ce fichier est interne à sa bibliothèque. » : une seule fois (2.62) */
     int apparence_declaree;   /* « Les écrans ont … » : une seule fois (§ 22.5) */
+    int site_vu;              /* « Le site montre l'écran … » : une seule fois (3.55, § 24) */
+    int site_ligne;           /* sa ligne, pour dire « déjà » à la seconde */
+    int site_l, site_c;       /* où l'écran est nommé, pour dire qu'il n'existe pas : l'écran se cherche une fois tout lu */
+    int site_document;        /* « Le site montre le document … » : un document ne se publie pas, il s'imprime */
+    char *site_nom;           /* l'écran désigné, tel que P_ECRAN le nomme ; à libérer à la fin de l'analyse */
     int ouvrir_vu;            /* un « Ouvrir » déjà lu : l'apparence se déclare avant (§ 22.5) */
     int affichage_vu;
     int profondeur;
@@ -11625,6 +11630,54 @@ static Noeud *ouvrir_ecran(Analyse *a, const Jeton *t) {
     return n;
 }
 
+/* « Le site montre l'écran des œuvres. » (3.55, § 24) : l'écran d'accueil d'un site publié. Une déclaration du premier niveau
+ * du programme principal, une seule fois ; l'écran peut se déclarer avant ou après (il se cherche une fois tout lu, voir
+ * analyser_interne). Aucun mot réservé : « site » ne compte qu'à cette place, suivi de « montre ». La phrase n'exécute rien et
+ * ne compile rien. */
+static Noeud *site_montre(Analyse *a, const Jeton *t) {
+    if (a->formule || a->niveau)
+        return erreur(a, t, grym_dupliquer("« Le site montre l'écran … » se déclare au premier niveau du programme."));
+    if (a->portee->fichier_index != 0)
+        return erreur(a, t, grym_dupliquer("« Le site montre l'écran … » se déclare au premier niveau du programme principal : "
+                                           "un fichier utilisé ne le dit pas."));
+    if (a->site_vu)
+        return erreur(a, t, grym_formater("Le site montre déjà l'écran « %s » (ligne %d).", a->site_nom, a->site_ligne));
+    a->i += 3;   /* le site montre */
+    attendre_ici(a, "l'écran");
+    const Jeton *debut = cour(a);
+    int document = 0;
+    if (debut->type == J_ELISION && debut->valeur && strcmp(debut->valeur, "l") == 0)
+        attendre_mot(a, a->i + 1, "écran", strlen("écran"));   /* aide à la saisie : « l' » puis « écran » */
+    if (est_mot(debut, "le") && est_mot(voir(a, 1), "document")) {   /* « Le site montre le document de reçu. » */
+        document = 1;
+        a->i += 2;
+    } else if (debut->type == J_ELISION && debut->valeur && strcmp(debut->valeur, "l") == 0 && est_mot(voir(a, 1), "écran")) {
+        a->i += 2;
+    } else {
+        return erreur(a, debut, grym_dupliquer("Écris « Le site montre l'écran des œuvres. »"));
+    }
+    const Jeton *nom_t = cour(a);
+    size_t f;
+    char *nom = lire_nom_ecran(a, a->i, &f);
+    if (!nom) {
+        if (a->echec) return NULL;
+        return erreur(a, nom_t, grym_dupliquer("Écris « Le site montre l'écran des œuvres. »"));
+    }
+    a->i = f;
+    if (!fin_phrase(a, 0)) { free(nom); return NULL; }
+    a->site_vu = 1;
+    a->site_ligne = t->ligne;
+    a->site_l = (document ? debut : nom_t)->ligne;
+    a->site_c = (document ? debut : nom_t)->colonne;
+    a->site_document = document;
+    free(a->site_nom);
+    a->site_nom = grym_dupliquer(nom);
+    Noeud *n = noeud_creer(P_SITE, t->ligne, t->colonne, t->debut);
+    n->texte = nom;
+    n->fin = fin_jeton(&a->j[a->i - 1]);
+    return n;
+}
+
 /* « Fermer l'écran. » (§ 22.3) */
 static Noeud *fermer_ecran(Analyse *a, const Jeton *t) {
     if (!(voir(a, 1)->type == J_ELISION && est_mot(voir(a, 2), "écran")))
@@ -13089,6 +13142,26 @@ static Noeud *phrase(Analyse *a, int colonne) {
         n->fin = fin_jeton(&a->j[a->i - 1]);
         return n;
     }
+    if (est_mot(t, "le") && est_mot(voir(a, 1), "site")) {
+        /* « Le site montre l'écran des œuvres. » (3.55) : aucun mot réservé, « site » ne compte que suivi de « montre » ; un
+         * nom « site » (variable, entité, écran, action) garde son sens pour toute autre phrase, « Le site vaut … » comprise */
+        if (est_mot(voir(a, 2), "montre")) {
+            /* sauf si la phrase crée ou modifie une variable « site montre … » (« Le site montre vaut 3. », acceptée avant
+             * la 3.55) : « vaut » ou « devient » avant le point, et la phrase garde son sens (art. 13) */
+            int affectation = 0;
+            for (int q = 3; q < 40 && !affectation; q++) {
+                const Jeton *j = voir(a, q);
+                if (j->type == J_POINT || j->type == J_FIN || j->type == J_DEUX_POINTS) break;
+                if (est_mot(j, "vaut") || est_mot(j, "devient")) affectation = 1;
+            }
+            if (!affectation) return site_montre(a, t);
+        }
+        if (!a->formule && !a->niveau && a->portee->fichier_index == 0) {   /* aide à la saisie : la tournure, après « Le site » */
+            a->i += 2;
+            attendre_ici(a, "montre l'écran");
+            a->i -= 2;
+        }
+    }
     if (est_mot(t, "les") && est_mot(voir(a, 1), "nombres")) return style_des_nombres(a, t);
     if (est_mot(t, "les") && est_mot(voir(a, 1), "écrans") && est_mot(voir(a, 2), "ont")) return apparence(a, t);
     if (est_mot(t, "exemple") && voir(a, 1)->type == J_DEUX_POINTS) return exemple(a, t);   /* § 9.6 */
@@ -14003,6 +14076,8 @@ static int analyser_interne(const char *source, size_t taille, Portee *portee, i
     a.interne_vu = 0;
     a.affichage_vu = 0;
     a.apparence_declaree = 0;
+    a.site_vu = a.site_ligne = a.site_l = a.site_c = a.site_document = 0;
+    a.site_nom = NULL;
     a.ouvrir_vu = 0;
     a.profondeur = 0;
     a.diag = diag;
@@ -14065,6 +14140,33 @@ static int analyser_interne(const char *source, size_t taille, Portee *portee, i
                               "le premier compte se crée avec un nom et un mot de passe seulement.", autre ? autre : cu->parent);
         if (m) { a.echec = 1; diag->message = m; diag->ligne = 1; diag->colonne = 1; }
     }
+    if (racine && !a.echec && a.site_nom) {
+        /* 3.55 : « Le site montre l'écran … » : l'écran se cherche une fois tout le programme lu, il peut se déclarer après la
+         * phrase ; un document, qui s'imprime, ne se publie pas */
+        char *m = NULL;
+        char *doc = grym_formater("document %s", a.site_nom);
+        if (a.site_document || (!ecran_connu(a.portee, a.site_nom) && ecran_connu(a.portee, doc)))
+            m = grym_formater("« le document %s » est un document : il ne se publie pas (il s'imprime).", a.site_nom);
+        else if (!ecran_connu(a.portee, a.site_nom)) {
+            Chaine liste = {0};
+            size_t nb = 0;
+            for (size_t q = 0; q < a.portee->nb_ecrans; q++) {
+                const char *e = a.portee->ecrans[q].nom;
+                if (strncmp(e, "document ", 9) == 0 || strncmp(e, "partie ", 7) == 0) continue;
+                chaine_ajouter(&liste, nb++ ? ", « " : " Écrans déclarés : « ");
+                chaine_ajouter(&liste, e);
+                chaine_ajouter(&liste, " »");
+            }
+            if (nb) chaine_ajouter(&liste, ".");
+            char *l = chaine_rendre(&liste);
+            m = grym_formater("L'écran « %s » n'existe pas : le site ne peut pas le montrer.%s", a.site_nom, l ? l : "");
+            free(l);
+        }
+        free(doc);
+        if (m) { a.echec = 1; diag->message = m; diag->ligne = a.site_l; diag->colonne = a.site_c; }
+    }
+    free(a.site_nom);
+    a.site_nom = NULL;
     if (racine && !a.echec && !interactif) verifier_contrats(&a);   /* § 13.7 bis ; pas dans la boucle interactive */
     if (racine && !a.echec && !interactif && copie.fichier_index == 0) {   /* un bouton sans événement (§ 22.2) */
         const char *ecran = NULL;

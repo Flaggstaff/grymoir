@@ -4013,6 +4013,18 @@ static void instruction(Reecriture *r, size_t d, size_t f) {
             mot(r, "se", t);
             mot(r, "connectent", t);
             point(r, f);
+        } else if (!strcmp(c, "site_montre")) {   /* _site_montre des_œuvres → Le site montre l'écran des œuvres. (3.55) */
+            if (d + 1 >= f) {
+                echouer(r, t, grym_dupliquer("Forme attendue : « _site_montre des_œuvres »."));
+                return;
+            }
+            mot(r, "le", t);
+            mot(r, "site", t);
+            mot(r, "montre", t);
+            emettre(r, J_ELISION, "l", t, 1);
+            mot(r, "écran", t);
+            for (size_t k = d + 1; k < f; k++) copier(r, &r->e[k]);
+            point(r, f);
         } else if (!strcmp(c, "base_chiffrée")) {   /* _base_chiffrée → La base est chiffrée. (2.37) */
             if (d + 1 != f) { echouer(r, t, grym_dupliquer("« _base_chiffrée » s'écrit seul.")); return; }
             mot(r, "la", t);

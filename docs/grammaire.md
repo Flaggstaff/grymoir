@@ -1,6 +1,6 @@
 # Grammaire littéraire de GrymoiR
 
-Version 3.54 de la spécification, révisée le 28 novembre 2026. Tout ce qui suit est implémenté, sauf les échéances jouées par l'application ouverte (§ 23).
+Version 3.55 de la spécification, révisée le 28 novembre 2026. Tout ce qui suit est implémenté, sauf les échéances jouées par l'application ouverte (§ 23) ; et rien ne se publie encore (§ 24 : la phrase du site s'écrit et se vérifie, rien de plus).
 Référence : Charte de GrymoiR v1.36, art. 4, 5, 7, 8, 9 et 12.
 Toute modification passe par une révision numérotée.
 
@@ -987,6 +987,7 @@ La forme compacte (`.grymc`) écrit le même programme avec des mots-clés préf
 
 - `grym lancer`, `grym compiler`, `grym desassembler`, `grym formater` et `grym verifier` acceptent les fichiers `.grymc`.
 - `grym verifier fichier.grym` *(28 novembre 2026)* analyse et compile le programme et les fichiers qu'il utilise, puis s'arrête : rien ne s'exécute, rien ne s'écrit (ni base, ni bytecode, ni fichier). Erreurs et avertissements sortent comme pour `grym lancer` ; puis « « fichier.grym » : rien à signaler. » ou « … : 2 avertissements, aucune erreur. » La commande échoue s'il y a une erreur : un éditeur, un script ou l'intégration continue s'y fient. Ce que seule l'exécution révèle (une division par zéro, une clé absente) lui échappe : c'est le rôle des exemples (§ 9.6) et des scénarios (§ 9.7).
+- `grym verifier` *(3.55)* dit aussi, pour un programme qui porte la phrase `Le site montre l'écran …` (§ 24), ce qu'une page fixe ne saurait pas montrer dans les écrans qu'on atteint depuis cet écran : des **avertissements**, jamais des erreurs, sous la forme `fichier:ligne:colonne : avertissement : …`, comptés dans le bilan. Un programme sans la phrase n'en reçoit aucun ; `grym lancer`, `grym servir` et les autres commandes n'en disent rien.
 - `grym echeances fichier.grym` *(3.51)* analyse et compile le programme sans l'exécuter, comme `grym verifier`, puis liste ses échéances avec leur dernière occurrence due et leur prochaine (§ 23.5). Rien ne se joue. *(3.53)* Une échéance que le veilleur laisse à l'application le dit en fin de ligne : « Elle attend l'application : elle envoie un courriel. » *(3.54)* Un dossier surveillé se liste avec le dossier qu'il regarde, et s'il existe (§ 23.8).
 - `grym veiller fichier.grym` *(3.53)* : le veilleur, qui joue les échéances du programme à leur heure, sans personne (§ 23.7) ; *(3.54)* et les fichiers qui arrivent dans ses dossiers surveillés (§ 23.8).
 - `grym traduire fichier.grym` produit `fichier.grymc` ; `grym traduire fichier.grymc` produit `fichier.grym`. Le fichier produit ne doit pas exister : `grym traduire` n'écrase jamais un fichier.
@@ -3269,6 +3270,81 @@ Quand un fichier arrive dans « ~/Documents/Cabinet/à classer » :
 - **`grym echeances`** liste aussi les dossiers surveillés, sans prochaine occurrence : « Quand un fichier arrive dans « à classer » : surveille le dossier « /chemin/à classer ». », avec « , qui n'existe pas encore » ou « Elle attend l'application : … ».
 - **Essais** : `tests/test_analyseur.c`, `tests/test_compact.c`, `tests/test_imprimeur.c`, `tests/test_machine.c` ; `tests/dossier-surveille` (sh, de vrais dossiers et de vrais processus, une quinzaine de secondes ; sauté sous Windows). Le code Windows (la lecture du dossier par `FindFirstFileW`, `src/chemins.c`) est écrit dans le style des fichiers voisins, mais ni construit ni éprouvé au 28 novembre 2026, ni sous macOS.
 
+---
+
+## 24. Le site *(3.55 : la phrase et ses refus ; rien ne se publie encore)*
+
+Un site publié montrera des écrans comme des pages fixes, que n'importe quel navigateur lit sans GrymoiR. Ce chantier se livre par étapes (plan : `conceptions/3-web-public.md`). **La 3.55 pose la première : la phrase s'écrit, s'analyse, se refuse, s'imprime, et `grym verifier` dit ce qu'une page fixe ne montrerait pas. RIEN ne se publie encore** : aucune page n'est écrite, aucun fichier n'est produit, aucune base n'est ouverte, aucun serveur ne répond à ce titre, et il n'y a pas de commande `grym publier`. La phrase ne fait rien à l'exécution.
+
+```
+L'écran des œuvres, « Partothèque », montre :
+    le texte « Œuvres du répertoire »,
+    la liste des œuvres conservées, par titre, avec le titre et l'année,
+    un bouton « Compositeurs ».
+L'écran des compositeurs montre :
+    la liste des compositeurs conservés, par nom,
+    un bouton « Retour ».
+Quand on clique sur « Compositeurs » dans l'écran des œuvres :
+    Ouvrir l'écran des compositeurs.
+Quand on clique sur « Retour » dans l'écran des compositeurs :
+    Fermer l'écran.
+Le site montre l'écran des œuvres.
+```
+
+### 24.1 La phrase
+
+- **`Le site montre l'écran des œuvres.`** désigne l'écran d'accueil du site : la première page, celle d'où l'on atteint les autres. Une déclaration du **premier niveau** du programme principal, qui s'écrit n'importe où (avant ou après l'écran, entre deux autres phrases) ; **une seule** par programme. Forme compacte : `_site_montre des_œuvres`. L'aide à la saisie propose `montre l'écran` après `Le site`, puis `l'écran` ; les autres suites (`vaut`, `devient`) restent.
+- **Elle ne fait rien à l'exécution.** Le compilateur n'en écrit aucune instruction : le bytecode d'un programme est le même avec et sans elle (essai : `cmp` de deux fichiers `.grymb`). `grym lancer`, `grym servir`, `grym scenarios`, `grym exemples`, le veilleur et l'atelier se comportent comme si elle n'existait pas. Le nœud de l'arbre, `P_SITE`, ne sert qu'à `grym verifier` et à ce qui viendra.
+- **Aucun programme accepté ne change de sens** (charte, art. 13). `site` n'est pas un mot réservé : une variable (`Le site vaut « toucheatout.ch ».`), une entité (`Un site, conservé, a : …`), un écran (`L'écran site montre :`) ou une action (`Pour site :`) qui s'appellent ainsi gardent leur sens, y compris dans le même programme que la phrase. `Le site montre …` a toujours été une erreur (« Verbe manquant ») quand `site` est une variable : la phrase prend donc une construction que l'analyse refusait. Seule la tournure exacte `Le site montre` est la phrase ; `Le site vaut …` et `Le site devient …` restent une création et une modification.
+
+### 24.2 Les refus de la phrase
+
+Des erreurs, à l'analyse, avec la forme juste :
+
+| Cas | Message |
+|-----|---------|
+| Un écran qui n'existe pas | « L'écran « des œuvres » n'existe pas : le site ne peut pas le montrer. » (suivi des écrans déclarés) |
+| Un document à la place d'un écran | « « le document de reçu » est un document : il ne se publie pas (il s'imprime). » |
+| Deux phrases | « Le site montre déjà l'écran « des œuvres » (ligne 3). » |
+| Hors du premier niveau (dans un bloc, une action, un `Si`) | « « Le site montre l'écran … » se déclare au premier niveau du programme. » |
+| Dans un fichier utilisé (§ 21) | « « Le site montre l'écran … » se déclare au premier niveau du programme principal : un fichier utilisé ne le dit pas. » |
+| Phrase incomplète | « Écris « Le site montre l'écran des œuvres. » » |
+
+### 24.3 Ce qui se publie, et ce qui ne se publie pas
+
+`grym verifier` part de l'écran du site, suit les boutons dont l'événement est **exactement** `Ouvrir l'écran X.`, et lit chaque écran atteint ; un écran qu'aucun lien n'atteint n'est pas lu. Il dit, en avertissements, ce qu'une page fixe ne saurait pas faire. **Ce n'est jamais une erreur** : le programme se lance et se sert comme avant. Un écran dont un bouton ouvre un écran refusé est refusé aussi (l'accueil ne se publierait pas avec un lien cassé) ; l'avertissement le dit sur le bouton.
+
+| Ce que l'écran contient | Publiable ? | Avertissement (le nom de l'écran, le numéro de ligne et l'élément changent) |
+|---|---|---|
+| Titre, texte, liste, graphique, image écrite, groupes, onglets, menu, parties, apparence | Oui | |
+| Un texte, un titre, une image ou un état (`visible si`, `actif si`) calculés, qui ne lisent que des valeurs fixes (`aujourd'hui`, un calcul pur) | Oui | |
+| Les mêmes, qui lisent une variable | Non | « Le texte de l'écran x (ligne 3) lit « nom », une variable du programme : sa valeur n'existe qu'en exécutant le programme, ce que la publication ne fait pas. » (le titre, le bouton « B », la liste, le graphique, l'image : même tournure) |
+| … qui lisent l'utilisateur connecté | Non | « … lit « l'utilisateur connecté » : une page fixe n'a pas d'utilisateur. » ; par un calcul : « … appelle le calcul « salut », qui lit « l'utilisateur connecté » (ligne 12). » |
+| … qui lisent l'écran (une zone) | Non | « … lit « l'écran » : une page fixe n'a pas de zone. » |
+| Une liste ou une image qui dépend de la ligne choisie | Non | « La liste de l'écran des tâches (ligne 8) dépend du projet choisi de l'écran : une page fixe n'a pas de choix. » |
+| Une zone de saisie, quelle qu'elle soit (une par avertissement, toutes citées) | Non | « L'écran de saisie ne se publie pas : « une date (date) » (ligne 4) est une zone de saisie, qu'une page fixe ne peut pas recevoir. » |
+| Une liste en agenda | Non (pas encore) | « L'agenda de l'écran de rendez vous (ligne 5) ne se publie pas encore : sa grille se déplace à la souris. » |
+| Une écoute, ou les écoutes d'une entité | Non | « L'écran de veille capte le son d'un poste : une page fixe n'écoute rien. » |
+| Une minuterie | Non | « L'écran de veille a une minuterie (ligne 3) : une page fixe ne bat pas. » |
+| `Quand on ouvre l'écran …`, `Quand on ferme l'écran …` | Non | « L'écran de veille a un événement à l'ouverture (ligne 5) : il ne s'exécute pas à la publication. » ; « … à la fermeture (ligne 7) : … » |
+| Un écran d'un objet (`pour un salarié`, § 22.28) | Non | « L'écran du salarié montre un objet « salarié » avec des zones liées : une page fixe ne modifie rien. » |
+| Un bouton dont l'événement est exactement `Ouvrir l'écran X.` | Oui (un lien) | si X ne se publie pas : « L'écran d'accueil ne se publie pas : le bouton « Saisir » (ligne 5) ouvre l'écran de saisie, qui ne se publie pas. » |
+| Un tel bouton, destructif | Non | « … le bouton « Aller » (ligne 4) est destructif et ne fait qu'ouvrir l'écran a : une page fixe ne détruit rien. » |
+| Un bouton dont l'événement est exactement `Fermer l'écran.`, ou `, qui ferme l'écran` | Oui, **omis** de la page | Rien : le navigateur a son retour. |
+| Un bouton, un événement de choix ou de changement qui écrit (`Conserver`, `Supprimer`, `… devient …`, `… gagnent …`, un appel d'action qui le fait, `, qui enregistre et ferme l'écran`) | Non | « L'écran des œuvres ne se publie pas : l'événement « Supprimer » (ligne 14) modifie la base, ce qu'une page fixe ne sait pas faire. » ; pour `qui enregistre et ferme` : « … le bouton « Enregistrer » (ligne 4) modifie la base, … » |
+| … qui affiche, ouvre un document (§ 22.15), efface l'écran | Non | « … l'événement « Balance » (ligne 119) imprime, ce qu'une page fixe ne sait pas faire. » |
+| … qui fait autre chose (un calcul, une variable) | Non | « … l'événement « Compter » (ligne 17) fait autre chose qu'ouvrir un écran, ce qu'une page fixe ne sait pas faire. » |
+| `Quand on choisit une œuvre …` : `Ouvrir la fiche de l'œuvre.` seul | Oui | |
+| … la fiche d'un autre objet | Non (pas encore) | « … l'événement ouvre la fiche d'un autre objet que la ligne choisie : à venir. » |
+| `Quand on choisit …` autre, `Quand on change …`, `Quand on déplace …`, un créneau | Non | Comme les autres événements : « modifie la base », « imprime » ou « fait autre chose qu'ouvrir un écran », avec l'événement nommé « choix d'une ligne », « changement de … », « déplacement d'un rendez-vous » ou « choix d'un créneau ». |
+
+- **Les calculs et les actions appelés** sont suivis (avec une garde contre la récursion) : un bouton dont l'événement appelle une action qui écrit modifie la base, celui dont l'action affiche imprime. Les variables du programme ne se lisent pas dans un calcul (§ 9.4) : un calcul n'est refusé que s'il lit l'utilisateur connecté.
+- **Une seule fois par élément** : le premier ce que l'élément lit suffit à le refuser. Les avertissements sortent triés par position, avec le fichier utilisé s'il y en a un, et comptent dans le bilan de `grym verifier`.
+- **Ce que l'analyse ne refuse pas encore** : une expression que la publication ne saurait pas reproduire à l'identique, comme `un nombre au hasard`, une question à l'utilisateur, un envoi, une commande, ni un fichier lu hors du programme. Ils s'évalueront à la publication ou seront refusés à une étape suivante ; la 3.55 ne les distingue pas.
+- **Question ouverte (Q2 du plan)** : ce que devient un écran refusé à la publication (le site entier est-il refusé, ou seulement la page, avec un lien rendu inerte) n'est **pas décidé** : rien de ce chapitre n'y répond, et `grym verifier` se borne à dire ce qui ne se publie pas.
+- **Hors de ce chapitre** (étapes suivantes du plan) : ouvrir la base, faire tourner la machine, écrire les pages et leurs fichiers, la commande `grym publier`, les images et les fichiers, la republication, le service public.
+- **Essais** : `tests/test_analyseur.c`, `tests/test_imprimeur.c`, `tests/test_compact.c`, `tests/test_machine.c` (la phrase, ses refus, l'aller-retour, `site` dans ses autres sens) ; `tests/publier-refus` (sh : un cas par ligne du tableau, les messages mot pour mot, un écran sans aucun avertissement, un programme sans la phrase, le bytecode, et une copie de `projets/Amis du Tilleul` à qui l'on ajoute la phrase : 15 avertissements, jamais une erreur) ; `tests/balayage/site-publiable.grym` et `site-refus.grym`. Le code est dans `src/site.c` (une fonction pure : l'arbre entre, des avertissements sortent).
+
 ## Journal des révisions
 
 | Version | Date | Changement |
@@ -3527,3 +3603,4 @@ Quand un fichier arrive dans « ~/Documents/Cabinet/à classer » :
 | 3.52 | 2026-11-28 | § 23.6 : une occurrence jouée, une fois : la marque « faite » dans la transaction de l'occurrence (`grym_echeance`), le rattrapage d'une seule occurrence, la naissance sans passé, l'échec annulé puis écrit par une seconde transaction (`grym_echec`), l'occurrence consommée, les échecs montrés une fois par `grym lancer` ; ni écran ni question dans une échéance. § 9.7 : `On est le … à …` fixe aussi l'heure ; `On attend jusqu'au … à …`, `On rallume l'ordinateur le … à …`, `On voit l'échec « … »`. Rien ne se joue seul ; aucun programme accepté ne change de sens ; `BASE_FORMAT` inchangé |
 | 3.53 | 2026-11-28 | § 23.7 : le veilleur, `grym veiller` (`--base`, `--ecriture`, `--trousseau`, `--un-tour`, `--plist`, `--systemd`, `--tache`) : chaque occurrence jouée à son heure, une ligne datée au journal, le sommeil jusqu'à la prochaine (30 s au plus), le rattrapage au premier tour, la relecture du programme changé (l'ancienne version gardée s'il ne se compile plus), la base occupée réessayée et dite une fois, l'arrêt propre sur SIGINT et SIGTERM ; les échéances qui envoient ou transcrivent laissées à l'application, sans être consommées ; un seul veilleur par base sur une machine ; `grym servir` et l'aiguilleur le lancent et l'arrêtent. § 16.6 : un geste qui trouve la base tenue par une échéance attend sa fin, 30 s au plus, puis le dit. § 23.5 : `GRYM_HORLOGE` avec les secondes. § 11.3 : `grym veiller` ; `grym echeances` dit ce qui attend l'application. Correction de la 3.52 : une échéance d'un programme dont « La base est chiffrée. » ouvrait sa base comme une base en clair (refusée si elle était chiffrée, née en clair sinon) ; elle l'ouvre maintenant chiffrée |
 | 3.54 | 2026-11-28 | § 23.8 : le dossier surveillé, `Quand un fichier arrive dans « dossier » :` (forme compacte `_quand_arrive « … »`) ; `le fichier arrivé` (`_fichier_arrivé`), seulement dans ce bloc ; ce qui identifie un fichier (nom, taille, date de modification à la seconde, en UTC) ; la stabilité (5 s sans bouger, un regard toutes les 5 s au plus : 5 à 10 s entre le dépôt et le traitement, 7 à 8 s mesurées) ; les fichiers cachés, temporaires, liens et sous-dossiers ignorés ; la naissance (les fichiers déjà présents notés connus, sans être traités) ; une arrivée jouée comme une occurrence, la marque dans sa transaction (`grym_arrivee`), l'échec écrit et le fichier consommé ; un bloc qui transcrit ou envoie laissé à l'application, sans noter le fichier ; un dossier absent dit une fois. GrymoiR ne déplace, ne renomme, n'efface aucun fichier et n'écrit rien dans le dossier surveillé. § 9.7 : `On dépose le fichier « … » dans « … ».` (`_on_dépose`). § 11.3 : `grym echeances` liste les dossiers surveillés. Instruction `ARRIVE`. `BASE_FORMAT` inchangé ; aucun programme accepté ne change de sens. Correction de la 3.52 : une action déclarée `Pour on attend :` ou `Pour on rallume :` ne s'appelait plus (`On attend.` était pris pour un geste et refusé hors d'un scénario) ; son appel l'emporte de nouveau, de même pour `on dépose` |
+| 3.55 | 2026-11-28 | § 24 : le site, première étape. `Le site montre l'écran des œuvres.` (`_site_montre des_œuvres`), déclaration du premier niveau, une seule, que rien n'exécute ni ne compile (bytecode identique) ; refus à l'analyse (écran inconnu, document, deux phrases, hors du premier niveau, fichier utilisé), aide à la saisie. `grym verifier` signale en avertissements, jamais en erreurs, ce qu'une page fixe ne montrerait pas dans les écrans atteints depuis l'accueil (zones de saisie, événements qui écrivent ou impriment, lectures de variables, de l'utilisateur connecté, de l'écran ou d'une ligne choisie, écoutes, minuterie, agenda, écran d'objet, lien vers un écran refusé) : `src/site.c`. RIEN ne se publie encore : ni page, ni fichier, ni commande `grym publier`, ni service public ; Q2 du plan reste ouverte. `site` n'est pas un mot réservé ; aucun programme accepté ne change de sens. `BASE_FORMAT` inchangé |

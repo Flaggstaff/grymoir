@@ -1,0 +1,19 @@
+Un projet, conservé, a : un nom (texte), unique.
+Une tâche, conservée, a : un titre (texte), un chantier (projet).
+Le filtre vaut « a ».
+Le site vaut « toucheatout.ch ».
+L'écran de saisie montre :
+    une pièce (texte),
+    une écoute « Micro ».
+L'écran d'accueil, « Accueil », montre :
+    le texte « Bonjour » suivi de filtre,
+    la liste des projets conservés, par nom,
+    la liste des tâches conservées dont le chantier est le projet choisi de l'écran, par titre,
+    un bouton « Saisir », destructif,
+    un bouton « Quitter », qui ferme l'écran.
+Quand on clique sur « Saisir » dans l'écran d'accueil :
+    Ouvrir l'écran de saisie.
+Quand on ouvre l'écran d'accueil :
+    Afficher 1.
+Le site montre l'écran d'accueil.
+Afficher le site.

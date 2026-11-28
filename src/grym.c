@@ -18,6 +18,7 @@
 #include "bytecode.h"
 #include "compilateur.h"
 #include "imprimeur.h"
+#include "site.h"
 #include "vm.h"
 #include "serveur.h"
 #include "aiguilleur.h"
@@ -193,6 +194,7 @@ static int est_compact(const char *chemin) {
 }
 
 static size_t avertissements_dits = 0;   /* leur nombre, pour le bilan de « grym verifier » */
+static int dire_le_site = 0;             /* 3.55 : seul « grym verifier » dit ce qu'une page fixe ne montrerait pas */
 
 /* Les avertissements d'une source (grammaire 3.20) : sur la sortie d'erreur, sans rien arrêter. */
 static void avertir_source(const char *chemin, const char *source, size_t taille) {
@@ -226,6 +228,15 @@ static void avertir_programme(const char *chemin, const char *source, size_t tai
         fclose(f);
         if (d) avertir_source(p->fichiers[k], d, t);
         free(d);
+    }
+    if (dire_le_site) {   /* 3.55, § 24 : « Le site montre l'écran … » ; des avertissements, jamais des erreurs */
+        AvertissementSite *w = NULL;
+        const size_t n = site_impubliable(p, &w);
+        avertissements_dits += n;
+        for (size_t k = 0; k < n; k++)
+            fprintf(stderr, "%s:%d:%d : avertissement : %s\n", w[k].fichier ? w[k].fichier : chemin, w[k].ligne, w[k].colonne,
+                    w[k].message);
+        site_liberer(w, n);
     }
 }
 
@@ -340,6 +351,7 @@ static int verifier(const char *chemin) {
         fprintf(stderr, "%s : erreur : un programme se vérifie dans la source (.grym ou .grymc), pas dans le bytecode.\n", chemin);
         return EXIT_FAILURE;
     }
+    dire_le_site = 1;
     Module *b = charger(chemin);
     if (!b) return EXIT_FAILURE;
     module_detruire(b);

@@ -1,0 +1,20 @@
+Une œuvre, conservée, a : un titre (texte), un compositeur (texte), une année (nombre entier).
+L'écran des œuvres, « Partothèque », montre :
+    le texte « Œuvres du répertoire », en petites capitales,
+    la liste des œuvres conservées, par titre, avec le titre, le compositeur et l'année,
+    le graphique des œuvres conservées, par compositeur,
+    côte à côte :
+        un bouton « Compositeurs »,
+        un bouton « Fermer ».
+L'écran des compositeurs montre :
+    la liste des œuvres conservées dont l'année > 1700, par titre,
+    un bouton « Retour ».
+Quand on choisit une œuvre dans l'écran des œuvres :
+    Ouvrir la fiche de l'œuvre.
+Quand on clique sur « Compositeurs » dans l'écran des œuvres :
+    Ouvrir l'écran des compositeurs.
+Quand on clique sur « Fermer » dans l'écran des œuvres :
+    Fermer l'écran.
+Quand on clique sur « Retour » dans l'écran des compositeurs :
+    Fermer l'écran.
+Le site montre l'écran des œuvres.

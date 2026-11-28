@@ -348,6 +348,16 @@ int main(void) {
     ERR("_scénario « a »\n    _on_rallume 15.03.2027\n_fin\n", 2, 5, "Forme attendue : « _on_rallume 19.03.2027 ; 9:00 »");
     ERR("_scénario « a »\n    _on_voit_échec\n_fin\n", 2, 5, "Forme attendue : « _on_voit_échec « Calendly ne répond pas » »");
     /* le dossier surveillé (3.54, § 23.8) */
+    /* le site (3.55, § 24) : _site_montre des_œuvres → Le site montre l'écran des œuvres. */
+    ALLER_RETOUR("_écran des_œuvres\n    _texte « a »\n_fin\n_site_montre des_œuvres\n",
+                 "L'écran des œuvres montre :\n    le texte « a ».\nLe site montre l'écran des œuvres.\n");
+    ALLER_RETOUR("_site_montre d'accueil\n_écran d'accueil\n    _texte « a »\n_fin\n",
+                 "Le site montre l'écran d'accueil.\nL'écran d'accueil montre :\n    le texte « a ».\n");
+    ALLER_RETOUR("_le site << « a »\n_afficher site\n", "Le site vaut « a ».\nAfficher le site.\n");   /* un nom reste un nom */
+    EXEC("_écran des_œuvres\n    _texte « a »\n_fin\n_site_montre des_œuvres\n_afficher 1\n", "1\n");   /* rien ne s'exécute */
+    ERR("_site_montre\n", 1, 1, "Forme attendue : « _site_montre des_œuvres »");
+    ERR("_site_montre des_œuvres\n", 1, 14, "L'écran « des œuvres » n'existe pas");
+    ERR("_site_montre des_œuvres\n_site_montre des_œuvres\n_écran des_œuvres\n    _texte « a »\n_fin\n", 2, 1, "Le site montre déjà l'écran « des œuvres » (ligne 1)");
     ALLER_RETOUR("_quand_arrive « à traiter »\n    _afficher (_fichier_arrivé).nom_de_fichier\n_fin\n",
                  "Quand un fichier arrive dans « à traiter » :\n    Afficher le nom de fichier du fichier arrivé.\n");
     ALLER_RETOUR("_quand_arrive « ~/Documents/entrée »\n    _le x << _fichier_arrivé\n    _afficher (_fichier_arrivé).taille\n_fin\n",

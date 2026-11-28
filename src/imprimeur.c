@@ -3555,6 +3555,10 @@ static void phrase(Impression *im, const Noeud *n, int niveau) {
     case P_CONNEXION:   /* 3.17 */
         aj(im, c ? "_connexion\n" : "Les utilisateurs se connectent.\n");
         return;
+    case P_SITE:   /* 3.55 : « Le site montre l'écran des œuvres. » ; « _site_montre des_œuvres » */
+        if (c) { aj(im, "_site_montre "); ecrire_nom(im, n->texte, 0); aj(im, "\n"); }
+        else { aj(im, "Le site montre l'écran "); aj_sigles(im, n->texte); aj(im, ".\n"); }
+        return;
     case P_CHANGER_MDP:     /* 2.37 */
         aj(im, c ? "_changer_mot_de_passe " : "Changer le mot de passe de la base pour ");
         expression(im, n->enfants[0]);

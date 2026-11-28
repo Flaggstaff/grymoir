@@ -238,6 +238,58 @@ static void essais_echeances(void) {
 }
 
 /* Le dossier surveillé (3.54, § 23.8) : la tournure, « le fichier arrivé », leurs refus, et ce qui garde son sens. */
+/* « Le site montre l'écran des œuvres. » (3.55, § 24) : une déclaration de premier niveau, que rien n'exécute ; ses refus ;
+ * le mot « site » ne compte qu'ainsi placé. */
+static void essais_site(void) {
+    const char *ecran = "L'écran des œuvres montre :\n    le texte « a ».\n";
+    char *src;
+    /* la phrase, après l'écran ou avant lui (l'écran se cherche une fois tout lu) */
+    V("L'écran des œuvres montre :\n    le texte « a ».\nLe site montre l'écran des œuvres.\n",
+      "(écran [des œuvres] (texte « a »))\n(site [des œuvres])");
+    V("Le site montre l'écran des œuvres.\nL'écran des œuvres montre :\n    le texte « a ».\n",
+      "(site [des œuvres])\n(écran [des œuvres] (texte « a »))");
+    V("L'écran d'accueil montre :\n    le texte « a ».\nLe site montre l'écran d'accueil.\n",
+      "(écran [d'accueil] (texte « a »))\n(site [d'accueil])");
+    V("Les écrans ont la couleur verte.\nL'écran des œuvres montre :\n    le texte « a ».\nLe site montre l'écran des œuvres.\nAfficher 1.\n",
+      "(apparence verte)\n(écran [des œuvres] (texte « a »))\n(site [des œuvres])\n(afficher 1)");
+    /* « site » ne compte qu'ainsi placé : une variable, une entité, un écran ou une action qui s'appellent « site » gardent leur sens */
+    V("Le site vaut 3.\nAfficher le site.\n", "(créer [site] 3)\n(afficher [site])");
+    V("Le site vaut « toucheatout.ch ».\nLe site devient « autre.ch ».\n", "(créer [site] «toucheatout.ch»)\n(modifier [site] «autre.ch»)");
+    V("Un site, conservé, a : un nom (texte).\nAfficher le nombre de sites conservés.\n",
+      "(entité [site] [nom : texte])\n(afficher (nombre-conservés [site]))");
+    V("L'écran site montre :\n    le texte « a ».\nLe site montre l'écran site.\n", "(écran [site] (texte « a »))\n(site [site])");
+    V("Pour site :\n    Afficher 1.\nsite.\n", "(action [site] () (bloc (afficher 1)))\n(action-appel [site])");
+    /* une variable « site » et la phrase vivent ensemble : « Le site montre l'écran … » n'a jamais été une phrase juste, la variable
+     * ne la prend pas ; « Le site vaut … » reste la création */
+    src = grym_formater("Le site vaut 3.\n%sLe site montre l'écran des œuvres.\nAfficher le site.\n", ecran);
+    V(src, "(créer [site] 3)\n(écran [des œuvres] (texte « a »))\n(site [des œuvres])\n(afficher [site])");
+    free(src);
+    src = grym_formater("Un site, conservé, a : un nom (texte).\n%sLe site montre l'écran des œuvres.\n", ecran);
+    V(src, "(entité [site] [nom : texte])\n(écran [des œuvres] (texte « a »))\n(site [des œuvres])");
+    free(src);
+    /* les refus */
+    VE("Le site montre l'écran des œuvres.\n", 1, 24, "L'écran « des œuvres » n'existe pas : le site ne peut pas le montrer.");
+    VE("L'écran des membres montre :\n    le texte « a ».\nL'écran des tâches montre :\n    le texte « b ».\nLe site montre l'écran des œuvres.\n", 5, 24,
+       "Écrans déclarés : « des membres », « des tâches ».");
+    VE("Le document de reçu montre :\n    le texte « a ».\nLe site montre l'écran de reçu.\n", 3, 24,
+       "« le document de reçu » est un document : il ne se publie pas (il s'imprime).");
+    VE("Le document de reçu montre :\n    le texte « a ».\nLe site montre le document de reçu.\n", 3, 16,
+       "« le document de reçu » est un document : il ne se publie pas (il s'imprime).");
+    VE("L'écran des œuvres montre :\n    le texte « a ».\nLe site montre l'écran des œuvres.\nLe site montre l'écran des œuvres.\n", 4, 1,
+       "Le site montre déjà l'écran « des œuvres » (ligne 3).");
+    VE("Pour faire :\n    Le site montre l'écran des œuvres.\n", 2, 5, "se déclare au premier niveau du programme.");
+    VE("Si 1 = 1 :\n    Le site montre l'écran des œuvres.\n", 2, 5, "se déclare au premier niveau du programme.");
+    VE("Le site montre.\n", 1, 15, "Écris « Le site montre l'écran des œuvres. »");
+    VE("Le site montre l'écran.\n", 1, 23, "Écris « Le site montre l'écran des œuvres. »");
+    VE("Le site montre des œuvres.\n", 1, 16, "Écris « Le site montre l'écran des œuvres. »");
+    VE("L'écran des œuvres montre :\n    le texte « a ».\nLe site montre l'écran des œuvres\n", 3, 34, "Point final manquant (ligne 3).");
+    /* l'aide à la saisie : après « Le site », la tournure de la phrase ; les autres suites restent */
+    VS("Le site ", "montre l'écran | vaut | devient");
+    VS("Le site montre ", "l'écran");
+    VS("Le site montre l'", "écran");
+    VS("Le total vaut 1.\nLe site ", "montre l'écran | vaut | devient");
+}
+
 static void essais_dossier_surveille(void) {
     V("Quand un fichier arrive dans « à traiter » :\n    Afficher le nom de fichier du fichier arrivé.\n",
       "(échéance «quand un fichier arrive dans « à traiter »» (bloc (afficher (champ [nom de fichier] (fichier-arrivé)))))");
@@ -1303,6 +1355,7 @@ int main(void) {
 
     essais_echeances();
     essais_dossier_surveille();   /* 3.54 */
+    essais_site();                /* 3.55 */
 
     /* plusieurs erreurs (1er novembre 2026) : trois déclarations fautives, une saine entre elles */
     VP("Le a vaut 1 +.\nLe b vaut 2.\nPour doubler un nombre :\n    Rendre nombre ×.\nAfficher b.\nAfficher (3.\n",

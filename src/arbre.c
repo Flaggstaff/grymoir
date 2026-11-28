@@ -491,6 +491,11 @@ static void decrire_noeud(const Noeud *n, Chaine *c) {
         decrire(n->enfants[0], c);
         chaine_ajouter(c, ")");
         return;
+    case P_SITE:   /* (site [des œuvres]) (3.55) */
+        chaine_ajouter(c, "(site [");
+        chaine_ajouter(c, n->texte ? n->texte : "");
+        chaine_ajouter(c, "])");
+        return;
     case P_ECHEANCE:   /* (échéance «chaque jour à 07:00» (bloc …)) (3.50) : la clé dit la sorte et le moment */
         chaine_ajouter(c, "(échéance «");
         chaine_ajouter(c, n->texte ? n->texte : "");

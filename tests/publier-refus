@@ -1,0 +1,389 @@
+#!/bin/sh
+# « Le site montre l'écran … » (28 novembre 2026, grammaire 3.55, § 24 ; plan : conceptions/3-web-public.md, patch 1) : la phrase
+# désigne l'écran d'accueil d'un site publié, et « grym verifier » dit, en avertissements jamais en erreurs, ce qui ne peut pas
+# figurer sur une page fixe dans les écrans qu'on atteint depuis lui. Rien ne se publie encore : ce script vérifie les messages
+# mot pour mot, un cas par ligne de la table du § 24.3, qu'un écran publiable ne dit rien, qu'un programme sans la phrase ne
+# change en rien, que « grym lancer » ignore la phrase, et le comportement sur une copie d'un vrai projet.
+racine=$(cd "$(dirname "$0")/.." && pwd)
+G="$racine/grym"
+d=$(mktemp -d); trap 'rm -rf "$d"' EXIT
+total=0; echecs=0
+sortie_de() { (cd "$d" && "$G" verifier "$1" 2>&1); }
+essai() {   # essai "titre" fichier "fragment attendu, mot pour mot" : sortie 0 (un avertissement n'est pas une erreur)
+    total=$((total + 1))
+    sortie=$(cd "$d" && "$G" verifier "$2" 2>&1); code=$?
+    if [ "$code" -ne 0 ] || ! printf '%s\n' "$sortie" | grep -qF -- "$3"; then
+        echecs=$((echecs + 1)); echo "ÉCHEC : $1 (code $code) : attendu « $3 », obtenu : $sortie"
+    fi
+}
+sans() {   # sans "titre" fichier "fragment qui ne doit pas y être"
+    total=$((total + 1))
+    sortie=$(cd "$d" && "$G" verifier "$2" 2>&1)
+    if printf '%s\n' "$sortie" | grep -qF -- "$3"; then
+        echecs=$((echecs + 1)); echo "ÉCHEC : $1 : « $3 » ne devait pas y être : $sortie"
+    fi
+}
+bilan() {   # bilan "titre" fichier "la ligne de bilan, mot pour mot"
+    total=$((total + 1))
+    sortie=$(cd "$d" && "$G" verifier "$2" 2>&1 | tail -1)
+    if [ "$sortie" != "$3" ]; then
+        echecs=$((echecs + 1)); echo "ÉCHEC : $1 : attendu « $3 », obtenu « $sortie »"
+    fi
+}
+erreur() {   # erreur "titre" fichier "fragment" : sortie 1, le fragment dans le message
+    total=$((total + 1))
+    sortie=$(cd "$d" && "$G" verifier "$2" 2>&1); code=$?
+    if [ "$code" -ne 1 ] || ! printf '%s\n' "$sortie" | grep -qF -- "$3"; then
+        echecs=$((echecs + 1)); echo "ÉCHEC : $1 (code $code, attendu 1) : attendu « $3 », obtenu : $sortie"
+    fi
+}
+
+# --- un écran entièrement publiable ne dit rien ---
+cat > "$d/publiable.grym" <<'EOF'
+Une œuvre, conservée, a : un titre (texte), un compositeur (texte), une année (nombre entier).
+L'écran des œuvres, « Partothèque », montre :
+    le texte « Œuvres du répertoire », en petites capitales,
+    la liste des œuvres conservées, par titre, avec le titre, le compositeur et l'année,
+    le graphique des œuvres conservées, par compositeur,
+    côte à côte :
+        un bouton « Compositeurs »,
+        un bouton « Fermer ».
+L'écran des compositeurs montre :
+    la liste des œuvres conservées dont l'année > 1700, par titre,
+    le texte « Fin », en petites capitales,
+    un bouton « Retour ».
+Quand on choisit une œuvre dans l'écran des œuvres :
+    Ouvrir la fiche de l'œuvre.
+Quand on clique sur « Compositeurs » dans l'écran des œuvres :
+    Ouvrir l'écran des compositeurs.
+Quand on clique sur « Fermer » dans l'écran des œuvres :
+    Fermer l'écran.
+Quand on clique sur « Retour » dans l'écran des compositeurs :
+    Fermer l'écran.
+Le site montre l'écran des œuvres.
+EOF
+essai "un écran publiable passe" publiable.grym "« publiable.grym » : rien à signaler."
+# la même chose sans la phrase, et la phrase seule sur un écran qui n'a rien d'impubliable : aucune sortie en plus
+sed '$d' "$d/publiable.grym" > "$d/sans-phrase.grym"
+essai "sans la phrase, rien à signaler" sans-phrase.grym "« sans-phrase.grym » : rien à signaler."
+# l'accueil « Fermer l'écran. » seul et « qui ferme l'écran » se taisent : le bouton est omis de la page
+cat > "$d/fermer.grym" <<'EOF'
+L'écran d'accueil montre :
+    le texte « a »,
+    un bouton « Fermer »,
+    un bouton « Quitter », qui ferme l'écran.
+Quand on clique sur « Fermer » dans l'écran d'accueil :
+    Fermer l'écran.
+Le site montre l'écran d'accueil.
+EOF
+essai "un bouton qui ferme est omis, sans refus" fermer.grym "« fermer.grym » : rien à signaler."
+# deux écrans qui s'ouvrent l'un l'autre : le parcours s'arrête
+cat > "$d/cycle.grym" <<'EOF'
+L'écran a montre :
+    un bouton « Vers b ».
+L'écran b montre :
+    un bouton « Vers a ».
+Quand on clique sur « Vers b » dans l'écran a :
+    Ouvrir l'écran b.
+Quand on clique sur « Vers a » dans l'écran b :
+    Ouvrir l'écran a.
+Le site montre l'écran a.
+EOF
+essai "un cycle d'écrans publiables passe" cycle.grym "« cycle.grym » : rien à signaler."
+
+# --- une zone de saisie : une fois par zone, toutes citées ---
+cat > "$d/zone.grym" <<'EOF'
+Une œuvre, conservée, a : un titre (texte).
+L'écran de saisie montre :
+    une pièce (texte),
+    une date (date),
+    la liste des œuvres conservées, par titre.
+Le site montre l'écran de saisie.
+EOF
+essai "une zone de saisie (texte)" zone.grym "zone.grym:3:5 : avertissement : L'écran de saisie ne se publie pas : « une pièce (texte) » (ligne 3) est une zone de saisie, qu'une page fixe ne peut pas recevoir."
+essai "une zone de saisie (date)" zone.grym "zone.grym:4:5 : avertissement : L'écran de saisie ne se publie pas : « une date (date) » (ligne 4) est une zone de saisie, qu'une page fixe ne peut pas recevoir."
+bilan "deux zones, deux avertissements" zone.grym "« zone.grym » : 2 avertissements, aucune erreur."
+sed '$d' "$d/zone.grym" > "$d/zone-sans.grym"
+essai "la même zone sans la phrase : rien" zone-sans.grym "« zone-sans.grym » : rien à signaler."
+
+# --- les boutons dont l'événement fait autre chose qu'ouvrir un écran ---
+cat > "$d/ecrit.grym" <<'EOF'
+Une œuvre, conservée, a : un titre (texte).
+L'écran des œuvres montre :
+    la liste des œuvres conservées, par titre,
+    un bouton « Supprimer »,
+    un bouton « Compositeurs ».
+Quand on clique sur « Supprimer » dans l'écran des œuvres :
+    Supprimer l'œuvre choisie de l'écran.
+Quand on clique sur « Compositeurs » dans l'écran des œuvres :
+    Afficher « a ».
+Le site montre l'écran des œuvres.
+EOF
+essai "un événement qui modifie la base" ecrit.grym "ecrit.grym:6:1 : avertissement : L'écran des œuvres ne se publie pas : l'événement « Supprimer » (ligne 6) modifie la base, ce qu'une page fixe ne sait pas faire."
+essai "un événement qui imprime" ecrit.grym "ecrit.grym:8:1 : avertissement : L'écran des œuvres ne se publie pas : l'événement « Compositeurs » (ligne 8) imprime, ce qu'une page fixe ne sait pas faire."
+cat > "$d/action.grym" <<'EOF'
+Une œuvre, conservée, a : un titre (texte).
+Pour imprimer la balance :
+    Afficher « Balance ».
+Pour vider le catalogue :
+    Pour chaque œuvre conservée, supprimer l'œuvre.
+Pour compter :
+    Le n vaut 1.
+L'écran des œuvres montre :
+    la liste des œuvres conservées, par titre,
+    un bouton « Balance »,
+    un bouton « Tout effacer »,
+    un bouton « Compter ».
+Quand on clique sur « Balance » dans l'écran des œuvres :
+    Imprimer la balance.
+Quand on clique sur « Tout effacer » dans l'écran des œuvres :
+    Vider le catalogue.
+Quand on clique sur « Compter » dans l'écran des œuvres :
+    Compter.
+Le site montre l'écran des œuvres.
+EOF
+essai "une action appelée qui affiche : imprime" action.grym "L'écran des œuvres ne se publie pas : l'événement « Balance » (ligne 13) imprime, ce qu'une page fixe ne sait pas faire."
+essai "une action appelée qui écrit : modifie la base" action.grym "L'écran des œuvres ne se publie pas : l'événement « Tout effacer » (ligne 15) modifie la base, ce qu'une page fixe ne sait pas faire."
+essai "une action appelée qui ne fait que calculer : autre chose" action.grym "L'écran des œuvres ne se publie pas : l'événement « Compter » (ligne 17) fait autre chose qu'ouvrir un écran, ce qu'une page fixe ne sait pas faire."
+cat > "$d/document.grym" <<'EOF'
+Une œuvre, conservée, a : un titre (texte).
+Le document de reçu montre :
+    le texte « Reçu ».
+L'écran des œuvres montre :
+    la liste des œuvres conservées, par titre,
+    un bouton « Reçu ».
+Quand on clique sur « Reçu » dans l'écran des œuvres :
+    Ouvrir le document de reçu.
+Le site montre l'écran des œuvres.
+EOF
+essai "ouvrir un document imprime" document.grym "L'écran des œuvres ne se publie pas : l'événement « Reçu » (ligne 7) imprime, ce qu'une page fixe ne sait pas faire."
+# un bouton qui enregistre et ferme, dans l'écran d'un objet
+cat > "$d/objet.grym" <<'EOF'
+Un salarié, conservé, a : un nom (texte).
+L'écran du salarié, pour un salarié, montre :
+    un nom (texte),
+    un bouton « Enregistrer », qui enregistre et ferme l'écran.
+Le site montre l'écran du salarié.
+EOF
+essai "l'écran d'un objet" objet.grym "L'écran du salarié montre un objet « salarié » avec des zones liées : une page fixe ne modifie rien."
+essai "un bouton qui enregistre et ferme" objet.grym "L'écran du salarié ne se publie pas : le bouton « Enregistrer » (ligne 4) modifie la base, ce qu'une page fixe ne sait pas faire."
+# un bouton destructif qui ne fait qu'ouvrir un écran
+cat > "$d/destructif.grym" <<'EOF'
+L'écran a montre :
+    le texte « a ».
+L'écran d'accueil montre :
+    un bouton « Aller », destructif.
+Quand on clique sur « Aller » dans l'écran d'accueil :
+    Ouvrir l'écran a.
+Le site montre l'écran d'accueil.
+EOF
+essai "un bouton destructif qui ne fait qu'ouvrir" destructif.grym "L'écran d'accueil ne se publie pas : le bouton « Aller » (ligne 4) est destructif et ne fait qu'ouvrir l'écran a : une page fixe ne détruit rien."
+# un accueil qui ouvre un écran impubliable est refusé aussi
+cat > "$d/lien-mauvais.grym" <<'EOF'
+Une œuvre, conservée, a : un titre (texte).
+L'écran de saisie montre :
+    une pièce (texte).
+L'écran d'accueil montre :
+    un bouton « Saisir ».
+Quand on clique sur « Saisir » dans l'écran d'accueil :
+    Ouvrir l'écran de saisie.
+Le site montre l'écran d'accueil.
+EOF
+essai "l'écran de saisie est refusé" lien-mauvais.grym "lien-mauvais.grym:3:5 : avertissement : L'écran de saisie ne se publie pas : « une pièce (texte) » (ligne 3) est une zone de saisie, qu'une page fixe ne peut pas recevoir."
+essai "l'accueil qui y mène est refusé aussi" lien-mauvais.grym "lien-mauvais.grym:5:5 : avertissement : L'écran d'accueil ne se publie pas : le bouton « Saisir » (ligne 5) ouvre l'écran de saisie, qui ne se publie pas."
+# un écran qu'on n'atteint pas n'est pas lu
+cat > "$d/inatteint.grym" <<'EOF'
+L'écran d'accueil montre :
+    le texte « a ».
+L'écran de saisie montre :
+    une pièce (texte).
+Le site montre l'écran d'accueil.
+EOF
+essai "un écran qu'aucun lien n'atteint n'est pas lu" inatteint.grym "« inatteint.grym » : rien à signaler."
+
+# --- les listes ---
+cat > "$d/choix-ecrit.grym" <<'EOF'
+Une œuvre, conservée, a : un titre (texte).
+L'écran des œuvres montre :
+    la liste des œuvres conservées, par titre.
+Quand on choisit une œuvre dans l'écran des œuvres :
+    Supprimer l'œuvre.
+Le site montre l'écran des œuvres.
+EOF
+essai "choisir une ligne pour écrire" choix-ecrit.grym "choix-ecrit.grym:4:1 : avertissement : L'écran des œuvres ne se publie pas : l'événement « choix d'une ligne » (ligne 4) modifie la base, ce qu'une page fixe ne sait pas faire."
+cat > "$d/fiche-autre.grym" <<'EOF'
+Un compositeur, conservé, a : un nom (texte), unique.
+Une œuvre, conservée, a : un titre (texte), un compositeur (compositeur).
+L'écran des œuvres montre :
+    la liste des œuvres conservées, par titre.
+Quand on choisit une œuvre dans l'écran des œuvres :
+    Ouvrir la fiche du compositeur de l'œuvre.
+Le site montre l'écran des œuvres.
+EOF
+essai "la fiche d'un autre objet que la ligne choisie" fiche-autre.grym "fiche-autre.grym:5:1 : avertissement : L'écran des œuvres ne se publie pas : l'événement ouvre la fiche d'un autre objet que la ligne choisie : à venir."
+cat > "$d/agenda.grym" <<'EOF'
+Une séance, conservée, a : une date (date), une heure (heure), une durée (nombre entier).
+La grille de l'agenda vaut « lundi ».
+L'écran de rendez vous montre :
+    le texte « a »,
+    la liste des séances conservées, par date, avec la date, l'heure et la durée, en agenda selon la grille de l'agenda.
+Le site montre l'écran de rendez vous.
+EOF
+essai "un agenda" agenda.grym "L'agenda de l'écran de rendez vous (ligne 5) ne se publie pas encore : sa grille se déplace à la souris."
+cat > "$d/ecoute.grym" <<'EOF'
+L'écran de veille montre :
+    le texte « a »,
+    une écoute « Micro ».
+Le site montre l'écran de veille.
+EOF
+essai "une écoute" ecoute.grym "ecoute.grym:3:5 : avertissement : L'écran de veille capte le son d'un poste : une page fixe n'écoute rien."
+
+# --- les événements d'écran ---
+cat > "$d/minuterie.grym" <<'EOF'
+L'écran de veille montre :
+    le texte « a ».
+Toutes les 10 secondes dans l'écran de veille :
+    Afficher 1.
+Quand on ouvre l'écran de veille :
+    Afficher 2.
+Quand on ferme l'écran de veille :
+    Afficher 3.
+Le site montre l'écran de veille.
+EOF
+essai "une minuterie" minuterie.grym "minuterie.grym:3:1 : avertissement : L'écran de veille a une minuterie (ligne 3) : une page fixe ne bat pas."
+essai "un événement à l'ouverture" minuterie.grym "minuterie.grym:5:1 : avertissement : L'écran de veille a un événement à l'ouverture (ligne 5) : il ne s'exécute pas à la publication."
+essai "un événement à la fermeture" minuterie.grym "minuterie.grym:7:1 : avertissement : L'écran de veille a un événement à la fermeture (ligne 7) : il ne s'exécute pas à la publication."
+
+# --- ce qui se calcule : titre, texte, liste, état, avec une variable, une ligne choisie, l'utilisateur connecté ---
+cat > "$d/titre.grym" <<'EOF'
+Le nom vaut « a ».
+L'écran x, ("Bonjour " suivi de nom) en grand, montre :
+    le texte « a ».
+Le site montre l'écran x.
+EOF
+essai "un titre calculé qui lit une variable" titre.grym "titre.grym:2:1 : avertissement : Le titre de l'écran x (ligne 2) lit « nom », une variable du programme : sa valeur n'existe qu'en exécutant le programme, ce que la publication ne fait pas."
+cat > "$d/texte.grym" <<'EOF'
+Le nom vaut « a ».
+L'écran x montre :
+    le texte « Salut » suivi de nom,
+    le texte « Bonjour » suivi de l'utilisateur connecté,
+    le texte « Fin » suivi d'aujourd'hui,
+    un bouton « Fermer », visible si nom est présent.
+Quand on clique sur « Fermer » dans l'écran x :
+    Fermer l'écran.
+Le site montre l'écran x.
+EOF
+essai "un texte calculé qui lit une variable" texte.grym "Le texte de l'écran x (ligne 3) lit « nom », une variable du programme : sa valeur n'existe qu'en exécutant le programme, ce que la publication ne fait pas."
+essai "un texte calculé qui lit l'utilisateur connecté" texte.grym "Le texte de l'écran x (ligne 4) lit « l'utilisateur connecté » : une page fixe n'a pas d'utilisateur."
+essai "une condition qui lit une variable" texte.grym "Le bouton « Fermer » de l'écran x (ligne 6) lit « nom », une variable du programme : sa valeur n'existe qu'en exécutant le programme, ce que la publication ne fait pas."
+sans "aujourd'hui est permis" texte.grym "(ligne 5)"
+bilan "trois avertissements" texte.grym "« texte.grym » : 3 avertissements, aucune erreur."
+cat > "$d/dont.grym" <<'EOF'
+Un état, conservé, a : un nom (texte), unique.
+Une tâche, conservée, a : un titre (texte), un état (état).
+Le filtre vaut « a ».
+L'écran des tâches montre :
+    la liste des états conservés, par nom,
+    la liste des tâches conservées dont le titre est filtre, par titre.
+Le site montre l'écran des tâches.
+EOF
+essai "une liste dont la condition lit une variable" dont.grym "La liste de l'écran des tâches (ligne 6) lit « filtre », une variable du programme : sa valeur n'existe qu'en exécutant le programme, ce que la publication ne fait pas."
+cat > "$d/choisi.grym" <<'EOF'
+Un projet, conservé, a : un nom (texte), unique.
+Une tâche, conservée, a : un titre (texte), un chantier (projet).
+L'écran des tâches montre :
+    la liste des projets conservés, par nom,
+    la liste des tâches conservées dont le chantier est le projet choisi de l'écran, par titre.
+Le site montre l'écran des tâches.
+EOF
+essai "une liste qui dépend d'une ligne choisie" choisi.grym "La liste de l'écran des tâches (ligne 5) dépend du projet choisi de l'écran : une page fixe n'a pas de choix."
+cat > "$d/calcul.grym" <<'EOF'
+Le double d'un nombre vaut nombre × 2.
+L'écran des comptes montre :
+    le texte « Double : » suivi du double de 4.
+Le site montre l'écran des comptes.
+EOF
+essai "un calcul pur passe" calcul.grym "« calcul.grym » : rien à signaler."
+
+# --- le mot « site » ne compte qu'ainsi placé ; un programme sans la phrase ne change en rien ---
+cat > "$d/mot.grym" <<'EOF'
+Le site vaut « toucheatout.ch ».
+Un site, conservé, a : un nom (texte).
+Afficher le site.
+Le site devient « autre.ch ».
+Afficher le site.
+EOF
+essai "une variable et une entité nommées site" mot.grym "« mot.grym » : rien à signaler."
+total=$((total + 1))
+if [ "$(cd "$d" && "$G" lancer mot.grym 2>&1)" != "$(printf 'toucheatout.ch\nautre.ch')" ]; then echecs=$((echecs + 1)); echo "ÉCHEC : une variable site a perdu son sens : $(cd "$d" && "$G" lancer mot.grym 2>&1)"; fi
+
+# --- les refus de la phrase, à l'analyse : des erreurs, avec la forme juste ---
+printf 'Le site montre l'"'"'écran des œuvres.\n' > "$d/inconnu.grym"
+erreur "un écran inconnu" inconnu.grym "inconnu.grym:1:24 : erreur : L'écran « des œuvres » n'existe pas : le site ne peut pas le montrer."
+printf 'Le document de reçu montre :\n    le texte « a ».\nLe site montre l'"'"'écran de reçu.\n' > "$d/doc.grym"
+erreur "un document à la place d'un écran" doc.grym "doc.grym:3:24 : erreur : « le document de reçu » est un document : il ne se publie pas (il s'imprime)."
+printf 'L'"'"'écran a montre :\n    le texte « a ».\nLe site montre l'"'"'écran a.\nLe site montre l'"'"'écran a.\n' > "$d/deux.grym"
+erreur "deux phrases « Le site montre »" deux.grym "deux.grym:4:1 : erreur : Le site montre déjà l'écran « a » (ligne 3)."
+printf 'Pour faire :\n    Le site montre l'"'"'écran a.\n' > "$d/niveau.grym"
+erreur "la phrase hors du premier niveau" niveau.grym "niveau.grym:2:5 : erreur : « Le site montre l'écran … » se déclare au premier niveau du programme."
+printf 'L'"'"'écran a montre :\n    le texte « a ».\nLe site montre l'"'"'écran a.\n' > "$d/donnees-site.grym"
+printf 'Utiliser « donnees-site ».\nAfficher 1.\n' > "$d/utilise-site.grym"
+erreur "la phrase dans un fichier utilisé" utilise-site.grym "« Le site montre l'écran … » se déclare au premier niveau du programme principal : un fichier utilisé ne le dit pas."
+printf '_écran a\n    _texte « a »\n_fin\n_site_montre a\n' > "$d/compact.grymc"
+essai "la forme compacte" compact.grymc "« compact.grymc » : rien à signaler."
+printf '_site_montre a\n' > "$d/compact-inconnu.grymc"
+erreur "la forme compacte, écran inconnu" compact-inconnu.grymc "compact-inconnu.grymc:1:14 : erreur : L'écran « a » n'existe pas : le site ne peut pas le montrer."
+
+# --- rien ne change à l'exécution : lancer, compiler, la même sortie, le même bytecode ---
+printf 'Afficher 1.\nAfficher 2.\n' > "$d/seul.grym"
+printf 'L'"'"'écran a montre :\n    le texte « a ».\nAfficher 1.\nAfficher 2.\nLe site montre l'"'"'écran a.\n' > "$d/avec.grym"
+printf 'L'"'"'écran a montre :\n    le texte « a ».\nAfficher 1.\nAfficher 2.\n' > "$d/sans.grym"
+total=$((total + 1))
+if [ "$(cd "$d" && "$G" lancer avec.grym 2>&1)" != "$(cd "$d" && "$G" lancer sans.grym 2>&1)" ]; then
+    echecs=$((echecs + 1)); echo "ÉCHEC : « grym lancer » ne fait pas pareil avec la phrase"
+fi
+total=$((total + 1))
+sortie=$(cd "$d" && "$G" lancer avec.grym 2>&1)
+if printf '%s\n' "$sortie" | grep -qF "avertissement"; then echecs=$((echecs + 1)); echo "ÉCHEC : « grym lancer » dit un avertissement du site : $sortie"; fi
+total=$((total + 1))
+(cd "$d" && "$G" compiler avec.grym > /dev/null 2>&1 && "$G" compiler sans.grym > /dev/null 2>&1)
+if ! cmp -s "$d/avec.grymb" "$d/sans.grymb"; then echecs=$((echecs + 1)); echo "ÉCHEC : le bytecode change avec la phrase (la phrase ne compile rien)"; fi
+# une phrase seule ne rend pas le programme exécutable autrement : « grym scenarios », « grym exemples »
+printf 'L'"'"'écran a montre :\n    le texte « a ».\nLe site montre l'"'"'écran a.\nScénario « s » :\n    Vérifier que 1 = 1.\n' > "$d/scen.grym"
+total=$((total + 1))
+if ! (cd "$d" && "$G" scenarios scen.grym 2>&1) | grep -qF "1 scénario, 1 réussi"; then
+    echecs=$((echecs + 1)); echo "ÉCHEC : grym scenarios : $(cd "$d" && "$G" scenarios scen.grym 2>&1)"
+fi
+
+# --- un vrai projet, copié : les Amis du Tilleul, dont l'accueil n'est pas publiable (jamais touché : on travaille sur la copie) ---
+avant=$(cd "$racine/projets" && find "Amis du Tilleul" -type f | sort | while read -r f; do cksum "$f"; done)
+cp -R "$racine/projets/Amis du Tilleul" "$d/tilleul"
+total=$((total + 1))
+sans_phrase=$(cd "$d/tilleul" && "$G" verifier association.grym 2>&1)
+if [ "$sans_phrase" != "« association.grym » : rien à signaler." ]; then
+    echecs=$((echecs + 1)); echo "ÉCHEC : le projet sans la phrase ne dit plus rien : $sans_phrase"
+fi
+printf 'Le site montre l'"'"'écran d'"'"'accueil.\n' >> "$d/tilleul/association.grym"
+total=$((total + 1))
+sortie=$(cd "$d/tilleul" && "$G" verifier association.grym 2>&1); code=$?
+[ "$code" -eq 0 ] || { echecs=$((echecs + 1)); echo "ÉCHEC : le projet avec la phrase : code $code (des avertissements, jamais une erreur)"; }
+tilleul() {   # tilleul "titre" "fragment mot pour mot"
+    total=$((total + 1))
+    if ! printf '%s\n' "$sortie" | grep -qF -- "$2"; then echecs=$((echecs + 1)); echo "ÉCHEC : Amis du Tilleul, $1 : « $2 » manque : $sortie"; fi
+}
+tilleul "le bilan" "« association.grym » : 15 avertissements, aucune erreur."
+tilleul "l'accueil, un lien" "association.grym:79:5 : avertissement : L'écran d'accueil ne se publie pas : le bouton « Membres » (ligne 79) ouvre l'écran des membres, qui ne se publie pas."
+tilleul "l'accueil, un lien" "association.grym:80:5 : avertissement : L'écran d'accueil ne se publie pas : le bouton « Cotisations impayées » (ligne 80) ouvre l'écran des impayés, qui ne se publie pas."
+tilleul "l'accueil, un lien" "association.grym:81:5 : avertissement : L'écran d'accueil ne se publie pas : le bouton « Noter une écriture » (ligne 81) ouvre l'écran de saisie, qui ne se publie pas."
+tilleul "l'accueil, une impression" "association.grym:119:1 : avertissement : L'écran d'accueil ne se publie pas : l'événement « Balance » (ligne 119) imprime, ce qu'une page fixe ne sait pas faire."
+tilleul "l'accueil, une impression" "association.grym:122:1 : avertissement : L'écran d'accueil ne se publie pas : l'événement « Comptes annuels » (ligne 122) imprime, ce qu'une page fixe ne sait pas faire."
+tilleul "les membres" "association.grym:131:1 : avertissement : L'écran des membres ne se publie pas : l'événement « Nouveau membre » (ligne 131) modifie la base, ce qu'une page fixe ne sait pas faire."
+tilleul "les impayés" "association.grym:138:1 : avertissement : L'écran des impayés ne se publie pas : l'événement « Encaisser en caisse » (ligne 138) modifie la base, ce qu'une page fixe ne sait pas faire."
+tilleul "la saisie, une zone" "association.grym:105:5 : avertissement : L'écran de saisie ne se publie pas : « un montant (nombre) » (ligne 105) est une zone de saisie, qu'une page fixe ne peut pas recevoir."
+tilleul "la saisie, un événement" "association.grym:149:1 : avertissement : L'écran de saisie ne se publie pas : l'événement « Noter » (ligne 149) modifie la base, ce qu'une page fixe ne sait pas faire."
+# le projet d'origine n'a pas bougé d'un octet, et aucune base ni aucun fichier n'est apparu
+total=$((total + 1))
+apres=$(cd "$racine/projets" && find "Amis du Tilleul" -type f | sort | while read -r f; do cksum "$f"; done)
+if [ "$avant" != "$apres" ]; then echecs=$((echecs + 1)); echo "ÉCHEC : projets/Amis du Tilleul a changé"; fi
+echo "$((total - echecs))/$total tests réussis"
+[ "$echecs" -eq 0 ]

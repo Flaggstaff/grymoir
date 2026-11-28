@@ -125,12 +125,29 @@ static void essais_echeances(void) {
     COMP("La date prévue vaut 01.01.2027.\nAfficher la date prévue.\n", "_la date_prévue << 01.01.2027\n_afficher date_prévue\n");
 }
 
+/* « Le site montre l'écran des œuvres. » (3.55, § 24) : la forme canonique, son point fixe et la forme compacte. */
+static void essais_site(void) {
+    const char *site = "Le site montre l'écran des œuvres.\n\nL'écran des œuvres montre :\n    le texte « a ».\n";
+    LITT(site, site);
+    FIXE(site);
+    COMP(site, "_site_montre des_œuvres\n\n_écran des_œuvres\n    _texte « a »\n_fin\n");
+    const char *apres = "Les écrans ont la couleur verte.\n\nL'écran d'accueil montre :\n    le texte « a ».\n\nLe site montre l'écran d'accueil.\n";
+    LITT(apres, apres);
+    FIXE(apres);
+    COMP(apres, "_écrans _couleur _verte\n\n_écran d'accueil\n    _texte « a »\n_fin\n\n_site_montre d'accueil\n");
+    LITT("le  SITE montre l'écran des œuvres.\nL'écran des œuvres montre :\n    le texte « a ».\n",
+         "Le site montre l'écran des œuvres.\nL'écran des œuvres montre :\n    le texte « a ».\n");
+    /* un nom « site » reste un nom */
+    COMP("Le site vaut « a ».\nAfficher le site.\n", "_le site << « a »\n_afficher site\n");
+}
+
 int main(void) {
 #ifdef _WIN32
     SetConsoleOutputCP(CP_UTF8);
 #endif
     essai_marques_atelier();
     essais_echeances();
+    essais_site();   /* 3.55 */
     /* --- Forme littéraire canonique (§ 12) : présentation normalisée, programme conservé --- */
     LITT("le  TOTAL   vaut 1\u00a0000.   Afficher \"x\" puis TOTAL.\n\n\n\nsi total > 3 :\n      afficher \" a \".\n"
          "SINON, afficher “b”.",

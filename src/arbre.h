@@ -263,13 +263,15 @@ typedef enum {
     N_PREVUE,        /* « la date prévue » (forme 0), « l'heure prévue » (forme 1) (3.50, § 23) : l'occurrence jouée, seulement
                         dans une échéance au temps ; « le fichier arrivé » (forme 2, 3.54, § 23.8), un fichier, seulement dans
                         « Quand un fichier arrive dans « … » : » */
-    P_ECHEANCE       /* « Chaque jour à 7:00 : » et son bloc (3.50, § 23) : texte : la clé, la forme canonique en minuscules,
+    P_ECHEANCE,      /* « Chaque jour à 7:00 : » et son bloc (3.50, § 23) : texte : la clé, la forme canonique en minuscules,
                         l'heure sur deux chiffres (« chaque jour à 07:00 ») ; forme : la sorte, 1 « Chaque jour à », 2 « Chaque
                         jour ouvrable à », 3 « Chaque lundi à », 4 « Chaque heure », 5 « Toutes les n minutes », 6 « Toutes
                         les n heures », 7 « Le 1er de chaque mois à », 8 « Quand un fichier arrive dans « … » » (3.54 : texte3,
                         le dossier, normalisé) ; temps[0] : la minute du jour, −1 sans heure (4, 5, 6, 8) ;
                         temps[1] : le jour de la semaine (3 : 1 lundi … 7 dimanche), l'intervalle (5, 6) ou le jour du mois (7) ;
                         entier : cases locales ; enfants[0] : paramètres (N_BLOC vide), enfants[1] : corps */
+    P_SITE           /* « Le site montre l'écran des œuvres. » (3.55, § 24) : texte : l'écran, tel que P_ECRAN le nomme (« des œuvres ») ;
+                        une déclaration du premier niveau, que rien n'exécute ni ne compile ; src/site.c lit ce qu'elle désigne */
 } TypeNoeud;
 
 typedef enum { ART_AUCUN, ART_LE, ART_LA, ART_L, ART_IMPLICITE, ART_LES } Article;   /* ART_LES : un ensemble (§ 13.9) */
