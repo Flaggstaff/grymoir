@@ -23,6 +23,9 @@
 #include "tls.h"
 #include "lsp.h"
 #include "texte.h"
+#include "echeances.h"
+#include "arbre.h"
+#include "date.h"
 
 #include <ctype.h>
 #include <signal.h>
@@ -335,6 +338,73 @@ static int verifier(const char *chemin) {
         printf("« %s » : %lu avertissement%s, aucune erreur.\n", chemin, (unsigned long)avertissements_dits,
                avertissements_dits > 1 ? "s" : "");
     else printf("« %s » : rien à signaler.\n", chemin);
+    return EXIT_SUCCESS;
+}
+
+/* « le 15.03.2027 à 07:00 », dans buf */
+static void ecrire_moment(Moment m, char *buf, size_t n) {
+    char *d = date_suisse(m.jour);
+    snprintf(buf, n, "le %s à %02d:%02d", d, m.minute / 60, m.minute % 60);
+    free(d);
+}
+
+/* grym echeances (3.51, grammaire § 23) : analyse et compile le programme sans l'exécuter, comme « grym verifier », puis
+ * liste ses échéances dans l'ordre du programme : la phrase canonique, la dernière occurrence due et la prochaine, à
+ * l'heure locale (ou à celle de GRYM_HORLOGE, pour les essais). Les échéances se lisent dans les noms des actions que le
+ * compilateur en fait (« \x01échéance » suivi de la clé) : rien de nouveau dans le bytecode, et un .grymb se liste aussi.
+ * Rien ne se joue : c'est un calendrier. */
+static int echeances(const char *chemin) {
+    time_t t;
+    char *erreur = NULL;
+    if (!echeances_maintenant(&t, &erreur)) {
+        fprintf(stderr, "%s\n", erreur);
+        free(erreur);
+        return EXIT_FAILURE;
+    }
+    Module *b = charger(chemin);
+    if (!b) return EXIT_FAILURE;
+    fflush(stderr);
+    static const char PREFIXE[] = "\x01échéance ";
+    size_t n = 0;
+    for (size_t k = 0; k < b->nb; k++)
+        if (b->blocs[k] && b->blocs[k]->nom && strncmp(b->blocs[k]->nom, PREFIXE, sizeof PREFIXE - 1) == 0) n++;
+    Moment maintenant;
+    char quand[64], derniere[64], prochaine[192];
+    if (!n) {
+        printf("« %s » n'a aucune échéance.\n", chemin);
+        module_detruire(b);
+        return EXIT_SUCCESS;
+    }
+    if (moment_local(t, &maintenant)) ecrire_moment(maintenant, quand, sizeof quand);
+    else snprintf(quand, sizeof quand, "à une heure que le système ne sait pas dire");
+    printf("« %s » : %lu échéance%s, %s.\n", chemin, (unsigned long)n, n > 1 ? "s" : "", quand);
+    for (size_t k = 0; k < b->nb; k++) {
+        const Bloc *bloc = b->blocs[k];
+        if (!bloc || !bloc->nom || strncmp(bloc->nom, PREFIXE, sizeof PREFIXE - 1) != 0) continue;
+        Echeance e;
+        if (!echeance_lire_cle(bloc->nom + sizeof PREFIXE - 1, &e)) {   /* une sorte qu'une version plus récente connaît */
+            printf("« %s » : une sorte d'échéance que cette version ne sait pas compter.\n", bloc->nom + sizeof PREFIXE - 1);
+            continue;
+        }
+        Moment od, op, lp;
+        time_t jp;
+        if (echeance_derniere(&e, t, &od, NULL)) ecrire_moment(od, derniere, sizeof derniere);
+        else snprintf(derniere, sizeof derniere, "aucune");
+        if (echeance_prochaine(&e, t, &op, &jp)) {
+            ecrire_moment(op, prochaine, sizeof prochaine);
+            if (moment_local(jp, &lp) && moment_comparer(lp, op) != 0) {   /* une heure qui n'existe pas ce jour-là */
+                char joue[64];
+                if (lp.jour == op.jour) snprintf(joue, sizeof joue, "à %02d:%02d", lp.minute / 60, lp.minute % 60);
+                else ecrire_moment(lp, joue, sizeof joue);
+                const size_t l = strlen(prochaine);
+                snprintf(prochaine + l, sizeof prochaine - l, ", jouée %s (cette heure n'existe pas ce jour-là)", joue);
+            }
+        } else snprintf(prochaine, sizeof prochaine, "aucune");
+        char *phrase = echeance_phrase(e.sorte, e.minute, e.valeur, 0);
+        printf("%s : dernière %s, prochaine %s.\n", phrase, derniere, prochaine);
+        free(phrase);
+    }
+    module_detruire(b);
     return EXIT_SUCCESS;
 }
 
@@ -991,6 +1061,7 @@ int main(int argc, char **argv) {
     if (argc == 2 && strcmp(argv[1], "lsp") == 0) { lsp_version(VERSION); return lsp_servir(stdin, stdout); }   /* docs/lsp.md */
     if (argc == 3 && strcmp(argv[1], "lancer") == 0) return lancer(argv[2]);
     if (argc == 3 && strcmp(argv[1], "verifier") == 0) return verifier(argv[2]);
+    if (argc == 3 && (strcmp(argv[1], "echeances") == 0 || strcmp(argv[1], "échéances") == 0)) return echeances(argv[2]);   /* § 23 */
     if (argc == 3 && strcmp(argv[1], "exemples") == 0) return exemples(argv[2]);
     if (argc == 3 && strcmp(argv[1], "scenarios") == 0) return scenarios(argv[2]);   /* § 9.7 */
     if (argc >= 3 && strcmp(argv[1], "servir") == 0) {   /* grym servir app.grym [--port N] [--sans-navigateur] */
@@ -1081,6 +1152,7 @@ int main(int argc, char **argv) {
             "  grym compiler fichier.grym          produit fichier.grymb\n"
             "  grym migration fichier.grym         ce que le prochain lancement fera à la base, sans rien changer\n"
             "  grym verifier fichier.grym          analyse le programme sans l'exécuter ni rien écrire : erreurs et avertissements\n"
+            "  grym echeances fichier.grym         les échéances du programme, sans l'exécuter : dernière et prochaine occurrence\n"
             "  grym exemples fichier.grym          vérifie les exemples du programme, sans exécuter le reste\n"
             "  grym scenarios fichier.grym         joue chaque scénario seul, sur une base neuve, sans exécuter le reste\n"
             "  grym desassembler fichier.grym(b)   affiche les instructions\n"

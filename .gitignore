@@ -13,6 +13,7 @@ test_base
 test_lsp
 test_guide
 test_serie
+test_echeances
 *.exe
 *.o
 *.obj

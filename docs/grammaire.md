@@ -1,6 +1,6 @@
 # Grammaire littéraire de GrymoiR
 
-Version 3.50 de la spécification, révisée le 28 novembre 2026. Tout ce qui suit est implémenté, sauf l'exécution des échéances (§ 23).
+Version 3.51 de la spécification, révisée le 28 novembre 2026. Tout ce qui suit est implémenté, sauf l'exécution des échéances (§ 23).
 Référence : Charte de GrymoiR v1.36, art. 4, 5, 7, 8, 9 et 12.
 Toute modification passe par une révision numérotée.
 
@@ -979,6 +979,7 @@ La forme compacte (`.grymc`) écrit le même programme avec des mots-clés préf
 
 - `grym lancer`, `grym compiler`, `grym desassembler`, `grym formater` et `grym verifier` acceptent les fichiers `.grymc`.
 - `grym verifier fichier.grym` *(28 novembre 2026)* analyse et compile le programme et les fichiers qu'il utilise, puis s'arrête : rien ne s'exécute, rien ne s'écrit (ni base, ni bytecode, ni fichier). Erreurs et avertissements sortent comme pour `grym lancer` ; puis « « fichier.grym » : rien à signaler. » ou « … : 2 avertissements, aucune erreur. » La commande échoue s'il y a une erreur : un éditeur, un script ou l'intégration continue s'y fient. Ce que seule l'exécution révèle (une division par zéro, une clé absente) lui échappe : c'est le rôle des exemples (§ 9.6) et des scénarios (§ 9.7).
+- `grym echeances fichier.grym` *(3.51)* analyse et compile le programme sans l'exécuter, comme `grym verifier`, puis liste ses échéances avec leur dernière occurrence due et leur prochaine (§ 23.5). Rien ne se joue.
 - `grym traduire fichier.grym` produit `fichier.grymc` ; `grym traduire fichier.grymc` produit `fichier.grym`. Le fichier produit ne doit pas exister : `grym traduire` n'écrase jamais un fichier.
 
 ### 11.4 Lecture
@@ -3103,9 +3104,9 @@ Quand on clique sur « Supprimer » dans l'écran du salarié :
 - **Sans instruction nouvelle** : le compilateur écrit le chargement et l'enregistrement avec les instructions existantes (`LIRE_CHAMP`, `ÉCRIRE_CHAMP`, `NOUVEAU`, `INITIALISER_CHAMP`, `CONSERVER`) ; le salarié de l'écran est un champ caché de sa classe. Le format des programmes compilés ne change pas.
 - En forme compacte : `_écran du_salarié « Salarié » _pour _un salarié` ; `_une remarque (texte) _facultatif _non_lié` ; `_bouton « Enregistrer » _enregistre_ferme` ; `_ouvrir du_salarié _pour _écran.salarié_choisi` ; `_enregistrer _écran.salarié`.
 
-## 23. Échéances *(3.50 : les phrases seulement ; rien ne se joue encore)*
+## 23. Échéances *(3.50 : les phrases ; 3.51 : le calendrier ; rien ne se joue encore)*
 
-Un programme agit quand quelqu'un clique ; une échéance le fera agir à une heure dite, sans personne. Ce chantier se livre par étapes. La 3.50 en pose la première : les phrases s'écrivent, s'analysent, se refusent, s'impriment et se compilent. **Aucune échéance ne s'exécute** : ni `grym lancer`, ni `grym servir`, ni `grym scenarios`, ni `grym exemples`, ni l'atelier ne jouent leur bloc, et un programme qui en a s'exécute exactement comme sans elles. Le calendrier (quelle est la prochaine occurrence), la mémoire de ce qui a été fait, le rattrapage et le processus qui veille viendront aux étapes suivantes.
+Un programme agit quand quelqu'un clique ; une échéance le fera agir à une heure dite, sans personne. Ce chantier se livre par étapes. La 3.50 en pose la première : les phrases s'écrivent, s'analysent, se refusent, s'impriment et se compilent. **Aucune échéance ne s'exécute** : ni `grym lancer`, ni `grym servir`, ni `grym scenarios`, ni `grym exemples`, ni l'atelier ne jouent leur bloc, et un programme qui en a s'exécute exactement comme sans elles. La 3.51 ajoute le calendrier (quelle est la dernière occurrence due, quelle est la prochaine) et `grym echeances`, qui le montre (§ 23.5). La mémoire de ce qui a été fait, le rattrapage et le processus qui veille viendront aux étapes suivantes.
 
 ```
 Chaque jour ouvrable à 7:00 :
@@ -3161,7 +3162,26 @@ Au premier niveau, suivies de `:` et d'un bloc indenté, comme un événement. L
 
 - Le compilateur fait de chaque échéance une action sans paramètre, sous un nom réservé qu'aucune source ne peut écrire (`\x01échéance` suivi de sa clé, la forme canonique en minuscules, l'heure sur deux chiffres : `chaque jour à 07:00`). Le programme ne l'appelle pas. Ses erreurs de compilation se voient donc, avec `grym verifier` aussi (§ 11.3), et un hôte pourra la jouer sans recompiler.
 - `grym-arbre` la montre ainsi : `(échéance «chaque jour à 07:00» (bloc …))`.
-- Pas encore : le calendrier et `grym echeances`, la table qui retient l'occurrence faite, le rattrapage unique au démarrage, l'échec écrit dans la base et montré à la prochaine ouverture, le veilleur (`grym veiller`), le dossier surveillé (`Quand un fichier arrive dans « … » :`), le geste de scénario `On est le 15.03.2027 à 6:00.`
+- Pas encore : la table qui retient l'occurrence faite, le rattrapage unique au démarrage, l'échec écrit dans la base et montré à la prochaine ouverture, le veilleur (`grym veiller`), le dossier surveillé (`Quand un fichier arrive dans « … » :`), le geste de scénario `On est le 15.03.2027 à 6:00.`
+
+### 23.5 Le calendrier *(3.51)*
+
+La 3.51 ajoute le calcul des occurrences, et la commande qui le montre. **Toujours rien ne se joue** : ni `grym lancer`, ni `grym servir`, ni l'atelier n'exécutent un bloc d'échéance, et `aujourd'hui`, `maintenant`, `la date prévue` gardent le sens du § 23.2.
+
+- **Dernière et prochaine.** Pour un moment donné, la dernière occurrence est la plus récente au plus tard à ce moment, la prochaine la première strictement après. À 7:07, `Toutes les 15 minutes` a sa dernière à 7:00 et sa prochaine à 7:15 ; à 7:15 pile, la dernière est 7:15.
+- **Les sortes.** `Chaque jour ouvrable` compte du lundi au vendredi, fériés compris (§ 14.6) : un samedi, la dernière est le vendredi, la prochaine le lundi. Les intervalles partent de minuit. `Le 31 de chaque mois` tombe le 30 avril, le 28 février, le 29 février 2028 : la règle du § 14.2 (le 31.01 + 1 mois donne le 28.02).
+- **L'heure locale.** Les occurrences se comptent à l'heure de l'ordinateur. Une heure qui n'existe pas (2:30 le 29.03.2026, quand 2:00 devient 3:00) se joue à la première minute qui existe ensuite, 3:00 ; plusieurs occurrences tombées dans l'heure absente (les quarts d'heure de 2:00 à 2:45) se jouent ensemble, une fois, avec celle de 3:00. Une heure qui existe deux fois (2:30 le 25.10.2026, quand 3:00 redevient 2:00) se joue au premier passage, une seule fois. L'occurrence garde son jour et son heure écrits (2:30), qui seront `la date prévue` et `l'heure prévue`.
+- **`grym echeances fichier.grym`** (ou `grym échéances`) analyse et compile le programme sans l'exécuter, comme `grym verifier` (§ 11.3), puis écrit une ligne d'en-tête et une ligne par échéance, dans l'ordre du programme :
+
+```
+« cabinet.grym » : 2 échéances, le 28.03.2026 à 12:00.
+Chaque jour à 2:30 : dernière le 28.03.2026 à 02:30, prochaine le 29.03.2026 à 02:30, jouée à 03:00 (cette heure n'existe pas ce jour-là).
+Toutes les 15 minutes : dernière le 28.03.2026 à 12:00, prochaine le 28.03.2026 à 12:15.
+```
+
+  Sans échéance : « « fichier.grym » n'a aucune échéance. » Une faute d'analyse ou de compilation sort comme pour `grym verifier`, et la commande échoue. Elle lit aussi un bytecode (`.grymb`) : les échéances s'y trouvent par le nom des actions que le compilateur en fait (§ 23.4), sans rien de nouveau dans son format.
+- **L'horloge faussée, pour les essais.** La variable d'environnement `GRYM_HORLOGE`, sous la forme `2027-03-15T06:59` (heure locale), donne à `grym echeances` le moment de départ, qui avance ensuite avec l'horloge ; une heure absente devient la première minute qui existe. Mal écrite : « GRYM_HORLOGE « demain » : une date et une heure locales, sous la forme « 2027-03-15T06:59 ». » Elle ne touche que le calendrier : `aujourd'hui` et `maintenant` du programme restent l'horloge.
+- **Pas encore** : jouer une occurrence, la retenir, la rattraper ; le reste de la liste du § 23.4.
 
 ## Journal des révisions
 
@@ -3417,3 +3437,4 @@ Au premier niveau, suivies de `:` et d'un bloc indenté, comme un événement. L
 | 3.48 | 2026-11-28 | § 13.10 : les tranches d'une liste, `les 3 premiers éléments des …`, `les 2 derniers éléments des …`, `les éléments 2 à 4 des …` ; `RANG` 3, 4, 5 ; forme compacte `_premiers`, `_derniers`, `_éléments`. Insérer ou retirer à un rang reste reporté |
 | 3.49 | 2026-11-28 | § 4.5 : dans `contient`, `commence par`, `finit par`, et dans `dont`, les ligatures `œ`, `æ`, `ß` comptent pour leurs deux lettres ; tri et égalité inchangés. § 11.3 : `grym verifier` |
 | 3.50 | 2026-11-28 | § 23 : les échéances, première étape : `Chaque jour à 7:00 :`, `Chaque jour ouvrable à …`, `Chaque lundi à …`, `Chaque heure :`, `Toutes les 2 heures :`, `Toutes les 15 minutes :`, `Le 1er de chaque mois à 6:00 :`, suivies d'un bloc qui voit les déclarations et la base, pas les variables du programme ; `la date prévue`, `l'heure prévue` ; leurs refus ; forme compacte `_chaque_jour`, `_chaque_jour_ouvrable`, `_chaque_semaine`, `_chaque_heure`, `_toutes_les … _minutes`, `_chaque_mois`, `_date_prévue`, `_heure_prévue` ; instruction `PREVUE`. Le bloc se compile en action jamais appelée : rien ne se joue encore. Aucun mot réservé ; aucun programme accepté jusque-là ne change de sens |
+| 3.51 | 2026-11-28 | § 23.5 : le calendrier des échéances, sans rien jouer : dernière occurrence due et prochaine pour chaque sorte, jours ouvrables du lundi au vendredi, intervalles partis de minuit, le 29, le 30 et le 31 ramenés au dernier jour d'un mois plus court (§ 14.2) ; heure locale : une heure absente se joue à la première minute qui existe, une heure double au premier passage, une fois. § 11.3 : `grym echeances fichier.grym`, qui les liste sans exécuter le programme ; `GRYM_HORLOGE` pour les essais. Aucun programme ne change de sens |

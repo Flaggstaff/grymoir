@@ -1,0 +1,82 @@
+/* GrymoiR : le calendrier des échéances (3.51, grammaire § 23)
+ *
+ * Du calcul pur : pour une échéance (sa sorte et ses paramètres, tels que l'analyseur les range dans P_ECHEANCE) et un
+ * instant, la DERNIÈRE occurrence due (au plus tard à cet instant) et la PROCHAINE (strictement après). Ni base, ni
+ * machine : rien ne se joue ici.
+ *
+ * Deux étages, nettement séparés :
+ * - l'heure murale (echeance_derniere_murale, echeance_prochaine_murale) : le jour et la minute tels qu'une horloge
+ *   murale les montre, sans fuseau ni changement d'heure ; du calcul sur des entiers, le même partout ;
+ * - l'horloge du système (echeance_derniere, echeance_prochaine) : un instant time_t, converti en heure locale par
+ *   localtime() seulement (ni mktime, ni localtime_r, absent sous Windows), selon la variable TZ ou le réglage du système.
+ *   Une heure locale qui n'existe pas (2:30 le jour du passage à l'heure d'été) se joue à la première minute qui existe
+ *   ensuite ; une heure qui existe deux fois (2:30 le jour du retour à l'heure d'hiver) se joue une fois, au premier
+ *   passage (conception du chantier, § 3.2).
+ *
+ * localtime() n'est pas sûre entre fils d'exécution : ce module s'appelle depuis un seul fil.
+ */
+#ifndef GRYM_ECHEANCES_H
+#define GRYM_ECHEANCES_H
+
+#include <time.h>
+
+/* Les sortes : les formes de P_ECHEANCE (src/arbre.h). */
+enum {
+    ECHEANCE_JOUR = 1,        /* « Chaque jour à 7:00 » : minute */
+    ECHEANCE_OUVRABLE = 2,    /* « Chaque jour ouvrable à 7:00 » : minute ; du lundi au vendredi, fériés non retirés */
+    ECHEANCE_SEMAINE = 3,     /* « Chaque lundi à 8:00 » : minute, valeur 1 lundi … 7 dimanche */
+    ECHEANCE_HEURE = 4,       /* « Chaque heure » */
+    ECHEANCE_MINUTES = 5,     /* « Toutes les 15 minutes » : valeur, qui divise 60 */
+    ECHEANCE_HEURES = 6,      /* « Toutes les 2 heures » : valeur, qui divise 24 */
+    ECHEANCE_MOIS = 7         /* « Le 31 de chaque mois à 6:00 » : minute, valeur 1 à 31 */
+};
+
+typedef struct {
+    int sorte;     /* ECHEANCE_… */
+    int minute;    /* la minute du jour (0 à 1439) ; −1 pour les sortes sans heure (4, 5, 6) : temps[0] de P_ECHEANCE */
+    int valeur;    /* le jour de la semaine, l'intervalle ou le jour du mois ; 0 sinon : temps[1] de P_ECHEANCE */
+} Echeance;
+
+/* Un moment en heure murale : le jour (jours depuis le 1er janvier 1970, comme src/date.h) et la minute du jour. */
+typedef struct {
+    long jour;
+    int minute;
+} Moment;
+
+/* 1 si les paramètres disent une échéance que l'analyseur accepte. */
+int echeance_valide(const Echeance *e);
+
+/* La clé (« chaque jour à 07:00 », celle que le compilateur met après « \x01échéance ») : 1 et *e ; 0 si ce n'est pas une
+ * clé d'échéance. La clé relue redonne exactement le même texte. */
+int echeance_lire_cle(const char *cle, Echeance *e);
+
+/* -1, 0, 1 selon que a est avant, égal ou après b. */
+int moment_comparer(Moment a, Moment b);
+
+/* En heure murale : la dernière occurrence au plus tard à t, la prochaine strictement après t. 1 et *r ; 0 si l'échéance
+ * n'est pas valide ou si le résultat sort du calendrier (années 1 à 9999). */
+int echeance_derniere_murale(const Echeance *e, Moment t, Moment *r);
+int echeance_prochaine_murale(const Echeance *e, Moment t, Moment *r);
+
+/* L'heure locale d'un instant (à la minute, les secondes tombent) : 1 et *m ; 0 si le système ne sait pas le dire. */
+int moment_local(time_t t, Moment *m);
+
+/* L'instant où se joue un moment local : le premier passage si l'heure existe deux fois ; la première minute qui existe
+ * ensuite si elle n'existe pas. 1 et *t ; 0 hors de ce que le système sait convertir. */
+int moment_instant(Moment m, time_t *t);
+
+/* Selon l'horloge du système : l'occurrence (en heure murale, celle que « la date prévue » et « l'heure prévue » diront)
+ * dont l'instant joué est au plus tard à t, ou le premier strictement après t ; *joue (si non NULL) : cet instant. Des
+ * occurrences qui tombent dans la même heure absente se jouent ensemble : la prochaine est la dernière d'entre elles. */
+int echeance_derniere(const Echeance *e, time_t t, Moment *occurrence, time_t *joue);
+int echeance_prochaine(const Echeance *e, time_t t, Moment *occurrence, time_t *joue);
+
+/* « 2027-03-15T06:59 » : un moment local ; 1 et *m, 0 si le texte n'a pas cette forme ou si la date n'existe pas. */
+int moment_lire(const char *texte, Moment *m);
+
+/* « Maintenant » pour les échéances : l'horloge du système ; ou, si la variable GRYM_HORLOGE est posée (pour les
+ * essais : « 2027-03-15T06:59 », heure locale), ce moment au premier appel, qui avance ensuite avec l'horloge. 1 et *t ;
+ * 0 et *erreur (à libérer) si GRYM_HORLOGE est mal écrite. */
+int echeances_maintenant(time_t *t, char **erreur);
+
+#endif

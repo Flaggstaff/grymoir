@@ -242,6 +242,7 @@ Puis augmenter `VERSION_FORMAT` dans `bytecode.c`, et décrire le changement dan
 | `test_base.c` | la base SQLite | voir le fichier |
 | `test_lsp.c` | l'aide à la saisie des éditeurs | messages JSON échangés |
 | `test_serveur.c` | le navigateur | pages HTML produites |
+| `test_echeances.c` | le calendrier des échéances (`src/echeances.c`, grammaire § 23.5) : dernière et prochaine occurrence, en heure murale puis sous `TZ=Europe/Zurich` aux changements d'heure (sauté, et dit, si la zone manque ou sous Windows) ; une propriété sur des milliers d'instants tirés à graine fixe | `murale(ligne, échéance, moment, "dernière", "prochaine")`, `systeme(…)` |
 | `test_atelier.cpp` | l'atelier | fenêtres sans écran |
 
 Pour une phrase nouvelle, au minimum : un essai d'arbre, un essai d'exécution, un essai de chaque message d'erreur, un essai d'impression dans les deux formes. Un essai qui échoue affiche sa ligne dans le fichier de test, la source, l'attendu et l'obtenu :

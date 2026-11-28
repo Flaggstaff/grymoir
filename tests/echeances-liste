@@ -1,0 +1,107 @@
+#!/bin/sh
+# « grym echeances fichier.grym » (3.51) : analyser et compiler un programme sans l'exécuter, puis lister chaque échéance
+# dans l'ordre du programme, avec sa phrase canonique, sa dernière occurrence due et sa prochaine (grammaire, § 23).
+# L'heure est faussée par GRYM_HORLOGE (heure locale) ; TZ=UTC0 rend les résultats indépendants du poste, sauf la partie
+# suisse, jouée sous TZ=Europe/Zurich si le système a cette zone (sinon : sautée, et dit). Ce script vérifie aussi que
+# rien ne s'exécute : ni affichage, ni base créée.
+racine=$(cd "$(dirname "$0")/.." && pwd)
+G="$racine/grym"
+d=$(mktemp -d); trap 'rm -rf "$d"' EXIT
+total=0; echecs=0
+essai() {   # essai "titre" code_attendu "fragment attendu dans la sortie" fichier [horloge] [fuseau]
+    total=$((total + 1))
+    sortie=$(cd "$d" && GRYM_HORLOGE="$5" TZ="${6:-UTC0}" "$G" echeances "$4" 2>&1); code=$?
+    if [ "$code" -ne "$2" ] || ! printf '%s' "$sortie" | grep -qF -- "$3"; then
+        echecs=$((echecs + 1)); echo "ÉCHEC : $1 (code $code, attendu $2) : $sortie"
+    fi
+}
+# Un samedi, 28.11.2026 à 10:07 : chaque sorte, dans un ordre qui n'est pas celui des sortes
+cat > "$d/toutes.grym" <<'FIN'
+Un rappel, conservé, a : un texte (texte).
+Afficher « bonjour ».
+Pour saluer :
+    Afficher « salut ».
+Toutes les 15 minutes :
+    Afficher 1.
+Chaque jour à 7:00 :
+    Saluer.
+Chaque jour ouvrable à 7:00 :
+    Afficher 3.
+Chaque lundi à 8:00 :
+    Afficher 4.
+Chaque heure :
+    Afficher 5.
+Toutes les 2 heures :
+    Afficher 6.
+Le 31 de chaque mois à 6:00 :
+    Afficher 7.
+Toutes les minutes :
+    Afficher 8.
+FIN
+h=2026-11-28T10:07
+essai "l'en-tête" 0 "« toutes.grym » : 8 échéances, le 28.11.2026 à 10:07." toutes.grym $h
+essai "toutes les 15 minutes" 0 "Toutes les 15 minutes : dernière le 28.11.2026 à 10:00, prochaine le 28.11.2026 à 10:15." toutes.grym $h
+essai "chaque jour" 0 "Chaque jour à 7:00 : dernière le 28.11.2026 à 07:00, prochaine le 29.11.2026 à 07:00." toutes.grym $h
+essai "chaque jour ouvrable, un samedi" 0 "Chaque jour ouvrable à 7:00 : dernière le 27.11.2026 à 07:00, prochaine le 30.11.2026 à 07:00." toutes.grym $h
+essai "chaque lundi" 0 "Chaque lundi à 8:00 : dernière le 23.11.2026 à 08:00, prochaine le 30.11.2026 à 08:00." toutes.grym $h
+essai "chaque heure" 0 "Chaque heure : dernière le 28.11.2026 à 10:00, prochaine le 28.11.2026 à 11:00." toutes.grym $h
+essai "toutes les 2 heures" 0 "Toutes les 2 heures : dernière le 28.11.2026 à 10:00, prochaine le 28.11.2026 à 12:00." toutes.grym $h
+essai "le 31, ramené au 30 novembre" 0 "Le 31 de chaque mois à 6:00 : dernière le 31.10.2026 à 06:00, prochaine le 30.11.2026 à 06:00." toutes.grym $h
+essai "toutes les minutes" 0 "Toutes les minutes : dernière le 28.11.2026 à 10:07, prochaine le 28.11.2026 à 10:08." toutes.grym $h
+total=$((total + 1))
+ordre=$(cd "$d" && GRYM_HORLOGE=$h TZ=UTC0 "$G" echeances toutes.grym 2>&1 | sed -n '2,$s/ :.*//p' | tr '\n' '|')
+if [ "$ordre" != "Toutes les 15 minutes|Chaque jour à 7:00|Chaque jour ouvrable à 7:00|Chaque lundi à 8:00|Chaque heure|Toutes les 2 heures|Le 31 de chaque mois à 6:00|Toutes les minutes|" ]; then
+    echecs=$((echecs + 1)); echo "ÉCHEC : l'ordre du programme : $ordre"
+fi
+total=$((total + 1))
+if (cd "$d" && GRYM_HORLOGE=$h "$G" echeances toutes.grym 2>&1) | grep -q "bonjour\|salut"; then echecs=$((echecs + 1)); echo "ÉCHEC : le programme s'est exécuté (il a affiché)"; fi
+total=$((total + 1))
+if [ -e "$d/toutes.grymd" ] || [ -e "$d/toutes.grymb" ]; then echecs=$((echecs + 1)); echo "ÉCHEC : un fichier a été écrit : $(ls "$d")"; fi
+# Fins de mois, année bissextile, changement d'année
+printf 'Le 31 de chaque mois à 6:00 :\n    Afficher 1.\nChaque jour à 23:30 :\n    Afficher 2.\n' > "$d/mois.grym"
+essai "le 31 en février 2028" 0 "Le 31 de chaque mois à 6:00 : dernière le 31.01.2028 à 06:00, prochaine le 29.02.2028 à 06:00." mois.grym 2028-02-15T12:00
+essai "le changement d'année" 0 "Chaque jour à 23:30 : dernière le 31.12.2026 à 23:30, prochaine le 01.01.2027 à 23:30." mois.grym 2026-12-31T23:45
+essai "une seule échéance" 0 "« mois.grym » : 2 échéances, le 31.12.2026 à 23:45." mois.grym 2026-12-31T23:45
+printf 'Chaque heure :\n    Afficher 1.\n' > "$d/une.grym"
+essai "au singulier" 0 "« une.grym » : 1 échéance, le 01.01.2027 à 00:00." une.grym 2027-01-01T00:00
+essai "minuit pile" 0 "Chaque heure : dernière le 01.01.2027 à 00:00, prochaine le 01.01.2027 à 01:00." une.grym 2027-01-01T00:00
+# Sans échéance, une phrase
+printf 'Afficher « rien ».\n' > "$d/sans.grym"
+essai "un programme sans échéance le dit" 0 "« sans.grym » n'a aucune échéance." sans.grym $h
+total=$((total + 1))
+if [ "$(cd "$d" && GRYM_HORLOGE=$h "$G" echeances sans.grym 2>&1 | wc -l | tr -d ' ')" != "1" ]; then echecs=$((echecs + 1)); echo "ÉCHEC : sans échéance, plus d'une ligne"; fi
+# Les fautes
+printf 'Chaque jour à 7:00 :\n    Afficher total.\n' > "$d/faute.grym"
+essai "une faute d'analyse, avec sa ligne" 1 "faute.grym:2:14 : erreur : « total » inconnu." faute.grym $h
+essai "un fichier absent" 1 "Impossible d'ouvrir « absent.grym »." absent.grym $h
+essai "GRYM_HORLOGE mal écrite" 1 "GRYM_HORLOGE « demain »" mois.grym demain
+essai "GRYM_HORLOGE : la forme juste" 1 "2027-03-15T06:59" mois.grym "2027-02-30T06:00"
+# Sans GRYM_HORLOGE : l'horloge du système
+total=$((total + 1))
+if ! (cd "$d" && env -u GRYM_HORLOGE "$G" echeances mois.grym 2>&1) | grep -q "^« mois.grym » : 2 échéances, le "; then
+    echecs=$((echecs + 1)); echo "ÉCHEC : sans GRYM_HORLOGE"
+fi
+# La forme compacte et le bytecode
+printf '_chaque_jour_ouvrable 18:30\n    _afficher 1\n_fin\n' > "$d/compacte.grymc"
+essai "la forme compacte" 0 "Chaque jour ouvrable à 18:30 : dernière le 27.11.2026 à 18:30, prochaine le 30.11.2026 à 18:30." compacte.grymc $h
+printf 'Chaque jour ouvrable à 18:30 :\n    Afficher 1.\n' > "$d/compile.grym"
+(cd "$d" && "$G" compiler compile.grym > /dev/null 2>&1)
+essai "un bytecode compilé : les échéances se lisent dans le nom de leurs blocs" 0 "Chaque jour ouvrable à 18:30 : dernière le 27.11.2026 à 18:30" compile.grymb $h
+# « grym lancer » ne joue toujours aucune échéance
+total=$((total + 1))
+if [ "$(cd "$d" && "$G" lancer sans.grym 2>&1)" != "rien" ] || [ "$(cd "$d" && "$G" lancer mois.grym 2>&1)" != "" ]; then
+    echecs=$((echecs + 1)); echo "ÉCHEC : « grym lancer » a joué une échéance"
+fi
+# Les changements d'heure en Suisse : le 29.03.2026, 2:00 devient 3:00 ; le 25.10.2026, 3:00 redevient 2:00
+if [ -e /usr/share/zoneinfo/Europe/Zurich ]; then
+    printf 'Chaque jour à 2:30 :\n    Afficher 1.\nToutes les 15 minutes :\n    Afficher 2.\n' > "$d/ete.grym"
+    z=Europe/Zurich
+    essai "2:30 n'existe pas le 29.03.2026 : jouée à 3:00" 0 "Chaque jour à 2:30 : dernière le 28.03.2026 à 02:30, prochaine le 29.03.2026 à 02:30, jouée à 03:00 (cette heure n'existe pas ce jour-là)." ete.grym 2026-03-28T12:00 $z
+    essai "les quarts d'heure absents se jouent avec 3:00" 0 "Toutes les 15 minutes : dernière le 29.03.2026 à 01:45, prochaine le 29.03.2026 à 03:00." ete.grym 2026-03-29T01:50 $z
+    essai "GRYM_HORLOGE dans l'heure absente : 3:00" 0 "« ete.grym » : 2 échéances, le 29.03.2026 à 03:00." ete.grym 2026-03-29T02:30 $z
+    essai "le 25.10.2026, 2:30 au premier passage" 0 "Chaque jour à 2:30 : dernière le 25.10.2026 à 02:30, prochaine le 26.10.2026 à 02:30." ete.grym 2026-10-25T02:40 $z
+else
+    echo "echeances-liste : la zone Europe/Zurich manque (/usr/share/zoneinfo) : les changements d'heure sont sautés"
+fi
+echo "$((total - echecs))/$total tests réussis"
+[ "$echecs" -eq 0 ]
