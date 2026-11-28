@@ -31,4 +31,27 @@ char *chemin_lire(const char *chemin, size_t *taille);
 /* Vrai si le fichier existe et s'ouvre en lecture. */
 int chemin_existe(const char *chemin);
 
+/* Ce qu'on sait d'un fichier sans l'ouvrir (le dossier surveillé, 3.54) : sa sorte, sa taille en octets, sa date de
+ * modification en secondes depuis le 1er janvier 1970 (UTC), et s'il est caché pour le système (Windows : l'attribut
+ * caché ou système ; ailleurs, jamais : c'est le nom qui le dit). */
+enum { ENTREE_AUTRE = 0, ENTREE_FICHIER = 1, ENTREE_DOSSIER = 2, ENTREE_LIEN = 3 };
+typedef struct {
+    char *nom;            /* en UTF-8, sans le dossier */
+    int sorte;            /* ENTREE_… : un lien n'est jamais suivi */
+    long long taille;
+    long long modifie;
+    int cache;
+} EntreeDossier;
+
+/* Les entrées d'un dossier (ni « . » ni « .. »), dans l'ordre du système : 1, *liste (à libérer par
+ * grym_liberer_dossier) et *n ; 0 si le dossier ne s'ouvre pas (absent, illisible, ou ce n'est pas un dossier). POSIX :
+ * opendir et lstat ; Windows : FindFirstFileW, les noms en UTF-8. Ne descend pas dans les sous-dossiers ; ne touche à
+ * rien. */
+int grym_lister_dossier(const char *dossier, EntreeDossier **liste, size_t *n);
+void grym_liberer_dossier(EntreeDossier *liste, size_t n);
+
+/* La sorte, la taille et la date de modification d'un fichier (comme une entrée de grym_lister_dossier, son nom en
+ * moins) : 1 et *e ; 0 s'il n'existe pas. */
+int grym_etat_fichier(const char *chemin, EntreeDossier *e);
+
 #endif

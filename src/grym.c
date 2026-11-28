@@ -397,6 +397,25 @@ static int echeances(const char *chemin) {
             printf("« %s » : une sorte d'échéance que cette version ne sait pas compter.\n", bloc->nom + sizeof PREFIXE - 1);
             continue;
         }
+        if (e.sorte == ECHEANCE_ARRIVEE) {   /* un dossier surveillé (3.54) : pas de calendrier, le dossier et s'il existe */
+            char *dossier = echeance_dossier_de_cle(bloc->nom + sizeof PREFIXE - 1);
+            const char *barre = strrchr(chemin, '/');
+            char *reel = dossier[0] == '~' && dossier[1] == '/' ? grym_chemin_utilisateur(dossier)
+                       : dossier[0] == '/' || dossier[0] == '\\' || (dossier[0] && dossier[1] == ':') || !barre ? grym_dupliquer(dossier)
+                       : grym_formater("%.*s/%s", (int)(barre - chemin), chemin, dossier);
+            EntreeDossier *l = NULL;
+            size_t nl = 0;
+            const int existe = grym_lister_dossier(reel, &l, &nl);
+            grym_liberer_dossier(l, nl);
+            const char *manque = machine_echeance_manque(console, b, k);
+            printf("Quand un fichier arrive dans « %s » : surveille le dossier « %s »%s.", dossier, reel,
+                   existe ? "" : ", qui n'existe pas encore");
+            if (manque) printf(" Elle attend l'application : %s.", manque);
+            putchar('\n');
+            free(reel);
+            free(dossier);
+            continue;
+        }
         Moment od, op, lp;
         time_t jp;
         if (echeance_derniere(&e, t, &od, NULL)) ecrire_moment(od, derniere, sizeof derniere);

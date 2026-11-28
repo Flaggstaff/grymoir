@@ -175,6 +175,26 @@ int base_echecs_a_montrer(Base *b, char ****lignes, size_t *n, char **erreur);
  * une écriture des entités (les règles ne se revérifient pas pour lui). */
 int base_echecs_montres(Base *b, long jusqua, char **erreur);
 
+/* Le dossier surveillé (3.54, grammaire § 23.8). Une table interne de plus, née au premier besoin dans la transaction en
+ * cours, comme les deux autres :
+ *   grym_arrivee (cle TEXT NOT NULL, nom TEXT NOT NULL, taille INTEGER NOT NULL, modifie TEXT NOT NULL, moment TEXT NOT
+ *     NULL, issue TEXT NOT NULL, PRIMARY KEY (cle, nom, taille, modifie)) : chaque fichier qu'un dossier surveillé (la
+ *     clé de son échéance) a vu, identifié par son nom, sa taille et sa date de modification (« 2027-03-15T06:00:12Z »,
+ *     UTC) ; quand la base l'a noté (moment, UTC) ; et comment : « traité », « échoué », « connu » (présent à la
+ *     naissance de l'échéance, jamais traité). Un fichier noté ne se traite plus.
+ * Un échec d'arrivée s'écrit dans grym_echec, son nom de fichier dans la colonne prevue. */
+/* Le fichier est-il déjà noté ? *connu ; sans rien créer. */
+int base_arrivee_connue(Base *b, const char *cle, const char *nom, long long taille, const char *modifie, int *connu,
+                        char **erreur);
+/* Dans la transaction en cours : le fichier noté, s'il ne l'était pas déjà (*note = 1) ; sinon rien (*note = 0). La
+ * marque part ou s'annule avec ce que l'arrivée écrit ensuite. */
+int base_arrivee_noter(Base *b, const char *cle, const char *nom, long long taille, const char *modifie, const char *issue,
+                       int *note, char **erreur);
+/* Dans la transaction en cours (la seconde, après l'annulation de celle de l'arrivée) : seulement si le fichier n'est pas
+ * déjà noté (un autre exécutant l'a traité entre-temps), il est noté « échoué » et l'échec s'écrit (*ecrit = 1). */
+int base_arrivee_echec(Base *b, const char *cle, const char *nom, long long taille, const char *modifie, const char *motif,
+                       const char *sorte, const char *fichier, long ligne, int *ecrit, char **erreur);
+
 /* Le veilleur (3.53, grammaire § 23.7). base_occupee : la dernière base_commencer a échoué parce qu'un autre programme
  * tenait la base (SQLITE_BUSY), ce qui se réessaie plus tard. base_annoncer_echeance, base_retirer_annonce : pendant
  * qu'une échéance tient la base (sa transaction), le fichier « base.grymd-echeance » le dit ; un autre programme qui trouve

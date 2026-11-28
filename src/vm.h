@@ -95,6 +95,24 @@ size_t machine_gestes_restants(const Machine *m, char **texte);
  * *diag dit pourquoi, l'occurrence reste à jouer. */
 int machine_executer_echeance(Machine *m, Module *module, const char *cle, const char *occurrence, Chaine *sortie,
                               Diagnostic *diag);
+/* Le dossier surveillé (3.54, grammaire § 23.8) : joue UNE arrivée, celle du fichier `chemin` (son nom, sa taille et sa
+ * date de modification, « 2027-03-15T06:00:12Z », tels que le veilleur les a vus : ce qui l'identifie), pour l'échéance
+ * `cle` (« quand un fichier arrive dans « à traiter » »), avec un module compilé par compilateur_mode_echeance(cle) :
+ * comme une occurrence, les déclarations, l'état de départ, puis le bloc, dans une transaction ouverte en écriture dès le
+ * début, où la marque « ce fichier est traité » se prend d'abord (grym_arrivee). Rend 1 traité ; 0 rien (la base le
+ * connaissait déjà) ; −1 échoué : tout est annulé, puis une seconde transaction écrit l'échec et note le fichier échoué
+ * (il ne sera pas repris) ; −2 pas commencé (la base occupée, une migration refusée) : rien n'est écrit. Le fichier n'est
+ * jamais touché : ni déplacé, ni renommé, ni effacé. */
+int machine_executer_arrivee(Machine *m, Module *module, const char *cle, const char *chemin, const char *nom,
+                             long long taille, const char *modifie, Chaine *sortie, Diagnostic *diag);
+/* Le tour d'un dossier surveillé (3.54), avant de jouer : dans une transaction, la naissance de l'échéance (la base ne la
+ * connaît pas : chaque fichier listé est noté « connu », sans être traité, et l'échéance « née » au moment `maintenant`)
+ * ou, pour chacun des n fichiers listés (son nom, sa taille, sa date de modification), s'il est déjà noté : connus[k].
+ * Rend ECHEANCE_NAISSANCE, ECHEANCE_RIEN, −2 la base occupée par un autre programme, −1 et *erreur (à libérer). La marque
+ * prise en jouant (machine_executer_arrivee) reste seule juge : ceci n'évite que des exécutions inutiles. */
+int machine_arrivees_connues(Machine *m, const Module *module, const char *cle, time_t maintenant, size_t n,
+                             const char *const *noms, const long long *tailles, const char *const *modifies,
+                             unsigned char *connus, char **erreur);
 /* Ce qu'il y a à jouer à l'instant `maintenant` pour cette échéance (le rattrapage, echeance_a_jouer) : 1 et *occurrence,
  * la dernière due, une seule ; 0 rien (une échéance neuve, ou une marque faussée dans l'avenir, note sa dernière
  * occurrence passée comme faite, sans la jouer) ; −1 et *erreur (à libérer). */

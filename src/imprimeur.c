@@ -163,7 +163,7 @@ static Article article_du_champ(const Impression *im, const Noeud *n) {
     if (n->article != ART_AUCUN || im->compact || !n->article_a_deviner) return n->article;
     /* les propriétés du langage (§ 4.5, § 14, § 15) : leur genre ne vient d'aucune déclaration (2.33) */
     static const char *const FEMININES[] = { "longueur", "taille", "partie entière", "année", "valeur absolue", "heure", "durée" };
-    static const char *const MASCULINES[] = { "jour", "mois", "format", "nom", "nombre de jours", "nombre de mois" };
+    static const char *const MASCULINES[] = { "jour", "mois", "format", "nom", "nombre de jours", "nombre de mois", "nom de fichier" };
     for (size_t k = 0; k < sizeof FEMININES / sizeof *FEMININES; k++)
         if (strcmp(n->texte, FEMININES[k]) == 0 && genre_de_nom(im, n->texte) == G_LIBRE) return voyelle(n->texte) ? ART_L : ART_LA;
     for (size_t k = 0; k < sizeof MASCULINES / sizeof *MASCULINES; k++)
@@ -309,7 +309,7 @@ static void preposition(Impression *im, const char *prep, const Noeud *x) {
     if (!im->compact && x->type == N_GROUPE && x->nb_enfants == 1 && !(im->garder_groupe && finit_par_dont(x->enfants[0]))
         && (x->enfants[0]->type == N_CHERCHER || x->enfants[0]->type == N_AUJOURDHUI || x->enfants[0]->type == N_MAINTENANT
             || x->enfants[0]->type == N_NOMBRE || x->enfants[0]->type == N_TEXTE || x->enfants[0]->type == N_CONNECTE
-            || x->enfants[0]->type == N_POSTES))
+            || x->enfants[0]->type == N_POSTES || (x->enfants[0]->type == N_PREVUE && x->enfants[0]->forme == 2)))
         x = x->enfants[0];   /* « de 2,5 », « d'aujourd'hui » : un atome n'a pas besoin de ses parenthèses compactes */
     if (x->type == N_FICHIER && !im->compact) {   /* « du fichier « a.jpg » » */
         aj(im, a ? "au fichier " : "du fichier ");
@@ -973,6 +973,7 @@ static void expression(Impression *im, const Noeud *n) {
         aj(im, im->compact ? "_plusieurs_postes" : "le service à plusieurs postes");
         return;
     case N_PREVUE:   /* « la date prévue », « l'heure prévue » ; « _date_prévue », « _heure_prévue » (3.50) */
+        if (n->forme == 2) { aj(im, im->compact ? "_fichier_arrivé" : "le fichier arrivé"); return; }   /* 3.54 */
         aj(im, im->compact ? (n->forme ? "_heure_prévue" : "_date_prévue") : n->forme ? "l'heure prévue" : "la date prévue");
         return;
     case N_CONNECTE:   /* 3.17 */
@@ -2619,7 +2620,11 @@ static void phrase(Impression *im, const Noeud *n, int niveau) {
         aj(im, c ? "\n" : ".\n");
         return;
     case P_ECHEANCE: {   /* « Chaque jour à 7:00 : » et son bloc ; « _chaque_jour 7:00 » … « _fin » (3.50, § 23) */
-        if (c) {
+        if (n->forme == 8) {   /* « Quand un fichier arrive dans « à traiter » : » ; « _quand_arrive « à traiter » » (3.54) */
+            aj(im, c ? "_quand_arrive " : "Quand un fichier arrive dans ");
+            ecrire_texte(im, n->texte3 ? n->texte3 : "");
+            aj(im, c ? "\n" : " :\n");
+        } else if (c) {
             char h[16];
             snprintf(h, sizeof h, "%d:%02d", n->temps[0] / 60, n->temps[0] % 60);
             char *x = n->forme == 1 ? grym_formater("_chaque_jour %s", h)
@@ -2697,6 +2702,14 @@ static void phrase(Impression *im, const Noeud *n, int niveau) {
                 expression(im, x);
                 if (!c && !seule) aj(im, ")");
             }
+            aj(im, c ? "\n" : ".\n");
+            return;
+        }
+        if (n->forme == 14) {   /* « On dépose le fichier « f » dans « d ». » ; « _on_dépose « f » _dans « d » » (3.54) */
+            aj(im, c ? "_on_dépose " : "On dépose le fichier ");
+            ecrire_texte(im, n->texte ? n->texte : "");
+            aj(im, c ? " _dans " : " dans ");
+            ecrire_texte(im, n->texte3 ? n->texte3 : "");
             aj(im, c ? "\n" : ".\n");
             return;
         }

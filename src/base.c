@@ -1109,7 +1109,7 @@ void base_retirer_annonce(const char *fichier) {
 
 /* L'échéance annoncée sur cette base : 1, sa clé et son occurrence (« 2027-03-15T07:00 ») et son début ; 0 sans annonce
  * lisible et récente. */
-static int annonce_lire(const char *fichier, char cle[256], char occurrence[32], time_t *debut) {
+static int annonce_lire(const char *fichier, char cle[256], char occurrence[512], time_t *debut) {
     if (!fichier) return 0;
     char *chemin = chemin_annonce(fichier);
     FILE *f = grym_fopen(chemin, "rb");
@@ -1117,7 +1117,7 @@ static int annonce_lire(const char *fichier, char cle[256], char occurrence[32],
     if (!f) return 0;
     char t[64] = "";
     long long d = 0;
-    const int lu = fgets(cle, 256, f) && fgets(occurrence, 32, f) && fgets(t, sizeof t, f) && sscanf(t, "%lld", &d) == 1;
+    const int lu = fgets(cle, 256, f) && fgets(occurrence, 512, f) && fgets(t, sizeof t, f) && sscanf(t, "%lld", &d) == 1;
     fclose(f);
     if (!lu) return 0;
     cle[strcspn(cle, "\r\n")] = 0;
@@ -1143,7 +1143,7 @@ int base_commencer(Base *b, char **erreur) {
     /* IMMEDIATE : la base est réservée en écriture dès le début de l'exécution (§ 16.6). */
     const time_t depart = time(NULL);
     int rc = sqlite3_exec(b->db, "BEGIN IMMEDIATE;", NULL, NULL, NULL);
-    char cle[256], occurrence[32];
+    char cle[256], occurrence[512];
     time_t debut = 0;
     int annoncee = 0;
     if (rc == SQLITE_BUSY && annonce_lire(b->fichier, cle, occurrence, &debut)) {
@@ -1158,7 +1158,12 @@ int base_commencer(Base *b, char **erreur) {
     }
     b->occupee = rc == SQLITE_BUSY;
     if (rc == SQLITE_BUSY) {
-        if (annoncee) {
+        char *dossier = annoncee ? echeance_dossier_de_cle(cle) : NULL;
+        if (dossier) {   /* une arrivée (3.54) : son occurrence est le nom du fichier */
+            *erreur = grym_formater("La base « %s » est occupée par une échéance en cours (l'arrivée de « %s » dans « %s », depuis "
+                                    "%.0f s) : réessaie dans un instant.", b->chemin, occurrence, dossier, difftime(time(NULL), debut));
+            free(dossier);
+        } else if (annoncee) {
             char *phrase = echeance_phrase_de_cle(cle);
             Moment m;
             char *quand = moment_lire(occurrence, &m) ? moment_en_clair(m) : grym_dupliquer(occurrence);
@@ -4151,16 +4156,13 @@ int base_echeance_noter(Base *b, const char *cle, const char *occurrence, const 
     return tables_echeances(b, 0, erreur) && ecrire_marque(b, cle, occurrence, NULL, issue, 0, NULL, erreur);
 }
 
-int base_echeance_echec(Base *b, const char *cle, const char *occurrence, const char *motif, const char *sorte,
-                        const char *fichier, long ligne, const char *poste, int *ecrit, char **erreur) {
-    *ecrit = 0;
-    if (!tables_echeances(b, 1, erreur) || !ecrire_marque(b, cle, occurrence, poste, "échouée", 1, ecrit, erreur)) return 0;
-    if (!*ecrit) return 1;   /* un autre exécutant l'a faite entre-temps : pas d'échec à dire */
+/* Une ligne de grym_echec, dans la transaction en cours (la table existe). */
+static int inserer_echec(Base *b, const char *cle, const char *occurrence, const char *motif, const char *sorte,
+                         const char *fichier, long ligne, char **erreur) {
     sqlite3_stmt *st = NULL;
     if (preparer(b, "INSERT INTO grym_echec (moment, cle, prevue, motif, sorte, fichier, ligne) "
                     "VALUES (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), ?, ?, ?, ?, ?, ?)", &st) != SQLITE_OK) {
         rendre(b, st);
-        *ecrit = 0;
         return erreur_sql(b, erreur);
     }
     const char *t[5] = { cle, occurrence, motif, sorte, fichier };
@@ -4172,7 +4174,76 @@ int base_echeance_echec(Base *b, const char *cle, const char *occurrence, const 
     else sqlite3_bind_null(st, 6);
     const int rc = sqlite3_step(st);
     rendre(b, st);
-    if (rc != SQLITE_DONE) { *ecrit = 0; return erreur_sql(b, erreur); }
+    if (rc != SQLITE_DONE) return erreur_sql(b, erreur);
+    return 1;
+}
+
+int base_echeance_echec(Base *b, const char *cle, const char *occurrence, const char *motif, const char *sorte,
+                        const char *fichier, long ligne, const char *poste, int *ecrit, char **erreur) {
+    *ecrit = 0;
+    if (!tables_echeances(b, 1, erreur) || !ecrire_marque(b, cle, occurrence, poste, "échouée", 1, ecrit, erreur)) return 0;
+    if (!*ecrit) return 1;   /* un autre exécutant l'a faite entre-temps : pas d'échec à dire */
+    if (!inserer_echec(b, cle, occurrence, motif, sorte, fichier, ligne, erreur)) { *ecrit = 0; return 0; }
+    return 1;
+}
+
+/* ---- Le dossier surveillé (3.54) ---- */
+
+int base_arrivee_connue(Base *b, const char *cle, const char *nom, long long taille, const char *modifie, int *connu,
+                        char **erreur) {
+    *connu = 0;
+    if (!table_existe(b, "grym_arrivee")) return 1;
+    sqlite3_stmt *st = NULL;
+    if (preparer(b, "SELECT count(*) FROM grym_arrivee WHERE cle = ? AND nom = ? AND taille = ? AND modifie = ?", &st) != SQLITE_OK) {
+        rendre(b, st);
+        return erreur_sql(b, erreur);
+    }
+    sqlite3_bind_text(st, 1, cle, -1, SQLITE_TRANSIENT);
+    sqlite3_bind_text(st, 2, nom, -1, SQLITE_TRANSIENT);
+    sqlite3_bind_int64(st, 3, (sqlite3_int64)taille);
+    sqlite3_bind_text(st, 4, modifie, -1, SQLITE_TRANSIENT);
+    const int rc = sqlite3_step(st);
+    if (rc == SQLITE_ROW) *connu = sqlite3_column_int(st, 0) > 0;
+    rendre(b, st);
+    if (rc != SQLITE_ROW) return erreur_sql(b, erreur);
+    return 1;
+}
+
+int base_arrivee_noter(Base *b, const char *cle, const char *nom, long long taille, const char *modifie, const char *issue,
+                       int *note, char **erreur) {
+    *note = 0;
+    if (!b->transaction) {
+        *erreur = grym_formater("Base « %s » : une arrivée s'écrit dans une transaction.", b->chemin);
+        return 0;
+    }
+    if (!executer(b, "CREATE TABLE IF NOT EXISTS grym_arrivee (cle TEXT NOT NULL, nom TEXT NOT NULL, taille INTEGER NOT NULL, "
+                     "modifie TEXT NOT NULL, moment TEXT NOT NULL, issue TEXT NOT NULL, PRIMARY KEY (cle, nom, taille, modifie));",
+                  erreur))
+        return 0;
+    sqlite3_stmt *st = NULL;
+    if (preparer(b, "INSERT INTO grym_arrivee (cle, nom, taille, modifie, moment, issue) "
+                    "VALUES (?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), ?) ON CONFLICT DO NOTHING", &st) != SQLITE_OK) {
+        rendre(b, st);
+        return erreur_sql(b, erreur);
+    }
+    sqlite3_bind_text(st, 1, cle, -1, SQLITE_TRANSIENT);
+    sqlite3_bind_text(st, 2, nom, -1, SQLITE_TRANSIENT);
+    sqlite3_bind_int64(st, 3, (sqlite3_int64)taille);
+    sqlite3_bind_text(st, 4, modifie, -1, SQLITE_TRANSIENT);
+    sqlite3_bind_text(st, 5, issue, -1, SQLITE_TRANSIENT);
+    const int rc = sqlite3_step(st);
+    rendre(b, st);
+    if (rc != SQLITE_DONE) return erreur_sql(b, erreur);
+    *note = sqlite3_changes(b->db) > 0;
+    return 1;
+}
+
+int base_arrivee_echec(Base *b, const char *cle, const char *nom, long long taille, const char *modifie, const char *motif,
+                       const char *sorte, const char *fichier, long ligne, int *ecrit, char **erreur) {
+    *ecrit = 0;
+    if (!tables_echeances(b, 1, erreur) || !base_arrivee_noter(b, cle, nom, taille, modifie, "échoué", ecrit, erreur)) return 0;
+    if (!*ecrit) return 1;   /* un autre exécutant l'a traité entre-temps : pas d'échec à dire */
+    if (!inserer_echec(b, cle, nom, motif, sorte, fichier, ligne, erreur)) { *ecrit = 0; return 0; }
     return 1;
 }
 

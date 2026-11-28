@@ -473,7 +473,8 @@ static void expression(Compilation *c, const Noeud *n) {
         emettre(c, I_POSTES, 0, n->ligne, n->colonne);
         return;
     case N_PREVUE:   /* « la date prévue », « l'heure prévue » (3.50) : l'occurrence de l'échéance jouée */
-        emettre(c, I_PREVUE, n->forme, n->ligne, n->colonne);
+        if (n->forme == 2) emettre(c, I_ARRIVE, 0, n->ligne, n->colonne);   /* « le fichier arrivé » (3.54) */
+        else emettre(c, I_PREVUE, n->forme, n->ligne, n->colonne);
         return;
     case N_CONNECTE:   /* 3.17 */
         emettre(c, I_CONNECTE, 0, n->ligne, n->colonne);
@@ -1342,6 +1343,54 @@ static void geste_du_temps(Compilation *c, const Noeud *ph) {
     emettre(c, I_ECHEANCE, 4, l, co);
 }
 
+/* « On dépose le fichier « f » dans « d ». » (3.54, § 23.8) : GESTE « 15␟ligne␟v␟clé␟f » lit le fichier et prépare son
+ * arrivée (« v » si « On voit l'échec » suit), puis, comme une occurrence :
+ *     ESSAYER → ratée ; ÉCHÉANCE 5 ; SAUTER_SI_FAUX → après ; APPELER l'échéance ; après : les règles ; FIN_ESSAI ;
+ *     SAUTER → fin ; ratée : ÉCHÉANCE 3 ; fin : ÉCHÉANCE 6.
+ * Le dossier doit être celui d'une échéance du programme. */
+static void geste_depot(Compilation *c, const Noeud *ph) {
+    const Noeud **liste = NULL;
+    size_t nb = 0;
+    echeances_de(c->programme->phrases, c->programme->nb, &liste, &nb);
+    const Noeud *e = NULL;
+    for (size_t q = 0; q < nb && !e; q++)
+        if (liste[q]->forme == 8 && liste[q]->texte3 && ph->texte3 && strcmp(liste[q]->texte3, ph->texte3) == 0) e = liste[q];
+    free(liste);
+    const int l = ph->ligne, co = ph->colonne;
+    if (!e) {
+        if (c->echec) return;
+        c->echec = 1;
+        c->diag->message = grym_formater("Aucune échéance ne surveille « %s » : « Quand un fichier arrive dans « %s » : ».",
+                                         ph->texte3 ? ph->texte3 : "", ph->texte3 ? ph->texte3 : "");
+        c->diag->ligne = l;
+        c->diag->colonne = co;
+        c->diag->fichier = c->fichier ? grym_dupliquer(c->fichier) : NULL;
+        return;
+    }
+    const int suivi = phrase_suivante && phrase_suivante->type == P_GESTE && phrase_suivante->forme == 13;
+    char *d = grym_formater("15\x1f%d\x1f%s\x1f%s\x1f%s", l, suivi ? "v" : "", e->texte, ph->texte ? ph->texte : "");
+    long k = bloc_constante(c->b, C_TEXTE, d);
+    free(d);
+    if (k < 0) { trop_grand(c, ph); return; }
+    emettre(c, I_GESTE, k, l, co);
+    size_t vers_ratee = bloc_emettre_saut(c->b, I_ESSAYER, l, co);
+    emettre(c, I_ECHEANCE, 5, l, co);
+    size_t vers_apres = bloc_emettre_saut(c->b, I_SAUTER_SI_FAUX, l, co);
+    char *nom = grym_formater("\x01échéance %s", e->texte);
+    long kn = bloc_nom(c->b, nom);
+    free(nom);
+    if (kn < 0) { trop_grand(c, ph); return; }
+    bloc_emettre_appel(c->b, (uint16_t)kn, 0, 0, l, co);
+    bloc_corriger_saut(c->b, vers_apres, c->b->taille_code);
+    verifier_regles(c, l, co);   /* dans l'essai : une règle violée n'annule que cette arrivée (§ 16.14) */
+    emettre(c, I_FIN_ESSAI, 0, l, co);
+    size_t vers_fin = bloc_emettre_saut(c->b, I_SAUTER, l, co);
+    bloc_corriger_saut(c->b, vers_ratee, c->b->taille_code);
+    emettre(c, I_ECHEANCE, 3, l, co);
+    bloc_corriger_saut(c->b, vers_fin, c->b->taille_code);
+    emettre(c, I_ECHEANCE, 6, l, co);
+}
+
 static void phrase(Compilation *c, const Noeud *ph) {
     switch (ph->type) {
     case P_CONTRAT:   /* une version abstraite : sans code ; l'analyse a vérifié les versions concrètes (§ 13.7 bis) */
@@ -1435,6 +1484,10 @@ static void phrase(Compilation *c, const Noeud *ph) {
     case P_SCENARIO:   /* § 9.7 : ne se compile qu'en mode scénario, à part (voir compiler) */
         return;
     case P_GESTE: {   /* [la valeur,] puis GESTE « forme␟ligne␟écran␟élément » (3.08) */
+        if (ph->forme == 14) {   /* « On dépose le fichier … » (3.54) */
+            geste_depot(c, ph);
+            return;
+        }
         if ((ph->forme == 10 && ph->nb_enfants == 2) || ph->forme == 11 || ph->forme == 12 || ph->forme == 13) {
             geste_du_temps(c, ph);   /* 3.52 */
             return;

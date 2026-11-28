@@ -118,6 +118,7 @@ test: grym grym-arbre test_lexeur test_analyseur test_machine test_imprimeur tes
 	sh tests/echeances-liste
 	sh tests/echeances-jouees
 	sh tests/veilleur
+	sh tests/dossier-surveille
 	sh tests/ecran-objet
 	sh tests/avertissements-types
 	sh tests/recherche-par-cle

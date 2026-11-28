@@ -48,7 +48,9 @@
 #include <unistd.h>
 #endif
 
-enum { SOMMEIL_MAX = 30, RELAIS = 5, PREMIER_ESSAI = 5, UNE_HEURE = 3600, EN_RETARD = 5 };
+enum { SOMMEIL_MAX = 30, RELAIS = 5, PREMIER_ESSAI = 5, UNE_HEURE = 3600, EN_RETARD = 5,
+       CADENCE_DOSSIER = 5,   /* un dossier surveillé se regarde toutes les 5 s au plus (3.54) */
+       STABILITE = 5 };       /* un fichier dont la taille et la date n'ont pas bougé depuis 5 s est entier (3.54) */
 
 static const char PREFIXE[] = "\x01" "échéance ";
 
@@ -184,6 +186,14 @@ static void duree_en_clair(double s, char texte[32]) {
 /* Le programme, compilé une fois par échéance                      */
 /* ---------------------------------------------------------------- */
 
+/* Ce qu'un passage a vu d'un fichier d'un dossier surveillé (3.54) : depuis quand il n'a plus bougé. */
+typedef struct {
+    char *nom;
+    long long taille, modifie;
+    double depuis;      /* l'horloge fine du premier passage qui l'a vu ainsi */
+    int laisse_dit;     /* « attend l'application » déjà dit pour lui */
+} Observation;
+
 typedef struct {
     char *cle;          /* « chaque jour à 07:00 » */
     char *phrase;       /* « chaque jour à 7:00 », pour le journal */
@@ -198,6 +208,12 @@ typedef struct {
     time_t occupee_depuis;
     int occupee_dite, heure_dite;
     char *erreur_dite;  /* la dernière erreur dite, pour ne pas la répéter à chaque tour */
+    /* un dossier surveillé (3.54) */
+    char *dossier;      /* tel que la clé le dit (« à traiter »), NULL pour une échéance au temps */
+    Observation *vus;   /* ce que le dernier passage a vu du dossier */
+    size_t nb_vus;
+    int absent_dit;     /* « n'existe pas » déjà dit */
+    double attente;     /* secondes avant qu'un fichier vu devienne stable ; 0 : aucun n'attend */
 } Veillee;
 
 typedef struct {
@@ -213,8 +229,17 @@ typedef struct {
     size_t nb_sources;
 } Version;
 
+static void oublier_vus(Veillee *v) {
+    for (size_t k = 0; k < v->nb_vus; k++) free(v->vus[k].nom);
+    free(v->vus);
+    v->vus = NULL;
+    v->nb_vus = 0;
+}
+
 static void version_liberer(Version *x) {
     for (size_t k = 0; k < x->n; k++) {
+        oublier_vus(&x->v[k]);
+        free(x->v[k].dossier);
         free(x->v[k].cle);
         free(x->v[k].phrase);
         free(x->v[k].erreur_dite);
@@ -313,6 +338,7 @@ static int charger_version(const char *chemin, Version *x, char **erreur) {
         if (!mod) { ok = 0; break; }
         v->cle = grym_dupliquer(cle);
         v->phrase = echeance_phrase_de_cle(cle);
+        v->dossier = echeance_dossier_de_cle(cle);   /* 3.54 : NULL pour une échéance au temps */
         v->manque = machine_echeance_manque(console, mod, 0);
         v->octets = module_serialiser(mod, &v->taille);
         module_detruire(mod);
@@ -420,8 +446,10 @@ static Machine *machine_pour(const Veilleur *w) {
     return m;
 }
 
-/* « « chaque jour à 7:00 » du 15.03.2027 à 7:00 » : dans texte, à libérer */
+/* « « chaque jour à 7:00 » du 15.03.2027 à 7:00 » ; pour un dossier surveillé, « L'arrivée de « a.wav » dans « à traiter » »
+ * (l'occurrence est alors le nom du fichier) : à libérer */
 static char *designer(const Veillee *v, const char *occurrence) {
+    if (v->dossier) return grym_formater("L'arrivée de « %s » dans « %s »", occurrence, v->dossier);
     Moment m;
     char *quand = moment_lire(occurrence, &m) ? moment_en_clair(m) : grym_dupliquer(occurrence);
     char *r = grym_formater("« %s » du %s", v->phrase, quand);
@@ -513,7 +541,7 @@ static void jouer(const Veilleur *w, Veillee *v, const char *occurrence) {
 static void tour(Veilleur *w, Version *x) {
     for (size_t k = 0; k < x->n && !arret_demande; k++) {
         Veillee *v = &x->v[k];
-        if (v->manque) continue;
+        if (v->manque || v->dossier) continue;   /* un dossier surveillé a son propre passage (3.54) */
         const time_t t = maintenant();
         if (v->reessai && t < v->reessai) continue;
         Machine *m = machine_pour(w);
@@ -547,25 +575,250 @@ static void tour(Veilleur *w, Version *x) {
     }
 }
 
+/* ---------------------------------------------------------------- */
+/* Le dossier surveillé (3.54, grammaire § 23.8)                     */
+/* ---------------------------------------------------------------- */
+
+/* L'attente de stabilité : STABILITE, ou GRYM_STABILITE (secondes, de 0 à 3600), pour les essais. */
+static int stabilite(void) {
+    const char *t = getenv("GRYM_STABILITE");
+    char *fin = NULL;
+    const long n = t && *t ? strtol(t, &fin, 10) : -1;
+    return n >= 0 && n <= 3600 && fin && !*fin ? (int)n : STABILITE;
+}
+
+static int chemin_absolu_ecrit(const char *c) {
+    return c[0] == '/' || c[0] == '\\' || (c[0] && c[1] == ':' && (c[2] == '/' || c[2] == '\\'));
+}
+
+/* Le dossier réel : « ~/ » le dossier de l'utilisateur ; un chemin absolu tel quel ; sinon, relatif au dossier
+ * d'écriture s'il est fixé (une application fabriquée : c'est là qu'on dépose), ou au dossier du programme. */
+static char *dossier_reel(const Veilleur *w, const char *ecrit) {
+    if (ecrit[0] == '~' && (ecrit[1] == '/' || ecrit[1] == '\\')) return grym_chemin_utilisateur(ecrit);
+    if (chemin_absolu_ecrit(ecrit)) return grym_dupliquer(ecrit);
+    if (w->ecriture) return grym_formater("%s/%s", w->ecriture, ecrit);
+    if (w->dossier) return grym_formater("%s/%s", w->dossier, ecrit);
+    return grym_dupliquer(ecrit);
+}
+
+/* La base et ses fichiers compagnons (« -journal », « -veilleur », « -echeance », « .clés ») dans le dossier surveillé :
+ * jamais des arrivées, sans quoi le veilleur se répondrait à lui-même. Le préfixe à ignorer, ou NULL. */
+static char *prefixe_de_la_base(const Veilleur *w, const char *reel) {
+    char *a = chemin_absolu(reel), *b = chemin_absolu(w->base), *r = NULL;
+    if (a && b) {   /* les dossiers comparés absolus (sous Windows, chemin_absolu les met en minuscules) ; le nom, tel qu'écrit */
+        const char *barre = strrchr(b, '/');
+        const char *nom = strrchr(w->base, '/');
+#ifdef _WIN32
+        const char *contre = strrchr(w->base, '\\');
+        if (contre && (!nom || contre > nom)) nom = contre;
+#endif
+        if (barre && (size_t)(barre - b) == strlen(a) && !strncmp(a, b, strlen(a))) r = grym_dupliquer(nom ? nom + 1 : w->base);
+    }
+    free(a);
+    free(b);
+    return r;
+}
+
+static int ordre_des_noms(const void *x, const void *y) {
+    return strcmp(((const EntreeDossier *)x)->nom, ((const EntreeDossier *)y)->nom);
+}
+
+/* Une arrivée jouée : une ligne au journal, et ce que le bloc affiche, en retrait. */
+static void jouer_arrivee(const Veilleur *w, Veillee *v, const char *chemin, const EntreeDossier *e, const char *modifie) {
+    Machine *m = machine_pour(w);
+    Chaine sortie = {0};
+    Diagnostic d;
+    Module *mod = module_de(v);
+    const double debut = horloge_fine();
+    int r = -2;
+    if (mod) r = machine_executer_arrivee(m, mod, v->cle, chemin, e->nom, e->taille, modifie, &sortie, &d);
+    else { memset(&d, 0, sizeof d); d.message = grym_dupliquer("Le module de l'échéance ne se relit pas."); }
+    const double duree = horloge_fine() - debut;
+    const int prise = machine_base_occupee(m);
+    machine_detruire(m);
+    module_detruire(mod);
+    const time_t t = maintenant();
+    char *qui = designer(v, e->nom), duree_texte[32];
+    duree_en_clair(duree, duree_texte);
+    if (r == 1) journal(t, "%s : traitée en %s.", qui, duree_texte);
+    else if (r == 0) journal(t, "%s : déjà traitée ailleurs, rien à faire.", qui);
+    else if (r == -1) {
+        char *texte = echeance_texte_echec(v->cle, e->nom, d.message, d.fichier, d.ligne);
+        journal(t, "%s L'échec est écrit dans la base (en %s) ; le fichier reste en place et ne sera pas repris tel quel : "
+                   "renomme-le, ou dépose-le de nouveau, modifié.", texte, duree_texte);
+        free(texte);
+    } else occupee(w, v, t, e->nom, d.message ? d.message : "raison inconnue.", prise);
+    if (r != -2) libre(v);
+    if (sortie.d && *sortie.d) {
+        for (char *l = sortie.d; *l;) {
+            char *fin = strchr(l, '\n');
+            if (fin) *fin = 0;
+            printf("    %s\n", l);
+            if (!fin) break;
+            l = fin + 1;
+        }
+        fflush(stdout);
+    }
+    free(sortie.d);
+    if (r != 1 && r != 0) diagnostic_liberer(&d);
+    free(qui);
+}
+
+/* Le passage sur un dossier surveillé : ce qu'il contient ; la naissance ; chaque fichier ordinaire, ni caché ni
+ * temporaire, que la base ne connaît pas et qui n'a plus bougé depuis l'attente de stabilité, joué une fois. Le dossier
+ * n'est que lu : rien n'y est écrit, aucun fichier n'y est touché. */
+static void passage_dossier(const Veilleur *w, Veillee *v) {
+    const time_t t = maintenant();
+    v->attente = 0;
+    if (v->reessai && t < v->reessai) return;
+    char *reel = dossier_reel(w, v->dossier);
+    EntreeDossier *l = NULL;
+    size_t n = 0;
+    const int existe = grym_lister_dossier(reel, &l, &n);
+    if (!existe) {
+        if (!v->absent_dit) journal(t, "Le dossier « %s » n'existe pas : « %s » attend qu'il existe.", reel, v->phrase);
+        v->absent_dit = 1;
+        oublier_vus(v);
+    } else if (v->absent_dit) {
+        journal(t, "Le dossier « %s » existe : « %s » le surveille.", reel, v->phrase);
+        v->absent_dit = 0;
+    }
+    /* les candidats : des fichiers ordinaires, ni cachés, ni temporaires, ni la base */
+    char *prefixe = existe ? prefixe_de_la_base(w, reel) : NULL;
+    size_t nc = 0;
+    for (size_t k = 0; k < n; k++) {
+        const EntreeDossier *e = &l[k];
+        const int garde = e->sorte == ENTREE_FICHIER && !e->cache && !arrivee_nom_ignore(e->nom)
+                       && !(prefixe && !strncmp(e->nom, prefixe, strlen(prefixe)));
+        if (garde) l[nc++] = l[k];
+        else free(l[k].nom);
+    }
+    free(prefixe);
+    if (nc > 1) qsort(l, nc, sizeof *l, ordre_des_noms);
+    /* la stabilité : un fichier vu avec la même taille et la même date garde son « depuis » */
+    const double fin = horloge_fine();
+    Observation *vus = grym_allouer((nc ? nc : 1) * sizeof *vus);
+    for (size_t k = 0; k < nc; k++) {
+        vus[k].nom = grym_dupliquer(l[k].nom);
+        vus[k].taille = l[k].taille;
+        vus[k].modifie = l[k].modifie;
+        vus[k].depuis = fin;
+        vus[k].laisse_dit = 0;
+        for (size_t q = 0; q < v->nb_vus; q++)
+            if (!strcmp(v->vus[q].nom, l[k].nom) && v->vus[q].taille == l[k].taille && v->vus[q].modifie == l[k].modifie) {
+                vus[k].depuis = v->vus[q].depuis;
+                vus[k].laisse_dit = v->vus[q].laisse_dit;
+            }
+    }
+    oublier_vus(v);
+    v->vus = vus;
+    v->nb_vus = nc;
+    /* ce que la base connaît déjà, ou la naissance */
+    const char **noms = grym_allouer((nc ? nc : 1) * sizeof *noms);
+    const char **modifies = grym_allouer((nc ? nc : 1) * sizeof *modifies);
+    long long *tailles = grym_allouer((nc ? nc : 1) * sizeof *tailles);
+    char (*isos)[21] = grym_allouer((nc ? nc : 1) * sizeof *isos);
+    unsigned char *connus = grym_allouer(nc ? nc : 1);
+    for (size_t k = 0; k < nc; k++) {
+        noms[k] = l[k].nom;
+        tailles[k] = l[k].taille;
+        instant_iso_utc(l[k].modifie, isos[k]);
+        modifies[k] = isos[k];
+        connus[k] = 0;
+    }
+    Machine *m = machine_pour(w);
+    Module *mod = module_de(v);
+    char *erreur = NULL;
+    const int r = mod ? machine_arrivees_connues(m, mod, v->cle, t, nc, noms, tailles, modifies, connus, &erreur) : -1;
+    if (!mod) erreur = grym_dupliquer("Le module de l'échéance ne se relit pas.");
+    machine_detruire(m);
+    module_detruire(mod);
+    if (r == ECHEANCE_NAISSANCE) {
+        if (!existe)
+            journal(t, "« %s » est neuve : son dossier n'existe pas encore ; chaque fichier qui y arrivera sera traité.", v->phrase);
+        else if (!nc)
+            journal(t, "« %s » est neuve : le dossier « %s » est vide ; chaque fichier qui y arrivera sera traité.", v->phrase, reel);
+        else if (nc == 1)
+            journal(t, "« %s » est neuve : 1 fichier déjà présent dans « %s » est noté connu, sans être traité.", v->phrase, reel);
+        else
+            journal(t, "« %s » est neuve : %lu fichiers déjà présents dans « %s » sont notés connus, sans être traités.", v->phrase,
+                    (unsigned long)nc, reel);
+        libre(v);
+    } else if (r == -2) {
+        occupee(w, v, t, nc ? l[0].nom : "?", erreur ? erreur : "raison inconnue.", 1);
+    } else if (r < 0) {
+        dire_erreur(v, t, erreur ? erreur : "raison inconnue.");
+    } else {
+        libre(v);
+        const int s = stabilite();
+        for (size_t k = 0; k < nc && !arret_demande; k++) {
+            if (connus[k]) continue;
+            const double reste = vus[k].depuis + s - horloge_fine();
+            if (reste > 0) {   /* en cours de copie, peut-être : il attend le passage suivant */
+                if (v->attente <= 0 || reste < v->attente) v->attente = reste;
+                continue;
+            }
+            if (v->manque) {   /* laissé à l'application : ni joué, ni noté */
+                if (!vus[k].laisse_dit)
+                    journal(maintenant(), "L'arrivée de « %s » dans « %s » attend l'application : %s. Le fichier reste à traiter ; "
+                                          "l'application le prendra à son ouverture.", l[k].nom, v->dossier, v->manque);
+                vus[k].laisse_dit = 1;
+                continue;
+            }
+            char *chemin = grym_formater("%s/%s", reel, l[k].nom);
+            jouer_arrivee(w, v, chemin, &l[k], isos[k]);
+            free(chemin);
+            if (v->reessai) break;   /* la base occupée : le passage suivant reprendra */
+        }
+    }
+    free(erreur);
+    free(noms);
+    free(modifies);
+    free(tailles);
+    free(isos);
+    free(connus);
+    grym_liberer_dossier(l, nc);
+    free(reel);
+}
+
+/* Tous les dossiers surveillés ; 1 si un fichier attend encore sa stabilité. */
+static int passages_dossiers(const Veilleur *w, Version *x) {
+    int attend = 0;
+    for (size_t k = 0; k < x->n && !arret_demande; k++)
+        if (x->v[k].dossier) {
+            passage_dossier(w, &x->v[k]);
+            attend |= x->v[k].attente > 0;
+        }
+    return attend;
+}
+
 /* Combien dormir : jusqu'à la prochaine occurrence d'une échéance que le veilleur joue, ou au prochain essai d'une base
- * occupée ; une seconde au moins, SOMMEIL_MAX au plus. */
+ * occupée ; une seconde au moins, SOMMEIL_MAX au plus ; CADENCE_DOSSIER au plus s'il surveille un dossier, et jusqu'à ce
+ * qu'un fichier vu devienne stable (3.54). */
 static int sommeil(const Version *x) {
     const time_t t = maintenant();
     long s = SOMMEIL_MAX;
     for (size_t k = 0; k < x->n; k++) {
         const Veillee *v = &x->v[k];
-        if (v->manque) continue;
+        if (v->dossier) {
+            if (s > CADENCE_DOSSIER) s = CADENCE_DOSSIER;
+            if (v->attente > 0 && (long)(v->attente + 0.999) < s) s = (long)(v->attente + 0.999);
+        }
+        if (v->reessai && (long)(v->reessai - t) < s) s = (long)(v->reessai - t);
+        if (v->manque || v->dossier) continue;
         Moment o;
         time_t joue;
         if (echeance_prochaine(&v->e, t, &o, &joue) && (long)(joue - t) < s) s = (long)(joue - t);
-        if (v->reessai && (long)(v->reessai - t) < s) s = (long)(v->reessai - t);
     }
     return s < 1 ? 1 : (int)s;
 }
 
 static void dire_laissees(const Version *x, time_t t) {
     for (size_t k = 0; k < x->n; k++)
-        if (x->v[k].manque)
+        if (x->v[k].manque && x->v[k].dossier)   /* 3.54 */
+            journal(t, "« %s » attend l'application : %s. Le veilleur ne traite pas ses fichiers ; ils restent à traiter, et "
+                       "l'application les prendra à son ouverture.", x->v[k].phrase, x->v[k].manque);
+        else if (x->v[k].manque)
             journal(t, "« %s » attend l'application : %s. Le veilleur ne la joue pas ; l'application la rattrapera à son "
                        "ouverture.", x->v[k].phrase, x->v[k].manque);
 }
@@ -658,6 +911,14 @@ int veilleur_veiller(const char *programme, const char *base, const char *ecritu
                 }
             }
             tour(&w, &x);
+            /* les dossiers surveillés (3.54) ; un seul tour (--un-tour) attend, s'il le faut, qu'un fichier vu devienne
+             * stable, puis regarde encore une fois */
+            if (passages_dossiers(&w, &x) && un_tour && !arret_demande) {
+                double plus = 0;
+                for (size_t k = 0; k < x.n; k++) if (x.v[k].attente > plus) plus = x.v[k].attente;
+                dormir((int)(plus + 0.999));
+                if (!arret_demande) passages_dossiers(&w, &x);
+            }
             if (un_tour || arret_demande) break;
             if (hote_parti()) { journal(maintenant(), "L'hôte du veilleur s'est arrêté."); break; }
             dormir(sommeil(&x));

@@ -197,15 +197,18 @@ typedef enum {
     I_POSTES,           /* empile vrai dans une session de « grym servir --sessions » (GRYM_SESSION), faux sinon (3.18) */
     I_PREVUE,           /* empile l'occurrence de l'échéance jouée : 0 sa date, 1 son heure (3.50) ; hors d'une occurrence
                            jouée, le moment de l'exécution (aujourd'hui, maintenant) */
-    I_ECHEANCE          /* une occurrence d'échéance jouée (3.52, docs/vm.md) ; opérande : 1 SUIVANTE (la prochaine
+    I_ECHEANCE,         /* une occurrence d'échéance jouée (3.52, docs/vm.md) ; opérande : 1 SUIVANTE (la prochaine
                            occurrence que le geste du scénario a préparée et que la base n'a pas faite : empile vrai, ou faux
                            s'il n'y en a plus), 2 RANG (empile le rang de son échéance, 1 la première du programme), 3 RATÉE
                            (dépile le motif : l'échec s'écrit), 4 FIN (l'horloge du scénario au moment visé ; un échec que
                            « On voit l'échec » ne suit pas arrête le scénario), 5 PRENDRE (la marque « faite », dans la
-                           transaction : empile vrai, ou faux si la base l'avait déjà) */
+                           transaction : empile vrai, ou faux si la base l'avait déjà ; pour un dossier surveillé, 3.54, la
+                           marque « ce fichier est traité »), 6 DÉPOSÉ (3.54 : la fin de l'arrivée qu'« On dépose » a jouée ;
+                           un échec que « On voit l'échec » ne suit pas arrête le scénario) */
+    I_ARRIVE            /* empile le fichier arrivé du dossier surveillé dont l'arrivée se joue (3.54, docs/vm.md) */
 } CodeInstruction;
 
-#define I_DERNIER I_ECHEANCE
+#define I_DERNIER I_ARRIVE
 
 /* Paramètres d'un descripteur de recherche (le plus grand « ?n »), ou −1 s'il est mal formé. */
 long requete_parametres(const char *descripteur);

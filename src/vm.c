@@ -314,6 +314,13 @@ struct Machine {
     size_t nb_echecs_scenario;
     void (*montrer_echecs)(void *contexte, const char *texte);   /* l'hôte montre les échecs non vus (3.52) */
     void *contexte_echecs;
+    /* Le dossier surveillé (3.54, grammaire § 23.8) */
+    char *arrivee_cle;      /* l'échéance du dossier dont une arrivée se joue ; NULL sinon */
+    char *arrivee_chemin;   /* où lire le fichier arrivé ; NULL s'il est déjà lu (« On dépose ») */
+    char *arrivee_nom;      /* ce qui l'identifie : son nom, sa taille, sa date de modification (UTC) */
+    long long arrivee_taille;
+    char *arrivee_modifie;
+    Fichier *arrivee_fichier;   /* lu au premier ARRIVE, ou par « On dépose » ; la machine en garde une référence */
 };
 
 /* Une occurrence qu'un geste du temps va jouer (3.52) : son échéance (rang, à partir de 1), son moment écrit, et
@@ -871,6 +878,25 @@ size_t machine_gestes_restants(const Machine *m, char **texte) {
 
 static void ecran_detruire(EcranVM *e);
 
+static void valeur_liberer(Valeur *v);
+
+/* L'arrivée jouée (3.54) : tout ce qui la désigne, et la référence de la machine sur le fichier lu. */
+static void oublier_arrivee(Machine *m) {
+    free(m->arrivee_cle);
+    free(m->arrivee_chemin);
+    free(m->arrivee_nom);
+    free(m->arrivee_modifie);
+    m->arrivee_cle = m->arrivee_chemin = m->arrivee_nom = m->arrivee_modifie = NULL;
+    m->arrivee_taille = 0;
+    if (m->arrivee_fichier) {   /* comme une valeur qu'on lâche */
+        Valeur v = valeur_nombre(dec_zero());
+        v.type = V_FICHIER;
+        v.fichier = m->arrivee_fichier;
+        valeur_liberer(&v);
+        m->arrivee_fichier = NULL;
+    }
+}
+
 /* Les occurrences préparées par un geste du temps, et (tout) les clés et les échecs en attente (3.52). */
 static void oublier_echeances_scenario(Machine *m, int tout) {
     free(m->file);
@@ -909,6 +935,7 @@ void machine_detruire(Machine *m) {
     free(m->documents);
     oublier_echeances_scenario(m, 1);   /* 3.52 */
     free(m->echeance_cle);
+    oublier_arrivee(m);   /* 3.54 */
     if (m->hote) free(m->hote->erreur_ecran);
     free(m->hote);
     if (!m) return;
@@ -1569,12 +1596,9 @@ static char *chemin_ecriture(const Machine *m, const char *ecrit) {
     return grym_formater("%s/%s", m->dossier_ecriture, ecrit);
 }
 
-/* Lit un fichier du disque ; NULL et *erreur sinon. */
-static Fichier *lire_fichier(const Machine *m, const char *ecrit, char **erreur) {
-    if (!*ecrit) { *erreur = grym_dupliquer("Chemin de fichier vide."); return NULL; }
-    char *chemin = chemin_effectif(m, ecrit);
+/* Lit le fichier au chemin réel `chemin` ; `ecrit` le nomme dans les messages, et donne son nom. NULL et *erreur sinon. */
+static Fichier *lire_au_chemin(const char *chemin, const char *ecrit, char **erreur) {
     FILE *f = grym_fopen(chemin, "rb");
-    free(chemin);
     if (!f) { *erreur = grym_echec("fichier", "Fichier « %s » introuvable ou illisible.", ecrit); return NULL; }
     Fichier *x = grym_allouer(sizeof *x);
     x->base = NULL;
@@ -1608,6 +1632,15 @@ static Fichier *lire_fichier(const Machine *m, const char *ecrit, char **erreur)
     x->nom = grym_dupliquer(nom ? nom + 1 : ecrit);
     x->format = format_image(x->octets, x->taille);
     x->references = 1;
+    return x;
+}
+
+/* Lit un fichier du disque ; NULL et *erreur sinon. */
+static Fichier *lire_fichier(const Machine *m, const char *ecrit, char **erreur) {
+    if (!*ecrit) { *erreur = grym_dupliquer("Chemin de fichier vide."); return NULL; }
+    char *chemin = chemin_effectif(m, ecrit);
+    Fichier *x = lire_au_chemin(chemin, ecrit, erreur);
+    free(chemin);
     return x;
 }
 
@@ -8412,6 +8445,26 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
         case I_GESTE: {   /* un geste préparé (3.08) : rangé, joué par l'écran simulé à l'ouverture */
             const char *d = b->constantes[op].texte;
             const int forme = atoi(d);
+            if (forme == 15) {   /* « On dépose le fichier « f » dans « d ». » (3.54) : « 15␟ligne␟drapeau␟clé␟fichier » */
+                const char *g1 = strchr(d, '\x1f'), *g2 = g1 ? strchr(g1 + 1, '\x1f') : NULL, *g3 = g2 ? strchr(g2 + 1, '\x1f') : NULL;
+                const char *g4 = g3 ? strchr(g3 + 1, '\x1f') : NULL;
+                if (!g4) { ok = echouer(diag, b, debut, grym_dupliquer("GESTE : dépôt mal formé.")); fatal = 1; break; }
+                char *erreur = NULL;
+                Fichier *f = lire_fichier(m, g4 + 1, &erreur);   /* le disque n'est que lu : rien n'est écrit nulle part */
+                if (!f) { ok = echouer(diag, b, debut, erreur); break; }
+                char *reel = chemin_effectif(m, g4 + 1), modifie[21];
+                EntreeDossier e;
+                instant_iso_utc(grym_etat_fichier(reel, &e) ? e.modifie : 0, modifie);
+                free(reel);
+                oublier_arrivee(m);
+                m->arrivee_cle = grym_formater("%.*s", (int)(g4 - g3 - 1), g3 + 1);
+                m->arrivee_nom = grym_dupliquer(f->nom);
+                m->arrivee_taille = (long long)f->taille;
+                m->arrivee_modifie = grym_dupliquer(modifie);
+                m->arrivee_fichier = f;
+                m->attente_suivie = g2[1] == 'v';
+                break;
+            }
             if (forme >= 11 && forme <= 14) {   /* les gestes du temps (3.52) : « forme␟ligne␟drapeau␟clés ou texte » */
                 const char *g1 = strchr(d, '\x1f'), *g2 = g1 ? strchr(g1 + 1, '\x1f') : NULL, *g3 = g2 ? strchr(g2 + 1, '\x1f') : NULL;
                 const int suivi = g2 && g2[1] == 'v';
@@ -9874,9 +9927,16 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
                 char iso[17];
                 moment_iso(m->prevue, iso);
                 int ecrit = 0;
-                const char *cle = m->cle_courante ? m->cle_courante : "";
-                if (m->base && base_echeance_echec(m->base, cle, iso, texte_motif, m->sorte_echec, m->echec_fichier,
-                                                   m->echec_ligne, NULL, &ecrit, &probleme) && ecrit) {
+                const char *cle = m->arrivee_cle ? m->arrivee_cle : m->cle_courante ? m->cle_courante : "";
+                /* une arrivée (3.54) : le fichier noté échoué, son nom à la place de l'occurrence */
+                const char *prevue = m->arrivee_cle ? m->arrivee_nom : iso;
+                if (m->base && m->arrivee_cle)
+                    base_arrivee_echec(m->base, cle, m->arrivee_nom, m->arrivee_taille, m->arrivee_modifie, texte_motif,
+                                       m->sorte_echec, m->echec_fichier, m->echec_ligne, &ecrit, &probleme);
+                else if (m->base)
+                    base_echeance_echec(m->base, cle, iso, texte_motif, m->sorte_echec, m->echec_fichier, m->echec_ligne, NULL,
+                                        &ecrit, &probleme);
+                if (ecrit) {
                     EchecScenario *t = grym_allouer((m->nb_echecs_scenario + 1) * sizeof *t);
                     if (m->nb_echecs_scenario) memcpy(t, m->echecs_scenario, m->nb_echecs_scenario * sizeof *t);
                     free(m->echecs_scenario);
@@ -9884,9 +9944,13 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
                     EchecScenario *e = &m->echecs_scenario[m->nb_echecs_scenario++];
                     e->phrase = echeance_phrase_de_cle(cle);
                     e->motif = grym_dupliquer(texte_motif);
-                    e->texte = echeance_texte_echec(cle, iso, texte_motif, m->echec_fichier, m->echec_ligne);
+                    e->texte = echeance_texte_echec(cle, prevue, texte_motif, m->echec_fichier, m->echec_ligne);
                 }
                 free(texte_motif);
+            } else if (op == 6) {   /* DÉPOSÉ (3.54) : l'arrivée jouée ; un échec que rien n'attend arrête le scénario */
+                m->en_echeance = 0;
+                oublier_arrivee(m);
+                if (!m->attente_suivie && m->nb_echecs_scenario) probleme = echec_non_vu(&m->echecs_scenario[0]);
             } else if (op == 4) {   /* FIN : l'horloge au moment vise ; un échec que rien n'attend arrête le scénario */
                 m->en_echeance = 0;
                 oublier_echeances_scenario(m, 0);
@@ -9897,13 +9961,42 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
                 char iso[17];
                 moment_iso(m->prevue, iso);
                 if (!m->base) probleme = grym_dupliquer("Une échéance se joue sur une base : aucune n'est ouverte.");
-                else if (base_echeance_prendre(m->base, m->cle_courante ? m->cle_courante : "", iso, NULL, &prise, &probleme)) {
+                else if (m->arrivee_cle ? base_arrivee_noter(m->base, m->arrivee_cle, m->arrivee_nom, m->arrivee_taille,
+                                                             m->arrivee_modifie, "traité", &prise, &probleme)   /* 3.54 */
+                                        : base_echeance_prendre(m->base, m->cle_courante ? m->cle_courante : "", iso, NULL, &prise,
+                                                                &probleme)) {
                     if (prise) { m->en_echeance = 1; m->echeance_prise = 1; }
                     else if (!m->echeance_cle) m->en_echeance = 0;
                     empiler(&pile, valeur_booleen(prise));
                 }
             }
             if (probleme) { ok = echouer(diag, b, debut, probleme); fatal = 1; }
+            break;
+        }
+        case I_ARRIVE: {   /* « le fichier arrivé » (3.54, docs/vm.md) : lu au premier usage, une fois par arrivée */
+            char *probleme = NULL;
+            if (!m->arrivee_cle || !m->en_echeance)
+                probleme = grym_dupliquer("« le fichier arrivé » ne vaut que dans « Quand un fichier arrive dans « … » : ».");
+            else if (!m->arrivee_fichier) {
+                Fichier *f = m->arrivee_chemin ? lire_au_chemin(m->arrivee_chemin, m->arrivee_nom, &probleme) : NULL;
+                if (!f && !probleme) probleme = grym_formater("Fichier « %s » introuvable ou illisible.", m->arrivee_nom);
+                if (f && (long long)f->taille != m->arrivee_taille) {
+                    /* il a changé depuis que le veilleur l'a vu : ce qui l'identifie ne vaut plus pour ce contenu */
+                    probleme = grym_echec("fichier", "Le fichier « %s » a changé depuis qu'il a été vu (%lu octets, pas %lld) : sa "
+                                                     "nouvelle version sera reprise comme une autre arrivée.", m->arrivee_nom,
+                                          (unsigned long)f->taille, m->arrivee_taille);
+                    Valeur v = valeur_nombre(dec_zero());
+                    v.type = V_FICHIER;
+                    v.fichier = f;
+                    valeur_liberer(&v);
+                } else m->arrivee_fichier = f;
+            }
+            if (probleme) { ok = echouer(diag, b, debut, probleme); break; }
+            Valeur v = valeur_nombre(dec_zero());
+            v.type = V_FICHIER;
+            v.fichier = m->arrivee_fichier;
+            m->arrivee_fichier->references++;
+            empiler(&pile, v);
             break;
         }
         case I_NOUVEAU: {
@@ -10397,6 +10490,102 @@ int machine_executer_echeance(Machine *m, Module *module, const char *cle, const
     }
     free(erreur);
     return -1;
+}
+
+int machine_executer_arrivee(Machine *m, Module *module, const char *cle, const char *chemin, const char *nom,
+                             long long taille, const char *modifie, Chaine *sortie, Diagnostic *diag) {
+    memset(diag, 0, sizeof *diag);
+    char *dossier = echeance_dossier_de_cle(cle);
+    if (!dossier) {
+        diag->message = grym_formater("« %s » n'est pas la clé d'un dossier surveillé.", cle);
+        return -2;
+    }
+    free(dossier);
+    free(m->echeance_cle);
+    m->echeance_cle = grym_dupliquer(cle);
+    m->cle_courante = m->echeance_cle;
+    oublier_arrivee(m);
+    m->arrivee_cle = grym_dupliquer(cle);
+    m->arrivee_chemin = grym_dupliquer(chemin);
+    m->arrivee_nom = grym_dupliquer(nom);
+    m->arrivee_taille = taille;
+    m->arrivee_modifie = grym_dupliquer(modifie);
+    m->echeance_prise = 0;
+    m->en_echeance = 1;   /* toute l'exécution est l'arrivée : personne n'est devant l'écran */
+    base_annoncer_echeance(m->chemin_base, cle, nom);   /* un poste qui trouve la base prise sait pourquoi (3.53) */
+    const int ok = machine_executer(m, module, sortie, diag);
+    const int prise = m->echeance_prise;
+    m->en_echeance = 0;
+    m->echeance_prise = 0;
+    m->cle_courante = NULL;
+    free(m->echeance_cle);
+    m->echeance_cle = NULL;
+    base_retirer_annonce(m->chemin_base);
+    if (ok || !prise || !m->base) {
+        oublier_arrivee(m);
+        return ok ? (prise ? 1 : 0) : -2;   /* rien n'a commencé (la base occupée, une migration refusée) : à réessayer */
+    }
+    /* la transaction de l'arrivée est annulée ; une seconde note le fichier échoué et écrit l'échec, si personne ne l'a
+     * traité depuis : il ne sera pas repris */
+    char *erreur = NULL;
+    int ecrit = 0;
+    const char *sorte = diag->message ? grym_echec_sorte(diag->message) : NULL;
+    if (!base_commencer(m->base, &erreur)
+        || !base_arrivee_echec(m->base, cle, nom, taille, modifie, diag->message, sorte ? sorte : "autre", diag->fichier,
+                               diag->ligne, &ecrit, &erreur)
+        || !base_valider(m->base, &erreur)) {
+        base_annuler(m->base);
+        char *x = grym_formater("%s L'échec n'a pas pu s'écrire dans la base : %s", diag->message ? diag->message : "",
+                                erreur ? erreur : "raison inconnue.");
+        free(diag->message);
+        diag->message = x;
+    }
+    free(erreur);
+    oublier_arrivee(m);
+    return -1;
+}
+
+int machine_arrivees_connues(Machine *m, const Module *module, const char *cle, time_t maintenant, size_t n,
+                             const char *const *noms, const long long *tailles, const char *const *modifies,
+                             unsigned char *connus, char **erreur) {
+    *erreur = NULL;
+    char *dossier = echeance_dossier_de_cle(cle);
+    if (!dossier) { *erreur = grym_formater("« %s » n'est pas la clé d'un dossier surveillé.", cle); return -1; }
+    free(dossier);
+    const int deja = m->base != NULL;
+    if (!m->base) m->base = ouvrir_la_base(m, module, erreur);
+    if (!m->base) return -1;
+    int r = -1;
+    char *faite = NULL;
+    if (base_commencer(m->base, erreur) && base_echeance_lire(m->base, cle, &faite, erreur)) {
+        if (!faite) {   /* la naissance : ce qui est déjà là est connu, sans être traité */
+            Moment ici;
+            char iso[17] = "";
+            if (moment_local(maintenant, &ici)) moment_iso(ici, iso);
+            int ok = base_echeance_noter(m->base, cle, iso, "née", erreur);
+            for (size_t k = 0; ok && k < n; k++) {
+                int note = 0;
+                ok = base_arrivee_noter(m->base, cle, noms[k], tailles[k], modifies[k], "connu", &note, erreur);
+                connus[k] = 1;
+            }
+            r = ok && base_valider(m->base, erreur) ? ECHEANCE_NAISSANCE : -1;
+        } else {
+            int ok = 1;
+            for (size_t k = 0; ok && k < n; k++) {
+                int connu = 0;
+                ok = base_arrivee_connue(m->base, cle, noms[k], tailles[k], modifies[k], &connu, erreur);
+                connus[k] = (unsigned char)connu;
+            }
+            r = ok ? ECHEANCE_RIEN : -1;
+        }
+    } else if (base_occupee(m->base)) r = -2;
+    free(faite);
+    base_annuler(m->base);   /* sans effet après une validation */
+    if (!deja) {
+        base_fermer(m->base);
+        m->base = NULL;
+    }
+    return r;
 }
 
 int machine_echeance_a_faire(Machine *m, const Module *module, const char *cle, time_t maintenant, char occurrence[17],

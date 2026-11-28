@@ -257,7 +257,7 @@ static void decrire_noeud(const Noeud *n, Chaine *c) {
         chaine_ajouter(c, "(plusieurs-postes)");
         return;
     case N_PREVUE:   /* (date-prévue), (heure-prévue) (3.50) */
-        chaine_ajouter(c, n->forme ? "(heure-prévue)" : "(date-prévue)");
+        chaine_ajouter(c, n->forme == 2 ? "(fichier-arrivé)" : n->forme ? "(heure-prévue)" : "(date-prévue)");   /* 3.54 */
         return;
     case N_CONNECTE:
         chaine_ajouter(c, "(utilisateur-connecté)");
@@ -507,9 +507,17 @@ static void decrire_noeud(const Noeud *n, Chaine *c) {
         return;
     case P_GESTE: {   /* (geste clic «OK» de saisie), (geste écrit [nom] de saisie «Ana») (3.08) */
         static const char *const S[] = { "", "écrit", "choisit", "clic", "ferme", "confirme", "renonce", "créneau", "déplace", "voit", "jour",
-                                         "attend", "rallume", "échec" };   /* 11 à 13 : le temps qui passe (3.52) */
+                                         "attend", "rallume", "échec", "dépose" };   /* 11 à 13 : le temps qui passe (3.52) ; 14 (3.54) */
+        if (n->forme == 14) {   /* (geste dépose «essais/a.wav» «à traiter») (3.54) */
+            chaine_ajouter(c, "(geste dépose «");
+            chaine_ajouter(c, n->texte ? n->texte : "");
+            chaine_ajouter(c, "» «");
+            chaine_ajouter(c, n->texte3 ? n->texte3 : "");
+            chaine_ajouter(c, "»)");
+            return;
+        }
         chaine_ajouter(c, "(geste ");
-        chaine_ajouter(c, n->forme >= 1 && n->forme <= 13 ? S[n->forme] : "?");
+        chaine_ajouter(c, n->forme >= 1 && n->forme <= 14 ? S[n->forme] : "?");
         const int guillemets = n->forme == 3 || n->forme == 9 || n->forme == 13;
         if (n->texte) { chaine_ajouter(c, guillemets ? " «" : " ["); chaine_ajouter(c, n->texte); chaine_ajouter(c, guillemets ? "»" : "]"); }
         chaine_ajouter(c, " ");
@@ -1139,6 +1147,17 @@ char *echeance_phrase(int forme, int minute, int valeur, int cle) {
     case 7: return grym_formater("%se %d%s de chaque mois à %s", cle ? "l" : "L", valeur, valeur == 1 ? "er" : "", heure);
     default: return grym_dupliquer("?");
     }
+}
+
+char *echeance_dossier_normal(const char *ecrit) {
+    while (ecrit[0] == '.' && ecrit[1] == '/' && ecrit[2]) ecrit += 2;
+    size_t l = strlen(ecrit);
+    while (l > 1 && ecrit[l - 1] == '/') l--;
+    return grym_formater("%.*s", (int)l, ecrit);
+}
+
+char *echeance_phrase_arrivee(const char *dossier, int cle) {
+    return grym_formater("%cuand un fichier arrive dans « %s »", cle ? 'q' : 'Q', dossier);
 }
 
 char *noeud_decrire(const Noeud *n) {

@@ -1,0 +1,227 @@
+#!/bin/sh
+# Le dossier surveillé (3.54, grammaire § 23.8) : « Quand un fichier arrive dans « … » : », joué par le veilleur sur de
+# vrais dossiers et de vrais processus.
+# - La naissance : les fichiers déjà présents sont notés connus, sans être traités.
+# - Un fichier déposé est traité une fois ; laissé en place, il n'est pas repris ; le même nom avec une autre taille ou
+#   une autre date de modification est une autre arrivée.
+# - Un bloc qui échoue : rien d'écrit par lui, un échec au journal et dans la base, le fichier noté échoué, pas de reprise.
+# - Les fichiers cachés et temporaires, les sous-dossiers et les liens sont ignorés ; un dossier absent ne fait pas
+#   échouer le veilleur ; GrymoiR n'écrit rien dans le dossier surveillé et n'y touche à aucun fichier.
+# - Le dossier relatif (celui du programme, ou le dossier d'écriture) et « ~/ ».
+# - Deux veilleurs sur une base (deux postes, simulés par deux chemins vers le même fichier) et 60 fichiers : chacun
+#   traité une seule fois.
+# - Un veilleur qui dure, à la cadence réelle : un fichier écrit en deux fois n'est pris qu'entier ; le délai entre le
+#   dépôt et le traitement, mesuré ; un dossier absent dit une fois ; un bloc qui transcrit laisse le fichier à
+#   l'application, sans le noter traité.
+# GRYM_STABILITE (secondes) raccourcit l'attente de stabilité pour les essais d'un tour ; le veilleur qui dure garde la
+# sienne (5 s). Aucun processus ni fichier ne reste derrière l'essai (trap). Sauté sous Windows (signaux POSIX).
+case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) echo "dossier-surveille : sauté (Windows)"; exit 0;; esac
+racine=$(cd "$(dirname "$0")/.." && pwd)
+G="$racine/grym"
+E="$racine/essai_echeance"
+d=$(mktemp -d)
+pids=""
+nettoyer() {
+    for p in $pids; do kill "$p" 2> /dev/null; done
+    for p in $pids; do wait "$p" 2> /dev/null; done
+    pkill -f "veiller $d/" 2> /dev/null
+    rm -rf "$d"
+}
+trap nettoyer EXIT
+trap 'exit 1' INT TERM
+total=0; echecs=0
+egal() {   # egal "titre" "attendu" "obtenu"
+    total=$((total + 1))
+    if [ "$2" != "$3" ]; then echecs=$((echecs + 1)); printf 'ÉCHEC : %s\n  attendu : %s\n  obtenu  : %s\n' "$1" "$2" "$3"; fi
+}
+contient() {   # contient "titre" "fragment" "texte"
+    total=$((total + 1))
+    if ! printf '%s' "$3" | grep -qF -- "$2"; then echecs=$((echecs + 1)); printf 'ÉCHEC : %s\n  attendu : %s\n  obtenu  : %s\n' "$1" "$2" "$3"; fi
+}
+nombre() { printf '%s\n' "$2" | grep -cF -- "$1"; }   # nombre "fragment" "texte" : les lignes qui le contiennent
+attendre() {   # attendre fichier fragment dixièmes : jusqu'à ce que le fichier contienne le fragment
+    n=0
+    while ! grep -qF -- "$2" "$1" 2> /dev/null && [ "$n" -lt "$3" ]; do sleep 0.1; n=$((n + 1)); done
+}
+requete() { "$E" requete "$1" "$2"; }
+tour() { GRYM_STABILITE=${STAB:-1} "$G" veiller "$@" --un-tour 2>&1; }   # un tour seul ; sa sortie
+etat() {   # etat dossier : les noms, tailles et sommes de chaque fichier, pour comparer avant et après
+    (cd "$1" && for f in $(ls -A | sort); do [ -f "$f" ] && printf '%s %s\n' "$f" "$(cksum < "$f")"; [ -d "$f" ] && printf '%s/\n' "$f"; done)
+}
+pieces() {   # pieces programme.grym : le contenu de sa table, par nom
+    cat > "$1" <<'FIN'
+Une pièce, conservée, a : un nom (texte), une taille (nombre entier).
+Quand un fichier arrive dans « entrée » :
+    La p vaut une nouvelle pièce :
+        Le nom vaut le nom de fichier du fichier arrivé.
+        La taille vaut la taille du fichier arrivé.
+    Conserver la p.
+    Si le nom de fichier du fichier arrivé commence par « rate », afficher 1 ÷ 0.
+FIN
+}
+
+# ---- Le veilleur qui dure, lancé d'abord : il tourne pendant les autres essais ----
+mkdir -p "$d/l/entrée" "$d/l/sons" "$d/tmp"
+pieces "$d/l/l.grym"
+cat >> "$d/l/l.grym" <<'FIN'
+Quand un fichier arrive dans « manque » :
+    Afficher 1.
+Une note, conservée, a : un texte (texte), facultatif.
+Quand un fichier arrive dans « sons » :
+    La n vaut une nouvelle note :
+        Le texte vaut la transcription du fichier arrivé.
+    Conserver la n.
+FIN
+"$G" veiller "$d/l/l.grym" > "$d/l.txt" 2>&1 < /dev/null &
+p_long=$!; pids="$pids $p_long"
+attendre "$d/l.txt" "est neuve" 50
+
+# ---- Un tour seul : la naissance, les fichiers déjà présents ----
+mkdir -p "$d/p/entrée"
+pieces "$d/p/p.grym"
+printf 'un' > "$d/p/entrée/ancien1.txt"; printf 'deux' > "$d/p/entrée/ancien2.txt"
+sortie=$(tour "$d/p/p.grym"); code=$?
+egal "un tour : réussit" "0" "$code"
+contient "la naissance se dit" "« quand un fichier arrive dans « entrée » » est neuve : 2 fichiers déjà présents dans « $d/p/entrée » sont notés connus, sans être traités." "$sortie"
+egal "et rien n'est traité" "0" "$(requete "$d/p/p.grymd" "SELECT count(*) FROM sqlite_master WHERE name = 'e pièce'")"
+egal "les présents sont connus, avec ce qui les identifie" "ancien1.txt|2|connu;ancien2.txt|4|connu" \
+     "$(requete "$d/p/p.grymd" 'SELECT nom, taille, issue FROM grym_arrivee ORDER BY nom' | tr '\n' ';' | sed 's/;$//')"
+egal "le moment de modification, en UTC à la seconde" "20" "$(requete "$d/p/p.grymd" "SELECT DISTINCT length(modifie) FROM grym_arrivee WHERE modifie LIKE '____-__-__T__:__:__Z'")"
+sortie=$(tour "$d/p/p.grym")
+egal "un second tour : rien à dire" "0" "$(nombre 'entrée' "$sortie")"
+
+# ---- Un fichier déposé : traité une fois ----
+printf 'abc' > "$d/p/entrée/a.txt"
+sortie=$(tour "$d/p/p.grym")
+contient "un fichier déposé est traité, une ligne datée" "] L'arrivée de « a.txt » dans « entrée » : traitée en " "$sortie"
+egal "une pièce, son nom et sa taille" "a.txt|3" "$(requete "$d/p/p.grymd" 'SELECT "c nom", "c taille" FROM "e pièce"')"
+egal "le fichier est noté traité" "traité" "$(requete "$d/p/p.grymd" "SELECT issue FROM grym_arrivee WHERE nom = 'a.txt'")"
+sortie=$(tour "$d/p/p.grym")
+egal "laissé en place, il n'est pas repris au tour suivant" "0|1" "$(nombre 'a.txt' "$sortie")|$(requete "$d/p/p.grymd" 'SELECT count(*) FROM "e pièce"')"
+egal "il est toujours là : GrymoiR ne le déplace pas" "abc" "$(cat "$d/p/entrée/a.txt")"
+printf 'abcdef' > "$d/p/entrée/a.txt"
+sortie=$(tour "$d/p/p.grym")
+contient "le même nom, une autre taille : une autre arrivée" "L'arrivée de « a.txt » dans « entrée » : traitée" "$sortie"
+touch -t 202001011200 "$d/p/entrée/a.txt"
+sortie=$(tour "$d/p/p.grym")
+contient "le même nom, la même taille, une autre date de modification : une autre arrivée" "L'arrivée de « a.txt » dans « entrée » : traitée" "$sortie"
+egal "trois pièces « a.txt »" "3|3,6,6" "$(requete "$d/p/p.grymd" "SELECT count(*), group_concat(t) FROM (SELECT \"c taille\" AS t FROM \"e pièce\" WHERE \"c nom\" = 'a.txt' ORDER BY t)")"
+
+# ---- Un bloc qui échoue ----
+printf 'x' > "$d/p/entrée/rate.txt"
+sortie=$(tour "$d/p/p.grym")
+contient "l'échec est une ligne du journal" "L'arrivée de « rate.txt » dans « entrée » a échoué : Division par zéro (ligne 7). Rien n'a été écrit." "$sortie"
+contient "qui dit comment le reprendre" "renomme-le, ou dépose-le de nouveau, modifié" "$sortie"
+egal "rien de ce que le bloc a écrit ne reste" "0" "$(requete "$d/p/p.grymd" "SELECT count(*) FROM \"e pièce\" WHERE \"c nom\" = 'rate.txt'")"
+egal "l'échec est écrit dans la base, le fichier noté échoué" "1|rate.txt|Division par zéro.|échoué" \
+     "$(requete "$d/p/p.grymd" 'SELECT count(*), prevue, motif FROM grym_echec')|$(requete "$d/p/p.grymd" "SELECT issue FROM grym_arrivee WHERE nom = 'rate.txt'")"
+sortie=$(tour "$d/p/p.grym")
+egal "pas de reprise en boucle" "0|1" "$(nombre 'rate.txt' "$sortie")|$(requete "$d/p/p.grymd" 'SELECT count(*) FROM grym_echec')"
+sortie=$(cd "$d/p" && printf 'Une pièce, conservée, a : un nom (texte), une taille (nombre entier).\nAfficher 1.\n' > lu.grym && cp p.grymd lu.grymd && "$G" lancer lu.grym 2>&1)
+contient "l'échec se montre à la prochaine ouverture" "L'arrivée de « rate.txt » dans « entrée » a échoué : Division par zéro (ligne 7). Rien n'a été écrit." "$sortie"
+mv "$d/p/entrée/rate.txt" "$d/p/entrée/rate-bis.txt"
+sortie=$(tour "$d/p/p.grym")
+contient "renommé, il est repris (et échoue encore : son nom commence par « rate »)" "L'arrivée de « rate-bis.txt » dans « entrée » a échoué" "$sortie"
+
+# ---- Ce qui est ignoré, et ce que GrymoiR ne touche pas ----
+printf 'c' > "$d/p/entrée/.cache.txt"; printf 'd' > "$d/p/entrée/.DS_Store"; printf 'w' > "$d/p/entrée/~\$lettre.docx"
+printf 'p' > "$d/p/entrée/film.part"; printf 'q' > "$d/p/entrée/film.crdownload"; printf 't' > "$d/p/entrée/Thumbs.db"
+mkdir "$d/p/entrée/sous"; printf 's' > "$d/p/entrée/sous/dedans.txt"
+ln -s "$d/p/entrée/a.txt" "$d/p/entrée/lien.txt"
+avant=$(etat "$d/p/entrée")
+touch "$d/repere"
+sortie=$(tour "$d/p/p.grym")
+egal "cachés, temporaires, sous-dossiers et liens : ignorés" "0" "$(printf '%s\n' "$sortie" | grep -c 'L.arrivée')"
+egal "et inconnus de la base" "0" "$(requete "$d/p/p.grymd" "SELECT count(*) FROM grym_arrivee WHERE nom NOT IN ('ancien1.txt', 'ancien2.txt', 'a.txt', 'rate.txt', 'rate-bis.txt')")"
+sortie=$(tour "$d/p/p.grym"; tour "$d/p/p.grym")
+egal "GrymoiR n'écrit rien dans le dossier surveillé : mêmes fichiers, mêmes contenus" "$avant" "$(etat "$d/p/entrée")"
+egal "et n'y touche à aucun fichier : aucun n'est plus récent qu'avant les tours" "" "$(find "$d/p/entrée" -newer "$d/repere")"
+
+# ---- Le dossier absent ----
+printf 'Quand un fichier arrive dans « nulle part » :\n    Afficher 1.\n' > "$d/absent.grym"
+sortie=$(tour "$d/absent.grym"); code=$?
+egal "un dossier absent ne fait pas échouer le veilleur" "0" "$code"
+contient "il le dit" "Le dossier « $d/nulle part » n'existe pas : « quand un fichier arrive dans « nulle part » » attend qu'il existe." "$sortie"
+
+# ---- La base dans le dossier surveillé : jamais une arrivée ----
+mkdir -p "$d/soi"
+sed 's/« entrée »/« . »/' "$d/p/p.grym" > "$d/soi/p.grym"
+tour "$d/soi/p.grym" > /dev/null
+printf 'x' > "$d/soi/x.txt"
+sortie=$(tour "$d/soi/p.grym"; tour "$d/soi/p.grym")
+egal "le dossier du programme surveillé : seul le fichier déposé est traité, pas la base ni ses voisins" "1" "$(printf '%s\n' "$sortie" | grep -c 'L.arrivée')"
+contient "c'est x.txt" "L'arrivée de « x.txt » dans « . » : traitée" "$sortie"
+
+# ---- Le dossier relatif au dossier d'écriture, et « ~/ » ----
+mkdir -p "$d/ecr/entrée"
+printf 'vieux' > "$d/ecr/entrée/vieux.txt"
+tour "$d/p/p.grym" --ecriture "$d/ecr" --base "$d/ecr/b.grymd" > /dev/null
+printf 'neuf' > "$d/ecr/entrée/neuf.txt"
+sortie=$(tour "$d/p/p.grym" --ecriture "$d/ecr" --base "$d/ecr/b.grymd")
+contient "avec --ecriture, « entrée » est dans le dossier d'écriture" "L'arrivée de « neuf.txt » dans « entrée » : traitée" "$sortie"
+egal "seul le nouveau est traité" "neuf.txt" "$(requete "$d/ecr/b.grymd" 'SELECT "c nom" FROM "e pièce"')"
+mkdir -p "$d/maison/boîte"
+sed 's/« entrée »/« ~\/boîte »/' "$d/p/p.grym" > "$d/maison.grym"
+(export HOME="$d/maison"; tour "$d/maison.grym") > /dev/null
+printf 'm' > "$d/maison/boîte/lettre.txt"
+sortie=$(export HOME="$d/maison"; tour "$d/maison.grym")
+contient "« ~/ » : le dossier de l'utilisateur" "L'arrivée de « lettre.txt » dans « ~/boîte » : traitée" "$sortie"
+
+# ---- grym echeances ----
+sortie=$("$G" echeances "$d/l/l.grym" 2>&1)
+contient "grym echeances liste le dossier surveillé" "Quand un fichier arrive dans « entrée » : surveille le dossier « $d/l/entrée »." "$sortie"
+contient "un dossier absent" "Quand un fichier arrive dans « manque » : surveille le dossier « $d/l/manque », qui n'existe pas encore." "$sortie"
+contient "et ce qui attend l'application" "Quand un fichier arrive dans « sons » : surveille le dossier « $d/l/sons ». Elle attend l'application : elle transcrit un son." "$sortie"
+
+# ---- Deux veilleurs, 60 fichiers ----
+mkdir -p "$d/c/entrée"
+pieces "$d/c/c.grym"
+printf '    Le x vaut 0.\n    Répéter 3000 fois :\n        Le x devient x + 1.\n' >> "$d/c/c.grym"   # chaque arrivée dure : les deux se croisent
+ln -s "$d/c/c.grymd" "$d/c/lien.grymd"
+tour "$d/c/c.grym" > /dev/null   # la naissance, sur un dossier vide
+i=1
+while [ $i -le 60 ]; do printf 'fichier %d' $i > "$d/c/entrée/f$i.txt"; i=$((i + 1)); done
+STAB=0 tour "$d/c/c.grym" > "$d/cA.txt" &
+a=$!
+STAB=0 tour "$d/c/c.grym" --base "$d/c/lien.grymd" > "$d/cB.txt" &
+b=$!
+wait $a; wait $b
+course=$(cat "$d/cA.txt" "$d/cB.txt")
+egal "60 fichiers, deux veilleurs : 60 pièces, toutes de noms différents" "60|60" "$(requete "$d/c/c.grymd" 'SELECT count(*), count(DISTINCT "c nom") FROM "e pièce"')"
+egal "60 lignes « traitée » en tout, aucun double" "60" "$(nombre ' : traitée en ' "$course")"
+egal "aucun échec" "0" "$(nombre 'a échoué' "$course")"
+egal "chacun noté une fois" "60" "$(requete "$d/c/c.grymd" "SELECT count(*) FROM grym_arrivee WHERE issue = 'traité'")"
+echo "dossier-surveille : course : 60 fichiers, $(nombre ' : traitée en ' "$(cat "$d/cA.txt")") traités par le premier veilleur, $(nombre ' : traitée en ' "$(cat "$d/cB.txt")") par le second, $(nombre 'déjà traitée ailleurs' "$course") fois l'un a trouvé la marque de l'autre"
+
+# ---- Le veilleur qui dure : stabilité, délai, dossier absent, fichier laissé à l'application ----
+printf 'complet' > "$d/tmp/mesure.txt"
+mv "$d/tmp/mesure.txt" "$d/l/entrée/mesure.txt"
+t0=$(date +%s)
+{ printf 'première moitié, '; sleep 2; printf 'seconde moitié.'; } > "$d/l/entrée/deux.txt" &
+p_ecrit=$!; pids="$pids $p_ecrit"
+printf 'RIFF\044\000\000\000WAVEfmt ' > "$d/l/sons/son.wav"
+attendre "$d/l.txt" "« mesure.txt » dans « entrée » : traitée" 200
+t1=$(date +%s)
+delai=$((t1 - t0))
+contient "le veilleur qui dure traite le fichier déposé" "L'arrivée de « mesure.txt » dans « entrée » : traitée" "$(cat "$d/l.txt")"
+egal "après la stabilité (5 s) et au plus un tour (5 s) : de 4 à 11 s" "oui" "$([ "$delai" -ge 4 ] && [ "$delai" -le 11 ] && echo oui || echo non)"
+echo "dossier-surveille : mesure : un fichier déposé a été traité ${delai} s après son dépôt (stabilité 5 s, cadence 5 s)"
+wait "$p_ecrit"
+attendre "$d/l.txt" "« deux.txt » dans « entrée » : traitée" 200
+egal "un fichier écrit en deux fois n'est pris qu'entier, une fois" "1|35" "$(requete "$d/l/l.grymd" "SELECT count(*), max(\"c taille\") FROM \"e pièce\" WHERE \"c nom\" = 'deux.txt'")"
+sleep 1
+long=$(cat "$d/l.txt")
+egal "le dossier absent, dit une fois en plusieurs tours" "1" "$(nombre "Le dossier « $d/l/manque » n'existe pas" "$long")"
+contient "un bloc qui transcrit : le fichier est laissé à l'application" "L'arrivée de « son.wav » dans « sons » attend l'application : elle transcrit un son. Le fichier reste à traiter ; l'application le prendra à son ouverture." "$long"
+egal "dit une fois" "1" "$(nombre '« son.wav »' "$long")"
+egal "et il n'est PAS noté traité" "0" "$(requete "$d/l/l.grymd" "SELECT count(*) FROM grym_arrivee WHERE nom = 'son.wav'")"
+egal "ni rien d'écrit pour lui" "0" "$(requete "$d/l/l.grymd" 'SELECT count(*) FROM "e note"')"
+if [ -r "/proc/$p_long/stat" ]; then   # utime + stime, en centièmes de seconde : il dort, il ne tourne pas
+    cpu=$(awk '{ print $14 + $15 }' "/proc/$p_long/stat")
+    egal "en surveillant, il ne chauffe pas le processeur (moins d'une demi-seconde en tout)" "oui" "$([ "$cpu" -lt 50 ] && echo oui || echo non)"
+fi
+kill -TERM "$p_long"; wait "$p_long"; code=$?
+egal "SIGTERM : il s'arrête proprement" "0" "$code"
+
+echo "$((total - echecs))/$total tests réussis"
+[ "$echecs" -eq 0 ]

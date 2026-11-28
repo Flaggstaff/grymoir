@@ -138,7 +138,8 @@ typedef enum {
     P_GESTE,         /* un geste d'un scénario (3.08) : forme 1 écrire, 2 choisir, 3 cliquer, 4 fermer ; texte : la zone ou le
                         bouton, ou NULL ; texte3 : l'écran ; article : celui de la zone ; enfants[0] : la valeur (écrire, choisir).
                         Forme 10 « On est le D [à H] » : enfants : la date, l'heure (3.52) ; 11 « On attend jusqu'au D à H »,
-                        12 « On rallume l'ordinateur le D à H » : la date, l'heure ; 13 « On voit l'échec « … » » : texte (3.52) */
+                        12 « On rallume l'ordinateur le D à H » : la date, l'heure ; 13 « On voit l'échec « … » » : texte (3.52) ;
+                        14 « On dépose le fichier « f » dans « d » » : texte le fichier, texte3 le dossier normalisé (3.54) */
     P_CONTRAT,       /* « Une chose payable doit savoir : le montant dû d'une chose payable. » (§ 13.7 bis) : texte : la formule ;
                         texte2 : l'aptitude ; forme : 1 calcul, 2 action ; article : celui du calcul ; enfants[0] : les
                         paramètres (N_BLOC). Une version abstraite : aucun code */
@@ -260,11 +261,13 @@ typedef enum {
     P_ADJECTIF,      /* « Une facture est impayée si le payé < le montant. » (3.28) : texte : l'entité ; texte2 : l'adjectif ;
                         forme 1 masculin, 2 féminin (l'article écrit) ; enfants[0] : la condition, comme dans « dont » */
     N_PREVUE,        /* « la date prévue » (forme 0), « l'heure prévue » (forme 1) (3.50, § 23) : l'occurrence jouée, seulement
-                        dans une échéance au temps */
+                        dans une échéance au temps ; « le fichier arrivé » (forme 2, 3.54, § 23.8), un fichier, seulement dans
+                        « Quand un fichier arrive dans « … » : » */
     P_ECHEANCE       /* « Chaque jour à 7:00 : » et son bloc (3.50, § 23) : texte : la clé, la forme canonique en minuscules,
                         l'heure sur deux chiffres (« chaque jour à 07:00 ») ; forme : la sorte, 1 « Chaque jour à », 2 « Chaque
                         jour ouvrable à », 3 « Chaque lundi à », 4 « Chaque heure », 5 « Toutes les n minutes », 6 « Toutes
-                        les n heures », 7 « Le 1er de chaque mois à » ; temps[0] : la minute du jour, −1 sans heure (4, 5, 6) ;
+                        les n heures », 7 « Le 1er de chaque mois à », 8 « Quand un fichier arrive dans « … » » (3.54 : texte3,
+                        le dossier, normalisé) ; temps[0] : la minute du jour, −1 sans heure (4, 5, 6, 8) ;
                         temps[1] : le jour de la semaine (3 : 1 lundi … 7 dimanche), l'intervalle (5, 6) ou le jour du mois (7) ;
                         entier : cases locales ; enfants[0] : paramètres (N_BLOC vide), enfants[1] : corps */
 } TypeNoeud;
@@ -335,6 +338,12 @@ void noeud_liberer(Noeud *n);
 /* La phrase d'une échéance (3.50, § 23), sans le deux-points : sa forme canonique (« Chaque jour à 7:00 », « Le 1er de
  * chaque mois à 6:00 ») ; ou, si cle, sa clé, en minuscules, l'heure sur deux chiffres (« chaque jour à 07:00 »). */
 char *echeance_phrase(int forme, int minute, int valeur, int cle);
+/* Le dossier surveillé (3.54, § 23.8) tel que la clé le garde : écrit tel quel, sans « ./ » en tête ni barre à la fin
+ * (« ./à traiter/ » et « à traiter » sont le même dossier, donc la même échéance). À libérer. */
+char *echeance_dossier_normal(const char *ecrit);
+/* « Quand un fichier arrive dans « à traiter » » ; ou, si cle, sa clé « quand un fichier arrive dans « à traiter » ». Le
+ * dossier, normalisé, y reste tel quel (sa casse aussi : un dossier n'est pas un mot). À libérer. */
+char *echeance_phrase_arrivee(const char *dossier, int cle);
 
 /* Forme parenthésée, pour les tests et l'outil grym-arbre :
  * (créer [total] (× [prix] [quantité])) */

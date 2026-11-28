@@ -968,7 +968,7 @@ static const char *type_statique(const Noeud *n) {
     case N_BOOLEEN: case N_COMPARAISON: case N_LOGIQUE: case N_ADJECTIF: return "vrai ou faux";
     case N_DATE: case N_AUJOURDHUI: return "date";
     case N_HEURE: case N_MAINTENANT: return "heure";
-    case N_PREVUE: return n->forme ? "heure" : "date";   /* 3.50 */
+    case N_PREVUE: return n->forme == 2 ? "fichier" : n->forme ? "heure" : "date";   /* 3.50 ; le fichier arrivé : 3.54 */
     case N_FICHIER: case N_DOCUMENT: return "fichier";
     case N_CADRE: return "texte";
     case N_COLLAGE: case N_ELISION: case N_SANS: case N_REMPLACER: return "texte";   /* N_SANS : 2.64 ; N_REMPLACER : 2.81 */
@@ -3816,11 +3816,36 @@ static Noeud *base(Analyse *a) {
                 if (!a->echeance)
                     return erreur(a, t, grym_formater("« %s » ne vaut que dans une échéance (« Chaque jour à 7:00 : »).",
                                                       heure ? "l'heure prévue" : "la date prévue"));
+                if (a->echeance == 8)   /* 3.54 : un dossier surveillé n'a pas d'occurrence */
+                    return erreur(a, t, grym_dupliquer(heure ? "Un fichier arrivé n'a pas d'heure prévue : « maintenant » suffit."
+                                                             : "Un fichier arrivé n'a pas de date prévue : « aujourd'hui » suffit."));
                 Noeud *n = noeud_creer(N_PREVUE, t->ligne, t->colonne, t->debut);
                 n->forme = heure;
                 a->i += 3;
                 n->fin = fin_jeton(&a->j[a->i - 1]);
                 return n;
+            }
+        }
+        {   /* « le fichier arrivé », « du fichier arrivé » (3.54, § 23.8) : le fichier que le dossier surveillé reçoit, dans
+             * son bloc seulement. Un nom déclaré l'emporte, un champ aussi (« le fichier arrivé de la pièce »). */
+            const int le = est_mot(t, "le");
+            const int force = !le && a->article_force == ART_LE;
+            if ((le || force) && est_mot(voir(a, le ? 1 : 0), "fichier") && est_mot(voir(a, le ? 2 : 1), "arrivé")) {
+                const size_t apres = a->i + (le ? 3 : 2);
+                const Classe *ed = a->dont ? classe_de(a->portee, a->dont) : NULL;
+                Genre g;
+                if (!visible(a, "fichier arrivé") && !complement_de(a, apres) && !est_mot(&a->j[apres], "des")
+                    && !(ed && classe_champ(a->portee, ed, "fichier arrivé", &g, NULL))) {
+                    if (a->echeance != 8)
+                        return erreur(a, t, grym_dupliquer("« le fichier arrivé » ne vaut que dans « Quand un fichier arrive dans "
+                                                           "« … » : »."));
+                    Noeud *n = noeud_creer(N_PREVUE, t->ligne, t->colonne, t->debut);
+                    n->forme = 2;
+                    a->article_force = ART_AUCUN;
+                    a->i = apres;
+                    n->fin = fin_jeton(&a->j[a->i - 1]);
+                    return n;
+                }
             }
         }
         if (est_mot(t, "le") && est_mot(voir(a, 1), "service") && est_mot(voir(a, 2), "à") && est_mot(voir(a, 3), "plusieurs")
@@ -10942,13 +10967,15 @@ static int mot_d_echeance(const Jeton *t) {
 /* L'en-tête lu, le deux-points en k : le bloc, puis le nœud. Une échéance ne se déclare qu'une fois : son nom réservé,
  * « \x01échéance » suivi de sa clé, va dans la portée comme celui d'une action ; aucune source ne peut l'écrire, et l'aide à
  * la saisie ne le propose pas. */
-static Noeud *echeance_bloc(Analyse *a, const Jeton *t, int colonne, int forme, int minute, int valeur, size_t k) {
+static Noeud *echeance_bloc(Analyse *a, const Jeton *t, int colonne, int forme, int minute, int valeur, const char *dossier,
+                            size_t k) {
     if (a->j[k].type != J_DEUX_POINTS) return erreur(a, &a->j[k], grym_dupliquer("« : » attendu : une échéance s'écrit en bloc."));
-    char *cle_ = echeance_phrase(forme, minute, valeur, 1);
+    /* un dossier surveillé (3.54) : sa clé porte le dossier, normalisé */
+    char *cle_ = dossier ? echeance_phrase_arrivee(dossier, 1) : echeance_phrase(forme, minute, valeur, 1);
     char *interne = grym_formater("\x01échéance %s", cle_);
     for (size_t q = 0; q < a->portee->n; q++)
         if (strcmp(a->portee->s[q].nom, interne) == 0) {
-            char *ecrite = echeance_phrase(forme, minute, valeur, 0);
+            char *ecrite = dossier ? echeance_phrase_arrivee(dossier, 0) : echeance_phrase(forme, minute, valeur, 0);
             erreur(a, t, grym_formater("« %s » existe déjà (ligne %d) : réunis les deux blocs.", ecrite, a->portee->s[q].ligne_decl));
             free(ecrite);
             free(interne);
@@ -10970,6 +10997,7 @@ static Noeud *echeance_bloc(Analyse *a, const Jeton *t, int colonne, int forme, 
     if (!corps) { free(cle_); noeud_liberer(params); return NULL; }
     Noeud *n = noeud_creer(P_ECHEANCE, t->ligne, t->colonne, t->debut);
     n->texte = cle_;
+    n->texte3 = dossier ? grym_dupliquer(dossier) : NULL;
     n->forme = forme;
     n->temps[0] = minute;
     n->temps[1] = valeur;
@@ -10998,7 +11026,7 @@ static Noeud *echeance_chaque(Analyse *a, int colonne) {
         if (est_mot(&a->j[k], "à"))
             return erreur(a, &a->j[k], grym_dupliquer("« Chaque heure » bat à l'heure pile, sans « à » ; pour une heure fixe : "
                                                       "« Chaque jour à 7:00 : »."));
-        return echeance_bloc(a, t, colonne, 4, -1, 0, k);
+        return echeance_bloc(a, t, colonne, 4, -1, 0, NULL, k);
     }
     int forme = 1, valeur = 0;
     if (est_mot(u, "jour") && est_mot(&a->j[k], "ouvrable")) { forme = 2; k++; }
@@ -11008,7 +11036,7 @@ static Noeud *echeance_chaque(Analyse *a, int colonne) {
     const int minute = echeance_heure(a, k, ecrit, forme == 3 ? "8:00" : "7:00");
     free(ecrit);
     if (minute < 0) return NULL;
-    return echeance_bloc(a, t, colonne, forme, minute, valeur, k + 2);
+    return echeance_bloc(a, t, colonne, forme, minute, valeur, NULL, k + 2);
 }
 
 /* « Le 1er de chaque mois à 6:00 : », « Le 15 de chaque mois à 6:00 : » ; « Le 1 » s'accepte, la forme canonique écrit
@@ -11029,7 +11057,7 @@ static Noeud *echeance_mois(Analyse *a, int colonne) {
     const int minute = echeance_heure(a, a->i + 5, ecrit, "6:00");
     free(ecrit);
     if (minute < 0) return NULL;
-    return echeance_bloc(a, t, colonne, 7, minute, (int)jour, a->i + 7);
+    return echeance_bloc(a, t, colonne, 7, minute, (int)jour, NULL, a->i + 7);
 }
 
 /* « Toutes les 15 minutes : », « Toutes les 2 heures : », appelée par minuterie(), qui a lu le nombre et l'unité (en k) :
@@ -11048,12 +11076,44 @@ static Noeud *echeance_intervalle(Analyse *a, const Jeton *tq, int colonne, long
         if (60 % nb != 0 || nb == 60)
             return erreur(a, tn, grym_formater("%ld minutes ne tombent pas juste dans une heure : 1, 2, 3, 4, 5, 6, 10, 12, 15, 20 "
                                                "ou 30 minutes.", nb));
-        return echeance_bloc(a, tq, colonne, 5, -1, (int)nb, k + 1);
+        return echeance_bloc(a, tq, colonne, 5, -1, (int)nb, NULL, k + 1);
     }
     if (24 % nb != 0 || nb == 24)
         return erreur(a, tn, grym_formater("%ld heures ne tombent pas juste dans un jour : 1, 2, 3, 4, 6, 8 ou 12 heures.", nb));
-    if (nb == 1) return echeance_bloc(a, tq, colonne, 4, -1, 0, k + 1);   /* « Toutes les heures » : « Chaque heure » */
-    return echeance_bloc(a, tq, colonne, 6, -1, (int)nb, k + 1);
+    if (nb == 1) return echeance_bloc(a, tq, colonne, 4, -1, 0, NULL, k + 1);   /* « Toutes les heures » : « Chaque heure » */
+    return echeance_bloc(a, tq, colonne, 6, -1, (int)nb, NULL, k + 1);
+}
+
+/* « Quand un fichier arrive dans « à traiter » : » (3.54, § 23.8), appelée par quand() : le dossier surveillé, une échéance
+ * de la sorte 8. Le dossier s'écrit entre guillemets, tel quel : il est la clé de l'échéance, connue à l'analyse ; « ./ »
+ * en tête et la barre finale ne font pas un autre dossier. */
+static Noeud *echeance_arrivee(Analyse *a, int colonne) {
+    Jeton *t = cour(a);
+    if (!est_mot(voir(a, 3), "arrive"))
+        return erreur(a, voir(a, 3), grym_dupliquer("« Quand un fichier arrive dans « à traiter » : » attendu."));
+    if (!est_mot(voir(a, 4), "dans"))
+        return erreur(a, voir(a, 4), grym_dupliquer("« dans » attendu : « Quand un fichier arrive dans « à traiter » : »."));
+    const Jeton *d = voir(a, 5);
+    if (d->type != J_TEXTE)
+        return erreur(a, d, grym_dupliquer("Le dossier s'écrit entre guillemets, tel quel : « Quand un fichier arrive dans « à "
+                                           "traiter » : »."));
+    if (!d->valeur || !*d->valeur)
+        return erreur(a, d, grym_dupliquer("Le dossier surveillé a un nom : « Quand un fichier arrive dans « à traiter » : »."));
+    char *dossier = echeance_dossier_normal(d->valeur);
+    Noeud *n = echeance_bloc(a, t, colonne, 8, -1, 0, dossier, a->i + 6);
+    free(dossier);
+    return n;
+}
+
+/* Une action déclarée dont le nom est ces mots, ou commence par eux (« on attend ») : son appel l'emporte sur le geste du
+ * même nom, qu'une version plus ancienne acceptait (art. 13 ; 3.54). */
+static int action_commence_par(const Analyse *a, const char *debut) {
+    const size_t l = strlen(debut);
+    for (size_t q = 0; q < a->portee->n; q++) {
+        const char *x = a->portee->s[q].nom;
+        if (a->portee->s[q].sorte == S_ACTION && strncmp(x, debut, l) == 0 && (x[l] == '\0' || x[l] == ' ')) return 1;
+    }
+    return 0;
 }
 
 /* « Quand on clique sur « B » dans l'écran X : », « Quand on choisit un c dans l'écran X : » (§ 22.2). */
@@ -11144,6 +11204,9 @@ static Noeud *quand(Analyse *a, int colonne) {
     if (!une_ecoute && !l_ecoute && (est_mot(voir(a, 1), "un") || est_mot(voir(a, 1), "une")))
         for (size_t q = a->i + 2; q < a->n && q < a->i + 10 && a->j[q].type != J_DEUX_POINTS && a->j[q].type != J_FIN; q++)
             if (est_mot(&a->j[q], "capte")) { capte_en = q; break; }
+    /* « Quand un fichier arrive dans « à traiter » : » (3.54) : refusé jusque-là, aucun programme ne change de sens */
+    if (!une_ecoute && !l_ecoute && !capte_en && est_mot(voir(a, 1), "un") && est_mot(voir(a, 2), "fichier"))
+        return echeance_arrivee(a, colonne);
     if (!une_ecoute && !l_ecoute && !capte_en && !est_mot(voir(a, 1), "on"))
         return erreur(a, voir(a, 1), grym_dupliquer("« Quand on … » attendu : « Quand on clique sur « Nouveau » dans l'écran … : »."));
     int forme;
@@ -12569,7 +12632,7 @@ static Noeud *geste(Analyse *a, const Jeton *t) {
     const int creneau = est_mot(verbe, "choisit") && est_mot(voir(a, 2), "le") && est_mot(voir(a, 3), "créneau");
     const int echec = est_mot(verbe, "voit") && est_mot(voir(a, 3), "échec");
     const int forme = creneau ? 7 : est_mot(verbe, "est") ? 10 : est_mot(verbe, "déplace") ? 8 : echec ? 13 : est_mot(verbe, "voit") ? 9
-                    : est_mot(verbe, "attend") ? 11 : est_mot(verbe, "rallume") ? 12
+                    : est_mot(verbe, "attend") ? 11 : est_mot(verbe, "rallume") ? 12 : est_mot(verbe, "dépose") ? 14
                     : est_mot(verbe, "écrit") ? 1
                     : est_mot(verbe, "choisit") ? 2 : est_mot(verbe, "clique") ? 3 : est_mot(verbe, "ferme") ? 4
                     : est_mot(verbe, "confirme") ? 5 : 6;
@@ -12623,6 +12686,24 @@ static Noeud *geste(Analyse *a, const Jeton *t) {
         Noeud *h = valeur(a);
         if (!h) { noeud_liberer(n); return NULL; }
         noeud_ajouter(n, h);
+        if (!fin_phrase(a, 0)) { noeud_liberer(n); return NULL; }
+        n->fin = fin_jeton(&a->j[a->i - 1]);
+        return n;
+    }
+    if (forme == 14) {   /* « On dépose le fichier « essais/court.wav » dans « à traiter ». » (3.54) : l'arrivée, jouée tout de
+                            suite, sans toucher au disque ; le dossier doit être celui d'une échéance (vérifié à la compilation) */
+        const Jeton *x[5] = { cour(a), voir(a, 1), voir(a, 2), voir(a, 3), voir(a, 4) };
+        const int juste[5] = { est_mot(x[0], "le"), est_mot(x[1], "fichier"), x[2]->type == J_TEXTE, est_mot(x[3], "dans"),
+                               x[4]->type == J_TEXTE && x[4]->valeur && *x[4]->valeur };
+        for (int q = 0; q < 5; q++)
+            if (!juste[q]) {
+                noeud_liberer(n);
+                return erreur(a, x[q], grym_dupliquer("« On dépose le fichier « essais/court.wav » dans « à traiter ». » attendu : "
+                                                      "le fichier et le dossier, entre guillemets."));
+            }
+        n->texte = grym_dupliquer(x[2]->valeur);
+        n->texte3 = echeance_dossier_normal(x[4]->valeur);
+        a->i += 5;
         if (!fin_phrase(a, 0)) { noeud_liberer(n); return NULL; }
         n->fin = fin_jeton(&a->j[a->i - 1]);
         return n;
@@ -13017,8 +13098,10 @@ static Noeud *phrase(Analyse *a, int colonne) {
                              || est_mot(voir(a, 1), "déplace") || (est_mot(voir(a, 1), "est") && est_mot(voir(a, 2), "le"))
                              || (est_mot(voir(a, 1), "voit") && voir(a, 2)->type == J_ELISION && est_mot(voir(a, 3), "erreur"))
                              || (est_mot(voir(a, 1), "voit") && voir(a, 2)->type == J_ELISION && est_mot(voir(a, 3), "échec"))
-                             || est_mot(voir(a, 1), "attend") || est_mot(voir(a, 1), "rallume")))
-        return geste(a, t);   /* 3.08 ; « On voit l'erreur « … » » (3.19) ; le temps qui passe (3.52) */
+                             || (est_mot(voir(a, 1), "attend") && !action_commence_par(a, "on attend"))
+                             || (est_mot(voir(a, 1), "rallume") && !action_commence_par(a, "on rallume"))
+                             || (est_mot(voir(a, 1), "dépose") && !action_commence_par(a, "on dépose"))))
+        return geste(a, t);   /* 3.08 ; « On voit l'erreur « … » » (3.19) ; le temps qui passe (3.52) ; le dépôt (3.54) */
     if (est_mot(t, "vérifier") && est_mot(voir(a, 1), "que") && !visible(a, "vérifier que")) {   /* § 9.7 */
         if (!a->scenario) return erreur(a, t, grym_dupliquer("« Vérifier que … » s'écrit dans un scénario (§ 9.7)."));
         a->i += 2;

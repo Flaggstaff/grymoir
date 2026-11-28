@@ -13,6 +13,7 @@
 #include <wchar.h>
 #include <direct.h>
 #else
+#include <dirent.h>
 #include <sys/stat.h>
 #include <sys/types.h>
 #endif
@@ -155,3 +156,110 @@ char *chemin_lire(const char *chemin, size_t *taille) {
     *taille = n;
     return d;
 }
+
+/* ---- Les entrées d'un dossier (le dossier surveillé, 3.54) ---- */
+
+static void ajouter_entree(EntreeDossier **liste, size_t *n, size_t *cap, const EntreeDossier *e) {
+    if (*n == *cap) {
+        *cap = *cap ? 2 * *cap : 16;
+        EntreeDossier *t = grym_allouer(*cap * sizeof *t);
+        if (*n) memcpy(t, *liste, *n * sizeof *t);
+        free(*liste);
+        *liste = t;
+    }
+    (*liste)[(*n)++] = *e;
+}
+
+void grym_liberer_dossier(EntreeDossier *liste, size_t n) {
+    for (size_t k = 0; k < n; k++) free(liste[k].nom);
+    free(liste);
+}
+
+#ifdef _WIN32
+/* Les 100 nanosecondes depuis 1601 de Windows, en secondes depuis 1970. */
+static long long secondes_unix(FILETIME f) {
+    const unsigned long long t = ((unsigned long long)f.dwHighDateTime << 32) | f.dwLowDateTime;
+    return (long long)(t / 10000000ULL) - 11644473600LL;
+}
+
+static int sorte_windows(DWORD attributs) {
+    if (attributs & FILE_ATTRIBUTE_REPARSE_POINT) return ENTREE_LIEN;   /* un lien, une jonction : jamais suivis */
+    if (attributs & FILE_ATTRIBUTE_DIRECTORY) return ENTREE_DOSSIER;
+    return ENTREE_FICHIER;
+}
+
+int grym_lister_dossier(const char *dossier, EntreeDossier **liste, size_t *n) {
+    *liste = NULL;
+    *n = 0;
+    char *motif = grym_formater("%s\\*", dossier);
+    wchar_t *w = large(motif);
+    free(motif);
+    if (!w) return 0;
+    WIN32_FIND_DATAW t;
+    HANDLE h = FindFirstFileW(w, &t);
+    free(w);
+    if (h == INVALID_HANDLE_VALUE) return GetLastError() == ERROR_FILE_NOT_FOUND;   /* un dossier vide (sans « . ») */
+    size_t cap = 0;
+    do {
+        if (!wcscmp(t.cFileName, L".") || !wcscmp(t.cFileName, L"..")) continue;
+        EntreeDossier e;
+        e.nom = etroit(t.cFileName);
+        if (!e.nom) continue;
+        e.sorte = sorte_windows(t.dwFileAttributes);
+        e.taille = (long long)(((unsigned long long)t.nFileSizeHigh << 32) | t.nFileSizeLow);
+        e.modifie = secondes_unix(t.ftLastWriteTime);
+        e.cache = (t.dwFileAttributes & (FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM)) != 0;
+        ajouter_entree(liste, n, &cap, &e);
+    } while (FindNextFileW(h, &t));
+    FindClose(h);
+    return 1;
+}
+
+int grym_etat_fichier(const char *chemin, EntreeDossier *e) {
+    wchar_t *w = large(chemin);
+    WIN32_FILE_ATTRIBUTE_DATA a;
+    const BOOL ok = w && GetFileAttributesExW(w, GetFileExInfoStandard, &a);
+    free(w);
+    if (!ok) return 0;
+    e->nom = NULL;
+    e->sorte = sorte_windows(a.dwFileAttributes);
+    e->taille = (long long)(((unsigned long long)a.nFileSizeHigh << 32) | a.nFileSizeLow);
+    e->modifie = secondes_unix(a.ftLastWriteTime);
+    e->cache = (a.dwFileAttributes & (FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM)) != 0;
+    return 1;
+}
+#else
+static int etat_posix(const char *chemin, EntreeDossier *e) {
+    struct stat s;
+    if (lstat(chemin, &s) != 0) return 0;   /* lstat : un lien se voit comme un lien, jamais suivi */
+    e->nom = NULL;
+    e->sorte = S_ISLNK(s.st_mode) ? ENTREE_LIEN : S_ISDIR(s.st_mode) ? ENTREE_DOSSIER : S_ISREG(s.st_mode) ? ENTREE_FICHIER
+                                                                                                            : ENTREE_AUTRE;
+    e->taille = (long long)s.st_size;
+    e->modifie = (long long)s.st_mtime;
+    e->cache = 0;
+    return 1;
+}
+
+int grym_lister_dossier(const char *dossier, EntreeDossier **liste, size_t *n) {
+    *liste = NULL;
+    *n = 0;
+    DIR *d = opendir(dossier);
+    if (!d) return 0;
+    size_t cap = 0;
+    for (struct dirent *x; (x = readdir(d)) != NULL;) {
+        if (!strcmp(x->d_name, ".") || !strcmp(x->d_name, "..")) continue;
+        char *chemin = grym_formater("%s/%s", dossier, x->d_name);
+        EntreeDossier e;
+        const int vu = etat_posix(chemin, &e);
+        free(chemin);
+        if (!vu) continue;   /* parti entre la lecture du dossier et celle du fichier */
+        e.nom = grym_dupliquer(x->d_name);
+        ajouter_entree(liste, n, &cap, &e);
+    }
+    closedir(d);
+    return 1;
+}
+
+int grym_etat_fichier(const char *chemin, EntreeDossier *e) { return etat_posix(chemin, e); }
+#endif

@@ -276,6 +276,7 @@ const char *instruction_nom(CodeInstruction code) {
     case I_POSTES:         return "POSTES";
     case I_PREVUE:         return "PREVUE";
     case I_ECHEANCE:       return "ECHEANCE";
+    case I_ARRIVE:         return "ARRIVE";
     case I_CHANGER_MDP_BASE: return "CHANGER_MDP_BASE";
     }
     return "INCONNUE";
@@ -391,7 +392,7 @@ int bloc_verifier(const Bloc *b, char **erreur) {
             ok = refuser(erreur, grym_formater("EXTRAIRE : forme %u inconnue (octet %lu).", op, (unsigned long)d));
         else if (c == I_PREVUE && op > 1)   /* 0 la date, 1 l'heure de l'occurrence (3.50) */
             ok = refuser(erreur, grym_formater("PREVUE : forme %u inconnue (octet %lu).", op, (unsigned long)d));
-        else if (c == I_ECHEANCE && (op < 1 || op > 5))   /* 1 suivante, 2 rang, 3 ratée, 4 fin, 5 prendre (3.52) */
+        else if (c == I_ECHEANCE && (op < 1 || op > 6))   /* 1 suivante, 2 rang, 3 ratée, 4 fin, 5 prendre (3.52), 6 déposé (3.54) */
             ok = refuser(erreur, grym_formater("ECHEANCE : forme %u inconnue (octet %lu).", op, (unsigned long)d));
         else if (c == I_RANG && op > 5)   /* 0 un rang, 1 le premier, 2 le dernier (§ 13.10) ; 3, 4, 5 : les tranches (3.48) */
             ok = refuser(erreur, grym_formater("RANG : forme %u inconnue (octet %lu).", op, (unsigned long)d));
@@ -517,7 +518,8 @@ int bloc_verifier(const Bloc *b, char **erreur) {
             case I_CONNECTE: besoin = 0; effet = 1; break;
             case I_POSTES: besoin = 0; effet = 1; break;
             case I_PREVUE: besoin = 0; effet = 1; break;
-            case I_ECHEANCE: besoin = op == 3 ? 1 : 0; effet = op == 3 ? -1 : op == 4 ? 0 : 1; break;   /* 3.52 */
+            case I_ECHEANCE: besoin = op == 3 ? 1 : 0; effet = op == 3 ? -1 : op == 4 || op == 6 ? 0 : 1; break;   /* 3.52, 3.54 */
+            case I_ARRIVE: besoin = 0; effet = 1; break;   /* 3.54 */
             case I_NATIF: {   /* « n␟bibliothèque␟fonction » : dépile n, empile 1 (3.14) */
                 const char *dn = op < b->nb_constantes && b->constantes[op].type == C_TEXTE ? b->constantes[op].texte : "";
                 besoin = strtol(dn, NULL, 10);

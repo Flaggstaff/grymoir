@@ -28,7 +28,9 @@ enum {
     ECHEANCE_HEURE = 4,       /* « Chaque heure » */
     ECHEANCE_MINUTES = 5,     /* « Toutes les 15 minutes » : valeur, qui divise 60 */
     ECHEANCE_HEURES = 6,      /* « Toutes les 2 heures » : valeur, qui divise 24 */
-    ECHEANCE_MOIS = 7         /* « Le 31 de chaque mois à 6:00 » : minute, valeur 1 à 31 */
+    ECHEANCE_MOIS = 7,        /* « Le 31 de chaque mois à 6:00 » : minute, valeur 1 à 31 */
+    ECHEANCE_ARRIVEE = 8      /* « Quand un fichier arrive dans « à traiter » » (3.54) : pas de calendrier ; le dossier est
+                                 dans la clé (echeance_dossier_de_cle) */
 };
 
 typedef struct {
@@ -47,7 +49,9 @@ typedef struct {
 int echeance_valide(const Echeance *e);
 
 /* La clé (« chaque jour à 07:00 », celle que le compilateur met après « \x01échéance ») : 1 et *e ; 0 si ce n'est pas une
- * clé d'échéance. La clé relue redonne exactement le même texte. */
+ * clé d'échéance. La clé relue redonne exactement le même texte. Une clé de dossier surveillé (« quand un fichier arrive
+ * dans « à traiter » ») donne la sorte ECHEANCE_ARRIVEE, sans minute ni valeur : le calendrier n'en a aucune occurrence
+ * (echeance_valide la refuse, et les fonctions du calendrier rendent 0). */
 int echeance_lire_cle(const char *cle, Echeance *e);
 
 /* -1, 0, 1 selon que a est avant, égal ou après b. */
@@ -105,5 +109,21 @@ char *echeance_phrase_de_cle(const char *cle);
 
 /* « 15.03.2027 à 7:00 » : un moment, tel qu'un message le dit. À libérer. */
 char *moment_en_clair(Moment m);
+
+/* ---- Le dossier surveillé (3.54, grammaire § 23.8) ---- */
+
+/* echeance_dossier_normal et echeance_phrase_arrivee : dans src/arbre.h, avec echeance_phrase. */
+
+/* Le dossier d'une clé de dossier surveillé (« à traiter »), ou NULL si ce n'en est pas une. À libérer. */
+char *echeance_dossier_de_cle(const char *cle);
+
+/* Un fichier que le veilleur ne regarde pas, d'après son nom : caché (« . » en tête, « .DS_Store »), un brouillon de
+ * traitement de texte (« ~$ » en tête), un téléchargement en cours (« .part », « .crdownload », « .download »), un
+ * fichier temporaire (« .tmp »), les vignettes et réglages de Windows (« Thumbs.db », « desktop.ini »). */
+int arrivee_nom_ignore(const char *nom);
+
+/* « 2027-03-15T06:00:12Z » : une date de modification (secondes depuis 1970, UTC), telle que grym_arrivee la range ; la
+ * même quel que soit le fuseau ou l'heure d'été de l'ordinateur. */
+void instant_iso_utc(long long secondes, char texte[21]);
 
 #endif

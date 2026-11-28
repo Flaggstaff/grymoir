@@ -347,6 +347,21 @@ int main(void) {
     ERR("_scénario « a »\n    _on_attend 15.03.2027\n_fin\n", 2, 5, "Forme attendue : « _on_attend 15.03.2027 ; 7:05 »");
     ERR("_scénario « a »\n    _on_rallume 15.03.2027\n_fin\n", 2, 5, "Forme attendue : « _on_rallume 19.03.2027 ; 9:00 »");
     ERR("_scénario « a »\n    _on_voit_échec\n_fin\n", 2, 5, "Forme attendue : « _on_voit_échec « Calendly ne répond pas » »");
+    /* le dossier surveillé (3.54, § 23.8) */
+    ALLER_RETOUR("_quand_arrive « à traiter »\n    _afficher (_fichier_arrivé).nom_de_fichier\n_fin\n",
+                 "Quand un fichier arrive dans « à traiter » :\n    Afficher le nom de fichier du fichier arrivé.\n");
+    ALLER_RETOUR("_quand_arrive « ~/Documents/entrée »\n    _le x << _fichier_arrivé\n    _afficher (_fichier_arrivé).taille\n_fin\n",
+                 "Quand un fichier arrive dans « ~/Documents/entrée » :\n    Le x vaut le fichier arrivé.\n"
+                 "    Afficher la taille du fichier arrivé.\n");
+    ERR("_quand_arrive\n    _afficher 1\n_fin\n", 1, 1, "Forme attendue : « _quand_arrive « à traiter » »");
+    ERR("_quand_arrive x\n    _afficher 1\n_fin\n", 1, 1, "Forme attendue : « _quand_arrive « à traiter » »");
+    ALLER_RETOUR("_quand_arrive « a »\n    _afficher 1\n_fin\n_scénario « s »\n    _on_dépose « essais/a.wav » _dans « a »\n_fin\n",
+                 "Quand un fichier arrive dans « a » :\n    Afficher 1.\nScénario « s » :\n"
+                 "    On dépose le fichier « essais/a.wav » dans « a ».\n");
+    ERR("_scénario « s »\n    _on_dépose « a.wav »\n_fin\n", 2, 5,
+        "Forme attendue : « _on_dépose « essais/court.wav » _dans « à traiter » »");
+    /* un nom déclaré « fichier arrivé » reste un nom */
+    ALLER_RETOUR("_le fichier_arrivé << 3\n_afficher fichier_arrivé\n", "Le fichier arrivé vaut 3.\nAfficher le fichier arrivé.\n");
     ALLER_RETOUR("_scénario « a »\n    _on_confirme\n    _on_renonce\n    _les d << _documents_sortis\n_fin\n", NULL);
     ERR("_les l << _liste 1 ; 2\n_afficher _élément(l)\n", 2, 11, "« _élément » prend la liste et le rang : _élément(étapes ; 3).");
     ERR("_les l << _liste 1 ; 2\n_afficher _premier(l ; 2)\n", 2, 11, "« _premier » prend la liste seule : _premier(étapes).");

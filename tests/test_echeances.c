@@ -212,8 +212,29 @@ int main(void) {
     cle_refusee(__LINE__, "le 32 de chaque mois à 06:00");
     cle_refusee(__LINE__, "le 1 de chaque mois à 06:00");
     cle_refusee(__LINE__, "le 0 de chaque mois à 06:00");
-    cle_refusee(__LINE__, "quand un fichier arrive dans « à traiter »");
     cle_refusee(__LINE__, "");
+    {   /* le dossier surveillé (3.54) : sa clé se lit, sorte 8, sans calendrier ; avant la 3.54, elle était refusée */
+        Echeance e;
+        Moment o;
+        vrai(__LINE__, "clé d'arrivée lue", echeance_lire_cle("quand un fichier arrive dans « à traiter »", &e) && e.sorte == ECHEANCE_ARRIVEE);
+        vrai(__LINE__, "aucune occurrence au calendrier", !echeance_valide(&e) && !echeance_derniere(&e, 0, &o, NULL)
+                                                         && !echeance_prochaine(&e, 0, &o, NULL));
+        char *d = echeance_dossier_de_cle("quand un fichier arrive dans « ~/Documents/à traiter »");
+        vrai(__LINE__, "le dossier de la clé", d && !strcmp(d, "~/Documents/à traiter"));
+        free(d);
+        vrai(__LINE__, "une clé au temps n'a pas de dossier", echeance_dossier_de_cle("chaque jour à 07:00") == NULL);
+        cle_refusee(__LINE__, "quand un fichier arrive dans « »");
+        cle_refusee(__LINE__, "quand un fichier arrive dans « a");
+        char t[21];
+        instant_iso_utc(0, t);
+        vrai(__LINE__, "1970 en UTC", !strcmp(t, "1970-01-01T00:00:00Z"));
+        instant_iso_utc(1805094012LL, t);
+        vrai(__LINE__, "une date de modification en UTC", !strcmp(t, "2027-03-15T07:00:12Z"));
+        vrai(__LINE__, "caché", arrivee_nom_ignore(".DS_Store") && arrivee_nom_ignore(".x") && arrivee_nom_ignore("~$lettre.docx"));
+        vrai(__LINE__, "en cours", arrivee_nom_ignore("film.part") && arrivee_nom_ignore("a.CRDOWNLOAD") && arrivee_nom_ignore("b.tmp")
+                                   && arrivee_nom_ignore("Thumbs.db") && arrivee_nom_ignore("desktop.ini"));
+        vrai(__LINE__, "ordinaire", !arrivee_nom_ignore("entretien.wav") && !arrivee_nom_ignore("a.partition") && !arrivee_nom_ignore("~a.txt"));
+    }
     {   /* chaque échéance que l'analyseur accepte : sa clé se relit, et redonne les mêmes paramètres */
         int rates = 0, n = 0;
         for (int sorte = 1; sorte <= 7; sorte++)

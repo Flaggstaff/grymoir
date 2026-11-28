@@ -1994,6 +1994,162 @@ static void essais_echeances_base(void) {
     if (f) { fclose(f); signaler(__LINE__, "Afficher 2.", "aucune base", "une base est née"); remove(b); }
 }
 
+/* Le dossier surveillé (3.54, § 23.8) : une arrivée jouée sur une base réelle (machine_executer_arrivee), comme le
+ * veilleur la joue ; la marque « ce fichier est traité » dans la même transaction ; l'échec ; la table née au premier
+ * besoin, et jamais pour un programme qui ne surveille aucun dossier. */
+static char *jouer_arrivee(const char *base, const char *src, const char *cle, const char *chemin, const char *nom,
+                           long long taille, const char *modifie) {
+    Programme p;
+    Diagnostic d;
+    Portee *portee = portee_creer();
+    if (!analyser(src, strlen(src), portee, 0, &p, &d)) {
+        char *x = grym_formater("ERREUR %d:%d %s", d.ligne, d.colonne, d.message);
+        diagnostic_liberer(&d);
+        portee_detruire(portee);
+        return x;
+    }
+    compilateur_mode_echeance(cle);
+    Module *mod = compiler(&p, &d);
+    compilateur_mode_echeance(NULL);
+    programme_liberer(&p);
+    portee_detruire(portee);
+    if (!mod) {
+        char *x = grym_formater("ERREUR %d:%d %s", d.ligne, d.colonne, d.message);
+        diagnostic_liberer(&d);
+        return x;
+    }
+    Machine *m = machine_creer();
+    machine_base(m, base);
+    Chaine s = {0};
+    const int r = machine_executer_arrivee(m, mod, cle, chemin, nom, taille, modifie, &s, &d);
+    free(chaine_rendre(&s));
+    char *x = r == 1 ? grym_dupliquer("traité") : r == 0 ? grym_dupliquer("déjà traité")
+            : grym_formater("%s : %s", r == -1 ? "échoué" : "pas commencé", d.message ? d.message : "");
+    if (r < 0) diagnostic_liberer(&d);
+    machine_detruire(m);
+    module_detruire(mod);
+    return x;
+}
+#define ARRIVER(base, src, cle, chemin, nom, taille, modifie, att) do { \
+        total++; \
+        char *r_ = jouer_arrivee(base, src, cle, chemin, nom, taille, modifie); \
+        if (strcmp(r_, att) != 0) signaler(__LINE__, src, att, r_); \
+        free(r_); \
+    } while (0)
+
+#define ARRIVEE_E \
+    "Une pièce, conservée, a : un nom (texte), une taille (nombre entier), un contenu (fichier), un jour (date).\n" \
+    "Quand un fichier arrive dans « à traiter » :\n" \
+    "    La p vaut une nouvelle pièce :\n" \
+    "        Le nom vaut le nom de fichier du fichier arrivé.\n" \
+    "        La taille vaut la taille du fichier arrivé.\n" \
+    "        Le contenu vaut le fichier arrivé.\n" \
+    "        Le jour vaut aujourd'hui.\n" \
+    "    Conserver la p.\n" \
+    "    Si la taille du fichier arrivé = 0, afficher 1 ÷ 0.\n"
+#define MONTRE_PIECES \
+    "    Pour chaque pièce conservée :\n        Afficher le nom de la pièce puis la taille de la pièce puis le contenu de la pièce.\n"
+
+static void essais_dossier_surveille(void) {
+    creer_fichier("_essai_arrivee.txt", "salut", 5);
+    creer_fichier("_essai_arrivee_vide.txt", "", 0);
+    creer_fichier("_essai_arrivee.wav", "RIFF\x24\0\0\0WAVEfmt ", 16);
+    /* le geste « On dépose » joue l'arrivée tout de suite, sans toucher au disque ; le même fichier n'est pas repris */
+    SCENARIO(ARRIVEE_E "Scénario « dépôt » :\n    On dépose le fichier « _essai_arrivee.txt » dans « à traiter ».\n"
+             "    Vérifier que le nombre de pièces conservées = 1.\n" MONTRE_PIECES
+             "    On dépose le fichier « _essai_arrivee.txt » dans « à traiter ».\n"
+             "    Vérifier que le nombre de pièces conservées = 1.\n", 1, "_essai_arrivee.txt 5 un fichier de 5 octets");
+    /* « aujourd'hui » : celui du scénario ; un autre fichier est une autre arrivée */
+    SCENARIO(ARRIVEE_E "Scénario « deux » :\n    On est le 15.03.2027 à 6:00.\n"
+             "    On dépose le fichier « _essai_arrivee.txt » dans « à traiter ».\n"
+             "    On dépose le fichier « _essai_arrivee.wav » dans « à traiter ».\n"
+             "    Pour chaque pièce conservée, par nom :\n        Afficher le nom de la pièce puis le jour de la pièce.\n", 1,
+             "_essai_arrivee.txt 15.03.2027\n_essai_arrivee.wav 15.03.2027");
+    /* l'échec : rien d'écrit, l'échec attendu par « On voit l'échec », le fichier consommé (pas repris) */
+    SCENARIO(ARRIVEE_E "Scénario « échec » :\n    On dépose le fichier « _essai_arrivee_vide.txt » dans « à traiter ».\n"
+             "    On voit l'échec « Division par zéro ».\n    Vérifier que le nombre de pièces conservées = 0.\n"
+             "    On dépose le fichier « _essai_arrivee_vide.txt » dans « à traiter ».\n    Afficher « pas repris ».\n", 1, "pas repris");
+    SCENARIO(ARRIVEE_E "Scénario « échec imprévu » :\n    On dépose le fichier « _essai_arrivee_vide.txt » dans « à traiter ».\n"
+             "    Afficher « jamais ».\n", 1,
+             "ERREUR 11:5 L'arrivée de « _essai_arrivee_vide.txt » dans « à traiter » a échoué : Division par zéro (ligne 9). "
+             "Rien n'a été écrit. Un échec attendu s'écrit « On voit l'échec « … ». », juste après.");
+    SCENARIO(ARRIVEE_E "Scénario « pas d'échec » :\n    On dépose le fichier « _essai_arrivee.txt » dans « à traiter ».\n"
+             "    On voit l'échec « zéro ».\n", 1, "ERREUR 12:5 Aucune échéance n'a échoué : « zéro » était attendu.");
+    /* le dossier : celui d'une échéance déclarée ; le fichier : il doit exister */
+    SCENARIO(ARRIVEE_E "Scénario « ailleurs » :\n    On dépose le fichier « _essai_arrivee.txt » dans « ailleurs ».\n", 1,
+             "ERREUR 11:5 Aucune échéance ne surveille « ailleurs » : « Quand un fichier arrive dans « ailleurs » : ».");
+    SCENARIO(ARRIVEE_E "Scénario « barre » :\n    On dépose le fichier « _essai_arrivee.txt » dans « ./à traiter/ ».\n"
+             "    Afficher le nombre de pièces conservées.\n", 1, "1");
+    SCENARIO(ARRIVEE_E "Scénario « absent » :\n    On dépose le fichier « _essai_absent.txt » dans « à traiter ».\n", 1,
+             "ERREUR 11:5 Fichier « _essai_absent.txt » introuvable ou illisible.");
+    /* dans un champ (son) : un son passe, un autre fichier est refusé à sa ligne */
+    const char *son = "Une visite, conservée, a : un mémo (son).\nQuand un fichier arrive dans « sons » :\n"
+                      "    La v vaut une nouvelle visite :\n        Le mémo vaut le fichier arrivé.\n    Conserver la v.\n";
+    char *sc = grym_formater("%sScénario « son » :\n    On dépose le fichier « _essai_arrivee.wav » dans « sons ».\n"
+                             "    On dépose le fichier « _essai_arrivee.txt » dans « sons ».\n    On voit l'échec « n'est pas un son ».\n"
+                             "    Afficher le nombre de visites conservées puis le format du mémo de la visite conservée.\n", son);
+    SCENARIO(sc, 1, "1 WAV");
+    free(sc);
+    /* un programme qui s'exécute n'exécute pas le bloc ; « grym lancer » l'ignore */
+    PROG(ARRIVEE_E "Afficher « lancé ».\n", "lancé");
+    /* aucun mot réservé (art. 13) : une variable « fichier arrivé », une entité « dossier », une action et un paramètre
+     * « fichier » gardent leur sens */
+    PROG("Le fichier arrivé vaut 3.\nAfficher le fichier arrivé + 1.\n", "4");
+    PROG("Un dossier, conservé, a : un nom (texte).\nLe d vaut un nouveau dossier :\n    Le nom vaut « a ».\nConserver le d.\n"
+         "Afficher le nombre de dossiers conservés.\n", "1");
+    PROG("Pour classer un fichier :\n    Afficher le nom de fichier du fichier.\nClasser le fichier « _essai_arrivee.txt ».\n",
+         "_essai_arrivee.txt");
+    PROG("Pour on dépose un texte :\n    Afficher texte.\nOn dépose « a ».\n", "a");
+
+    /* sur une base réelle, comme le veilleur */
+    const char *b = "_essai_arrivees.grymd";
+    remove(b);
+    const char *cle = "quand un fichier arrive dans « à traiter »";
+    ARRIVER(b, ARRIVEE_E, cle, "_essai_arrivee.txt", "_essai_arrivee.txt", 5, "2027-03-15T06:00:00Z", "traité");
+    SQL_TEXTE(b, "SELECT \"c nom\", \"c taille\" FROM \"e pièce\"", "_essai_arrivee.txt|5");
+    SQL_TEXTE(b, "SELECT cle, nom, taille, modifie, issue, length(moment) FROM grym_arrivee",
+              "quand un fichier arrive dans « à traiter »|_essai_arrivee.txt|5|2027-03-15T06:00:00Z|traité|20");
+    ARRIVER(b, ARRIVEE_E, cle, "_essai_arrivee.txt", "_essai_arrivee.txt", 5, "2027-03-15T06:00:00Z", "déjà traité");
+    SQL_TEXTE(b, "SELECT count(*) FROM \"e pièce\"", "1");
+    /* le même nom, une autre date de modification : une autre arrivée */
+    ARRIVER(b, ARRIVEE_E, cle, "_essai_arrivee.txt", "_essai_arrivee.txt", 5, "2027-03-15T06:10:00Z", "traité");
+    SQL_TEXTE(b, "SELECT count(*) FROM \"e pièce\"", "2");
+    /* l'échec : rien du bloc ne reste ; le fichier noté échoué, l'échec écrit, par une seconde transaction */
+    ARRIVER(b, ARRIVEE_E, cle, "_essai_arrivee_vide.txt", "_essai_arrivee_vide.txt", 0, "2027-03-15T06:20:00Z",
+            "échoué : Division par zéro.");
+    SQL_TEXTE(b, "SELECT count(*) FROM \"e pièce\"", "2");
+    SQL_TEXTE(b, "SELECT nom, issue FROM grym_arrivee WHERE taille = 0", "_essai_arrivee_vide.txt|échoué");
+    SQL_TEXTE(b, "SELECT cle, prevue, motif, sorte, ligne, montre FROM grym_echec",
+              "quand un fichier arrive dans « à traiter »|_essai_arrivee_vide.txt|Division par zéro.|division|9|0");
+    ARRIVER(b, ARRIVEE_E, cle, "_essai_arrivee_vide.txt", "_essai_arrivee_vide.txt", 0, "2027-03-15T06:20:00Z", "déjà traité");
+    SQL_TEXTE(b, "SELECT count(*) FROM grym_echec", "1");
+    /* un fichier qui a changé depuis qu'il a été vu : l'échec le dit, sa nouvelle version sera une autre arrivée */
+    ARRIVER(b, ARRIVEE_E, cle, "_essai_arrivee.txt", "_essai_arrivee.txt", 9, "2027-03-15T06:30:00Z",
+            "échoué : Le fichier « _essai_arrivee.txt » a changé depuis qu'il a été vu (5 octets, pas 9) : sa nouvelle version "
+            "sera reprise comme une autre arrivée.");
+    /* l'échec se montre à l'ouverture, comme celui d'une échéance au temps */
+    MONTRER(b, "Une pièce, conservée, a : un nom (texte), une taille (nombre entier), un contenu (fichier), un jour (date).\n"
+               "Afficher le nombre de pièces conservées.\n",
+            "[L'arrivée de « _essai_arrivee_vide.txt » dans « à traiter » a échoué : Division par zéro (ligne 9). Rien n'a été écrit.\n"
+            "L'arrivée de « _essai_arrivee.txt » dans « à traiter » a échoué : Le fichier « _essai_arrivee.txt » a changé depuis "
+            "qu'il a été vu (5 octets, pas 9) : sa nouvelle version sera reprise comme une autre arrivée (ligne 4). Rien n'a été écrit.\n]2");
+    /* une clé qui n'est pas celle d'un dossier surveillé */
+    ARRIVER(b, ARRIVEE_E, "quand un fichier arrive dans « ailleurs »", "_essai_arrivee.txt", "_essai_arrivee.txt", 5,
+            "2027-03-15T06:00:00Z", "ERREUR 0:0 « quand un fichier arrive dans « ailleurs » » n'est pas une échéance du programme.");
+    remove(b);
+
+    /* la table : née au premier besoin ; un programme sans dossier surveillé (même avec une échéance au temps) n'en reçoit pas */
+    const char *temps = "Un rappel, conservé, a : un texte (texte).\nChaque jour à 7:00 :\n    Le r vaut un nouveau rappel :\n"
+                        "        Le texte vaut « matin ».\n    Conserver le r.\n";
+    JOUER(b, temps, "chaque jour à 07:00", "2027-03-15T07:00", "jouée");
+    MONTRER(b, temps, "[]");
+    SQL_TEXTE(b, "SELECT count(*) FROM sqlite_master WHERE name LIKE 'grym_arriv%'", "0");
+    remove(b);
+    remove("_essai_arrivee.txt");
+    remove("_essai_arrivee_vide.txt");
+    remove("_essai_arrivee.wav");
+}
+
 static void essais_minuterie(void) {   /* 3.03 : « Toutes les 10 secondes dans l'écran X : » */
     const char *src =
         "Le compte vaut 0.\nUn poste, conservé, a : un nom (texte).\nLe p vaut un nouveau poste :\n    Le nom vaut « Est ».\nConserver le p.\n"
@@ -6304,6 +6460,7 @@ int main(void) {
     essais_echeances();
     essais_echeances_jouees();
     essais_echeances_base();
+    essais_dossier_surveille();   /* 3.54 */
     essais_morse();
     essais_etats_ecran();
     essais_ecoute();

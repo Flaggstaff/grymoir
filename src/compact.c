@@ -481,6 +481,12 @@ static void expression(Reecriture *r, size_t d, size_t f) {
             mot(r, "sortis", t);
             continue;
         }
+        if (est_cle(t, "fichier_arrivé")) {   /* _fichier_arrivé → le fichier arrivé (3.54) */
+            mot(r, "le", t);
+            mot(r, "fichier", t);
+            mot(r, "arrivé", t);
+            continue;
+        }
         if (est_cle(t, "date_prévue") || est_cle(t, "heure_prévue")) {   /* _date_prévue → la date prévue (3.50) */
             const int h = est_cle(t, "heure_prévue");
             if (h) emettre(r, J_ELISION, "l", t, 1);
@@ -2399,6 +2405,23 @@ static void instruction(Reecriture *r, size_t d, size_t f) {
         ouvrir(r, O_FORMULE, prof, t);
         return;
     }
+    if (t->type == J_MOT_CLE && !strcmp(t->valeur, "quand_arrive")) {
+        /* _quand_arrive « à traiter » → Quand un fichier arrive dans « à traiter » : (3.54, § 23.8) */
+        if (f != d + 2 || r->e[d + 1].type != J_TEXTE) {
+            echouer(r, t, grym_dupliquer("Forme attendue : « _quand_arrive « à traiter » »."));
+            return;
+        }
+        mot(r, "quand", t);
+        mot(r, "un", t);
+        mot(r, "fichier", t);
+        mot(r, "arrive", t);
+        mot(r, "dans", t);
+        copier(r, &r->e[d + 1]);
+        emettre(r, J_DEUX_POINTS, NULL, &r->e[d + 1], 1);
+        fixer_retrait(r, premier, prof);
+        ouvrir(r, O_FORMULE, prof, t);
+        return;
+    }
     if (t->type == J_MOT_CLE && !strcmp(t->valeur, "toutes_les")) {
         /* _toutes_les 10 _secondes _dans de_veille → Toutes les 10 secondes dans l'écran de veille : (3.03) */
         size_t k = d + 1;
@@ -3755,6 +3778,19 @@ static void instruction(Reecriture *r, size_t d, size_t f) {
                 expression(r, pv + 1, f);
                 emettre(r, J_PAR_FERM, NULL, &r->e[f - 1], 1);
             }
+            point(r, f);
+        } else if (!strcmp(c, "on_dépose")) {   /* _on_dépose « f » _dans « d » → On dépose le fichier « f » dans « d ». (3.54) */
+            if (f != d + 4 || r->e[d + 1].type != J_TEXTE || !est_cle(&r->e[d + 2], "dans") || r->e[d + 3].type != J_TEXTE) {
+                echouer(r, t, grym_dupliquer("Forme attendue : « _on_dépose « essais/court.wav » _dans « à traiter » »."));
+                return;
+            }
+            mot(r, "on", t);
+            mot(r, "dépose", t);
+            mot(r, "le", t);
+            mot(r, "fichier", t);
+            copier(r, &r->e[d + 1]);
+            mot(r, "dans", &r->e[d + 2]);
+            copier(r, &r->e[d + 3]);
             point(r, f);
         } else if (!strcmp(c, "on_voit_échec")) {   /* _on_voit_échec « … » → On voit l'échec « … ». (3.52) */
             if (f != d + 2 || r->e[d + 1].type != J_TEXTE) {

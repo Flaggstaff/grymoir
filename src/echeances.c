@@ -45,6 +45,14 @@ static int cle_confirmee(const char *cle, Echeance *e, int sorte, int minute, in
 }
 
 int echeance_lire_cle(const char *cle, Echeance *e) {
+    char *dossier = echeance_dossier_de_cle(cle);   /* 3.54 : un dossier surveillé */
+    if (dossier) {
+        free(dossier);
+        e->sorte = ECHEANCE_ARRIVEE;
+        e->minute = -1;
+        e->valeur = 0;
+        return 1;
+    }
     int h = -1, mi = -1, v = 0;
     const char *a = strrchr(cle, ' ');
     if (a && strlen(a + 1) == 5 && sscanf(a + 1, "%2d:%2d", &h, &mi) == 2 && h >= 0 && h < 24 && mi >= 0 && mi < 60) {
@@ -343,14 +351,15 @@ char *moment_en_clair(Moment m) {
 
 char *echeance_phrase_de_cle(const char *cle) {
     Echeance e;
-    if (!echeance_lire_cle(cle, &e)) return grym_dupliquer(cle);
+    if (!echeance_lire_cle(cle, &e) || e.sorte == ECHEANCE_ARRIVEE) return grym_dupliquer(cle);
     char *p = echeance_phrase(e.sorte, e.minute, e.valeur, 0);
     if (p[0] >= 'A' && p[0] <= 'Z') p[0] = (char)(p[0] - 'A' + 'a');   /* « Chaque », « Toutes », « Le » : en ASCII */
     return p;
 }
 
 char *echeance_texte_echec(const char *cle, const char *prevue, const char *motif, const char *fichier, long ligne) {
-    char *phrase = echeance_phrase_de_cle(cle);
+    char *dossier = echeance_dossier_de_cle(cle);
+    char *phrase = dossier ? NULL : echeance_phrase_de_cle(cle);
     Moment m;
     char *quand = prevue && moment_lire(prevue, &m) ? moment_en_clair(m) : grym_dupliquer(prevue ? prevue : "?");
     const char *t = motif && *motif ? motif : "raison inconnue";
@@ -358,9 +367,52 @@ char *echeance_texte_echec(const char *cle, const char *prevue, const char *moti
     if (l > 1 && t[l - 1] == '.') l--;   /* le point du motif : la parenthèse vient avant */
     char *ou = ligne > 0 ? (fichier ? grym_formater(" (%s, ligne %ld)", fichier, ligne) : grym_formater(" (ligne %ld)", ligne))
                          : grym_dupliquer("");
-    char *r = grym_formater("L'échéance « %s » du %s a échoué : %.*s%s. Rien n'a été écrit.", phrase, quand, (int)l, t, ou);
+    /* une arrivée (3.54) : « prevue » est le nom du fichier arrivé (grym_echec range une arrivée ainsi) */
+    char *r = dossier ? grym_formater("L'arrivée de « %s » dans « %s » a échoué : %.*s%s. Rien n'a été écrit.", prevue ? prevue : "?",
+                                      dossier, (int)l, t, ou)
+                      : grym_formater("L'échéance « %s » du %s a échoué : %.*s%s. Rien n'a été écrit.", phrase, quand, (int)l, t, ou);
+    free(dossier);
     free(ou);
     free(quand);
     free(phrase);
     return r;
+}
+
+/* ---- Le dossier surveillé (3.54, grammaire § 23.8) ---- */
+
+static const char DEBUT_ARRIVEE[] = "quand un fichier arrive dans « ";
+static const char FIN_ARRIVEE[] = " »";
+
+char *echeance_dossier_de_cle(const char *cle) {
+    const size_t ld = sizeof DEBUT_ARRIVEE - 1, lf = sizeof FIN_ARRIVEE - 1, l = strlen(cle);
+    if (l <= ld + lf || strncmp(cle, DEBUT_ARRIVEE, ld) != 0 || strcmp(cle + l - lf, FIN_ARRIVEE) != 0) return NULL;
+    return grym_formater("%.*s", (int)(l - ld - lf), cle + ld);
+}
+
+static int finit_par(const char *nom, const char *fin) {
+    const size_t l = strlen(nom), lf = strlen(fin);
+    if (l <= lf) return 0;
+    for (size_t k = 0; k < lf; k++) {   /* sans casse, en ASCII : « .PART » est encore un téléchargement */
+        char a = nom[l - lf + k], b = fin[k];
+        if (a >= 'A' && a <= 'Z') a = (char)(a - 'A' + 'a');
+        if (a != b) return 0;
+    }
+    return 1;
+}
+
+int arrivee_nom_ignore(const char *nom) {
+    if (nom[0] == '.' || (nom[0] == '~' && nom[1] == '$')) return 1;
+    if (!strcmp(nom, "Thumbs.db") || !strcmp(nom, "desktop.ini")) return 1;
+    return finit_par(nom, ".part") || finit_par(nom, ".crdownload") || finit_par(nom, ".download") || finit_par(nom, ".tmp");
+}
+
+void instant_iso_utc(long long secondes, char texte[21]) {
+    /* du calcul sur des entiers (src/date.c), sans gmtime : le même partout, sans état partagé */
+    long long jours = secondes / 86400, reste = secondes % 86400;
+    if (reste < 0) { reste += 86400; jours--; }
+    int a, mo, j;
+    date_civile((long)jours, &a, &mo, &j);
+    const unsigned an = (unsigned)a % 10000u, s = (unsigned)reste;
+    snprintf(texte, 21, "%04u-%02u-%02uT%02u:%02u:%02uZ", an, (unsigned)mo % 100u, (unsigned)j % 100u, s / 3600u, s / 60u % 60u,
+             s % 60u);
 }

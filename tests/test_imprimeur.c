@@ -109,6 +109,18 @@ static void essais_echeances(void) {
     LITT(calcule, calcule);
     FIXE(calcule);
     LITT("Scénario « a » :\n    on attend jusqu'au 15.03.2027 à 07:05.\n", "Scénario « a » :\n    On attend jusqu'au 15.03.2027 à 7:05.\n");
+    /* le dossier surveillé (3.54, § 23.8) : la forme canonique, son point fixe et la forme compacte */
+    const char *dossier =
+        "Quand un fichier arrive dans « à traiter » :\n    Le x vaut le fichier arrivé.\n"
+        "    Afficher le nom de fichier du fichier arrivé puis la taille du fichier arrivé.\n\n"
+        "Scénario « s » :\n    On dépose le fichier « essais/court.wav » dans « à traiter ».\n";
+    LITT(dossier, dossier);
+    FIXE(dossier);
+    COMP(dossier, "_quand_arrive « à traiter »\n    _le x << _fichier_arrivé\n"
+                  "    _afficher (_fichier_arrivé).nom_de_fichier ; (_fichier_arrivé).taille\n_fin\n\n"
+                  "_scénario « s »\n    _on_dépose « essais/court.wav » _dans « à traiter »\n_fin\n");
+    LITT("quand un fichier arrive dans « ./à traiter/ » :\n    afficher 1.\n",
+         "Quand un fichier arrive dans « à traiter » :\n    Afficher 1.\n");
     /* un nom déclaré « date prévue » reste un nom */
     COMP("La date prévue vaut 01.01.2027.\nAfficher la date prévue.\n", "_la date_prévue << 01.01.2027\n_afficher date_prévue\n");
 }

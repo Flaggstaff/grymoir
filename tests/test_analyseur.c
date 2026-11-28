@@ -237,6 +237,77 @@ static void essais_echeances(void) {
     VS("Chaque ", "jour à | jour ouvrable à | heure : | lundi à");
 }
 
+/* Le dossier surveillé (3.54, § 23.8) : la tournure, « le fichier arrivé », leurs refus, et ce qui garde son sens. */
+static void essais_dossier_surveille(void) {
+    V("Quand un fichier arrive dans « à traiter » :\n    Afficher le nom de fichier du fichier arrivé.\n",
+      "(échéance «quand un fichier arrive dans « à traiter »» (bloc (afficher (champ [nom de fichier] (fichier-arrivé)))))");
+    V("Quand un fichier arrive dans « ~/Documents/Drogman/à transcrire » :\n    Afficher la taille du fichier arrivé.\n",
+      "(échéance «quand un fichier arrive dans « ~/Documents/Drogman/à transcrire »» (bloc (afficher (champ [taille] (fichier-arrivé)))))");
+    /* la clé : la barre finale et « ./ » en tête ne font pas un autre dossier */
+    V("Quand un fichier arrive dans « ./entrée/ » :\n    Afficher 1.\n",
+      "(échéance «quand un fichier arrive dans « entrée »» (bloc (afficher 1)))");
+    V("Une note, conservée, a : un titre (texte), une pièce (fichier).\nQuand un fichier arrive dans « a » :\n"
+      "    Le n vaut une nouvelle note :\n        Le titre vaut le nom de fichier du fichier arrivé.\n        La pièce vaut le fichier arrivé.\n"
+      "    Conserver le n.\n",
+      "(entité [note] [titre : texte] [pièce : fichier])\n(échéance «quand un fichier arrive dans « a »» (bloc (créer [n] (nouveau [note] "
+      "([titre] (champ [nom de fichier] (fichier-arrivé))) ([pièce] (fichier-arrivé)))) (conserver [n])))");
+    /* les refus */
+    VE("Quand un fichier arrive dans dossier :\n    Afficher 1.\n", 1, 30,
+       "Le dossier s'écrit entre guillemets, tel quel : « Quand un fichier arrive dans « à traiter » : ».");
+    VE("Quand un fichier arrive dans (« a » suivi de « b ») :\n    Afficher 1.\n", 1, 30,
+       "Le dossier s'écrit entre guillemets, tel quel : « Quand un fichier arrive dans « à traiter » : ».");
+    VE("Quand un fichier arrive :\n    Afficher 1.\n", 1, 25, "« dans » attendu : « Quand un fichier arrive dans « à traiter » : ».");
+    VE("Quand un fichier arrivé dans « a » :\n    Afficher 1.\n", 1, 18, "« Quand un fichier arrive dans « à traiter » : » attendu.");
+    VE("Quand un fichier arrive dans « » :\n    Afficher 1.\n", 1, 30, "Le dossier surveillé a un nom : « Quand un fichier arrive dans « à traiter » : ».");
+    VE("Quand un fichier arrive dans « a ».\n", 1, 35, "« : » attendu : une échéance s'écrit en bloc.");
+    VE("Quand un fichier arrive dans « a » :\n    Afficher 1.\nQuand un fichier arrive dans « a/ » :\n    Afficher 2.\n", 3, 1,
+       "« Quand un fichier arrive dans « a » » existe déjà (ligne 1) : réunis les deux blocs.");
+    V("Quand un fichier arrive dans « a » :\n    Afficher 1.\nQuand un fichier arrive dans « b » :\n    Afficher 2.\n",
+      "(échéance «quand un fichier arrive dans « a »» (bloc (afficher 1)))\n(échéance «quand un fichier arrive dans « b »» (bloc (afficher 2)))");
+    VE("Si vrai :\n    Quand un fichier arrive dans « a » :\n        Afficher 1.\n", 2, 5, "Une formule se définit au premier niveau");
+    VE("Le total vaut 3.\nQuand un fichier arrive dans « a » :\n    Afficher total.\n", 3, 14,
+       "« total » est une variable du programme : une échéance ne la voit pas. Crée-la dans le bloc, ou lis la base.");
+    VE("Quand un fichier arrive dans « a » :\n    Le n vaut la réponse à « Nom ? ».\n", 2, 15,
+       "Une échéance ne pose pas de question : personne n'est devant l'écran.");
+    VE("L'écran x montre :\n    un bouton « OK », qui ferme l'écran.\nQuand un fichier arrive dans « a » :\n    Ouvrir l'écran x.\n", 4, 5,
+       "Une échéance n'ouvre rien : personne ne le verrait.");
+    VE("Quand un fichier arrive dans « a » :\n    Afficher la date prévue.\n", 2, 14,
+       "Un fichier arrivé n'a pas de date prévue : « aujourd'hui » suffit.");
+    VE("Quand un fichier arrive dans « a » :\n    Afficher l'heure prévue.\n", 2, 14,
+       "Un fichier arrivé n'a pas d'heure prévue : « maintenant » suffit.");
+    /* « le fichier arrivé » : dans ce bloc seulement */
+    VE("Afficher le fichier arrivé.\n", 1, 10, "« le fichier arrivé » ne vaut que dans « Quand un fichier arrive dans « … » : ».");
+    VE("Chaque jour à 7:00 :\n    Afficher la taille du fichier arrivé.\n", 2, 27,
+       "« le fichier arrivé » ne vaut que dans « Quand un fichier arrive dans « … » : ».");
+    VE("Scénario « a » :\n    Afficher le fichier arrivé.\n", 2, 14, "« le fichier arrivé » ne vaut que dans");
+    /* aucun mot réservé : « fichier », « fichier arrivé », « dossier » gardent leur sens */
+    V("Le fichier arrivé vaut 3.\nAfficher le fichier arrivé.\n", "(créer [fichier arrivé] 3)\n(afficher [fichier arrivé])");
+    V("Le dossier vaut « a ».\nAfficher le dossier.\n", "(créer [dossier] «a»)\n(afficher [dossier])");
+    V("Le fichier vaut 2.\nAfficher le fichier + 1.\n", "(créer [fichier] 2)\n(afficher (+ [fichier] 1))");
+    V("Pour classer un fichier :\n    Afficher le nom de fichier du fichier.\n",
+      "(action [classer] ([fichier]) (bloc (afficher (champ [nom de fichier] [fichier]))))");
+    V("Une pièce, conservée, a : un fichier arrivé (fichier).\nPour chaque pièce conservée :\n    Afficher la taille du fichier arrivé de la pièce.\n",
+      "(entité [pièce] [fichier arrivé : fichier])\n(pour-chaque-conservé [pièce] (conservés [pièce]) (bloc (afficher (champ [taille] (champ [fichier arrivé] [pièce])))))");
+    V("Quand un fichier arrive dans « a » :\n    Le fichier arrivé vaut 3.\n    Afficher le fichier arrivé.\n",
+      "(échéance «quand un fichier arrive dans « a »» (bloc (créer [fichier arrivé] 3) (afficher [fichier arrivé])))");
+    /* le geste du scénario */
+    V("Quand un fichier arrive dans « à traiter » :\n    Afficher 1.\nScénario « s » :\n    On dépose le fichier « essais/a.wav » dans « à traiter ».\n",
+      "(échéance «quand un fichier arrive dans « à traiter »» (bloc (afficher 1)))\n(scénario «s» (bloc (geste dépose «essais/a.wav» «à traiter»)))");
+    VE("On dépose le fichier « a.wav » dans « b ».\n", 1, 1, "Un geste (« On clique sur … ») s'écrit dans un scénario (§ 9.7).");
+    VE("Scénario « s » :\n    On dépose le fichier (« a » suivi de « .wav ») dans « b ».\n", 2, 26,
+       "« On dépose le fichier « essais/court.wav » dans « à traiter ». » attendu : le fichier et le dossier, entre guillemets.");
+    VE("Scénario « s » :\n    On dépose le fichier « a.wav » dans le dossier.\n", 2, 41,
+       "« On dépose le fichier « essais/court.wav » dans « à traiter ». » attendu : le fichier et le dossier, entre guillemets.");
+    /* une action nommée « on dépose », « on attend », « on rallume » garde son appel (art. 13) : le geste ne l'emporte
+     * que si aucune action ne porte ce nom (défaut de la 3.52 pour « On attend » et « On rallume », corrigé en 3.54) */
+    V("Pour on dépose :\n    Afficher 1.\nOn dépose.\n", "(action [on dépose] () (bloc (afficher 1)))\n(action-appel [on dépose])");
+    V("Pour on attend :\n    Afficher 1.\nOn attend.\n", "(action [on attend] () (bloc (afficher 1)))\n(action-appel [on attend])");
+    V("Pour on rallume :\n    Afficher 1.\nOn rallume.\n", "(action [on rallume] () (bloc (afficher 1)))\n(action-appel [on rallume])");
+    /* les événements d'écran gardent leur sens et leurs refus */
+    VE("Quand une chose arrive :\n    Afficher 1.\n", 1, 7, "« Quand on … » attendu");
+    VE("Quand on dépose un fichier dans l'écran x :\n    Afficher 1.\n", 1, 10, "Événement attendu");
+}
+
 int main(void) {
 #ifdef _WIN32
     SetConsoleOutputCP(CP_UTF8);
@@ -1231,6 +1302,7 @@ int main(void) {
     VS("Répéter 3 ", "sur | suivi de | fois | + | − | × | ÷ | ^");
 
     essais_echeances();
+    essais_dossier_surveille();   /* 3.54 */
 
     /* plusieurs erreurs (1er novembre 2026) : trois déclarations fautives, une saine entre elles */
     VP("Le a vaut 1 +.\nLe b vaut 2.\nPour doubler un nombre :\n    Rendre nombre ×.\nAfficher b.\nAfficher (3.\n",
