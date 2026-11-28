@@ -256,6 +256,9 @@ static void decrire_noeud(const Noeud *n, Chaine *c) {
     case N_POSTES:
         chaine_ajouter(c, "(plusieurs-postes)");
         return;
+    case N_PREVUE:   /* (date-prévue), (heure-prévue) (3.50) */
+        chaine_ajouter(c, n->forme ? "(heure-prévue)" : "(date-prévue)");
+        return;
     case N_CONNECTE:
         chaine_ajouter(c, "(utilisateur-connecté)");
         return;
@@ -486,6 +489,13 @@ static void decrire_noeud(const Noeud *n, Chaine *c) {
     case P_RESAISIR:
         chaine_ajouter(c, "(saisir-à-nouveau ");
         decrire(n->enfants[0], c);
+        chaine_ajouter(c, ")");
+        return;
+    case P_ECHEANCE:   /* (échéance «chaque jour à 07:00» (bloc …)) (3.50) : la clé dit la sorte et le moment */
+        chaine_ajouter(c, "(échéance «");
+        chaine_ajouter(c, n->texte ? n->texte : "");
+        chaine_ajouter(c, "» ");
+        decrire(n->enfants[1], c);
         chaine_ajouter(c, ")");
         return;
     case P_SCENARIO:   /* (scénario «titre» (bloc …)) (§ 9.7) */
@@ -1109,6 +1119,24 @@ static void decrire_noeud(const Noeud *n, Chaine *c) {
         }
         chaine_ajouter(c, ")");
         return;
+    }
+}
+
+char *echeance_phrase(int forme, int minute, int valeur, int cle) {
+    static const char *const JOURS[] = { "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche" };
+    char heure[16];
+    if (minute >= 0) snprintf(heure, sizeof heure, cle ? "%02d:%02d" : "%d:%02d", minute / 60, minute % 60);
+    else heure[0] = '\0';
+    const char *c = cle ? "c" : "C", *t = cle ? "t" : "T";
+    switch (forme) {
+    case 1: return grym_formater("%shaque jour à %s", c, heure);
+    case 2: return grym_formater("%shaque jour ouvrable à %s", c, heure);
+    case 3: return grym_formater("%shaque %s à %s", c, valeur >= 1 && valeur <= 7 ? JOURS[valeur - 1] : "?", heure);
+    case 4: return grym_formater("%shaque heure", c);
+    case 5: return valeur == 1 ? grym_formater("%soutes les minutes", t) : grym_formater("%soutes les %d minutes", t, valeur);
+    case 6: return grym_formater("%soutes les %d heures", t, valeur);
+    case 7: return grym_formater("%se %d%s de chaque mois à %s", cle ? "l" : "L", valeur, valeur == 1 ? "er" : "", heure);
+    default: return grym_dupliquer("?");
     }
 }
 

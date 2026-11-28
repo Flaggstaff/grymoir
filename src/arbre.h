@@ -255,8 +255,16 @@ typedef enum {
     N_ADJECTIF,      /* un adjectif défini (3.28) : texte : sa forme déclarée ; texte2 : l'entité ; forme 0 : dans une
                         recherche (« les factures conservées impayées »), sans enfant, entier 1 si écrit au pluriel ;
                         forme 1 : « f est impayée », enfants[0] : l'objet, negation : « n'est pas » */
-    P_ADJECTIF       /* « Une facture est impayée si le payé < le montant. » (3.28) : texte : l'entité ; texte2 : l'adjectif ;
+    P_ADJECTIF,      /* « Une facture est impayée si le payé < le montant. » (3.28) : texte : l'entité ; texte2 : l'adjectif ;
                         forme 1 masculin, 2 féminin (l'article écrit) ; enfants[0] : la condition, comme dans « dont » */
+    N_PREVUE,        /* « la date prévue » (forme 0), « l'heure prévue » (forme 1) (3.50, § 23) : l'occurrence jouée, seulement
+                        dans une échéance au temps */
+    P_ECHEANCE       /* « Chaque jour à 7:00 : » et son bloc (3.50, § 23) : texte : la clé, la forme canonique en minuscules,
+                        l'heure sur deux chiffres (« chaque jour à 07:00 ») ; forme : la sorte, 1 « Chaque jour à », 2 « Chaque
+                        jour ouvrable à », 3 « Chaque lundi à », 4 « Chaque heure », 5 « Toutes les n minutes », 6 « Toutes
+                        les n heures », 7 « Le 1er de chaque mois à » ; temps[0] : la minute du jour, −1 sans heure (4, 5, 6) ;
+                        temps[1] : le jour de la semaine (3 : 1 lundi … 7 dimanche), l'intervalle (5, 6) ou le jour du mois (7) ;
+                        entier : cases locales ; enfants[0] : paramètres (N_BLOC vide), enfants[1] : corps */
 } TypeNoeud;
 
 typedef enum { ART_AUCUN, ART_LE, ART_LA, ART_L, ART_IMPLICITE, ART_LES } Article;   /* ART_LES : un ensemble (§ 13.9) */
@@ -312,6 +320,7 @@ typedef struct Noeud {
                              pas d'article, sa traduction le retrouve (« la longueur de … », « le premier jour de … ») */
     int article_a_deviner;   /* N_CHAMP, N_NOM venus de la forme compacte (`c.nom`), qui n'écrit pas d'article :
                                 l'imprimeur littéral le retrouve par le genre (« le nom du c ») */
+    int temps[2];         /* P_ECHEANCE (3.50) : la minute du jour, puis le jour, l'intervalle ou le jour du mois (voir plus haut) */
 } Noeud;
 
 Noeud *noeud_creer(TypeNoeud type, int ligne, int colonne, size_t debut);
@@ -320,6 +329,10 @@ void noeud_ajouter(Noeud *parent, Noeud *enfant);
  * partagé ; ce que noeud_liberer libère, elle le duplique. */
 Noeud *noeud_copier(const Noeud *n);
 void noeud_liberer(Noeud *n);
+
+/* La phrase d'une échéance (3.50, § 23), sans le deux-points : sa forme canonique (« Chaque jour à 7:00 », « Le 1er de
+ * chaque mois à 6:00 ») ; ou, si cle, sa clé, en minuscules, l'heure sur deux chiffres (« chaque jour à 07:00 »). */
+char *echeance_phrase(int forme, int minute, int valeur, int cle);
 
 /* Forme parenthésée, pour les tests et l'outil grym-arbre :
  * (créer [total] (× [prix] [quantité])) */

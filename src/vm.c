@@ -9495,6 +9495,9 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
         case I_AUJOURDHUI:
             empiler(&pile, valeur_date(aujourdhui));   /* lue une fois, au début de l'exécution (§ 14.3) */
             break;
+        case I_PREVUE:   /* « la date prévue », « l'heure prévue » (3.50) : sans échéance jouée, le moment de l'exécution */
+            empiler(&pile, op ? valeur_heure(maintenant) : valeur_date(aujourdhui));
+            break;
         case I_NOUVEAU: {
             const ClasseVM *cl = classe_vm(m, b->noms[op]);
             if (!cl) {

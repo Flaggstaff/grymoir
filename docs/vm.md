@@ -1,6 +1,6 @@
 # Machine virtuelle et bytecode de GrymoiR
 
-Version 2.15 de la spécification, révisée le 28 novembre 2026.
+Version 2.16 de la spécification, révisée le 28 novembre 2026.
 Référence : Charte de GrymoiR v1.28, art. 2, 3, 7, 8, 10, 12 et 13 ; grammaire 1.36, § 3.3, § 4, § 5, § 9, § 10, § 13 à 19.
 Toute modification passe par une révision numérotée.
 
@@ -163,6 +163,7 @@ Chaque instruction commence par un octet (son code). Un opérande, s'il existe, 
 | 146 | `NATIF` | une constante texte « n␟bibliothèque␟fonction » | dépile les n arguments (le premier le plus bas) ; charge `bibliothèques/<bibliothèque>/natif.<dylib, so ou dll>` au premier appel, vérifie `grym_natif_version`, appelle la fonction par le contrat de `src/grym_natif.h`, empile la valeur rendue ; un échec est de sorte `natif`. Les poignées se ferment avec la machine (grammaire 3.14, § 21.10) |
 | 147 | `CONNEXION` | aucun | « Les utilisateurs se connectent. » : sautée dans un scénario ou si quelqu'un est déjà connecté ; sinon le nom et le mot de passe (formulaire de l'interface, champs « texte » et « mot de passe », avec la discipline d'une question ; ou les variables `GRYM_UTILISATEUR` et `GRYM_MOT_DE_PASSE_UTILISATEUR`), vérifiés par recherche dans l'entité `utilisateur` et `empreinte_verifier` ; sans utilisateur, le premier se crée. Connecté : la machine garde l'objet (une racine du ramasse-miettes) et signe le journal de son nom. Cinq échecs : erreur qu'aucun essai ne rattrape (grammaire 3.17, § 16.20) |
 | 149 | `POSTES` | aucun | empile vrai si la variable d'environnement `GRYM_SESSION` est posée et non vide (une session de l'aiguilleur), faux sinon (grammaire 3.18) |
+| 151 | `PREVUE` | 0 la date, 1 l'heure | empile l'occurrence de l'échéance jouée, « la date prévue » ou « l'heure prévue ». Elle ne se trouve que dans l'action d'une échéance (nom réservé `\x01échéance` suivi de sa clé), que le programme n'appelle pas ; tant qu'aucun hôte ne joue d'échéance, l'occurrence est le moment de l'exécution, `aujourd'hui` ou `maintenant` (grammaire 3.50, § 23) |
 | 148 | `CONNECTÉ` | aucun | empile l'utilisateur connecté, ou absent (grammaire 3.17) |
 | 143 | `VÉRIFIER` | une constante texte, la condition écrite | dépile la condition : fausse, échec « Vérification fausse : … » ; n'existe que dans un scénario, que le compilateur ne compile qu'en mode scénario (`grym scenarios`), comme une action appelée par le programme principal (grammaire 3.05, § 9.7) |
 
@@ -517,3 +518,4 @@ Tout ce qui touche l'utilisateur passe par une interface (`src/interface.h`), qu
 | 2.13 | 2026-11-12 | Recherche de mode `g` : l'existence, vrai ou faux (grammaire 3.27) |
 | 2.14 | 2026-11-12 | Recherche : `(S?k)`, l'objet lui-même (grammaire 3.28, adjectifs définis) |
 | 2.15 | 2026-11-28 | `RANG` 3, 4, 5 : les tranches d'une liste (grammaire 3.48) ; `CADRER` écrit des croisillons pour un nombre trop large (3.45) |
+| 2.16 | 2026-11-28 | Instruction `PREVUE` (151) ; l'action d'une échéance, `\x01échéance` suivi de sa clé, compilée et jamais appelée (grammaire 3.50) |

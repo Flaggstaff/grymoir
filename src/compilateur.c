@@ -470,6 +470,9 @@ static void expression(Compilation *c, const Noeud *n) {
     case N_POSTES:   /* 3.18 */
         emettre(c, I_POSTES, 0, n->ligne, n->colonne);
         return;
+    case N_PREVUE:   /* « la date prévue », « l'heure prévue » (3.50) : l'occurrence de l'échéance jouée */
+        emettre(c, I_PREVUE, n->forme, n->ligne, n->colonne);
+        return;
     case N_CONNECTE:   /* 3.17 */
         emettre(c, I_CONNECTE, 0, n->ligne, n->colonne);
         return;
@@ -2161,6 +2164,19 @@ static void phrase(Compilation *c, const Noeud *ph) {
         emettre(c, I_ECRAN_FERMER, 0, ph->ligne, ph->colonne);
         return;
     }
+    case P_ECHEANCE: {
+        /* « Chaque jour à 7:00 : » (3.50, § 23) : une action sans paramètre, sous un nom réservé que la clé complète ; le
+         * programme ne l'appelle pas. Elle se compile pour que ses erreurs se voient et qu'un hôte puisse la jouer. */
+        Noeud action = *ph;
+        action.type = P_ACTION;
+        action.texte = grym_formater("\x01échéance %s", ph->texte);
+        action.texte2 = NULL;
+        action.texte3 = NULL;
+        action.forme = 1;
+        phrase(c, &action);
+        free(action.texte);
+        return;
+    }
     case P_REGLE: {   /* son calcul, sous le nom réservé qui correspond à son rang (§ 16.14) */
         size_t k = 0;
         while (k < c->nb_regles && c->regles[k] != ph) k++;
@@ -2203,11 +2219,13 @@ static void phrase(Compilation *c, const Noeud *ph) {
 
 void compilateur_mode_exemples(int actif) { mode_exemples = actif; }
 
-/* Ce qu'un scénario garde d'un programme : ses déclarations, ses écrans, ses formules (§ 9.7, 3.08), et ses créations de
- * premier niveau (« La grille de l'agenda vaut … », 3.12), son état de départ, dans l'ordre écrit. */
+/* Ce qu'un scénario garde d'un programme : ses déclarations, ses écrans, ses formules (§ 9.7, 3.08), ses échéances, que rien
+ * n'appelle encore (3.50), et ses créations de premier niveau (« La grille de l'agenda vaut … », 3.12), son état de départ,
+ * dans l'ordre écrit. */
 static int declaration_de_scenario(TypeNoeud t) {
     return t == P_CREATION || t == P_CLASSE || t == P_APTITUDE || t == P_CALCUL || t == P_ACTION || t == P_REGLE || t == P_UTILISER || t == P_STYLE
-        || t == P_TYPE || t == P_CONTRAT || t == P_ECRAN || t == P_QUAND || t == P_XML || t == P_BIBLIOTHEQUE || t == P_INTERNE;
+        || t == P_TYPE || t == P_CONTRAT || t == P_ECRAN || t == P_QUAND || t == P_XML || t == P_BIBLIOTHEQUE || t == P_INTERNE
+        || t == P_ECHEANCE;
 }
 void compilateur_mode_scenario(int rang) {
     mode_scenario = rang;

@@ -77,11 +77,34 @@ static void essai_marques_atelier(void) {
     portee_detruire(p);
 }
 
+/* Les échéances (3.50, § 23) : la forme canonique, son point fixe et la forme compacte. */
+static void essais_echeances(void) {
+    const char *toutes =
+        "Chaque jour à 7:00 :\n    Afficher 1.\n\nChaque jour ouvrable à 18:30 :\n    Afficher 2.\n\n"
+        "Chaque lundi à 8:00 :\n    Afficher 3.\n\nChaque heure :\n    Afficher 4.\n\nToutes les 2 heures :\n    Afficher 5.\n\n"
+        "Toutes les 15 minutes :\n    Afficher 6.\n\nToutes les minutes :\n    Afficher 7.\n\n"
+        "Le 1er de chaque mois à 6:00 :\n    Afficher la date prévue puis l'heure prévue.\n\n"
+        "Le 15 de chaque mois à 0:30 :\n    Afficher 9.\n";
+    LITT(toutes, toutes);
+    FIXE(toutes);
+    COMP(toutes, "_chaque_jour 7:00\n    _afficher 1\n_fin\n\n_chaque_jour_ouvrable 18:30\n    _afficher 2\n_fin\n\n"
+                 "_chaque_semaine lundi 8:00\n    _afficher 3\n_fin\n\n_chaque_heure\n    _afficher 4\n_fin\n\n"
+                 "_toutes_les 2 _heures\n    _afficher 5\n_fin\n\n_toutes_les 15 _minutes\n    _afficher 6\n_fin\n\n"
+                 "_toutes_les _minutes\n    _afficher 7\n_fin\n\n_chaque_mois 1 6:00\n    _afficher _date_prévue ; _heure_prévue\n_fin\n\n"
+                 "_chaque_mois 15 0:30\n    _afficher 9\n_fin\n");
+    /* la forme canonique : « Le 1er », l'heure sans zéro devant, une heure d'intervalle dite « Chaque heure » */
+    LITT("Le 1 de chaque mois à 06:00 :\n    Afficher 1.\nToutes les 1 heure :\n    Afficher 2.\nChaque jour à 07:05 :\n    Afficher 3.\n",
+         "Le 1er de chaque mois à 6:00 :\n    Afficher 1.\nChaque heure :\n    Afficher 2.\nChaque jour à 7:05 :\n    Afficher 3.\n");
+    /* un nom déclaré « date prévue » reste un nom */
+    COMP("La date prévue vaut 01.01.2027.\nAfficher la date prévue.\n", "_la date_prévue << 01.01.2027\n_afficher date_prévue\n");
+}
+
 int main(void) {
 #ifdef _WIN32
     SetConsoleOutputCP(CP_UTF8);
 #endif
     essai_marques_atelier();
+    essais_echeances();
     /* --- Forme littéraire canonique (§ 12) : présentation normalisée, programme conservé --- */
     LITT("le  TOTAL   vaut 1\u00a0000.   Afficher \"x\" puis TOTAL.\n\n\n\nsi total > 3 :\n      afficher \" a \".\n"
          "SINON, afficher “b”.",

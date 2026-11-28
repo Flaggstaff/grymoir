@@ -972,6 +972,9 @@ static void expression(Impression *im, const Noeud *n) {
     case N_POSTES:   /* 3.18 */
         aj(im, im->compact ? "_plusieurs_postes" : "le service à plusieurs postes");
         return;
+    case N_PREVUE:   /* « la date prévue », « l'heure prévue » ; « _date_prévue », « _heure_prévue » (3.50) */
+        aj(im, im->compact ? (n->forme ? "_heure_prévue" : "_date_prévue") : n->forme ? "l'heure prévue" : "la date prévue");
+        return;
     case N_CONNECTE:   /* 3.17 */
         aj(im, im->compact ? "_utilisateur_connecté" : "l'utilisateur connecté");
         return;
@@ -2615,6 +2618,37 @@ static void phrase(Impression *im, const Noeud *n, int niveau) {
         expression(im, n->enfants[0]);
         aj(im, c ? "\n" : ".\n");
         return;
+    case P_ECHEANCE: {   /* « Chaque jour à 7:00 : » et son bloc ; « _chaque_jour 7:00 » … « _fin » (3.50, § 23) */
+        if (c) {
+            char h[16];
+            snprintf(h, sizeof h, "%d:%02d", n->temps[0] / 60, n->temps[0] % 60);
+            char *x = n->forme == 1 ? grym_formater("_chaque_jour %s", h)
+                    : n->forme == 2 ? grym_formater("_chaque_jour_ouvrable %s", h)
+                    : n->forme == 4 ? grym_dupliquer("_chaque_heure")
+                    : n->forme == 5 ? (n->temps[1] == 1 ? grym_dupliquer("_toutes_les _minutes") : grym_formater("_toutes_les %d _minutes", n->temps[1]))
+                    : n->forme == 6 ? grym_formater("_toutes_les %d _heures", n->temps[1])
+                    : n->forme == 7 ? grym_formater("_chaque_mois %d %s", n->temps[1], h)
+                    : NULL;
+            if (n->forme == 3) {   /* « _chaque_semaine lundi 8:00 » : le jour, en clair, d'après la phrase */
+                char *p = echeance_phrase(3, n->temps[0], n->temps[1], 0);
+                const char *jour = p + strlen("Chaque ");
+                const char *fin = strstr(jour, " à ");
+                x = grym_formater("_chaque_semaine %.*s %s", fin ? (int)(fin - jour) : (int)strlen(jour), jour, h);
+                free(p);
+            }
+            aj(im, x);
+            free(x);
+            aj(im, "\n");
+        } else {
+            char *p = echeance_phrase(n->forme, n->temps[0], n->temps[1], 0);
+            aj(im, p);
+            free(p);
+            aj(im, " :\n");
+        }
+        bloc(im, n->enfants[1], niveau + 1);
+        fin_compacte(im, niveau);
+        return;
+    }
     case P_SCENARIO:   /* « Scénario « titre » : » et son bloc ; « _scénario « titre » » … « _fin » (§ 9.7) */
         aj(im, c ? "_scénario " : "Scénario ");
         ecrire_texte(im, n->texte);

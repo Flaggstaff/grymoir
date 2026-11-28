@@ -1619,6 +1619,37 @@ static void essais_agenda(void) {   /* 2.74 : une liste en agenda ; déplacer un
          "~Forme attendue : « , en agenda selon la grille de l'agenda ».");
 }
 
+/* Les échéances (3.50, § 23), étape 1 : le bloc se compile, mais rien ne le joue ; un programme à échéances s'exécute
+ * exactement comme avant, avec « grym lancer », « grym scenarios » et « grym exemples ». */
+static void essais_echeances(void) {
+    const char *src =
+        "Une facture, conservée, a : un montant (nombre).\nChaque facture conservée vérifie : le montant de la facture > 0, sinon « non ».\n"
+        "Le x vaut 1.\nChaque jour ouvrable à 7:00 :\n    La limite vaut la date prévue − 30.\n    Afficher « jamais » puis la limite.\n"
+        "    La f vaut une nouvelle facture :\n        Le montant vaut 0.\n    Conserver la f.\n"
+        "Toutes les 15 minutes :\n    Afficher « jamais » puis l'heure prévue.\nLe 1er de chaque mois à 6:00 :\n    Afficher 1 ÷ 0.\n"
+        "Afficher x puis le nombre de factures conservées.\n";
+    PROG(src, "1 0");
+    compilateur_mode_scenario(1);
+    PROG("Chaque jour à 7:00 :\n    Afficher « jamais ».\nScénario « a » :\n    Afficher « scénario ».\n", "scénario");
+    compilateur_mode_scenario(0);
+    compilateur_mode_exemples(1);
+    PROG("Le double d'un nombre vaut nombre × 2.\nChaque heure :\n    Afficher « jamais ».\nExemple : le double de 2 vaut 4.\n",
+         "✓ ligne 4 : le double de 2 vaut 4");
+    compilateur_mode_exemples(0);
+    /* le bloc se compile : ses appels se vérifient, comme ceux d'une action */
+    PROG("Pour noter un texte :\n    Afficher texte.\nChaque heure :\n    Noter « a ».\nAfficher 2.\n", "2");
+    PROG("Le total vaut 3.\nChaque jour à 7:00 :\n    Afficher total.\n",
+         "ERREUR 3:14 « total » est une variable du programme : une échéance ne la voit pas. Crée-la dans le bloc, ou lis la base.");
+    PROG("Toutes les 10 secondes :\n    Afficher 1.\n",
+         "ERREUR 1:15 Une échéance se compte en minutes : « Toutes les 10 secondes » ne vaut que dans un écran ouvert "
+         "(« Toutes les 10 secondes dans l'écran de veille : »).");
+    /* la minuterie d'écran garde son sens et ses refus */
+    PROG("L'écran de veille montre :\n    un bouton « Fermer ».\nToutes les 10 heures dans l'écran de veille :\n    Afficher 1.\n",
+         "ERREUR 3:15 « secondes » ou « minutes » attendu : « Toutes les 10 secondes dans l'écran … : ».");
+    PROG("Toutes les 10 secondes dans l'écran de veille :\n    Afficher 1.\n",
+         "ERREUR 1:37 Écran « de veille » inconnu : déclare-le avant, avec « L'écran de veille montre : ».");
+}
+
 static void essais_minuterie(void) {   /* 3.03 : « Toutes les 10 secondes dans l'écran X : » */
     const char *src =
         "Le compte vaut 0.\nUn poste, conservé, a : un nom (texte).\nLe p vaut un nouveau poste :\n    Le nom vaut « Est ».\nConserver le p.\n"
@@ -5926,6 +5957,7 @@ int main(void) {
     essais_second_tri();
     essais_agenda();
     essais_minuterie();
+    essais_echeances();
     essais_morse();
     essais_etats_ecran();
     essais_ecoute();

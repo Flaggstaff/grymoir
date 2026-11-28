@@ -156,6 +156,87 @@ static void verifier_sans_erreur(int l, const char *src) {
     portee_detruire(p);
 }
 
+/* Les échéances (3.50, § 23) : les phrases, leur arbre et leurs refus ; rien ne se joue encore. */
+static void essais_echeances(void) {
+    V("Chaque jour à 7:00 :\n    Afficher 1.\n", "(échéance «chaque jour à 07:00» (bloc (afficher 1)))");
+    V("Chaque jour ouvrable à 18:30 :\n    Afficher 1.\n", "(échéance «chaque jour ouvrable à 18:30» (bloc (afficher 1)))");
+    V("Chaque lundi à 8:00 :\n    Afficher 1.\n", "(échéance «chaque lundi à 08:00» (bloc (afficher 1)))");
+    V("Chaque dimanche à 0:05 :\n    Afficher 1.\n", "(échéance «chaque dimanche à 00:05» (bloc (afficher 1)))");
+    V("Chaque heure :\n    Afficher 1.\n", "(échéance «chaque heure» (bloc (afficher 1)))");
+    V("Toutes les 2 heures :\n    Afficher 1.\n", "(échéance «toutes les 2 heures» (bloc (afficher 1)))");
+    V("Toutes les 1 heure :\n    Afficher 1.\n", "(échéance «chaque heure» (bloc (afficher 1)))");   /* une heure : chaque heure */
+    V("Toutes les 15 minutes :\n    Afficher 1.\n", "(échéance «toutes les 15 minutes» (bloc (afficher 1)))");
+    V("Toutes les minutes :\n    Afficher 1.\n", "(échéance «toutes les minutes» (bloc (afficher 1)))");
+    V("Le 1er de chaque mois à 6:00 :\n    Afficher 1.\n", "(échéance «le 1er de chaque mois à 06:00» (bloc (afficher 1)))");
+    V("Le 1 de chaque mois à 6:00 :\n    Afficher 1.\n", "(échéance «le 1er de chaque mois à 06:00» (bloc (afficher 1)))");
+    V("Le 31 de chaque mois à 23:59 :\n    Afficher 1.\n", "(échéance «le 31 de chaque mois à 23:59» (bloc (afficher 1)))");
+    /* les refus du § 3.4 de la conception */
+    VE("Chaque jour :\n    Afficher 1.\n", 1, 13, "Chaque jour à quelle heure ? « Chaque jour à 7:00 : ».");
+    VE("Chaque jour ouvrable :\n    Afficher 1.\n", 1, 22, "Chaque jour ouvrable à quelle heure ? « Chaque jour ouvrable à 7:00 : ».");
+    VE("Chaque mardi :\n    Afficher 1.\n", 1, 14, "Chaque mardi à quelle heure ? « Chaque mardi à 8:00 : ».");
+    VE("Chaque heure à 7:00 :\n    Afficher 1.\n", 1, 14,
+       "« Chaque heure » bat à l'heure pile, sans « à » ; pour une heure fixe : « Chaque jour à 7:00 : ».");
+    VE("Toutes les 7 minutes :\n    Afficher 1.\n", 1, 12,
+       "7 minutes ne tombent pas juste dans une heure : 1, 2, 3, 4, 5, 6, 10, 12, 15, 20 ou 30 minutes.");
+    VE("Toutes les 5 heures :\n    Afficher 1.\n", 1, 12, "5 heures ne tombent pas juste dans un jour : 1, 2, 3, 4, 6, 8 ou 12 heures.");
+    VE("Toutes les 10 secondes :\n    Afficher 1.\n", 1, 15,
+       "Une échéance se compte en minutes : « Toutes les 10 secondes » ne vaut que dans un écran ouvert "
+       "(« Toutes les 10 secondes dans l'écran de veille : »).");
+    VE("Le 32 de chaque mois à 6:00 :\n    Afficher 1.\n", 1, 4,
+       "Un jour du mois va de 1 à 31 ; le 29, le 30 et le 31 tombent le dernier jour des mois plus courts.");
+    VE("Le 1er de chaque mois :\n    Afficher 1.\n", 1, 23, "Le 1er de chaque mois à quelle heure ? « Le 1er de chaque mois à 6:00 : ».");
+    VE("Chaque jour à 7:00 :\n    Afficher 1.\nChaque jour à 07:00 :\n    Afficher 2.\n", 3, 1,
+       "« Chaque jour à 7:00 » existe déjà (ligne 1) : réunis les deux blocs.");
+    VE("Chaque heure :\n    Afficher 1.\nToutes les heures :\n    Afficher 2.\n", 3, 1, "« Chaque heure » existe déjà (ligne 1)");
+    VE("Chaque jour à 7:00 :\nAfficher 1.\n", 2, 1, "Bloc vide");
+    VE("Chaque jour à 7:00.\n", 1, 19, "« : » attendu : une échéance s'écrit en bloc.");
+    VE("Si vrai :\n    Chaque jour à 7:00 :\n        Afficher 1.\n", 2, 5, "Une formule se définit au premier niveau");
+    VE("Pour noter :\n    Toutes les 15 minutes :\n        Afficher 1.\n", 2, 5, "Une formule se définit au premier niveau");
+    /* ce que le bloc voit (§ 3.3) : ni les variables du programme, ni une question, ni un écran */
+    VE("Le total vaut 3.\nChaque jour à 7:00 :\n    Afficher total.\n", 3, 14,
+       "« total » est une variable du programme : une échéance ne la voit pas. Crée-la dans le bloc, ou lis la base.");
+    V("Le total vaut 3.\nChaque jour à 7:00 :\n    Le total vaut 4.\n    Afficher total.\nAfficher total.\n",
+      "(créer [total] 3)\n(échéance «chaque jour à 07:00» (bloc (créer [total] 4) (afficher [total])))\n(afficher [total])");
+    VE("Chaque jour à 7:00 :\n    Le n vaut la réponse à « Nom ? ».\n", 2, 15,
+       "Une échéance ne pose pas de question : personne n'est devant l'écran.");
+    VE("Un client, conservé, a : un nom (texte).\nChaque jour à 7:00 :\n    Le c vaut un nouveau client saisi.\n", 3, 33,
+       "Une échéance ne pose pas de question : personne n'est devant l'écran.");
+    VE("Un client, conservé, a : un nom (texte).\nChaque jour à 7:00 :\n    Le c vaut le client conservé.\n    Saisir à nouveau le c.\n",
+       4, 5, "Une échéance ne pose pas de question : personne n'est devant l'écran.");
+    VE("L'écran x montre :\n    un bouton « OK », qui ferme l'écran.\nChaque jour à 7:00 :\n    Ouvrir l'écran x.\n", 4, 5,
+       "Une échéance n'ouvre rien : personne ne le verrait. Fabrique le document et range-le : « L'exemplaire du r devient "
+       "le document de rappel. »");
+    VE("Chaque jour à 7:00 :\n    Afficher l'écran.\n", 2, 14, "l'écran");
+    /* « la date prévue », « l'heure prévue » : dans une échéance au temps, nulle part ailleurs ; un nom déclaré l'emporte */
+    V("Toutes les 15 minutes :\n    Afficher la date prévue puis l'heure prévue.\n",
+      "(échéance «toutes les 15 minutes» (bloc (afficher (date-prévue) (heure-prévue))))");
+    V("Chaque jour à 7:00 :\n    La limite vaut la date prévue − 30.\n",
+      "(échéance «chaque jour à 07:00» (bloc (créer [limite] (− (date-prévue) 30))))");
+    VE("Afficher la date prévue.\n", 1, 10, "« la date prévue » ne vaut que dans une échéance (« Chaque jour à 7:00 : »).");
+    VE("Pour noter :\n    Afficher l'heure prévue.\n", 2, 14, "« l'heure prévue » ne vaut que dans une échéance (« Chaque jour à 7:00 : »).");
+    VE("Scénario « a » :\n    Afficher la date prévue.\n", 2, 14, "« la date prévue » ne vaut que dans une échéance");
+    V("La date prévue vaut 01.01.2027.\nAfficher la date prévue.\n", "(créer [date prévue] (date 2027-01-01))\n(afficher [date prévue])");
+    V("Une visite, conservée, a : une date prévue (date).\nChaque jour à 7:00 :\n"
+      "    Afficher le nombre de visites conservées dont la date prévue = aujourd'hui.\n"
+      "    Pour chaque visite conservée :\n        Afficher la date prévue de la visite.\n",
+      "(entité [visite] [date prévue : date])\n(échéance «chaque jour à 07:00» (bloc (afficher (nombre-conservés [visite] (dont (= (champ-dont [date prévue]) aujourd'hui)))) "
+      "(pour-chaque-conservé [visite] (conservés [visite]) (bloc (afficher (champ [date prévue] [visite]))))))");
+    /* aucun mot réservé : « jour », « heure », « chaque », « toutes » gardent leur sens ailleurs */
+    V("Le jour vaut 3.\nChaque jour à 7:00 :\n    Afficher 1.\nAfficher jour.\n",
+      "(créer [jour] 3)\n(échéance «chaque jour à 07:00» (bloc (afficher 1)))\n(afficher [jour])");
+    V("Un jour, conservé, a : un rang (nombre entier).\nChaque jour conservé vérifie : le rang du jour > 0, sinon « non ».\n"
+      "Chaque jour à 7:00 :\n    Afficher le nombre de jours conservés.\n",
+      "(entité [jour] [rang : nombre entier])\n(règle [jour] (calcul [\x01règle] () (bloc (pour-chaque-conservé [jour] (conservés [jour]) (bloc (si (> (champ [rang] [jour]) 0) (bloc) (sinon (bloc (refuser «non»)))))) (rendre vrai))))\n"
+      "(échéance «chaque jour à 07:00» (bloc (afficher (nombre-conservés [jour]))))");
+    V("Un lundi, conservé, a : un rang (nombre entier).\nChaque lundi conservé vérifie : le rang du lundi > 0, sinon « non ».\n",
+      "(entité [lundi] [rang : nombre entier])\n(règle [lundi] (calcul [\x01règle] () (bloc (pour-chaque-conservé [lundi] (conservés [lundi]) (bloc (si (> (champ [rang] [lundi]) 0) (bloc) (sinon (bloc (refuser «non»)))))) (rendre vrai))))");
+    VE("Une heure, conservée, a : un rang (nombre entier).\n", 1, 5, "« heure » est un type");   /* pas d'entité « heure » */
+    V("Pour heure de pointe signaler :\n    Afficher 1.\nHeure de pointe signaler.\n",
+      "(action [heure de pointe signaler] () (bloc (afficher 1)))\n(action-appel [heure de pointe signaler])");
+    /* l'aide à la saisie, après « Chaque » */
+    VS("Chaque ", "jour à | jour ouvrable à | heure : | lundi à");
+}
+
 int main(void) {
 #ifdef _WIN32
     SetConsoleOutputCP(CP_UTF8);
@@ -1148,6 +1229,8 @@ int main(void) {
     VS("Le carré d'un nombre vaut nombre × nombre.\nAfficher le carré ", "de | du");
     VS("Tant que vrai :\n    Afficher 1.\n    S", "Si | Selon | Signaler | Saisir à nouveau | Sortir de la boucle");
     VS("Répéter 3 ", "sur | suivi de | fois | + | − | × | ÷ | ^");
+
+    essais_echeances();
 
     /* plusieurs erreurs (1er novembre 2026) : trois déclarations fautives, une saine entre elles */
     VP("Le a vaut 1 +.\nLe b vaut 2.\nPour doubler un nombre :\n    Rendre nombre ×.\nAfficher b.\nAfficher (3.\n",

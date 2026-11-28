@@ -1,6 +1,6 @@
 # Grammaire littéraire de GrymoiR
 
-Version 3.49 de la spécification, révisée le 28 novembre 2026. Tout ce qui suit est implémenté.
+Version 3.50 de la spécification, révisée le 28 novembre 2026. Tout ce qui suit est implémenté, sauf l'exécution des échéances (§ 23).
 Référence : Charte de GrymoiR v1.36, art. 4, 5, 7, 8, 9 et 12.
 Toute modification passe par une révision numérotée.
 
@@ -3103,6 +3103,66 @@ Quand on clique sur « Supprimer » dans l'écran du salarié :
 - **Sans instruction nouvelle** : le compilateur écrit le chargement et l'enregistrement avec les instructions existantes (`LIRE_CHAMP`, `ÉCRIRE_CHAMP`, `NOUVEAU`, `INITIALISER_CHAMP`, `CONSERVER`) ; le salarié de l'écran est un champ caché de sa classe. Le format des programmes compilés ne change pas.
 - En forme compacte : `_écran du_salarié « Salarié » _pour _un salarié` ; `_une remarque (texte) _facultatif _non_lié` ; `_bouton « Enregistrer » _enregistre_ferme` ; `_ouvrir du_salarié _pour _écran.salarié_choisi` ; `_enregistrer _écran.salarié`.
 
+## 23. Échéances *(3.50 : les phrases seulement ; rien ne se joue encore)*
+
+Un programme agit quand quelqu'un clique ; une échéance le fera agir à une heure dite, sans personne. Ce chantier se livre par étapes. La 3.50 en pose la première : les phrases s'écrivent, s'analysent, se refusent, s'impriment et se compilent. **Aucune échéance ne s'exécute** : ni `grym lancer`, ni `grym servir`, ni `grym scenarios`, ni `grym exemples`, ni l'atelier ne jouent leur bloc, et un programme qui en a s'exécute exactement comme sans elles. Le calendrier (quelle est la prochaine occurrence), la mémoire de ce qui a été fait, le rattrapage et le processus qui veille viendront aux étapes suivantes.
+
+```
+Chaque jour ouvrable à 7:00 :
+    La limite vaut la date prévue − 30.
+    Pour chaque facture conservée dont l'état ≠ « réglée » et la date ≤ la limite :
+        Préparer le rappel de la facture.
+
+Toutes les 15 minutes :
+    Relire les réservations.
+
+Le 1er de chaque mois à 6:00 :
+    Facturer les abonnements du mois de la date prévue.
+```
+
+### 23.1 Les tournures
+
+Au premier niveau, suivies de `:` et d'un bloc indenté, comme un événement. Le bloc se lit comme une action sans paramètre (§ 9.2).
+
+| Phrase | Quand | Forme compacte |
+|---|---|---|
+| `Chaque jour à 7:00 :` | tous les jours | `_chaque_jour 7:00` |
+| `Chaque jour ouvrable à 7:00 :` | du lundi au vendredi (les fériés ne sont pas retirés, § 14.6) | `_chaque_jour_ouvrable 7:00` |
+| `Chaque lundi à 8:00 :`, de `lundi` à `dimanche` | une fois par semaine | `_chaque_semaine lundi 8:00` |
+| `Chaque heure :` | à chaque heure pile | `_chaque_heure` |
+| `Toutes les 2 heures :` | 0:00, 2:00, 4:00… | `_toutes_les 2 _heures` |
+| `Toutes les 15 minutes :`, `Toutes les minutes :` | 0:00, 0:15, 0:30… | `_toutes_les 15 _minutes`, `_toutes_les _minutes` |
+| `Le 1er de chaque mois à 6:00 :`, `Le 15 …` | une fois par mois | `_chaque_mois 1 6:00` |
+
+- **Les intervalles tombent juste** : ils partent de minuit et divisent l'heure ou le jour. Minutes : 1, 2, 3, 4, 5, 6, 10, 12, 15, 20 ou 30 ; heures : 1, 2, 3, 4, 6, 8 ou 12. La minute est la plus petite unité : une échéance n'est pas une minuterie (§ 22.2).
+- **Le jour du mois** va de 1 à 31 ; le 29, le 30 et le 31 tomberont le dernier jour d'un mois plus court, selon la règle du § 14.2.
+- **La forme canonique** écrit `Le 1er` (pour `Le 1 de chaque mois`), l'heure sans zéro devant (`7:00`), et `Chaque heure :` pour `Toutes les heures :` ou `Toutes les 1 heure :`, qui disent la même chose.
+- **Aucun mot réservé.** `chaque`, `toutes`, `jour`, `heure`, `prévue` ne comptent qu'ainsi placés. `Chaque jour conservé vérifie :` reste une règle (§ 16.14) si `jour` est une entité conservée, puisque la règle exige `conservé` après le nom ; une variable `jour` garde son sens hors du bloc. `Toutes les 10 secondes dans l'écran de veille :` reste une minuterie (§ 22.2) : c'est `dans l'écran` qui les départage.
+
+### 23.2 Ce que le bloc voit
+
+- **Comme un scénario** (§ 9.7) : les déclarations du programme (entités, types, formules, écrans) et la base ; jamais les variables du programme, puisqu'une échéance sera une exécution à part. « « total » est une variable du programme : une échéance ne la voit pas. Crée-la dans le bloc, ou lis la base. » Une création dans le bloc fait un nom à lui (`Le total vaut 4.`).
+- **`la date prévue`, `l'heure prévue`** : le jour et l'heure de l'occurrence jouée, qui différeront d'`aujourd'hui` et de `maintenant` quand une occurrence manquée se rattrapera. Ailleurs qu'une échéance : « « la date prévue » ne vaut que dans une échéance (« Chaque jour à 7:00 : »). » Un nom déclaré `date prévue` l'emporte, un champ aussi (`la date prévue de la visite`, `dont la date prévue = aujourd'hui`). Forme compacte : `_date_prévue`, `_heure_prévue`. L'instruction `PREVUE` (docs/vm.md) les lit ; tant qu'aucune échéance n'est jouée, elle rend le moment de l'exécution.
+- **`aujourd'hui` et `maintenant`** restent l'horloge, comme partout (§ 14.3, § 14.7).
+- **Ni question, ni écran** : personne ne sera devant l'écran. `la réponse à …`, `un nouveau client saisi` et `Saisir à nouveau` : « Une échéance ne pose pas de question : personne n'est devant l'écran. » ; `Ouvrir` (un écran, une fiche, un document, un fichier) : « Une échéance n'ouvre rien : personne ne le verrait. Fabrique le document et range-le : « L'exemplaire du r devient le document de rappel. » » ; `de l'écran` : le refus de tout bloc hors d'un événement (§ 22.2).
+
+### 23.3 Les refus
+
+- `Chaque jour :` : « Chaque jour à quelle heure ? « Chaque jour à 7:00 : ». » ; de même `Chaque jour ouvrable :`, `Chaque mardi :` (« … « Chaque mardi à 8:00 : ». ») et `Le 1er de chaque mois :` (« … « Le 1er de chaque mois à 6:00 : ». »).
+- `Chaque heure à 7:00 :` : « « Chaque heure » bat à l'heure pile, sans « à » ; pour une heure fixe : « Chaque jour à 7:00 : ». »
+- `Toutes les 7 minutes :` : « 7 minutes ne tombent pas juste dans une heure : 1, 2, 3, 4, 5, 6, 10, 12, 15, 20 ou 30 minutes. » ; `Toutes les 5 heures :` : « 5 heures ne tombent pas juste dans un jour : 1, 2, 3, 4, 6, 8 ou 12 heures. »
+- `Toutes les 10 secondes :` sans écran : « Une échéance se compte en minutes : « Toutes les 10 secondes » ne vaut que dans un écran ouvert (« Toutes les 10 secondes dans l'écran de veille : »). »
+- `Le 32 de chaque mois à 6:00 :` : « Un jour du mois va de 1 à 31 ; le 29, le 30 et le 31 tombent le dernier jour des mois plus courts. »
+- Deux fois la même échéance : « « Chaque jour à 7:00 » existe déjà (ligne 1) : réunis les deux blocs. »
+- Une échéance s'écrit dans le programme, pas dans un fichier utilisé (§ 21), qui ne déclare que des formules et des entités : « « autre.grym » contient une phrase qui s'exécute (ligne 1) : seul un fichier de déclarations s'utilise. »
+- Sans deux-points : « « : » attendu : une échéance s'écrit en bloc. » ; dans un bloc : le refus de toute formule hors du premier niveau.
+
+### 23.4 Ce que fait la machine aujourd'hui
+
+- Le compilateur fait de chaque échéance une action sans paramètre, sous un nom réservé qu'aucune source ne peut écrire (`\x01échéance` suivi de sa clé, la forme canonique en minuscules, l'heure sur deux chiffres : `chaque jour à 07:00`). Le programme ne l'appelle pas. Ses erreurs de compilation se voient donc, avec `grym verifier` aussi (§ 11.3), et un hôte pourra la jouer sans recompiler.
+- `grym-arbre` la montre ainsi : `(échéance «chaque jour à 07:00» (bloc …))`.
+- Pas encore : le calendrier et `grym echeances`, la table qui retient l'occurrence faite, le rattrapage unique au démarrage, l'échec écrit dans la base et montré à la prochaine ouverture, le veilleur (`grym veiller`), le dossier surveillé (`Quand un fichier arrive dans « … » :`), le geste de scénario `On est le 15.03.2027 à 6:00.`
+
 ## Journal des révisions
 
 | Version | Date | Changement |
@@ -3356,3 +3416,4 @@ Quand on clique sur « Supprimer » dans l'écran du salarié :
 | 3.47 | 2026-11-28 | § 9.1 : entre parenthèses, `et de` continue les arguments d'un calcul : `(la moyenne de 4 et de 6) + 2` n'est plus pris pour une condition (défaut trouvé en éprouvant la 3.46) |
 | 3.48 | 2026-11-28 | § 13.10 : les tranches d'une liste, `les 3 premiers éléments des …`, `les 2 derniers éléments des …`, `les éléments 2 à 4 des …` ; `RANG` 3, 4, 5 ; forme compacte `_premiers`, `_derniers`, `_éléments`. Insérer ou retirer à un rang reste reporté |
 | 3.49 | 2026-11-28 | § 4.5 : dans `contient`, `commence par`, `finit par`, et dans `dont`, les ligatures `œ`, `æ`, `ß` comptent pour leurs deux lettres ; tri et égalité inchangés. § 11.3 : `grym verifier` |
+| 3.50 | 2026-11-28 | § 23 : les échéances, première étape : `Chaque jour à 7:00 :`, `Chaque jour ouvrable à …`, `Chaque lundi à …`, `Chaque heure :`, `Toutes les 2 heures :`, `Toutes les 15 minutes :`, `Le 1er de chaque mois à 6:00 :`, suivies d'un bloc qui voit les déclarations et la base, pas les variables du programme ; `la date prévue`, `l'heure prévue` ; leurs refus ; forme compacte `_chaque_jour`, `_chaque_jour_ouvrable`, `_chaque_semaine`, `_chaque_heure`, `_toutes_les … _minutes`, `_chaque_mois`, `_date_prévue`, `_heure_prévue` ; instruction `PREVUE`. Le bloc se compile en action jamais appelée : rien ne se joue encore. Aucun mot réservé ; aucun programme accepté jusque-là ne change de sens |

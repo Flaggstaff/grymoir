@@ -481,6 +481,14 @@ static void expression(Reecriture *r, size_t d, size_t f) {
             mot(r, "sortis", t);
             continue;
         }
+        if (est_cle(t, "date_prévue") || est_cle(t, "heure_prévue")) {   /* _date_prévue → la date prévue (3.50) */
+            const int h = est_cle(t, "heure_prévue");
+            if (h) emettre(r, J_ELISION, "l", t, 1);
+            else mot(r, "la", t);
+            mot(r, h ? "heure" : "date", t);
+            mot(r, "prévue", t);
+            continue;
+        }
         if (est_cle(t, "plusieurs_postes")) {   /* _plusieurs_postes → le service à plusieurs postes (3.18) */
             mot(r, "le", t);
             mot(r, "service", t);
@@ -2351,12 +2359,60 @@ static void instruction(Reecriture *r, size_t d, size_t f) {
         ouvrir(r, O_ECRAN, prof, t);
         return;
     }
+    if (t->type == J_MOT_CLE && (!strcmp(t->valeur, "chaque_jour") || !strcmp(t->valeur, "chaque_jour_ouvrable")
+                                 || !strcmp(t->valeur, "chaque_semaine") || !strcmp(t->valeur, "chaque_heure")
+                                 || !strcmp(t->valeur, "chaque_mois"))) {
+        /* les échéances (3.50, § 23) : _chaque_jour 7:00 → Chaque jour à 7:00 : ; _chaque_jour_ouvrable 7:00 ;
+         * _chaque_semaine lundi 8:00 → Chaque lundi à 8:00 : ; _chaque_heure → Chaque heure : ;
+         * _chaque_mois 1 6:00 → Le 1 de chaque mois à 6:00 : (la forme canonique écrit « Le 1er ») */
+        const char *c = t->valeur;
+        const int semaine = !strcmp(c, "chaque_semaine"), mois = !strcmp(c, "chaque_mois"), heure = !strcmp(c, "chaque_heure");
+        const size_t attendus = heure ? 1 : semaine || mois ? 3 : 2;
+        const int forme_juste = f == d + attendus
+            && (heure || r->e[f - 1].type == J_HEURE)
+            && (!semaine || r->e[d + 1].type == J_CROCHETS)
+            && (!mois || r->e[d + 1].type == J_NOMBRE);
+        if (!forme_juste) {
+            echouer(r, t, grym_formater("Forme attendue : « %s ».", heure ? "_chaque_heure" : semaine ? "_chaque_semaine lundi 8:00"
+                                        : mois ? "_chaque_mois 1 6:00" : !strcmp(c, "chaque_jour") ? "_chaque_jour 7:00"
+                                        : "_chaque_jour_ouvrable 7:00"));
+            return;
+        }
+        if (mois) {
+            mot(r, "le", t);
+            copier(r, &r->e[d + 1]);
+            mot(r, "de", t);
+            mot(r, "chaque", t);
+            mot(r, "mois", t);
+        } else {
+            mot(r, "chaque", t);
+            if (semaine) mot(r, r->e[d + 1].valeur, &r->e[d + 1]);
+            else mot(r, heure ? "heure" : "jour", t);
+            if (!strcmp(c, "chaque_jour_ouvrable")) mot(r, "ouvrable", t);
+        }
+        if (!heure) {
+            mot(r, "à", &r->e[f - 1]);
+            copier(r, &r->e[f - 1]);
+        }
+        emettre(r, J_DEUX_POINTS, NULL, &r->e[f - 1], 1);
+        fixer_retrait(r, premier, prof);
+        ouvrir(r, O_FORMULE, prof, t);
+        return;
+    }
     if (t->type == J_MOT_CLE && !strcmp(t->valeur, "toutes_les")) {
         /* _toutes_les 10 _secondes _dans de_veille → Toutes les 10 secondes dans l'écran de veille : (3.03) */
         size_t k = d + 1;
         mot(r, "toutes", t);
         mot(r, "les", t);
         if (k < f && r->e[k].type == J_NOMBRE) copier(r, &r->e[k++]);
+        if (k + 1 == f && r->e[k].type == J_MOT_CLE) {
+            /* _toutes_les 15 _minutes → Toutes les 15 minutes : ; sans « _dans », une échéance (3.50, § 23) */
+            mot(r, r->e[k].valeur, &r->e[k]);
+            emettre(r, J_DEUX_POINTS, NULL, &r->e[k], 1);
+            fixer_retrait(r, premier, prof);
+            ouvrir(r, O_FORMULE, prof, t);
+            return;
+        }
         if (k + 2 >= f || r->e[k].type != J_MOT_CLE || !est_cle(&r->e[k + 1], "dans")) {
             echouer(r, t, grym_dupliquer("Forme attendue : « _toutes_les 10 _secondes _dans de_veille »."));
             return;

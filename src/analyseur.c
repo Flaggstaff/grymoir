@@ -623,6 +623,8 @@ typedef struct {
     Article article_force;   /* article contenu dans « au » ou « du » (grammaire, § 5.2) */
     int formule;             /* 0 : hors formule ; 1 : dans un calcul ; 2 : dans une action (§ 9) */
     int scenario;            /* dans un scénario (§ 9.7) : les variables du programme y sont invisibles, comme dans un calcul */
+    int echeance;            /* dans le bloc d'une échéance (3.50, § 23) : sa sorte ; les variables du programme y sont
+                                invisibles, comme dans un scénario */
     size_t natif_debut;      /* le jeton qui suit le « vaut » d'un calcul : seule place d'une fonction C (3.14), ou 0 */
     const Noeud *natif_params;   /* ses paramètres */
     int natif_vu;            /* une fonction C vient d'être lue */
@@ -710,6 +712,7 @@ static void photographier_noms(Analyse *a) {
     a->sortes_fin = grym_allouer((n ? n : 1) * sizeof *a->sortes_fin);
     for (size_t i = 0; i < n; i++) {
         Symbole *s = &a->portee->s[i];
+        if (s->nom[0] == '\x01') continue;   /* un nom réservé (une échéance, 3.50) ne s'écrit dans aucune source */
         if (visible(a, s->nom) != s) continue;
         a->noms_fin[a->nb_noms_fin] = grym_dupliquer(s->nom);
         a->sortes_fin[a->nb_noms_fin++] = (int)s->sorte;
@@ -965,6 +968,7 @@ static const char *type_statique(const Noeud *n) {
     case N_BOOLEEN: case N_COMPARAISON: case N_LOGIQUE: case N_ADJECTIF: return "vrai ou faux";
     case N_DATE: case N_AUJOURDHUI: return "date";
     case N_HEURE: case N_MAINTENANT: return "heure";
+    case N_PREVUE: return n->forme ? "heure" : "date";   /* 3.50 */
     case N_FICHIER: case N_DOCUMENT: return "fichier";
     case N_CADRE: return "texte";
     case N_COLLAGE: case N_ELISION: case N_SANS: case N_REMPLACER: return "texte";   /* N_SANS : 2.64 ; N_REMPLACER : 2.81 */
@@ -1174,7 +1178,7 @@ static Symbole *visible(Analyse *a, const char *nom) {
     for (size_t i = a->portee->n; i > 0; i--) {
         Symbole *s = &a->portee->s[i - 1];
         if (strcmp(s->nom, nom) != 0) continue;
-        if ((a->formule == 1 || a->scenario) && i - 1 < a->barriere && s->sorte == S_VARIABLE) continue;
+        if ((a->formule == 1 || a->scenario || a->echeance) && i - 1 < a->barriere && s->sorte == S_VARIABLE) continue;
         if (bibliotheque_cachante(a->portee, s)) continue;
         return s;
     }
@@ -2013,7 +2017,7 @@ static Noeud *nom_expression(Analyse *a) {
         }
         if (!s || (fin < f && s->sorte != S_CALCUL && !arret)) {
             char *tout = cle(a, d, f);
-            if (!s && (a->formule == 1 || a->scenario)) {
+            if (!s && (a->formule == 1 || a->scenario || a->echeance)) {
                 /* Le nom existe peut-être hors du calcul : les calculs sont purs (§ 9.4) ; hors du scénario, que « grym
                  * scenarios » joue sans exécuter le programme (§ 9.7) */
                 int dehors = 0;
@@ -2025,6 +2029,10 @@ static Noeud *nom_expression(Analyse *a) {
                         erreur(a, &a->j[d], grym_formater(
                             "« %s » est une variable du programme : un scénario ne la voit pas, le programme ne s'exécute pas "
                             "pendant les scénarios. Crée-la dans le scénario.", c));
+                    else if (dehors && a->echeance)   /* 3.50 : une échéance est une exécution à part (§ 23) */
+                        erreur(a, &a->j[d], grym_formater(
+                            "« %s » est une variable du programme : une échéance ne la voit pas. Crée-la dans le bloc, ou lis "
+                            "la base.", c));
                     else if (dehors) {
                         erreur(a, &a->j[d], grym_formater(
                             "« %s » n'est pas visible dans un calcul : un calcul ne voit que ses paramètres. "
@@ -2752,6 +2760,7 @@ static Noeud *nouveau(Analyse *a) {
             noeud_liberer(n);
             return erreur(a, ts, grym_dupliquer("Un calcul ne pose pas de question : demande dans une action."));
         }
+        if (a->echeance) { noeud_liberer(n); return erreur(a, ts, grym_dupliquer("Une échéance ne pose pas de question : personne n'est devant l'écran.")); }   /* 3.50 */
         if (a->interactif) {
             noeud_liberer(n);
             return erreur(a, ts, grym_dupliquer("La question se pose dans un programme lancé, "
@@ -3794,6 +3803,26 @@ static Noeud *base(Analyse *a) {
             n->fin = fin_jeton(&a->j[a->i - 1]);
             return n;
         }
+        if ((est_mot(t, "la") && est_mot(voir(a, 1), "date") && est_mot(voir(a, 2), "prévue"))
+            || (t->type == J_ELISION && strcmp(t->valeur, "l") == 0 && est_mot(voir(a, 1), "heure") && est_mot(voir(a, 2), "prévue"))) {
+            /* « la date prévue », « l'heure prévue » (3.50, § 23) : l'occurrence de l'échéance jouée. Un nom déclaré l'emporte,
+             * un champ aussi : « la date prévue de la visite », « dont la date prévue = … » */
+            const int heure = est_mot(voir(a, 1), "heure");
+            const char *nom = heure ? "heure prévue" : "date prévue";
+            const Classe *ed = a->dont ? classe_de(a->portee, a->dont) : NULL;
+            Genre g;
+            if (!visible(a, nom) && !complement_de(a, a->i + 3) && !est_mot(voir(a, 3), "des")
+                && !(ed && classe_champ(a->portee, ed, nom, &g, NULL))) {
+                if (!a->echeance)
+                    return erreur(a, t, grym_formater("« %s » ne vaut que dans une échéance (« Chaque jour à 7:00 : »).",
+                                                      heure ? "l'heure prévue" : "la date prévue"));
+                Noeud *n = noeud_creer(N_PREVUE, t->ligne, t->colonne, t->debut);
+                n->forme = heure;
+                a->i += 3;
+                n->fin = fin_jeton(&a->j[a->i - 1]);
+                return n;
+            }
+        }
         if (est_mot(t, "le") && est_mot(voir(a, 1), "service") && est_mot(voir(a, 2), "à") && est_mot(voir(a, 3), "plusieurs")
             && est_mot(voir(a, 4), "postes") && !visible(a, "service")) {
             /* « le service à plusieurs postes » (3.18, § 16.20) : le programme tourne dans une session de l'aiguilleur */
@@ -4221,6 +4250,7 @@ static Noeud *base(Analyse *a) {
                 && (voir(a, (int)q + 1)->type == J_TEXTE || voir(a, (int)q + 1)->type == J_PAR_OUV)) {
                 if (a->formule == 1)
                     return erreur(a, t, grym_dupliquer("Un calcul ne pose pas de question : demande dans une action."));
+                if (a->echeance) return erreur(a, t, grym_dupliquer("Une échéance ne pose pas de question : personne n'est devant l'écran."));   /* 3.50 */
                 if (a->interactif)
                     return erreur(a, t, grym_dupliquer("La question se pose dans un programme lancé, "
                                                        "pas dans la boucle interactive."));
@@ -10892,6 +10922,140 @@ static EcranConnu *ecran_nomme(Analyse *a, size_t k, size_t *f, char **nom) {
     return e;
 }
 
+/* Les échéances (3.50, § 23) : « Chaque jour à 7:00 : », « Chaque jour ouvrable à 7:00 : », « Chaque lundi à 8:00 : »,
+ * « Chaque heure : », « Toutes les 2 heures : », « Toutes les 15 minutes : », « Le 1er de chaque mois à 6:00 : ». Au premier
+ * niveau, suivies d'un bloc qui se lit comme une action sans paramètre ; ce bloc voit les déclarations et la base, jamais
+ * les variables du programme (comme un scénario), ne pose pas de question et n'ouvre rien. Rien ne le joue encore : le
+ * compilateur en fait une action que le programme n'appelle pas. Aucun mot réservé : ces mots ne comptent qu'ainsi placés. */
+static const char *const JOURS_SEMAINE[] = { "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche" };
+
+static int jour_de_semaine(const Jeton *t) {
+    for (int k = 0; k < 7; k++) if (est_mot(t, JOURS_SEMAINE[k])) return k + 1;
+    return 0;
+}
+
+/* Le mot qui suit « Chaque » dans une échéance : « jour », « heure », « lundi » … « dimanche ». */
+static int mot_d_echeance(const Jeton *t) {
+    return est_mot(t, "jour") || est_mot(t, "heure") || jour_de_semaine(t) > 0;
+}
+
+/* L'en-tête lu, le deux-points en k : le bloc, puis le nœud. Une échéance ne se déclare qu'une fois : son nom réservé,
+ * « \x01échéance » suivi de sa clé, va dans la portée comme celui d'une action ; aucune source ne peut l'écrire, et l'aide à
+ * la saisie ne le propose pas. */
+static Noeud *echeance_bloc(Analyse *a, const Jeton *t, int colonne, int forme, int minute, int valeur, size_t k) {
+    if (a->j[k].type != J_DEUX_POINTS) return erreur(a, &a->j[k], grym_dupliquer("« : » attendu : une échéance s'écrit en bloc."));
+    char *cle_ = echeance_phrase(forme, minute, valeur, 1);
+    char *interne = grym_formater("\x01échéance %s", cle_);
+    for (size_t q = 0; q < a->portee->n; q++)
+        if (strcmp(a->portee->s[q].nom, interne) == 0) {
+            char *ecrite = echeance_phrase(forme, minute, valeur, 0);
+            erreur(a, t, grym_formater("« %s » existe déjà (ligne %d) : réunis les deux blocs.", ecrite, a->portee->s[q].ligne_decl));
+            free(ecrite);
+            free(interne);
+            free(cle_);
+            return NULL;
+        }
+    Noeud *params = noeud_creer(N_BLOC, t->ligne, t->colonne, t->debut);
+    portee_declarer(a->portee, interne, GENRE_LIBRE, t->ligne);
+    a->portee->s[a->portee->n - 1].sorte = S_ACTION;
+    a->portee->s[a->portee->n - 1].nb_parametres = 0;
+    free(interne);
+    Contexte ctx = entrer_formule(a, 2, params);
+    a->echeance = forme;
+    a->i = k + 1;
+    Noeud *corps = corps_en_bloc(a, &a->j[k], colonne);
+    a->echeance = 0;
+    const int locaux = a->nb_locaux;
+    sortir_formule(a, ctx);
+    if (!corps) { free(cle_); noeud_liberer(params); return NULL; }
+    Noeud *n = noeud_creer(P_ECHEANCE, t->ligne, t->colonne, t->debut);
+    n->texte = cle_;
+    n->forme = forme;
+    n->temps[0] = minute;
+    n->temps[1] = valeur;
+    n->entier = locaux;
+    noeud_ajouter(n, params);
+    noeud_ajouter(n, corps);
+    n->fin = corps->fin;
+    return n;
+}
+
+/* « à 7:00 » en k : la minute du jour ; sinon −1, et le message donne la forme juste, avec l'en-tête écrit. */
+static int echeance_heure(Analyse *a, size_t k, const char *ecrit, const char *exemple) {
+    if (est_mot(&a->j[k], "à") && a->j[k + 1].type == J_HEURE)
+        return atoi(a->j[k + 1].valeur) * 60 + atoi(a->j[k + 1].valeur + 3);
+    erreur(a, &a->j[k], grym_formater("%s à quelle heure ? « %s à %s : ».", ecrit, ecrit, exemple));
+    return -1;
+}
+
+/* « Chaque jour à 7:00 : », « Chaque jour ouvrable à 7:00 : », « Chaque lundi à 8:00 : », « Chaque heure : ». */
+static Noeud *echeance_chaque(Analyse *a, int colonne) {
+    Jeton *t = cour(a);
+    if (!premier_niveau(a, t)) return NULL;
+    const Jeton *u = voir(a, 1);
+    size_t k = a->i + 2;
+    if (est_mot(u, "heure")) {
+        if (est_mot(&a->j[k], "à"))
+            return erreur(a, &a->j[k], grym_dupliquer("« Chaque heure » bat à l'heure pile, sans « à » ; pour une heure fixe : "
+                                                      "« Chaque jour à 7:00 : »."));
+        return echeance_bloc(a, t, colonne, 4, -1, 0, k);
+    }
+    int forme = 1, valeur = 0;
+    if (est_mot(u, "jour") && est_mot(&a->j[k], "ouvrable")) { forme = 2; k++; }
+    else if (!est_mot(u, "jour")) { forme = 3; valeur = jour_de_semaine(u); }
+    char *ecrit = forme == 3 ? grym_formater("Chaque %s", JOURS_SEMAINE[valeur - 1])
+                             : grym_dupliquer(forme == 2 ? "Chaque jour ouvrable" : "Chaque jour");
+    const int minute = echeance_heure(a, k, ecrit, forme == 3 ? "8:00" : "7:00");
+    free(ecrit);
+    if (minute < 0) return NULL;
+    return echeance_bloc(a, t, colonne, forme, minute, valeur, k + 2);
+}
+
+/* « Le 1er de chaque mois à 6:00 : », « Le 15 de chaque mois à 6:00 : » ; « Le 1 » s'accepte, la forme canonique écrit
+ * « Le 1er ». Le 29, le 30 et le 31 tombent le dernier jour des mois plus courts (§ 14.2), ce que compte le calendrier. */
+static Noeud *echeance_mois(Analyse *a, int colonne) {
+    Jeton *t = cour(a);
+    if (!premier_niveau(a, t)) return NULL;
+    const Jeton *nb = voir(a, 1);
+    char *f = NULL;
+    const long jour = strtol(nb->valeur, &f, 10);
+    const int rang_juste = nb->type == J_ORDINAL ? f && (!strcmp(f, "er") || !strcmp(f, "re") || !strcmp(f, "e")) : f && !*f;
+    if (!rang_juste || jour < 1 || jour > 31)
+        return erreur(a, nb, grym_dupliquer("Un jour du mois va de 1 à 31 ; le 29, le 30 et le 31 tombent le dernier jour des "
+                                            "mois plus courts."));
+    char *ecrit = echeance_phrase(7, 0, (int)jour, 0);   /* « Le 1er de chaque mois à 0:00 » : l'heure se retire */
+    char *heure = strstr(ecrit, " à ");
+    if (heure) *heure = '\0';
+    const int minute = echeance_heure(a, a->i + 5, ecrit, "6:00");
+    free(ecrit);
+    if (minute < 0) return NULL;
+    return echeance_bloc(a, t, colonne, 7, minute, (int)jour, a->i + 7);
+}
+
+/* « Toutes les 15 minutes : », « Toutes les 2 heures : », appelée par minuterie(), qui a lu le nombre et l'unité (en k) :
+ * l'intervalle part de minuit et tombe juste dans l'heure ou dans le jour ; la seconde reste aux écrans. */
+static Noeud *echeance_intervalle(Analyse *a, const Jeton *tq, int colonne, long nb, int nombre_ecrit, size_t k) {
+    const Jeton *tl = &a->j[k];
+    const Jeton *tn = nombre_ecrit ? &a->j[k - 1] : tl;
+    if (est_mot(tl, "secondes") || est_mot(tl, "seconde")) {
+        char *ecrit = nombre_ecrit ? grym_formater("%ld %s", nb, tl->valeur) : grym_dupliquer("secondes");
+        Noeud *r = erreur(a, tl, grym_formater("Une échéance se compte en minutes : « Toutes les %s » ne vaut que dans un écran "
+                                               "ouvert (« Toutes les %s dans l'écran de veille : »).", ecrit, ecrit));
+        free(ecrit);
+        return r;
+    }
+    if (est_mot(tl, "minutes") || est_mot(tl, "minute")) {
+        if (60 % nb != 0 || nb == 60)
+            return erreur(a, tn, grym_formater("%ld minutes ne tombent pas juste dans une heure : 1, 2, 3, 4, 5, 6, 10, 12, 15, 20 "
+                                               "ou 30 minutes.", nb));
+        return echeance_bloc(a, tq, colonne, 5, -1, (int)nb, k + 1);
+    }
+    if (24 % nb != 0 || nb == 24)
+        return erreur(a, tn, grym_formater("%ld heures ne tombent pas juste dans un jour : 1, 2, 3, 4, 6, 8 ou 12 heures.", nb));
+    if (nb == 1) return echeance_bloc(a, tq, colonne, 4, -1, 0, k + 1);   /* « Toutes les heures » : « Chaque heure » */
+    return echeance_bloc(a, tq, colonne, 6, -1, (int)nb, k + 1);
+}
+
 /* « Quand on clique sur « B » dans l'écran X : », « Quand on choisit un c dans l'écran X : » (§ 22.2). */
 /* « Toutes les 10 secondes dans l'écran X : », « Toutes les secondes … », « Toutes les 5 minutes … » (3.03, § 22.2) : un
  * événement d'écran sans paramètre, une minuterie par écran. Le P_QUAND de forme 10 ; son objet (N_TEXTE) : « 10 secondes »,
@@ -10911,6 +11075,9 @@ static Noeud *minuterie(Analyse *a, int colonne) {
     }
     const int sec = est_mot(&a->j[k], "secondes") || (nb == 1 && est_mot(&a->j[k], "seconde"));
     const int min = est_mot(&a->j[k], "minutes") || (nb == 1 && est_mot(&a->j[k], "minute"));
+    const int hr = est_mot(&a->j[k], "heures") || (nb == 1 && est_mot(&a->j[k], "heure"));
+    if ((sec || min || hr) && a->j[k + 1].type == J_DEUX_POINTS)   /* sans écran : une échéance (3.50, § 23) */
+        return echeance_intervalle(a, tq, colonne, nb, nombre_ecrit, k);
     if (!sec && !min)
         return erreur(a, &a->j[k], grym_dupliquer("« secondes » ou « minutes » attendu : « Toutes les 10 secondes dans l'écran … : »."));
     const Jeton *tl = &a->j[k];
@@ -11235,6 +11402,9 @@ static int est_sous_classe(Portee *p, const char *x, const char *y) {
 }
 
 static Noeud *ouvrir_ecran(Analyse *a, const Jeton *t) {
+    if (a->echeance)   /* 3.50 : personne n'est devant l'écran quand une échéance se joue */
+        return erreur(a, t, grym_dupliquer("Une échéance n'ouvre rien : personne ne le verrait. Fabrique le document et range-le : "
+                                           "« L'exemplaire du r devient le document de rappel. »"));
     if (a->scenario && est_mot(voir(a, 1), "la") && est_mot(voir(a, 2), "fiche"))   /* 3.09 : écrans et documents, oui ; la fiche, non */
         return erreur(a, t, grym_dupliquer("Un scénario n'ouvre pas de fiche : ses gestes ne se simulent pas. Il ouvre des écrans et des documents."));
     a->ouvrir_vu = 1;
@@ -12735,7 +12905,10 @@ static Noeud *phrase(Analyse *a, int colonne) {
     if (est_mot(t, "la") && est_mot(voir(a, 1), "partie") && voir(a, 2)->type == J_TEXTE && est_mot(voir(a, 3), "montre")
         && voir(a, 4)->type == J_DEUX_POINTS) return declaration_ecran(a, t);   /* 2.56 */
     if (est_mot(t, "quand")) return quand(a, colonne);
-    if (est_mot(t, "toutes") && est_mot(voir(a, 1), "les")) return minuterie(a, colonne);   /* § 22.2, 3.03 */
+    if (est_mot(t, "toutes") && est_mot(voir(a, 1), "les")) return minuterie(a, colonne);   /* § 22.2, 3.03 ; 3.50 */
+    if (est_mot(t, "le") && (voir(a, 1)->type == J_ORDINAL || voir(a, 1)->type == J_NOMBRE) && est_mot(voir(a, 2), "de")
+        && est_mot(voir(a, 3), "chaque") && est_mot(voir(a, 4), "mois"))
+        return echeance_mois(a, colonne);   /* « Le 1er de chaque mois à 6:00 : » (3.50, § 23) */
     if (est_mot(t, "ouvrir")) return ouvrir_ecran(a, t);
     if (est_mot(t, "fermer")) return fermer_ecran(a, t);
     if (est_mot(t, "afficher")) {
@@ -12982,7 +13155,24 @@ static Noeud *phrase(Analyse *a, int colonne) {
     }
     if (est_mot(t, "si") || s_il(a, a->i)) return si(a, colonne, 0);
     if (est_mot(t, "essayer")) return essayer(a, colonne);
-    if (est_mot(t, "chaque")) return regle(a, colonne);   /* § 16.14 */
+    if (est_mot(t, "chaque")) {
+        /* « Chaque jour à 7:00 : » (3.50, § 23) ; mais « Chaque jour conservé vérifie : » reste une règle (§ 16.14), car la
+         * règle exige « conservé » après le nom de l'entité */
+        if (mot_d_echeance(voir(a, 1)) && !est_conserve_mot(voir(a, 2))
+            && !(est_mot(voir(a, 1), "jour") && est_mot(voir(a, 2), "ouvrable") && est_conserve_mot(voir(a, 3)))) {
+            size_t apres;
+            const int entite = entite_conservee(a, a->i + 1, 0, &apres) != NULL;
+            if (a->echec) return NULL;
+            if (!entite) return echeance_chaque(a, colonne);
+        }
+        if (voir(a, 1)->type == J_FIN) {   /* aide à la saisie (§ 8) : les échéances, à côté des entités des règles */
+            attendre_mot(a, a->i + 1, "jour à", strlen("jour à"));
+            attendre_mot(a, a->i + 1, "jour ouvrable à", strlen("jour ouvrable à"));
+            attendre_mot(a, a->i + 1, "heure :", strlen("heure :"));
+            attendre_mot(a, a->i + 1, "lundi à", strlen("lundi à"));
+        }
+        return regle(a, colonne);   /* § 16.14 */
+    }
     if (est_mot(t, "faire") && est_mot(voir(a, 1), "comme") && est_mot(voir(a, 2), "un") && est_mot(voir(a, 3), "clic")
         && est_mot(voir(a, 4), "sur") && voir(a, 5)->type == J_TEXTE) {
         /* « Faire comme un clic sur « Enregistrer ». » (2.36) : dans un événement d'un écran, le corps de son autre
@@ -13119,6 +13309,7 @@ static Noeud *phrase(Analyse *a, int colonne) {
         static const char *const A_NOUVEAU[] = { "saisir", "à", "nouveau" };
         if (!mots_fixes(a, A_NOUVEAU, 3)) return NULL;
         if (a->formule == 1) return erreur(a, t, grym_dupliquer("Un calcul ne pose pas de question : demande dans une action."));
+        if (a->echeance) return erreur(a, t, grym_dupliquer("Une échéance ne pose pas de question : personne n'est devant l'écran."));   /* 3.50 */
         if (a->interactif)
             return erreur(a, t, grym_dupliquer("La question se pose dans un programme lancé, pas dans la boucle interactive."));
         Noeud *x = expression(a);

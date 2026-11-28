@@ -194,10 +194,12 @@ typedef enum {
                            fonction C rend (3.14, § 21.10) */
     I_CONNEXION,        /* « Les utilisateurs se connectent. » : la connexion, ou le premier compte (3.17, § 16.20) */
     I_CONNECTE,         /* empile l'utilisateur connecté, ou absent (3.17) */
-    I_POSTES            /* empile vrai dans une session de « grym servir --sessions » (GRYM_SESSION), faux sinon (3.18) */
+    I_POSTES,           /* empile vrai dans une session de « grym servir --sessions » (GRYM_SESSION), faux sinon (3.18) */
+    I_PREVUE            /* empile l'occurrence de l'échéance jouée : 0 sa date, 1 son heure (3.50) ; tant qu'aucun hôte ne joue
+                           d'échéance, l'occurrence est le moment de l'exécution (aujourd'hui, maintenant) */
 } CodeInstruction;
 
-#define I_DERNIER I_POSTES
+#define I_DERNIER I_PREVUE
 
 /* Paramètres d'un descripteur de recherche (le plus grand « ?n »), ou −1 s'il est mal formé. */
 long requete_parametres(const char *descripteur);

@@ -322,6 +322,23 @@ int main(void) {
     ERR("_afficher _commande(« echo » ; 3)\n", 1, 11, "« _commande » s'écrit ainsi : _commande(« rigctl »), _commande(« rigctl » ; arguments).");
     ALLER_RETOUR("_scénario « a »\n    _le x << 1\n    _vérifier x = 1\n_fin\n", NULL);
     ALLER_RETOUR("_les l << _liste _vrai ; _faux ; _vrai\n_afficher l\n", NULL);
+    /* les échéances (3.50, § 23) : les deux sens, et les formes mal écrites */
+    ALLER_RETOUR("_chaque_jour 7:00\n    _afficher _date_prévue ; _heure_prévue\n_fin\n",
+                 "Chaque jour à 7:00 :\n    Afficher la date prévue puis l'heure prévue.\n");
+    ALLER_RETOUR("_chaque_jour_ouvrable 18:30\n    _afficher 1\n_fin\n", "Chaque jour ouvrable à 18:30 :\n    Afficher 1.\n");
+    ALLER_RETOUR("_chaque_semaine vendredi 17:45\n    _afficher 1\n_fin\n", "Chaque vendredi à 17:45 :\n    Afficher 1.\n");
+    ALLER_RETOUR("_chaque_heure\n    _afficher 1\n_fin\n", "Chaque heure :\n    Afficher 1.\n");
+    ALLER_RETOUR("_toutes_les 3 _heures\n    _afficher 1\n_fin\n", "Toutes les 3 heures :\n    Afficher 1.\n");
+    ALLER_RETOUR("_toutes_les 20 _minutes\n    _afficher 1\n_fin\n", "Toutes les 20 minutes :\n    Afficher 1.\n");
+    ALLER_RETOUR("_toutes_les _minutes\n    _afficher 1\n_fin\n", "Toutes les minutes :\n    Afficher 1.\n");
+    ALLER_RETOUR("_chaque_mois 1 6:00\n    _afficher 1\n_fin\n", "Le 1er de chaque mois à 6:00 :\n    Afficher 1.\n");
+    ALLER_RETOUR("_chaque_mois 28 23:00\n    _afficher 1\n_fin\n", "Le 28 de chaque mois à 23:00 :\n    Afficher 1.\n");
+    ERR("_chaque_jour\n    _afficher 1\n_fin\n", 1, 1, "Forme attendue : « _chaque_jour 7:00 »");
+    ERR("_chaque_semaine 8:00\n    _afficher 1\n_fin\n", 1, 1, "Forme attendue : « _chaque_semaine lundi 8:00 »");
+    ERR("_chaque_heure 8:00\n    _afficher 1\n_fin\n", 1, 1, "Forme attendue : « _chaque_heure »");
+    ERR("_chaque_mois 6:00\n    _afficher 1\n_fin\n", 1, 1, "Forme attendue : « _chaque_mois 1 6:00 »");
+    ERR("_toutes_les 7 _minutes\n    _afficher 1\n_fin\n", 1, 13, "7 minutes ne tombent pas juste dans une heure");
+    ERR("_toutes_les 10 _secondes\n    _afficher 1\n_fin\n", 1, 16, "Une échéance se compte en minutes");
     ALLER_RETOUR("_scénario « a »\n    _on_confirme\n    _on_renonce\n    _les d << _documents_sortis\n_fin\n", NULL);
     ERR("_les l << _liste 1 ; 2\n_afficher _élément(l)\n", 2, 11, "« _élément » prend la liste et le rang : _élément(étapes ; 3).");
     ERR("_les l << _liste 1 ; 2\n_afficher _premier(l ; 2)\n", 2, 11, "« _premier » prend la liste seule : _premier(étapes).");

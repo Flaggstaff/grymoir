@@ -35,5 +35,14 @@ essai "un bytecode est refusé" 1 "se vérifie dans la source" compacte.grymb
 printf 'Utiliser « données ».\nAfficher le nombre de clients conservés.\n' > "$d/avec.grym"
 printf 'Un client, conservé, a : un nom (texte).\n' > "$d/données.grym"
 essai "les fichiers utilisés sont lus" 0 "rien à signaler" avec.grym
+printf 'Le total vaut 3.\nChaque jour à 7:00 :\n    Afficher « matin ».\nToutes les 15 minutes :\n    Afficher total.\n' > "$d/echeance.grym"
+essai "une faute dans une échéance (3.50), avec sa ligne" 1 "echeance.grym:5:14 : erreur : « total » est une variable du programme : une échéance ne la voit pas." echeance.grym
+printf 'Chaque jour à 7:00 :\n    Afficher « matin ».\nAfficher « fin ».\n' > "$d/echeance-juste.grym"
+essai "une échéance juste passe" 0 "rien à signaler" echeance-juste.grym
+printf 'Chaque jour à 7:00 :\n    Afficher 1.\n' > "$d/echeances-utilisees.grym"
+printf 'Utiliser « echeances-utilisees ».\nAfficher 2.\n' > "$d/utilise-echeance.grym"
+essai "une échéance ne s'écrit pas dans un fichier utilisé" 1 "contient une phrase qui s'exécute (ligne 1)" utilise-echeance.grym
+total=$((total + 1))
+if [ "$(cd "$d" && "$G" lancer echeance-juste.grym 2>&1)" != "fin" ]; then echecs=$((echecs + 1)); echo "ÉCHEC : « grym lancer » a joué l'échéance"; fi
 echo "$((total - echecs))/$total tests réussis"
 [ "$echecs" -eq 0 ]

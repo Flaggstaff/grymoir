@@ -274,6 +274,7 @@ const char *instruction_nom(CodeInstruction code) {
     case I_CONNEXION:      return "CONNEXION";
     case I_CONNECTE:       return "CONNECTÉ";
     case I_POSTES:         return "POSTES";
+    case I_PREVUE:         return "PREVUE";
     case I_CHANGER_MDP_BASE: return "CHANGER_MDP_BASE";
     }
     return "INCONNUE";
@@ -297,7 +298,7 @@ int instruction_a_operande(CodeInstruction code) {
         || code == I_TABLE || code == I_TABLE_LIRE || code == I_TABLE_ECRIRE || code == I_TABLE_LISTE
         || code == I_COURRIEL || code == I_MATH || code == I_TRIER || code == I_PERMIS
         || code == I_LIGNES || code == I_JSON || code == I_MINUTERIE || code == I_COMMANDE || code == I_VERIFIER || code == I_GESTE
-        || code == I_NATIF || code == I_ECOUTER || code == I_AMORCER_LANGUES;
+        || code == I_NATIF || code == I_ECOUTER || code == I_AMORCER_LANGUES || code == I_PREVUE;
 }
 
 static int est_saut(CodeInstruction code) {
@@ -387,6 +388,8 @@ int bloc_verifier(const Bloc *b, char **erreur) {
             ok = refuser(erreur, grym_formater("MATH : forme %u inconnue (octet %lu).", op, (unsigned long)d));   /* § 3.7 */
         else if (c == I_EXTRAIRE && op > 10)   /* les onze formes de N_EXTRAIRE (§ 4.6) */
             ok = refuser(erreur, grym_formater("EXTRAIRE : forme %u inconnue (octet %lu).", op, (unsigned long)d));
+        else if (c == I_PREVUE && op > 1)   /* 0 la date, 1 l'heure de l'occurrence (3.50) */
+            ok = refuser(erreur, grym_formater("PREVUE : forme %u inconnue (octet %lu).", op, (unsigned long)d));
         else if (c == I_RANG && op > 5)   /* 0 un rang, 1 le premier, 2 le dernier (§ 13.10) ; 3, 4, 5 : les tranches (3.48) */
             ok = refuser(erreur, grym_formater("RANG : forme %u inconnue (octet %lu).", op, (unsigned long)d));
         else if (c == I_AFFICHER && op == 0)
@@ -510,6 +513,7 @@ int bloc_verifier(const Bloc *b, char **erreur) {
             case I_CONNEXION: besoin = 0; effet = 0; break;
             case I_CONNECTE: besoin = 0; effet = 1; break;
             case I_POSTES: besoin = 0; effet = 1; break;
+            case I_PREVUE: besoin = 0; effet = 1; break;
             case I_NATIF: {   /* « n␟bibliothèque␟fonction » : dépile n, empile 1 (3.14) */
                 const char *dn = op < b->nb_constantes && b->constantes[op].type == C_TEXTE ? b->constantes[op].texte : "";
                 besoin = strtol(dn, NULL, 10);
