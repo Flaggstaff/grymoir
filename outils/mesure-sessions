@@ -1,0 +1,122 @@
+#!/bin/sh
+# Mesure des sessions (29 novembre 2026, docs/conceptions/3-web-public.md, § 6, patch 7) : ce que coûte une session de
+# « grym servir --sessions », et ce que le mode WAL de SQLite changerait quand plusieurs visiteurs écrivent à la fois.
+# Un petit programme (connexion, puis à chaque réponse : un objet conservé, un compte lu) est servi à V visiteurs
+# simulés (8 par défaut : le frein de l'aiguilleur en laisse entrer dix par adresse), qui répondent chacun T fois (50 par
+# défaut) en même temps. Deux passes : la base telle que grym la crée (journal de SQLite par défaut), puis la même mise
+# en WAL avant de servir. Pour chaque passe : le délai d'une réponse (médiane, 95e centile, pire), les réponses en
+# échec, la mémoire résidente d'une session (ps).
+#   outils/mesure-sessions [visiteurs] [tours]
+# Ce banc mesure des ordres de grandeur sur une machine donnée ; il ne vérifie rien et ne bloque aucune publication.
+racine=$(cd "$(dirname "$0")/.." && pwd)
+grym="$racine/grym"
+visiteurs="${1:-8}"
+tours="${2:-50}"
+[ -x "$grym" ] || { echo "mesure-sessions : construis d'abord grym (make)."; exit 1; }
+command -v python3 > /dev/null || { echo "mesure-sessions : python3 manque."; exit 1; }
+d=$(cd "$(mktemp -d)" && pwd -P)
+pid=
+trap '[ -n "$pid" ] && kill $pid 2> /dev/null; wait 2> /dev/null; rm -rf "$d"' EXIT
+cd "$d" || exit 1
+cat > b.grym <<'FIN'
+Les utilisateurs se connectent.
+Un utilisateur, conservé, a :
+    un nom (texte), unique,
+    un mot de passe (mot de passe).
+Une note, conservée, a :
+    un texte (texte).
+Le tour vaut 0.
+Tant que le tour < 100000 :
+    La r vaut la réponse à « Ta note ? ».
+    La n vaut une nouvelle note :
+        Le texte vaut r.
+    Conserver n.
+    Afficher « Notes : » puis le nombre de notes conservées.
+    Le tour devient tour + 1.
+FIN
+cat > client.py <<'FIN'
+import http.client, re, statistics, subprocess, sys, threading, time, urllib.parse
+port, jeton, pid, visiteurs, tours = sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4]), int(sys.argv[5])
+def req(m, chemin, cookie=None, champs=None):
+    c = http.client.HTTPConnection('127.0.0.1', int(port), timeout=60)
+    h = {'Host': f'127.0.0.1:{port}'}
+    corps = None
+    if cookie: h['Cookie'] = cookie
+    if champs is not None:
+        corps = urllib.parse.urlencode(champs)
+        h['Origin'] = f'http://127.0.0.1:{port}'
+        h['Content-Type'] = 'application/x-www-form-urlencoded'
+    c.request(m, chemin, body=corps, headers=h)
+    r = c.getresponse()
+    return r.status, dict(r.getheaders()), r.read().decode('utf-8', 'replace')
+def envoyer(ck, champs):
+    s, h, b = req('GET', '/', ck)
+    q = re.search(r'name="q" value="(\d+)"', b)
+    if not q: return s, b
+    d = {'q': q.group(1), 'action': 'envoyer'}; d.update(champs)
+    s, h, b = req('POST', '/reponse', ck, d)
+    if s in (302, 303): s, h, b = req('GET', '/', ck)
+    return s, b
+cookies = []
+for k in range(visiteurs):
+    s, h, _ = req('GET', '/?jeton=' + jeton)
+    ck = h['Set-Cookie'].split(';')[0]
+    s, b = envoyer(ck, {'c0': 'ana', 'c1': 'secret123'})
+    if 'Ta note' not in b: sys.exit(f'le visiteur {k} ne se connecte pas ({s})')
+    cookies.append(ck)
+def memoire():
+    r = subprocess.run(['ps', '-axo', 'ppid=,rss='], capture_output=True, text=True).stdout
+    return sorted(int(l.split()[1]) for l in r.splitlines() if l.split() and l.split()[0] == pid and int(l.split()[1]) > 0)
+avant = memoire()
+delais, echecs, verrou = [], [], threading.Lock()
+depart = threading.Barrier(visiteurs)
+def visiteur(ck, k):
+    depart.wait()
+    for t in range(tours):
+        d = time.perf_counter()
+        s, b = envoyer(ck, {'c0': f'note {k} {t}'})
+        d = time.perf_counter() - d
+        with verrou:
+            if s == 200 and 'Notes :' in b and 'Ta note' in b: delais.append(d)
+            else: echecs.append(re.sub(r'\s+', ' ', re.sub(r'<[^>]+>', ' ', re.sub(r'<style.*?</style>', '', b, flags=re.S))).strip()[:200])
+        if s != 200 or 'Ta note' not in b: return
+fils = [threading.Thread(target=visiteur, args=(ck, k)) for k, ck in enumerate(cookies)]
+debut = time.perf_counter()
+for f in fils: f.start()
+for f in fils: f.join()
+duree = time.perf_counter() - debut
+apres = memoire()
+delais.sort()
+def ms(x): return f'{x * 1000:.0f} ms'
+if delais:
+    print(f'  {len(delais)} réponses en {duree:.1f} s : médiane {ms(statistics.median(delais))}, 95e centile '
+          f'{ms(delais[int(len(delais) * 0.95) - 1])}, pire {ms(delais[-1])}')
+print(f'  réponses en échec : {len(echecs)}' + (f' ; la première : {echecs[0]}' if echecs else ''))
+for nom, m in (('connectée, avant les réponses', avant), ('après les réponses', apres)):
+    if m: print(f'  mémoire résidente d\'une session {nom} : médiane {statistics.median(m) / 1024:.1f} Mo, pire {m[-1] / 1024:.1f} Mo ({len(m)} sessions)')
+FIN
+passe() {   # passe <titre> <wal ou rien>
+    rm -f b.grymd b.grymd-wal b.grymd-shm
+    (export GRYM_UTILISATEUR=ana GRYM_MOT_DE_PASSE_UTILISATEUR=secret123; printf 'x\n' | "$grym" lancer b.grym > /dev/null 2>&1)
+    if [ "$2" = wal ]; then
+        python3 -c "import sqlite3; b = sqlite3.connect('b.grymd'); print('  journal :', b.execute('pragma journal_mode=wal').fetchone()[0])"
+    else
+        python3 -c "import sqlite3; b = sqlite3.connect('b.grymd'); print('  journal :', b.execute('pragma journal_mode').fetchone()[0])"
+    fi
+    "$grym" servir b.grym --sessions --sans-navigateur > ag.txt 2>&1 < /dev/null &
+    pid=$!
+    n=0
+    while ! grep -q 'jeton=' ag.txt 2> /dev/null && [ "$n" -lt 100 ]; do sleep 0.1; n=$((n + 1)); done
+    port=$(sed -n 's/.*127\.0\.0\.1:\([0-9]*\)\/?jeton=.*/\1/p' ag.txt)
+    jeton=$(sed -n 's/.*jeton=\([0-9a-f]*\).*/\1/p' ag.txt)
+    python3 client.py "$port" "$jeton" "$pid" "$visiteurs" "$tours" 2>&1
+    kill $pid 2> /dev/null; wait $pid 2> /dev/null
+    pid=
+    python3 -c "import sqlite3; b = sqlite3.connect('b.grymd'); print('  notes conservées :', b.execute('select count(*) from \"e note\"').fetchone()[0], '; journal après le service :', b.execute('pragma journal_mode').fetchone()[0])"
+    grep -c 'erreur' ag.txt | sed 's/^/  lignes d'"'"'erreur dans le terminal : /'
+}
+echo "$visiteurs visiteurs, $tours réponses chacun, en même temps ; $(uname -s) $(uname -m)"
+echo "Passe 1, la base telle que grym la crée :"
+passe "défaut"
+echo "Passe 2, la même base mise en WAL avant de servir :"
+passe "WAL" wal

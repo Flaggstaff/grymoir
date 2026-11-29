@@ -164,6 +164,9 @@ Jamais directement par internet : le service ne s'y montre pas, et ne doit pas s
 cabinet, un VPN (WireGuard, Tailscale ou celui du routeur) place le portable sur le réseau du cabinet ; il ouvre alors la
 même adresse. Le choix et le réglage du VPN dépendent du routeur du cabinet : ce guide ne les couvre pas encore.
 
+Ce que le cabinet veut montrer à tous (ses horaires, ses soins) est un site publié, à part : des pages fixes faites par
+`grym publier`, envoyées chez un hébergeur (`docs/deploiement-public.md`).
+
 ## Ce qui n'est pas encore fait
 
 - **Le poste principal comme poste de travail** pendant le service : par Safari, sur la même adresse, comme les autres.

@@ -1,6 +1,6 @@
 # Charte de GrymoiR
 
-Version 1.72, révisée le 18 novembre 2026.
+Version 1.73, révisée le 29 novembre 2026.
 Toute modification passe par une révision numérotée.
 
 ---
@@ -158,6 +158,8 @@ Interface graphique, réseau, concurrence, optimisation.
 
 Depuis la v2.0 : interface graphique par le navigateur, servie par `grym` ; écoute limitée à la machine locale (127.0.0.1), pendant l'exécution d'un programme (`docs/v2.md`, § 5). Depuis le 8 novembre 2026, plusieurs navigateurs à la fois, une session chacune, sur une même base (`grym servir --sessions`) ; et le réseau local, en TLS seulement, avec le certificat du cabinet (`--reseau`, `docs/v2.md`, § 12) : jamais en clair, jamais directement depuis internet. Le langage lui-même reste sans concurrence : chaque session exécute son programme seule, la base arbitre (grammaire, § 16.6).
 
+Depuis le 29 novembre 2026, ce qu'internet voit d'une application est un **site publié** : un dossier de pages fixes fait par `grym publier` depuis la base lue sans rien y écrire, envoyé chez un hébergeur, sans processus ni compte (grammaire, § 24 ; `docs/deploiement-public.md`). L'application elle-même, avec ses comptes et ses données, ne se montre toujours pas à internet : hors du cabinet, on la rejoint par un VPN. Un site public n'a donc pas de visiteur connecté, et l'application pas de visiteur anonyme. `grym servir --public` (grammaire 3.60, § 24.11) prépare l'aiguilleur à tourner derrière un serveur frontal ; il n'écoute que sur la machine (127.0.0.1) et n'ouvre aucun port : l'exposer demanderait une révision de cet article.
+
 Depuis, le réseau sortant existe, à l'initiative du programme seulement : les envois web en HTTPS (grammaire 2.42, § 22.18), les courriels (2.94, § 22.27). Un programme lance aussi d'autres programmes, sans shell (3.04, § 15.10). Une bibliothèque écrit un calcul en C, chargé par le système, jamais compilé par GrymoiR (3.14, § 21.10). Une minuterie d'écran (3.03) n'est pas de la concurrence : ses échéances passent une à une, entre les événements.
 
 Depuis l'atelier (décidé le 24 septembre 2026, `docs/atelier.md`) : interface graphique native par Qt 6, pour l'atelier et pour les applications qu'il produit ; `grym servir` reste un mode d'affichage parmi d'autres.
@@ -311,3 +313,4 @@ GrymoiR doit pouvoir évoluer par une seule personne, sans aide extérieure, hum
 | 1.70 | 2026-11-10 | Art. 12 : v3.1 |
 | 1.71 | 2026-11-10 | Art. 12 : v3.2 |
 | 1.72 | 2026-11-18 | Art. 12 : v3.3 (publiée le 15 novembre, ligne oubliée alors), republiée le 18 sous le même numéro |
+| 1.73 | 2026-11-29 | Art. 11 : ce qu'internet voit est un site publié (`grym publier`), l'application ne s'y montre pas (décision du 29 novembre 2026, plan du web public, Q3 : C) ; `grym servir --public` n'écoute que sur la machine |
