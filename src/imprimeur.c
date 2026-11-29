@@ -3556,6 +3556,20 @@ static void phrase(Impression *im, const Noeud *n, int niveau) {
         aj(im, c ? "_connexion\n" : "Les utilisateurs se connectent.\n");
         return;
     case P_SITE:   /* 3.55 : « Le site montre l'écran des œuvres. » ; « _site_montre des_œuvres » */
+        if (n->forme == 1 || n->forme == 2) {   /* 3.57 : « Le site ne montre pas le courriel du membre. » ; « _site_cache membre.courriel » */
+            if (c) {
+                aj(im, n->forme == 1 ? "_site_cache " : "_site_publie ");
+                ecrire_nom(im, n->texte, 0);
+                aj(im, ".");
+                ecrire_nom(im, n->texte2, 0);
+                aj(im, "\n");
+            } else {
+                aj(im, n->forme == 1 ? "Le site ne montre pas " : "Le site montre ");
+                aj_sigles(im, n->texte3);
+                aj(im, ".\n");
+            }
+            return;
+        }
         if (c) { aj(im, "_site_montre "); ecrire_nom(im, n->texte, 0); aj(im, "\n"); }
         else { aj(im, "Le site montre l'écran "); aj_sigles(im, n->texte); aj(im, ".\n"); }
         return;

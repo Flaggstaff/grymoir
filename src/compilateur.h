@@ -29,7 +29,8 @@ void compilateur_mode_echeance(const char *cle);
  * textes, titre, images, états calculés), une attente, la fermeture. Aucune phrase de premier niveau (ni création, ni
  * « Ouvrir », ni « Afficher », ni connexion), ni « Quand on ouvre », ni « Quand on ferme », ni aucun événement ; pas de
  * vérification des règles (rien ne s'écrit). ecran : son nom tel que P_ECRAN le porte (« des œuvres ») ; NULL : mode
- * ordinaire. Un écran qui n'existe pas, ou un document, est une erreur de compilation. */
+ * ordinaire. Un écran qui n'existe pas, ou un document, est une erreur de compilation. 3.57 : « » (vide) : les déclarations
+ * seules, sans aucun écran ; les fiches se publient ensuite par machine_publier_fiche. */
 void compilateur_mode_publication(const char *ecran);
 
 #endif

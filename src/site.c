@@ -82,7 +82,7 @@ static void avertir(Site *s, const char *fichier, const Noeud *n, char *message)
 
 const char *site_ecran(const Programme *p) {
     for (size_t k = 0; k < p->nb; k++)
-        if (p->phrases[k]->type == P_SITE) return p->phrases[k]->texte;
+        if (p->phrases[k]->type == P_SITE && p->phrases[k]->forme == 0) return p->phrases[k]->texte;
     return NULL;
 }
 
@@ -552,4 +552,327 @@ size_t site_impubliable(const Programme *p, AvertissementSite **sortie) {
 void site_liberer(AvertissementSite *a, size_t n) {
     for (size_t k = 0; k < n; k++) free(a[k].message);
     free(a);
+}
+
+/* ------------------------------------------------------------------ */
+/* La publication (3.57, grammaire § 24.5 à 24.8)                      */
+/* ------------------------------------------------------------------ */
+
+/* Les déclarations du programme et de ses fichiers utilisés : classes, aptitudes, écrans, événements, phrases du site. */
+typedef struct { Refs classes, aptitudes, ecrans, quand, phrases; } Decl;
+
+static void declarer(Decl *d, const Programme *p, Noeud *const *ph, size_t nb, const char *fichier) {
+    for (size_t k = 0; k < nb; k++) {
+        const Noeud *n = ph[k];
+        switch (n->type) {
+        case P_CLASSE: refs_ajouter(&d->classes, n, fichier); break;
+        case P_APTITUDE: refs_ajouter(&d->aptitudes, n, fichier); break;
+        case P_ECRAN: refs_ajouter(&d->ecrans, n, fichier); break;
+        case P_QUAND: refs_ajouter(&d->quand, n, fichier); break;
+        case P_SITE: if (n->forme && n->texte && n->texte2) refs_ajouter(&d->phrases, n, fichier); break;
+        case P_UTILISER: {
+            const char *f = n->entier >= 1 && (size_t)n->entier <= p->nb_fichiers ? p->fichiers[n->entier - 1] : fichier;
+            declarer(d, p, n->enfants, n->nb_enfants, f);
+            break;
+        }
+        default: break;
+        }
+    }
+}
+
+static void decl_liberer(Decl *d) {
+    free(d->classes.v); free(d->aptitudes.v); free(d->ecrans.v); free(d->quand.v); free(d->phrases.v);
+}
+
+/* La classe de ce nom (la première déclaration), ou NULL. */
+static const Noeud *classe_nommee(const Decl *d, const char *nom) {
+    for (size_t k = 0; k < d->classes.n; k++)
+        if (d->classes.v[k].n->texte && strcmp(d->classes.v[k].n->texte, nom) == 0) return d->classes.v[k].n;
+    return NULL;
+}
+
+/* La classe c descend-elle de a (ou est-elle a) ? */
+static int descend_de(const Decl *d, const char *c, const char *a) {
+    for (int garde = 0; c && garde < 64; garde++) {
+        if (strcmp(c, a) == 0) return 1;
+        const Noeud *n = classe_nommee(d, c);
+        c = n ? n->texte2 : NULL;
+    }
+    return 0;
+}
+
+static const Noeud *ecran_nomme(const Decl *d, const char *nom) {
+    for (size_t k = 0; k < d->ecrans.n; k++)
+        if (d->ecrans.v[k].n->texte && strcmp(d->ecrans.v[k].n->texte, nom) == 0) return d->ecrans.v[k].n;
+    return NULL;
+}
+
+char *site_nom_de_fichier(const char *nom, int ecran) {
+    static const char *const PREFIXES[] = { "de la ", "de l'", "des ", "du ", "de ", "d'" };
+    if (ecran)
+        for (size_t k = 0; k < sizeof PREFIXES / sizeof *PREFIXES; k++)
+            if (strncmp(nom, PREFIXES[k], strlen(PREFIXES[k])) == 0 && nom[strlen(PREFIXES[k])]) { nom += strlen(PREFIXES[k]); break; }
+    /* les lettres accentuées de deux octets (U+00C0 à U+00FF) : leur lettre sans accent ; 0 : un séparateur */
+    static const char *const LATIN[64] = {
+        "a", "a", "a", "a", "a", "a", "ae", "c", "e", "e", "e", "e", "i", "i", "i", "i",
+        "d", "n", "o", "o", "o", "o", "o", NULL, "o", "u", "u", "u", "u", "y", "th", "ss",
+        "a", "a", "a", "a", "a", "a", "ae", "c", "e", "e", "e", "e", "i", "i", "i", "i",
+        "d", "n", "o", "o", "o", "o", "o", NULL, "o", "u", "u", "u", "u", "y", "th", "y" };
+    Chaine c = {0};
+    int separe = 0;
+    for (const unsigned char *s = (const unsigned char *)nom; *s;) {
+        const char *ajout = NULL;
+        char un[2] = { 0, 0 };
+        if ((*s >= 'a' && *s <= 'z') || (*s >= '0' && *s <= '9')) { un[0] = (char)*s; ajout = un; s++; }
+        else if (*s >= 'A' && *s <= 'Z') { un[0] = (char)(*s - 'A' + 'a'); ajout = un; s++; }
+        else if (*s == 0xC3 && s[1] >= 0x80 && s[1] <= 0xBF) { ajout = LATIN[s[1] - 0x80]; s += 2; }
+        else if (*s == 0xC5 && (s[1] == 0x92 || s[1] == 0x93)) { ajout = "oe"; s += 2; }
+        else {   /* un autre caractère : un séparateur ; une suite UTF-8 entière d'un coup */
+            s++;
+            while ((*s & 0xC0) == 0x80) s++;
+        }
+        if (!ajout) { separe = 1; continue; }
+        if (separe && c.n) chaine_ajouter(&c, "-");
+        separe = 0;
+        chaine_ajouter(&c, ajout);
+    }
+    if (!c.n) chaine_ajouter(&c, ecran ? "ecran" : "objet");
+    return chaine_rendre(&c);
+}
+
+/* La seule phrase « Ouvrir l'écran X. » de l'événement du bouton b de l'écran e : X ; sinon NULL. */
+static const char *cible_de_bouton(const Decl *d, const char *ecran, const char *bouton) {
+    for (size_t k = 0; k < d->quand.n; k++) {
+        const Noeud *q = d->quand.v[k].n;
+        if (q->forme != 1 || !q->texte3 || strcmp(q->texte3, ecran) != 0 || q->nb_enfants < 3 || !q->enfants[2]->texte
+            || strcmp(q->enfants[2]->texte, bouton) != 0) continue;
+        const Noeud *ph = ecran_ouvert(seule_phrase(q));
+        return ph && ecran_nomme(d, ph->texte) ? ph->texte : NULL;
+    }
+    return NULL;
+}
+
+const char *site_cible_bouton(const Programme *p, const char *ecran, const char *bouton) {
+    Decl d;
+    memset(&d, 0, sizeof d);
+    declarer(&d, p, p->phrases, p->nb, NULL);
+    const char *r = cible_de_bouton(&d, ecran, bouton);
+    decl_liberer(&d);
+    return r;
+}
+
+/* L'entité dont « Quand on choisit un … dans l'écran e : Ouvrir la fiche de … » ouvre la fiche, ou NULL. */
+static int ouvre_fiche(const Decl *d, const char *ecran, const char *entite) {
+    for (size_t k = 0; k < d->quand.n; k++) {
+        const Noeud *q = d->quand.v[k].n;
+        if (q->forme != 2 || !q->texte3 || strcmp(q->texte3, ecran) != 0 || q->nb_enfants < 3 || !q->enfants[2]->texte) continue;
+        const Noeud *ph = seule_phrase(q);
+        if (!(ph && ph->type == P_OUVRIR && ph->forme == 1 && ph->nb_enfants && ph->enfants[0]->type == N_NOM)) continue;
+        if (!entite || descend_de(d, entite, q->enfants[2]->texte)) return 1;
+    }
+    return 0;
+}
+
+int site_ouvre_fiche(const Programme *p, const char *ecran, const char *entite) {
+    Decl d;
+    memset(&d, 0, sizeof d);
+    declarer(&d, p, p->phrases, p->nb, NULL);
+    const int r = ouvre_fiche(&d, ecran, entite);
+    decl_liberer(&d);
+    return r;
+}
+
+size_t site_phrases(const Programme *p, const char ***entites, const char ***champs, unsigned char **montres) {
+    Decl d;
+    memset(&d, 0, sizeof d);
+    declarer(&d, p, p->phrases, p->nb, NULL);
+    const size_t n = d.phrases.n;
+    *entites = malloc((n ? n : 1) * sizeof **entites);
+    *champs = malloc((n ? n : 1) * sizeof **champs);
+    *montres = malloc(n ? n : 1);
+    if (!*entites || !*champs || !*montres) abort();
+    for (size_t k = 0; k < n; k++) {
+        (*entites)[k] = d.phrases.v[k].n->texte;
+        (*champs)[k] = d.phrases.v[k].n->texte2;
+        (*montres)[k] = d.phrases.v[k].n->forme == 2;
+    }
+    decl_liberer(&d);
+    return n;
+}
+
+/* Les entités dont un objet se montre : celles des listes des écrans atteints depuis l'accueil, celles dont une ligne ouvre la
+ * fiche, et leurs héritières. Les écrans atteints : comme site_impubliable, par les boutons « Ouvrir l'écran X. » ; les
+ * éléments imbriqués sont lus aussi (plus large, donc plus prudent). */
+static void entites_de(const Decl *d, const Noeud *n, const char *ecran, Refs *file, Refs *entites) {
+    for (size_t k = 0; k < n->nb_enfants; k++) {
+        const Noeud *el = n->enfants[k];
+        if (el->type == N_CHERCHER && el->texte && !el->agenda) refs_ajouter(entites, el, NULL);
+        if (el->type == N_BOUTON && el->texte) {
+            const char *c = cible_de_bouton(d, ecran, el->texte);
+            const Noeud *e = c ? ecran_nomme(d, c) : NULL;
+            int vu = 0;
+            for (size_t q = 0; e && q < file->n; q++) vu |= file->v[q].n == e;
+            if (e && !vu) refs_ajouter(file, e, NULL);
+        }
+        if (el->type != N_CHERCHER) entites_de(d, el, ecran, file, entites);
+    }
+}
+
+static int entite_montree(const Decl *d, const Refs *montrees, const char *classe) {
+    for (size_t k = 0; k < montrees->n; k++) if (descend_de(d, classe, montrees->v[k].n->texte)) return 1;
+    return 0;
+}
+
+static const char *phrase_de(const Decl *d, const char *classe, const char *champ) {
+    for (int garde = 0; classe && garde < 64; garde++) {
+        for (size_t k = 0; k < d->phrases.n; k++)
+            if (strcmp(d->phrases.v[k].n->texte, classe) == 0 && strcmp(d->phrases.v[k].n->texte2, champ) == 0) return classe;
+        const Noeud *n = classe_nommee(d, classe);
+        classe = n ? n->texte2 : NULL;
+    }
+    return NULL;
+}
+
+static int type_sensible(const char *t) {
+    return t && (strcmp(t, "courriel") == 0 || strcmp(t, "téléphone") == 0 || strcmp(t, "fichier") == 0
+                 || strcmp(t, "image") == 0 || strcmp(t, "son") == 0);
+}
+
+/* « Le compositeur a un courriel : écris « Le site ne montre pas le courriel du compositeur. » ou … » */
+static char *refus_sensible(const Noeud *entite, const Noeud *champ) {
+    const int fe = (entite->forme & 3) == 2, fc = champ->forme == 2;
+    const char *e = entite->texte, *c = champ->texte;
+    const char *art_e = voyelle_initiale(e) ? "L'" : fe ? "La " : "Le ";
+    const char *de = voyelle_initiale(e) ? "de l'" : fe ? "de la " : "du ";
+    const char *art_c = voyelle_initiale(c) ? "l'" : fc ? "la " : "le ";
+    char *ne = dire(e), *nc = dire(c);
+    char *m = grym_formater("%s%s a %s %s : écris « Le site ne montre pas %s%s %s%s. » ou « Le site montre %s%s %s%s. ».",
+                            art_e, ne, fc ? "une" : "un", nc, art_c, nc, de, ne, art_c, nc, de, ne);
+    free(ne); free(nc);
+    return m;
+}
+
+size_t site_champs_sans_phrase(const Programme *p, AvertissementSite **sortie) {
+    *sortie = NULL;
+    const char *accueil = site_ecran(p);
+    Decl d;
+    memset(&d, 0, sizeof d);
+    declarer(&d, p, p->phrases, p->nb, NULL);
+    Site s;   /* pour avertir() */
+    memset(&s, 0, sizeof s);
+    Refs file = {0}, montrees = {0};
+    const Noeud *a = accueil ? ecran_nomme(&d, accueil) : NULL;
+    if (a) refs_ajouter(&file, a, NULL);
+    for (size_t k = 0; k < file.n; k++) {
+        const Noeud *e = file.v[k].n;
+        entites_de(&d, e, e->texte, &file, &montrees);
+        for (size_t q = 0; q < d.quand.n; q++) {   /* « Quand on choisit une œuvre … : Ouvrir la fiche de l'œuvre. » */
+            const Noeud *ev = d.quand.v[q].n;
+            if (ev->forme == 2 && ev->texte3 && strcmp(ev->texte3, e->texte) == 0 && ev->nb_enfants > 2 && ev->enfants[2]->texte
+                && classe_nommee(&d, ev->enfants[2]->texte)) {
+                const Noeud *c = classe_nommee(&d, ev->enfants[2]->texte);
+                refs_ajouter(&montrees, c, NULL);
+            }
+        }
+    }
+    Refs dits = {0};   /* les champs déjà dits : un champ hérité ne se dit qu'une fois */
+    for (size_t k = 0; k < d.classes.n; k++) {
+        const Noeud *c = d.classes.v[k].n;
+        if (!(c->forme & 32) || !c->texte || classe_nommee(&d, c->texte) != c || !entite_montree(&d, &montrees, c->texte)) continue;
+        /* ses champs : les siens (toutes ses déclarations), ceux de ses aptitudes, ceux de ses ancêtres */
+        const char *x = c->texte;
+        for (int garde = 0; x && garde < 64; garde++) {
+            for (size_t q = 0; q < d.classes.n; q++) {
+                const Noeud *decl = d.classes.v[q].n;
+                if (!decl->texte || strcmp(decl->texte, x) != 0) continue;
+                for (size_t r = 0; r < decl->nb_enfants; r++) {
+                    const Noeud *ch = decl->enfants[r];
+                    const Noeud *const *champs = &ch;
+                    size_t nb = 1;
+                    const Noeud *apt = NULL;
+                    if (ch->type == N_TEXTE && ch->texte)   /* une aptitude adoptée : ses champs */
+                        for (size_t t = 0; t < d.aptitudes.n && !apt; t++)
+                            if (d.aptitudes.v[t].n->texte && strcmp(d.aptitudes.v[t].n->texte, ch->texte) == 0) apt = d.aptitudes.v[t].n;
+                    if (apt) { champs = (const Noeud *const *)apt->enfants; nb = apt->nb_enfants; }
+                    for (size_t t = 0; t < nb; t++) {
+                        const Noeud *f = champs[t];
+                        if (f->type != N_NOM || f->forme == 3 || !f->texte || !type_sensible(f->texte2)) continue;
+                        if (phrase_de(&d, c->texte, f->texte)) continue;
+                        int deja = 0;
+                        for (size_t u = 0; u < dits.n; u++) deja |= dits.v[u].n == f;
+                        if (deja) continue;
+                        refs_ajouter(&dits, f, NULL);
+                        const char *fichier = NULL;
+                        for (size_t u = 0; u < d.classes.n; u++) if (d.classes.v[u].n == decl) fichier = d.classes.v[u].fichier;
+                        if (apt) fichier = NULL;
+                        avertir(&s, fichier, f, refus_sensible(c, f));
+                    }
+                }
+            }
+            const Noeud *n = classe_nommee(&d, x);
+            x = n ? n->texte2 : NULL;
+        }
+    }
+    free(dits.v);
+    free(file.v);
+    free(montrees.v);
+    decl_liberer(&d);
+    if (s.nav > 1) qsort(s.av, s.nav, sizeof *s.av, comparer);
+    *sortie = s.av;
+    return s.nav;
+}
+
+size_t site_collisions(const Programme *p, AvertissementSite **sortie) {
+    *sortie = NULL;
+    const char *accueil = site_ecran(p);
+    Decl d;
+    memset(&d, 0, sizeof d);
+    declarer(&d, p, p->phrases, p->nb, NULL);
+    Site s;
+    memset(&s, 0, sizeof s);
+    char **noms = malloc((d.ecrans.n + 1) * sizeof *noms);
+    if (!noms) abort();
+    for (size_t k = 0; k < d.ecrans.n; k++) {
+        const Noeud *e = d.ecrans.v[k].n;
+        noms[k] = NULL;
+        if (!e->texte || e->op == 'P' || strncmp(e->texte, "document ", 9) == 0 || (accueil && strcmp(e->texte, accueil) == 0)) continue;
+        noms[k] = site_nom_de_fichier(e->texte, 1);
+        for (size_t q = 0; q < k; q++)
+            if (noms[q] && strcmp(noms[q], noms[k]) == 0 && strcmp(d.ecrans.v[q].n->texte, e->texte) != 0) {
+                char *a = dire(d.ecrans.v[q].n->texte), *b = dire(e->texte);
+                avertir(&s, d.ecrans.v[k].fichier, e, grym_formater("L'écran %s et l'écran %s auraient la même adresse, « ecran/%s.html » : "
+                                                                    "renomme l'un des deux.", a, b, noms[k]));
+                free(a); free(b);
+                break;
+            }
+    }
+    for (size_t k = 0; k < d.ecrans.n; k++) free(noms[k]);
+    free(noms);
+    noms = malloc((d.classes.n + 1) * sizeof *noms);
+    if (!noms) abort();
+    for (size_t k = 0; k < d.classes.n; k++) {
+        const Noeud *c = d.classes.v[k].n;
+        noms[k] = NULL;
+        if (!(c->forme & 32) || !c->texte || classe_nommee(&d, c->texte) != c) continue;
+        noms[k] = site_nom_de_fichier(c->texte, 0);
+        char *b = dire(c->texte);
+        if (strcmp(noms[k], "ecran") == 0)
+            avertir(&s, d.classes.v[k].fichier, c, grym_formater("L'entité « %s » aurait le dossier « ecran/ », celui des écrans : "
+                                                                 "renomme-la.", b));
+        for (size_t q = 0; q < k; q++)
+            if (noms[q] && strcmp(noms[q], noms[k]) == 0) {
+                char *a = dire(d.classes.v[q].n->texte);
+                avertir(&s, d.classes.v[k].fichier, c, grym_formater("L'entité « %s » et l'entité « %s » auraient le même dossier, "
+                                                                     "« %s/ » : renomme l'une des deux.", a, b, noms[k]));
+                free(a);
+                break;
+            }
+        free(b);
+    }
+    for (size_t k = 0; k < d.classes.n; k++) free(noms[k]);
+    free(noms);
+    decl_liberer(&d);
+    if (s.nav > 1) qsort(s.av, s.nav, sizeof *s.av, comparer);
+    *sortie = s.av;
+    return s.nav;
 }

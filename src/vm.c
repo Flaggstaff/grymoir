@@ -250,6 +250,10 @@ struct Machine {
     int scenario;              /* grym scenarios (§ 9.7) : les écrans sont simulés, joués par les gestes préparés (3.08) */
     int publication;           /* la publication (3.56, § 24) : la base en lecture seule, ce qui varierait refusé à sa ligne */
     void (*identifiants)(void *contexte, size_t element, const long *ids, const char *const *entites, size_t n);   /* 3.56 */
+    int site_politique;        /* 3.57 : ce que le site montre des champs est donné (machine_champs_du_site) */
+    char **site_entites, **site_champs;   /* « Le site (ne) montre (pas) le courriel du membre. » */
+    unsigned char *site_montres;
+    size_t nb_site;
     struct Geste *gestes;      /* les gestes préparés par « On clique sur … », dans l'ordre (3.08) */
     size_t nb_gestes, cap_gestes, geste_prochain;
     char *geste_erreur;        /* un geste impossible : l'attente s'interrompt avec ce message (3.08) */
@@ -853,6 +857,26 @@ static Issue sim_formulaire(void *c, Chaine *s, Champ *ch, size_t n, size_t *arr
 
 void machine_mode_publication(Machine *m, int actif) { m->publication = actif != 0; }
 
+void machine_champs_du_site(Machine *m, const char *const *entites, const char *const *champs, const unsigned char *montres,
+                            size_t n) {
+    for (size_t k = 0; k < m->nb_site; k++) { free(m->site_entites[k]); free(m->site_champs[k]); }
+    free(m->site_entites);
+    free(m->site_champs);
+    free(m->site_montres);
+    m->site_entites = grym_allouer((n ? n : 1) * sizeof *m->site_entites);
+    m->site_champs = grym_allouer((n ? n : 1) * sizeof *m->site_champs);
+    m->site_montres = grym_allouer(n ? n : 1);
+    for (size_t k = 0; k < n; k++) {
+        m->site_entites[k] = grym_dupliquer(entites[k]);
+        m->site_champs[k] = grym_dupliquer(champs[k]);
+        m->site_montres[k] = montres[k] != 0;
+    }
+    m->nb_site = n;
+    m->site_politique = 1;
+}
+
+void machine_jour_fixe(Machine *m, long jour) { m->jour_fixe = jour; }
+
 void machine_identifiants(Machine *m, void (*identifiants)(void *, size_t, const long *, const char *const *, size_t)) {
     m->identifiants = identifiants;
 }
@@ -949,6 +973,10 @@ void machine_detruire(Machine *m) {
     }
     free(m->gestes);
     free(m->geste_erreur);
+    for (size_t k = 0; k < m->nb_site; k++) { free(m->site_entites[k]); free(m->site_champs[k]); }   /* 3.57 */
+    free(m->site_entites);
+    free(m->site_champs);
+    free(m->site_montres);
     for (size_t k = 0; k < m->nb_documents; k++) free(m->documents[k]);
     free(m->documents);
     oublier_echeances_scenario(m, 1);   /* 3.52 */
@@ -1733,6 +1761,7 @@ static char *decrire_valeur_pour_type(const Valeur *v) {
 }
 
 static char *article_classe(const ClasseVM *c);
+static int statut_publie(const struct Machine *m, const ClasseVM *c, size_t q);   /* 3.57 */
 
 /* Un nombre au style demandé (§ 4.1) : l'apostrophe des milliers devient une espace insécable
  * (française, U+202F) ou disparaît (sans séparateur). */
@@ -3461,6 +3490,8 @@ static void oublier_filtres(Machine *m) {
 
 static char *nom_objet(Machine *m, Objet *x) {
     const char *cle = champ_cle(x->classe);
+    if (cle && m->publication && m->site_politique && statut_publie(m, x->classe, (size_t)index_champ(x->classe, cle)))
+        return article_classe(x->classe);   /* 3.57 : une clé cachée ne se montre pas, même pour nommer l'objet */
     Valeur v = vi_objet(x);
     char *r = cle ? valeur_montree(m, &v, cle) : NULL;
     valeur_liberer(&v);
@@ -3808,6 +3839,50 @@ static void *allouer_a_zero(size_t taille) {
     return p;
 }
 
+/* La publication (3.57, grammaire § 24.5) : ce qu'une page fait du champ q de la classe c. 0 : il se montre ; 1 : il est omis
+ * (« Le site ne montre pas … », un mot de passe, un secret) ; 2 : il est refusé (un courriel, un téléphone, un fichier, une
+ * image ou un son sans sa phrase). Toujours 0 hors de la publication, ou sans machine_champs_du_site. Une phrase vaut pour
+ * l'entité nommée et ses héritières. */
+static int statut_publie(const Machine *m, const ClasseVM *c, size_t q) {
+    if (!m->publication || !m->site_politique || !c || !c->conserve || q >= c->nb_champs) return 0;
+    const char *ty = c->types[q];
+    if (type_cache(ty)) return 1;
+    for (const ClasseVM *x = c; x; x = x->parent)
+        for (size_t k = 0; k < m->nb_site; k++)
+            if (strcmp(x->nom, m->site_entites[k]) == 0 && strcmp(c->champs[q], m->site_champs[k]) == 0)
+                return m->site_montres[k] ? 0 : 1;
+    if (ty && (strcmp(ty, "courriel") == 0 || strcmp(ty, "téléphone") == 0 || type_fichier(ty))) return 2;
+    return 0;
+}
+
+/* Le message d'un champ que la publication omet (1) ou refuse (2) là où on le lit. À libérer. */
+static char *message_publie(const ClasseVM *c, size_t q, int statut) {
+    if (statut == 2)
+        return grym_formater("Le champ « %s » de l'entité « %s » n'a pas sa phrase : écris « Le site ne montre pas … » ou « Le site "
+                             "montre … » (grammaire, § 24.5).", c->champs[q], c->nom);
+    if (type_cache(c->types[q]))
+        return grym_formater("« %s » ne se lit pas à la publication : un mot de passe ou un secret n'est jamais publié.", c->champs[q]);
+    return grym_formater("« %s » ne se lit pas à la publication : le site ne montre pas ce champ de l'entité « %s ».", c->champs[q], c->nom);
+}
+
+/* Une colonne « compositeur␜nom » d'une liste de la classe c : le plus fort statut des champs du chemin (un lien caché ne
+ * se trahit pas par un champ de l'objet qu'il désigne) ; *c_ et *q_ : le champ en cause. */
+static int statut_chemin(const Machine *m, const ClasseVM *c, const char *chemin, const ClasseVM **c_, size_t *q_) {
+    int pire = 0;
+    for (const char *p = chemin; c && p && *p;) {
+        const char *fin = strchr(p, '\x1c');
+        char *champ = grym_formater("%.*s", (int)(fin ? fin - p : (long)strlen(p)), p);
+        const long q = index_champ(c, champ);
+        free(champ);
+        if (q < 0) break;
+        const int st = statut_publie(m, c, (size_t)q);
+        if (st > pire) { pire = st; *c_ = c; *q_ = (size_t)q; }
+        c = fin && c->types[q] ? classe_vm(m, c->types[q]) : NULL;
+        p = fin ? fin + 1 : NULL;
+    }
+    return pire;
+}
+
 static EcranVM *ecran_lire(const Machine *m, const char *desc, char **erreur) {
     size_t nb = 1;
     for (const char *p = desc; *p; p++) nb += *p == '\x1f';
@@ -4125,6 +4200,23 @@ static EcranVM *ecran_lire(const Machine *m, const char *desc, char **erreur) {
                 free(ecrit);
                 q = *fin ? fin + 1 : fin;
             }
+            if (m->publication && m->site_politique) {   /* 3.57 : une colonne cachée n'est pas dans la page, pas même son titre */
+                size_t garde = 0;
+                for (size_t col = 0; col < nb; col++) {
+                    const ClasseVM *cc = NULL;
+                    size_t qq = 0;
+                    const int st = statut_chemin(m, c, e->chemins[k][col], &cc, &qq);
+                    if ((st == 2 || (st && graphe)) && !*erreur)
+                        *erreur = st == 2 ? message_publie(cc, qq, 2)
+                                          : grym_formater("Le graphique groupe par « %s », que le site ne montre pas.", cc->champs[qq]);
+                    if (st) { free(e->colonnes[k][col]); free(e->chemins[k][col]); continue; }
+                    e->colonnes[k][garde] = e->colonnes[k][col];
+                    e->chemins[k][garde] = e->chemins[k][col];
+                    garde++;
+                }
+                nb = garde;
+                if (*erreur) { e->nb_colonnes[k] = nb; break; }
+            }
             e->nb_colonnes[k] = nb;
             if (graphe && nb == 1) {   /* compté : une seconde colonne, « Nombre », pour l'interface (§ 22.11) */
                 char **deux = grym_allouer(2 * sizeof(char *));
@@ -4147,6 +4239,9 @@ static EcranVM *ecran_lire(const Machine *m, const char *desc, char **erreur) {
         for (size_t q = 0; q < c->nb_champs; q++) {
             const char *ty = c->types[q];
             if ((c->uniques[q] & 8) || (ty && (type_fichier(ty)))) continue;
+            const int st = statut_publie(m, c, q);   /* 3.57 : omise, ou refusée */
+            if (st == 2 && !*erreur) *erreur = message_publie(c, q, 2);
+            if (st) continue;
             e->champs[k][e->nb_colonnes[k]] = q;
             e->colonnes[k][e->nb_colonnes[k]++] = capitale(c->champs[q]);
         }
@@ -4899,7 +4994,9 @@ static char *ecran_montrer_liste(Machine *m, EcranVM *e, size_t k, Valeur *l) {
                 else if (x->champs[q].type != V_ABSENT)
                     erreur = grym_dupliquer("« avec la somme de » additionne un champ nombre (§ 22.11).");
             }
-            if (!x || q < 0 || (size_t)q >= x->classe->nb_champs || !x->definis[q] || x->champs[q].type == V_ABSENT)
+            const int st = x && q >= 0 ? statut_publie(m, x->classe, (size_t)q) : 0;   /* 3.57 : une héritière qui cache */
+            if (st == 2 && !erreur) erreur = message_publie(x->classe, (size_t)q, 2);
+            if (st || !x || q < 0 || (size_t)q >= x->classe->nb_champs || !x->definis[q] || x->champs[q].type == V_ABSENT)
                 t = grym_dupliquer("");
             else if (x->champs[q].type == V_OBJET) t = nom_objet(m, x->champs[q].objet);
             else if (type_cache(x->classe->types[q])) t = grym_dupliquer("••••••");   /* § 16.1 */
@@ -5647,6 +5744,134 @@ static void retirer_premier_echec(Machine *m) {
     free(m->echecs_scenario[0].texte);
     memmove(m->echecs_scenario, m->echecs_scenario + 1, (m->nb_echecs_scenario - 1) * sizeof *m->echecs_scenario);
     m->nb_echecs_scenario--;
+}
+
+/* La publication (3.57, grammaire § 24.6) : la page d'un objet, sa fiche déduite rendue pour une page fixe. Ses champs, sauf
+ * ceux que le site ne montre pas, les mots de passe et les secrets ; un lien (ou un élément d'un champ multiple) est un bouton
+ * vers la page de l'objet désigné si cet objet en a une (publie), du texte sinon ; ni tableaux d'objets liés, ni « Modifier »,
+ * ni « Nouvelle … », ni « Fermer ». cibles reçoit, avant l'ouverture, l'objet de chaque élément (identifiant 0 : aucun). La
+ * base, déjà ouverte en lecture seule par un module de compilateur_mode_publication(""), n'est que lue. */
+int machine_publier_fiche(Machine *m, const char *entite, long id, int (*publie)(void *contexte, const char *entite, long id),
+                          void (*cibles)(void *contexte, const long *ids, const char *const *entites, size_t n), void *contexte,
+                          Chaine *sortie, char **erreur) {
+    *erreur = NULL;
+    if (!m->base || !m->publication) { *erreur = grym_dupliquer("La fiche se publie après les déclarations, base ouverte."); return 0; }
+    if (!base_commencer(m->base, erreur)) return 0;
+    Objet *o = machine_objet_en_base(m, id, entite, erreur);
+    if (o && !charger(m, o, erreur)) o = NULL;
+    if (o && base_est_supprime(m->base, o->id)) {   /* jamais demandé : une liste n'en montre pas ; mais pas de page, sûrement */
+        *erreur = grym_formater("L'objet n° %ld est à la corbeille : il n'a pas de page.", id);
+        o = NULL;
+    }
+    if (!o) { base_annuler(m->base); if (!*erreur) *erreur = grym_formater("Aucun objet n° %ld.", id); return 0; }
+    const ClasseVM *c = o->classe;
+    Valeur *plusieurs = grym_allouer((c->nb_champs ? c->nb_champs : 1) * sizeof *plusieurs);
+    for (size_t q = 0; q < c->nb_champs; q++) plusieurs[q] = vi_absent(NULL);
+    size_t en_plus = 0;
+    for (size_t q = 0; q < c->nb_champs && !*erreur; q++) {   /* les champs « plusieurs » (§ 16.13), comme fiche_ecran */
+        if (!(c->uniques[q] & 8)) continue;
+        char *d = grym_formater("%s\x1f" "0\x1f\x1f" "0\x1f(M?1[%s])", c->types[q], c->champs[q]);
+        Valeur soi = vi_objet(o), liste;
+        if (base_chercher(m->base, m, d, &soi, 1, &liste, erreur)) {
+            valeur_liberer(&plusieurs[q]);
+            plusieurs[q] = liste;
+            if (liste.type == V_LISTE) en_plus += liste.liste->n + 2;
+        }
+        valeur_liberer(&soi);
+        free(d);
+    }
+    const size_t cap = c->nb_champs + 1 + en_plus;
+    ElementEcran *el = grym_allouer(cap * sizeof *el);
+    memset(el, 0, cap * sizeof *el);
+    char **textes = grym_allouer(cap * sizeof *textes);
+    long *ids = grym_allouer(cap * sizeof *ids);
+    const char **entites = grym_allouer(cap * sizeof *entites);
+    size_t n = 0;
+    for (size_t q = 0; q < c->nb_champs && !*erreur; q++) {
+        const int st = statut_publie(m, c, q);
+        if (st == 2) { *erreur = message_publie(c, q, 2); break; }
+        if (st) continue;   /* caché par sa phrase, mot de passe, secret : omis, pas masqué */
+        char *libelle = capitale(c->champs[q]);
+        if (c->uniques[q] & 8) {   /* « plusieurs » : le libellé, puis un élément par objet */
+            const Liste *l = plusieurs[q].type == V_LISTE ? plusieurs[q].liste : NULL;
+            ids[n] = 0; entites[n] = NULL;
+            el[n].sorte = ELEMENT_TEXTE;
+            textes[n] = l && l->n ? grym_formater("%s :", libelle) : grym_formater("%s : aucun", libelle);
+            el[n].texte = textes[n];
+            n++;
+            free(libelle);
+            if (!l || !l->n) continue;
+            ids[n] = 0; entites[n] = NULL; textes[n] = NULL;
+            el[n++].sorte = ELEMENT_COTE_A_COTE;
+            for (size_t i = 0; i < l->n; i++) {
+                char *err = NULL;
+                Objet *x = machine_objet_en_base(m, l->ids[i], l->classes[i], &err);
+                free(err);
+                if (!x) continue;
+                textes[n] = nom_objet(m, x);
+                el[n].texte = textes[n];
+                const int lie = publie(contexte, x->classe->nom, x->id);
+                el[n].sorte = lie ? ELEMENT_BOUTON : ELEMENT_TEXTE;
+                ids[n] = lie ? x->id : 0;
+                entites[n] = lie ? x->classe->nom : NULL;
+                n++;
+            }
+            ids[n] = 0; entites[n] = NULL; textes[n] = NULL;
+            el[n++].sorte = ELEMENT_FIN_DE_BLOC;
+            continue;
+        }
+        const Valeur *v = &o->champs[q];
+        ids[n] = 0; entites[n] = NULL;
+        if (o->definis[q] && v->type == V_OBJET) {   /* un lien : vers la page de l'objet, s'il en a une */
+            char *cle = nom_objet(m, v->objet);
+            textes[n] = grym_formater("%s : %s", libelle, cle);
+            free(cle);
+            const int lie = publie(contexte, v->objet->classe->nom, v->objet->id);
+            el[n].sorte = lie ? ELEMENT_BOUTON : ELEMENT_TEXTE;
+            if (lie) { ids[n] = v->objet->id; entites[n] = v->objet->classe->nom; }
+        } else {
+            char *t = !o->definis[q] || v->type == V_ABSENT ? grym_dupliquer("") : texte_valeur(m, v);
+            textes[n] = grym_formater("%s : %s", libelle, t);
+            el[n].sorte = ELEMENT_TEXTE;
+            if (*t) {
+                el[n].etiquette = lettre_etiquette(c, q, t);
+                el[n].lien = v->type == V_TEXTE ? lien_du_type(c->types[q]) : 0;
+                if (o->definis[q] && v->type == V_FICHIER) {   /* une image, un son : la page le dira (l'étape 4 le copiera) */
+                    char *illisible = NULL;
+                    const char *montre = format_montre(v->fichier, &illisible);
+                    if (montre && octets_du_fichier(v->fichier, &illisible)) {
+                        el[n].octets = v->fichier->octets;
+                        el[n].taille = v->fichier->taille;
+                        el[n].format = montre;
+                    }
+                    free(illisible);
+                }
+                if (el[n].etiquette || el[n].lien || el[n].octets) el[n].valeur_depuis = strlen(libelle) + 3;
+            }
+            free(t);
+        }
+        free(libelle);
+        el[n].texte = textes[n];
+        n++;
+    }
+    for (size_t q = 0; q < c->nb_champs; q++) valeur_liberer(&plusieurs[q]);
+    free(plusieurs);
+    if (!*erreur) {
+        if (cibles) cibles(contexte, ids, entites, n);
+        char *titre = nom_objet(m, o);
+        m->iface.ecran_ouvrir(m->iface.contexte, sortie, titre, el, n);
+        free(titre);
+        Evenement ev = { EVENEMENT_FERMETURE, 0, 0, NULL, NULL, 0, NULL, 0 };
+        m->iface.ecran_attendre(m->iface.contexte, sortie, &ev);   /* l'interface de publication rend la page, sans attendre */
+        m->iface.ecran_fermer(m->iface.contexte, sortie);
+    }
+    for (size_t k = 0; k < n; k++) free(textes[k]);
+    free(textes);
+    free(el);
+    free(ids);
+    free(entites);
+    base_annuler(m->base);
+    return *erreur == NULL;
 }
 
 /* La publication (3.56, grammaire § 24) : ce qu'une page fixe ne reproduirait pas à l'identique, ou qui toucherait le monde,
@@ -10176,6 +10401,12 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
                 qui[0] = (char)(qui[0] - 32);
                 ok = echouer(diag, b, debut, grym_formater("%s n'a pas de champ « %s ».", qui, champ));
                 free(qui);
+                break;
+            }
+            if (code == I_LIRE_CHAMP && m->publication && m->site_politique && statut_publie(m, o->classe, (size_t)k)) {
+                /* 3.57 : un champ caché, ou sans sa phrase, ne se lit pas pour une page fixe */
+                ok = echouer(diag, b, debut, message_publie(o->classe, (size_t)k, statut_publie(m, o->classe, (size_t)k)));
+                fatal = 1;
                 break;
             }
             if (o->classe->uniques[k] & 8) {   /* champ multiple : un ensemble, pas une valeur (§ 16.13) */

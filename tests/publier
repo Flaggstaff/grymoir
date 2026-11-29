@@ -1,0 +1,379 @@
+#!/bin/sh
+# « grym publier » (29 novembre 2026, grammaire 3.57, § 24.5 à 24.8 ; plan : conceptions/3-web-public.md, patch 3) : un programme
+# à écrans et sa base deviennent un dossier de pages fixes. Ce script publie un petit site écrit pour l'essai (deux entités
+# liées, une liste, un bouton vers un second écran qui revient au premier, un objet lié à lui-même, un courriel, un pays et une
+# partition cachés, un mot de passe, un objet à la corbeille, des noms accentués, un titre « <script> » et un titre
+# « ../../x »), puis vérifie : le dossier attendu, fichier par fichier ; chaque lien résolu ; les champs cachés absents de
+# TOUT le dossier ; les refus, avant toute écriture ; le déterminisme ; la base intacte. Puis l'exemple
+# exemples/partotheque-site.grym, et une copie de projets/Amis du Tilleul (refusée, rien n'est écrit).
+racine=$(cd "$(dirname "$0")/.." && pwd)
+G="$racine/grym"
+d=$(cd "$(mktemp -d)" && pwd -P); trap 'rm -rf "$d"' EXIT
+total=0; echecs=0
+GRYM_HORLOGE="2027-03-15T10:00"; export GRYM_HORLOGE   # « aujourd'hui » fixé : le 15.03.2027
+echouer() { echecs=$((echecs + 1)); echo "ÉCHEC : $*"; }
+vrai() {   # vrai "titre" commande… : la commande réussit
+    total=$((total + 1)); t="$1"; shift
+    if ! "$@" >/dev/null 2>&1; then echouer "$t"; fi
+}
+faux() {   # faux "titre" commande… : la commande échoue
+    total=$((total + 1)); t="$1"; shift
+    if "$@" >/dev/null 2>&1; then echouer "$t"; fi
+}
+contient() {   # contient "titre" fichier "fragment, mot pour mot"
+    total=$((total + 1))
+    if ! grep -qF -- "$3" "$2" 2>/dev/null; then echouer "$1 : « $3 » manque dans $2"; fi
+}
+sans() {   # sans "titre" fichier "fragment qui ne doit pas y être"
+    total=$((total + 1))
+    if grep -qF -- "$3" "$2" 2>/dev/null; then echouer "$1 : « $3 » ne devait pas être dans $2"; fi
+}
+nulle_part() {   # nulle_part "titre" dossier "fragment" : dans aucun fichier du dossier, noms de fichiers compris
+    total=$((total + 1))
+    if grep -rqF -- "$3" "$2" 2>/dev/null || (cd "$2" && find . | grep -qF -- "$3"); then
+        echouer "$1 : « $3 » se trouve dans $2 : $(grep -rlF -- "$3" "$2")"
+    fi
+}
+publier() {   # publier sortie code-attendu args… : lance grym publier dans $d/projet, garde la sortie, vérifie le code
+    sortie_f="$1"; attendu="$2"; shift 2
+    total=$((total + 1))
+    (cd "$d/projet" && "$G" publier "$@" < /dev/null) > "$sortie_f" 2>&1; code=$?
+    if [ "$code" -ne "$attendu" ]; then echouer "grym publier $* : code $code, attendu $attendu : $(cat "$sortie_f")"; fi
+}
+date_de() { stat -c %Y "$1" 2>/dev/null || stat -f %m "$1"; }
+empreinte_base() { echo "$(cksum < "$1") $(date_de "$1")"; }
+liste_dossier() { (cd "$1" && find . -type f | LC_ALL=C sort | sed 's|^\./||'); }
+liens_resolus() {   # liens_resolus dossier : chaque href relatif de chaque page mène à un fichier du dossier
+    total=$((total + 1))
+    manque=""
+    for f in $(cd "$1" && find . -name '*.html' | LC_ALL=C sort); do
+        dossier_page=$(dirname "$1/$f")
+        for h in $(grep -o 'href="[^"]*"' "$1/$f" | sed 's/^href="//; s/"$//'); do
+            case "$h" in
+                mailto:*|tel:*) continue ;;
+                /*|*://*|*\?*|*#*) manque="$manque $f→$h(absolu)"; continue ;;
+            esac
+            cible=$(cd "$dossier_page" && cd "$(dirname "$h")" 2>/dev/null && pwd)/$(basename "$h")
+            case "$cible" in "$(cd "$1" && pwd)"/*) ;; *) manque="$manque $f→$h(dehors)"; continue ;; esac
+            [ -f "$cible" ] || manque="$manque $f→$h"
+        done
+    done
+    [ -z "$manque" ] || echouer "des liens ne mènent à rien dans $1 :$manque"
+}
+
+# --- le site d'essai ---
+mkdir -p "$d/projet"
+cat > "$d/projet/decl.grym" <<'EOF'
+Un compositeur, conservé, a :
+    un nom (texte), unique,
+    un pays (texte),
+    un courriel (courriel), facultatif,
+    un code (mot de passe), facultatif,
+    un maître (compositeur), facultatif.
+Une œuvre, conservée, a :
+    un titre (texte),
+    une année (nombre entier),
+    un compositeur (compositeur), facultatif,
+    une partition (fichier), facultative.
+EOF
+{ cat "$d/projet/decl.grym"; cat <<'EOF'
+Le bach vaut un nouveau compositeur :
+    Le nom vaut « Bach ».
+    Le pays vaut « Saxe-secret-pays ».
+    Le courriel vaut « jsb@cachee.example ».
+    Le code vaut « motdepasse-tres-secret ».
+Conserver le bach.
+Le brel vaut un nouveau compositeur :
+    Le nom vaut « Brel ».
+    Le pays vaut « Belgique-secret-pays ».
+    Le courriel vaut « jacques@cachee.example ».
+Conserver le brel.
+Le maître du brel devient le brel.
+Le a vaut une nouvelle œuvre :
+    Le titre vaut « Messe en si ».
+    L'année vaut 1749.
+    Le compositeur vaut le bach.
+    La partition vaut le fichier « partition.txt ».
+Conserver le a.
+Le b vaut une nouvelle œuvre :
+    Le titre vaut « Art de la fugue ».
+    L'année vaut 1750.
+    Le compositeur vaut le bach.
+Conserver le b.
+Le c vaut une nouvelle œuvre :
+    Le titre vaut « <script>alert(1)</script> ».
+    L'année vaut 1964.
+    Le compositeur vaut le brel.
+Conserver le c.
+Le d vaut une nouvelle œuvre :
+    Le titre vaut « ../../x ».
+    L'année vaut 2001.
+Conserver le d.
+Le e vaut une nouvelle œuvre :
+    Le titre vaut « Supprimée ».
+    L'année vaut 1700.
+Conserver le e.
+Supprimer le e.
+EOF
+} > "$d/projet/remplir.grym"
+printf 'CONTENU-PARTITION-SECRET\n' > "$d/projet/partition.txt"
+cp "$racine/exemples/pixel.png" "$d/projet/logo.png"
+(cd "$d/projet" && "$G" lancer remplir.grym < /dev/null) > /dev/null 2>&1 || echouer "la base d'essai ne se remplit pas"
+mv "$d/projet/remplir.grymd" "$d/projet/essai.grymd"
+rm -f "$d/projet/partition.txt"   # la base garde la partition ; le disque, plus
+{ cat "$d/projet/decl.grym"; cat <<'EOF'
+Les écrans ont la couleur verte.
+L'écran des œuvres, « Partothèque », montre :
+    le texte « Œuvres du répertoire », en petites capitales,
+    le texte « Aujourd'hui : » suivi d'aujourd'hui,
+    l'image « logo.png »,
+    la liste des œuvres conservées, par titre, avec le titre, l'année et le compositeur,
+    un bouton « Compositeurs »,
+    un bouton « Fermer ».
+L'écran des compositeurs d'ici, « Compositeurs », montre :
+    la liste des compositeurs conservés, par nom,
+    un bouton « Retour aux œuvres ».
+Quand on choisit une œuvre dans l'écran des œuvres :
+    Ouvrir la fiche de l'œuvre.
+Quand on clique sur « Compositeurs » dans l'écran des œuvres :
+    Ouvrir l'écran des compositeurs d'ici.
+Quand on clique sur « Fermer » dans l'écran des œuvres :
+    Fermer l'écran.
+Quand on choisit un compositeur dans l'écran des compositeurs d'ici :
+    Ouvrir la fiche du compositeur.
+Quand on clique sur « Retour aux œuvres » dans l'écran des compositeurs d'ici :
+    Ouvrir l'écran des œuvres.
+Le site montre l'écran des œuvres.
+Le site ne montre pas le courriel du compositeur.
+Le site ne montre pas le pays du compositeur.
+Le site ne montre pas la partition de l'œuvre.
+EOF
+} > "$d/projet/essai.grym"
+vrai "le site d'essai se vérifie" sh -c "cd '$d/projet' && '$G' verifier essai.grym"
+
+# --- la publication, dans le dossier par défaut (essai.site, à côté du programme) ---
+avant_base=$(empreinte_base "$d/projet/essai.grymd")
+avant_dossier=$(cd "$d/projet" && ls -a | LC_ALL=C sort | tr '\n' ' ')
+publier "$d/sortie" 0 essai.grym
+contient "le bilan" "$d/sortie" "« essai.grym » est publié dans « essai.site » : 8 pages."
+S="$d/projet/essai.site"
+attendu=".grym-site
+compositeur/1.html
+compositeur/2.html
+ecran/compositeurs-d-ici.html
+index.html
+oeuvre/3.html
+oeuvre/4.html
+oeuvre/5.html
+oeuvre/6.html
+style.css"
+total=$((total + 1))
+obtenu=$(liste_dossier "$S")
+[ "$obtenu" = "$attendu" ] || echouer "le dossier publié : attendu
+$attendu
+obtenu
+$obtenu"
+liens_resolus "$S"
+total=$((total + 1))
+[ "$(empreinte_base "$d/projet/essai.grymd")" = "$avant_base" ] || echouer "la base a changé (octets ou date)"
+total=$((total + 1))
+apres_dossier=$(cd "$d/projet" && ls -a | grep -v '^essai\.site$' | LC_ALL=C sort | tr '\n' ' ')
+[ "$apres_dossier" = "$avant_dossier" ] || echouer "un fichier est né à côté de la base : « $avant_dossier » / « $apres_dossier »"
+# l'accueil : index.html
+contient "accueil : son titre" "$S/index.html" "<title>Partothèque</title>"
+contient "accueil : la feuille, en relatif" "$S/index.html" '<link rel="stylesheet" href="style.css">'
+contient "accueil : le bouton, un lien vers l'écran" "$S/index.html" '<a class="bouton" href="ecran/compositeurs-d-ici.html">Compositeurs</a>'
+contient "accueil : une ligne, un lien vers sa fiche" "$S/index.html" '<a href="oeuvre/4.html">Art de la fugue</a>'
+contient "accueil : le titre échappé" "$S/index.html" '<a href="oeuvre/5.html">&lt;script&gt;alert(1)&lt;/script&gt;</a>'
+contient "accueil : un titre « ../../x » reste du texte" "$S/index.html" '<a href="oeuvre/6.html">../../x</a>'
+contient "accueil : la colonne d'un lien montre la clé" "$S/index.html" "<td>Bach</td>"
+contient "accueil : aujourd'hui, fixé" "$S/index.html" "Aujourd&#39;hui :15.03.2027"
+sans "accueil : « Fermer l'écran. » est omis" "$S/index.html" "Fermer"
+sans "accueil : l'objet à la corbeille n'y est pas" "$S/index.html" "Supprimée"
+sans "accueil : l'image n'est pas encore copiée (étape 4)" "$S/index.html" "<img"
+sans "accueil : aucun script" "$S/index.html" "<script"
+sans "accueil : aucun formulaire" "$S/index.html" "<form"
+# l'écran atteint par le bouton, qui revient à l'accueil
+E="$S/ecran/compositeurs-d-ici.html"
+contient "écran : la feuille, un dossier plus haut" "$E" '<link rel="stylesheet" href="../style.css">'
+contient "écran : le retour, vers l'accueil" "$E" '<a class="bouton" href="../index.html">Retour aux œuvres</a>'
+contient "écran : la fiche d'un compositeur" "$E" '<a href="../compositeur/1.html">Bach</a>'
+contient "écran : seule la colonne publiée" "$E" "<thead><tr><th>Nom</th><th>Maître</th></tr></thead>"
+# les fiches
+contient "fiche : le titre, sans clé, l'entité" "$S/oeuvre/3.html" "<h1>une œuvre</h1>"
+contient "fiche : un champ texte" "$S/oeuvre/3.html" "Titre : Messe en si"
+contient "fiche : un champ" "$S/oeuvre/3.html" "Année : 1749"
+contient "fiche : le lien, vers la fiche publiée" "$S/oeuvre/3.html" '<a class="bouton" href="../compositeur/1.html">Compositeur : Bach</a>'
+contient "fiche : la feuille" "$S/oeuvre/3.html" '<link rel="stylesheet" href="../style.css">'
+contient "fiche : le titre échappé" "$S/oeuvre/5.html" "Titre : &lt;script&gt;alert(1)&lt;/script&gt;"
+sans "fiche : aucun script" "$S/oeuvre/5.html" "<script"
+contient "fiche : un objet lié à lui-même" "$S/compositeur/2.html" '<a class="bouton" href="../compositeur/2.html">Maître : Brel</a>'
+contient "fiche : le nom d'un compositeur" "$S/compositeur/1.html" "Nom : Bach"
+sans "fiche : ni « Modifier »" "$S/compositeur/1.html" "Modifier"
+sans "fiche : ni tableau des œuvres" "$S/compositeur/1.html" "Œuvres"
+sans "fiche : ni « Nouvelle œuvre »" "$S/compositeur/1.html" "Nouvelle"
+sans "fiche : ni « Fermer »" "$S/compositeur/1.html" "Fermer"
+sans "fiche : aucun formulaire" "$S/compositeur/1.html" "<form"
+# les champs cachés, le mot de passe : NULLE PART dans le dossier
+for v in "Saxe-secret-pays" "Belgique-secret-pays" "jsb@cachee.example" "cachee.example" "CONTENU-PARTITION-SECRET" "partition.txt" \
+         "Partition" "Pays" "Courriel" "Code" "motdepasse" "••••••" "Supprimée" "../../x.html" "/x.html" "écran"; do
+    nulle_part "rien de « $v »" "$S" "$v"
+done
+total=$((total + 1))
+[ ! -e "$d/x" ] && [ ! -e "$d/projet/x" ] && [ ! -e "$S/../x" ] || echouer "un fichier est né hors du dossier publié"
+contient "la feuille : le thème" "$S/style.css" "--accent:"
+contient "la marque, sans date" "$S/.grym-site" "GrymoiR"
+sans "la marque, sans date" "$S/.grym-site" "2027"
+
+# --- le déterminisme : une seconde publication, dans un autre dossier, donne les mêmes octets ---
+publier "$d/sortie2" 0 essai.grym --dossier "$d/deux"
+total=$((total + 1))
+diff -r "$S" "$d/deux" > "$d/diff" 2>&1 || echouer "deux publications diffèrent : $(cat "$d/diff")"
+total=$((total + 1))
+[ "$(empreinte_base "$d/projet/essai.grymd")" = "$avant_base" ] || echouer "la base a changé à la seconde publication"
+# --base : le programme ailleurs, la base désignée ; un dossier vide qui existe déjà convient
+mkdir -p "$d/ailleurs" "$d/vide"
+cp "$d/projet/essai.grym" "$d/projet/logo.png" "$d/ailleurs/"
+total=$((total + 1))
+(cd "$d/ailleurs" && "$G" publier essai.grym --base "$d/projet/essai.grymd" --dossier "$d/vide") > "$d/sortie3" 2>&1 \
+    || echouer "--base et un dossier vide : $(cat "$d/sortie3")"
+total=$((total + 1))
+diff -r "$S" "$d/vide" > "$d/diff" 2>&1 || echouer "la publication par --base diffère : $(cat "$d/diff")"
+total=$((total + 1))
+[ ! -e "$d/ailleurs/essai.grymd" ] || echouer "--base : une base est née à côté du programme"
+
+# --- un dossier qui existe et n'est pas vide : refusé, intact ---
+mkdir -p "$d/plein"; printf 'à garder\n' > "$d/plein/garde.txt"
+publier "$d/sortie" 1 essai.grym --dossier "$d/plein"
+contient "le dossier plein, refusé" "$d/sortie" "Le dossier « $d/plein » existe et n'est pas vide : la publication écrit dans un dossier neuf ou vide"
+total=$((total + 1))
+[ "$(liste_dossier "$d/plein")" = "garde.txt" ] && [ "$(cat "$d/plein/garde.txt")" = "à garder" ] || echouer "le dossier plein a été touché"
+total=$((total + 1))
+[ ! -e "$d/plein.provisoire" ] || echouer "un dossier provisoire est resté"
+# le dossier publié lui-même : refusé (republier est l'étape suivante)
+publier "$d/sortie" 1 essai.grym
+contient "republier n'est pas encore là" "$d/sortie" "Le dossier « essai.site » existe et n'est pas vide"
+
+# --- les refus, avant toute écriture ---
+refus() {   # refus "titre" programme "fragment" [options…] : code 1, le fragment, aucun dossier écrit
+    titre_r="$1"; prog_r="$2"; frag_r="$3"; shift 3
+    publier "$d/sortie" 1 "$prog_r" --dossier "$d/refus" "$@"
+    contient "$titre_r" "$d/sortie" "$frag_r"
+    total=$((total + 1))
+    [ ! -e "$d/refus" ] && [ ! -e "$d/refus.provisoire" ] || echouer "$titre_r : un dossier est né malgré le refus"
+}
+inserer_avant() {   # inserer_avant source "ligne exacte" insertion > sortie : l'insertion juste avant la ligne donnée
+    awk -v cle="$2" -v f="$3" '$0 == cle { while ((getline l < f) > 0) print l; close(f) } { print }' "$1"
+}
+# un champ courriel sans sa phrase
+grep -v "courriel du compositeur" "$d/projet/essai.grym" > "$d/projet/sans-phrase.grym"
+cp "$d/projet/essai.grymd" "$d/projet/sans-phrase.grymd"
+refus "un courriel sans sa phrase" sans-phrase.grym \
+    "sans-phrase.grym:4:5 : erreur : Le compositeur a un courriel : écris « Le site ne montre pas le courriel du compositeur. » ou « Le site montre le courriel du compositeur. »."
+contient "le bilan du refus" "$d/sortie" "« sans-phrase.grym » ne se publie pas : 1 raison, rien n'est écrit."
+# un fichier sans sa phrase
+grep -v "partition de l'œuvre" "$d/projet/essai.grym" > "$d/projet/sans-partition.grym"
+cp "$d/projet/essai.grymd" "$d/projet/sans-partition.grymd"
+refus "une partition sans sa phrase" sans-partition.grym \
+    "L'œuvre a une partition : écris « Le site ne montre pas la partition de l'œuvre. » ou « Le site montre la partition de l'œuvre. »."
+# la phrase qui publie le courriel : il est publié, en lien
+sed 's/Le site ne montre pas le courriel du compositeur\./Le site montre le courriel du compositeur./' "$d/projet/essai.grym" > "$d/projet/montre.grym"
+cp "$d/projet/essai.grymd" "$d/projet/montre.grymd"
+publier "$d/sortie" 0 montre.grym
+contient "le courriel publié, quand la phrase le dit" "$d/projet/montre.site/compositeur/1.html" 'href="mailto:jsb@cachee.example"'
+nulle_part "le pays, lui, reste caché" "$d/projet/montre.site" "Saxe-secret-pays"
+nulle_part "le mot de passe, jamais" "$d/projet/montre.site" "Code"
+# un mot de passe ne se montre jamais : la phrase est refusée à l'analyse
+sed 's/Le site ne montre pas le pays du compositeur\./Le site montre le code du compositeur./' "$d/projet/essai.grym" > "$d/projet/code.grym"
+refus "un mot de passe montré" code.grym "Le code du compositeur est un mot de passe : il n'est jamais publié, aucune phrase ne le montre."
+# sans « Le site montre l'écran … »
+grep -v "^Le site" "$d/projet/essai.grym" > "$d/projet/sans-site.grym"
+refus "sans la phrase du site" sans-site.grym "Ce programme ne dit pas quel écran ouvre le site. Écris par exemple : « Le site montre l'écran des œuvres. »"
+# un écran atteint qui ne se publie pas : refus, avec le message de grym verifier
+printf '    un bouton « Vider »,\n' > "$d/ins"
+inserer_avant "$d/projet/essai.grym" "    un bouton « Retour aux œuvres »." "$d/ins" > "$d/projet/impubliable.grym"
+cat >> "$d/projet/impubliable.grym" <<'EOF'
+Quand on clique sur « Vider » dans l'écran des compositeurs d'ici :
+    Pour chaque œuvre conservée :
+        Supprimer l'œuvre.
+EOF
+cp "$d/projet/essai.grymd" "$d/projet/impubliable.grymd"
+refus "un écran impubliable" impubliable.grym \
+    "impubliable.grym:38:1 : erreur : L'écran des compositeurs d'ici ne se publie pas : l'événement « Vider » (ligne 38) modifie la base, ce qu'une page fixe ne sait pas faire."
+contient "l'accueil, qui l'ouvre, aussi" "$d/sortie" "le bouton « Compositeurs » (ligne 18) ouvre l'écran des compositeurs d'ici, qui ne se publie pas."
+# une page qui échoue à sa ligne, en cours de route : rien n'est écrit, pas même l'accueil déjà photographié
+cat > "$d/ins" <<'EOF'
+    le texte « Moyenne : » suivi de 1 / (le nombre d'œuvres conservées dont l'année > 3000),
+EOF
+inserer_avant "$d/projet/essai.grym" "    la liste des compositeurs conservés, par nom," "$d/ins" > "$d/projet/division.grym"
+cp "$d/projet/essai.grymd" "$d/projet/division.grymd"
+refus "une page qui échoue" division.grym "La page « ecran/compositeurs-d-ici.html » (l'écran des compositeurs d'ici) ne se publie pas : division.grym:21:"
+contient "la page qui échoue : rien n'est écrit" "$d/sortie" "Rien n'est écrit."
+# un texte calculé qui lirait un champ caché : la page est refusée à sa ligne
+cat > "$d/ins" <<'EOF'
+    le texte « Pays : » suivi du pays du compositeur conservé dont le nom est « Bach »,
+EOF
+inserer_avant "$d/projet/essai.grym" "    l'image « logo.png »," "$d/ins" > "$d/projet/lit.grym"
+cp "$d/projet/essai.grymd" "$d/projet/lit.grymd"
+refus "un champ caché lu par un texte" lit.grym \
+    "La page « index.html » (l'écran des œuvres) ne se publie pas : lit.grym:16:31 : « pays » ne se lit pas à la publication : le site ne montre pas ce champ de l'entité « compositeur »."
+# une base absente : refusée, pas créée
+refus "une base absente" essai.grym "La base « $d/absente.grymd » n'existe pas" --base "$d/absente.grymd"
+total=$((total + 1))
+[ ! -e "$d/absente.grymd" ] || echouer "la base absente a été créée"
+# la limite de pages (GRYM_PAGES_AU_PLUS, pour les essais ; 10000 sinon)
+total=$((total + 1))
+(cd "$d/projet" && GRYM_PAGES_AU_PLUS=3 "$G" publier essai.grym --dossier "$d/limite") > "$d/sortie" 2>&1 && echouer "la limite de pages n'arrête rien"
+contient "la limite de pages" "$d/sortie" "Le site dépasse 3 pages, la limite de la publication : rien n'est écrit."
+total=$((total + 1))
+[ ! -e "$d/limite" ] && [ ! -e "$d/limite.provisoire" ] || echouer "la limite : un dossier est resté"
+# deux écrans qui donneraient la même adresse : refus qui les nomme
+printf '    un bouton « Autre »,\n' > "$d/ins"
+inserer_avant "$d/projet/essai.grym" "    un bouton « Retour aux œuvres »." "$d/ins" > "$d/projet/collision.grym"
+cat >> "$d/projet/collision.grym" <<'EOF'
+L'écran des compositeurs d'içi montre :
+    le texte « autre ».
+Quand on clique sur « Autre » dans l'écran des compositeurs d'ici :
+    Ouvrir l'écran des compositeurs d'içi.
+EOF
+cp "$d/projet/essai.grymd" "$d/projet/collision.grymd"
+refus "deux écrans, une adresse" collision.grym \
+    "L'écran des compositeurs d'ici et l'écran des compositeurs d'içi auraient la même adresse, « ecran/compositeurs-d-ici.html » : renomme l'un des deux."
+# les options mal écrites
+total=$((total + 1))
+(cd "$d/projet" && "$G" publier essai.grym --dossier) > "$d/sortie" 2>&1 && echouer "une option sans valeur est acceptée"
+contient "l'usage, sur une option mal écrite" "$d/sortie" "grym publier fichier.grym"
+
+# --- l'exemple du dépôt : exemples/partotheque-site.grym, copié ---
+mkdir -p "$d/exemple"
+cp "$racine/exemples/partotheque-site.grym" "$racine/exemples/partotheque.grym" "$d/exemple/"
+(cd "$d/exemple" && echo 0 | "$G" lancer partotheque.grym > /dev/null 2>&1 && mv partotheque.grymd partotheque-site.grymd) \
+    || echouer "la base de la partothèque ne se remplit pas"
+total=$((total + 1))
+(cd "$d/exemple" && "$G" publier partotheque-site.grym) > "$d/sortie" 2>&1 || echouer "la partothèque ne se publie pas : $(cat "$d/sortie")"
+P="$d/exemple/partotheque-site.site"
+liens_resolus "$P"
+contient "la partothèque : l'accueil" "$P/index.html" "<title>Partothèque</title>"
+contient "la partothèque : Bach dans la liste" "$P/index.html" "Bach"
+contient "la partothèque : l'écran des compositeurs" "$P/ecran/compositeurs.html" "<h1>Compositeurs</h1>"
+total=$((total + 1))
+ls "$P/oeuvre/" | grep -q '\.html$' && ls "$P/compositeur/" | grep -q '\.html$' || echouer "la partothèque : ni œuvres ni compositeurs publiés"
+total=$((total + 1))
+[ ! -e "$P/partition" ] && [ ! -e "$P/genre" ] || echouer "la partothèque : une entité sans liste publiée a des pages"
+total=$((total + 1))
+(cd "$d/exemple" && "$G" publier partotheque-site.grym --dossier "$d/exemple/deux") > /dev/null 2>&1 && diff -r "$P" "$d/exemple/deux" > "$d/diff" 2>&1 \
+    || echouer "la partothèque : deux publications diffèrent : $(cat "$d/diff")"
+
+# --- un vrai projet, copié : les Amis du Tilleul, avec la phrase, refusés avant d'écrire ---
+if [ -d "$racine/projets/Amis du Tilleul" ]; then
+    cp -R "$racine/projets/Amis du Tilleul" "$d/tilleul"
+    printf '\nLe site montre l%sécran d%saccueil.\n' "'" "'" >> "$d/tilleul/association.grym"
+    total=$((total + 1))
+    (cd "$d/tilleul" && "$G" publier association.grym) > "$d/sortie" 2>&1 && echouer "les Amis du Tilleul se publient malgré leurs refus"
+    contient "les Amis du Tilleul : refusés" "$d/sortie" "« association.grym » ne se publie pas :"
+    total=$((total + 1))
+    [ ! -e "$d/tilleul/association.site" ] && [ ! -e "$d/tilleul/association.grymd" ] || echouer "les Amis du Tilleul : quelque chose est écrit"
+fi
+
+echo "publier : $((total - echecs))/$total essais réussis"
+[ "$echecs" -eq 0 ]

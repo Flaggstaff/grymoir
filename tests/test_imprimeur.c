@@ -139,6 +139,24 @@ static void essais_site(void) {
          "Le site montre l'écran des œuvres.\nL'écran des œuvres montre :\n    le texte « a ».\n");
     /* un nom « site » reste un nom */
     COMP("Le site vaut « a ».\nAfficher le site.\n", "_le site << « a »\n_afficher site\n");
+    /* 3.57 : ce que le site fait d'un champ ; l'article et la préposition s'accordent dans la forme canonique */
+    const char *champs = "Une personne, conservée, a :\n    un nom (texte), unique,\n    un courriel (courriel),\n    une adresse (texte).\n\n"
+                         "Une ligne de commande, conservée, a :\n    un numéro de suivi (texte).\n\n"
+                         "L'écran des personnes montre :\n    la liste des personnes conservées.\n\n"
+                         "Le site montre l'écran des personnes.\nLe site ne montre pas le courriel de la personne.\n"
+                         "Le site montre l'adresse de la personne.\nLe site ne montre pas le numéro de suivi de la ligne de commande.\n";
+    LITT(champs, champs);
+    FIXE(champs);
+    COMP(champs, "_classe _une personne _conservé\n    _un nom (texte) _unique\n    _un courriel (courriel)\n    _une adresse (texte)\n_fin\n\n"
+                 "_classe _une ligne_de_commande _conservé\n    _un numéro_de_suivi (texte)\n_fin\n\n"
+                 "_écran des_personnes\n    _liste personne _conservé\n_fin\n\n"
+                 "_site_montre des_personnes\n_site_cache personne.courriel\n_site_publie personne.adresse\n"
+                 "_site_cache ligne_de_commande.numéro_de_suivi\n");
+    /* l'article écrit sans accord, ou absent : la forme canonique l'accorde */
+    LITT("Une œuvre, conservée, a :\n    un titre (texte).\nL'écran des œuvres montre :\n    le texte « a ».\n"
+         "Le site montre l'écran des œuvres.\nle  SITE ne montre pas le titre de œuvre.\n",
+         "Une œuvre, conservée, a :\n    un titre (texte).\nL'écran des œuvres montre :\n    le texte « a ».\n"
+         "Le site montre l'écran des œuvres.\nLe site ne montre pas le titre de l'œuvre.\n");
 }
 
 int main(void) {

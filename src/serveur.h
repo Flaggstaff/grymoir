@@ -66,6 +66,8 @@ typedef struct {
 Interface serveur_interface_publication(Serveur *s, const OptionsPage *o);
 /* La page fixe du dernier écran photographié (à libérer), ou NULL si aucun écran n'a attendu. */
 char *serveur_page_publiee(Serveur *s);
+/* La feuille de style telle que « /style.css » la sert, le thème du programme appliqué (3.57 : « style.css » du site). */
+char *serveur_feuille(const Serveur *s);
 /* Les objets des lignes d'une liste, pour leurs liens : à donner à machine_identifiants (le contexte est le serveur). */
 void serveur_identifiants(void *serveur, size_t element, const long *ids, const char *const *entites, size_t n);
 

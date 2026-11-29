@@ -605,6 +605,15 @@ static void portee_tronquer(Portee *p, size_t n) {
 /* État de l'analyse                                                */
 /* ---------------------------------------------------------------- */
 
+/* « Le site ne montre pas le courriel du membre. » (3.57, § 24.5) : la phrase lue, son nœud, et les découpes possibles de
+ * « le numéro de suivi de la ligne de commande » en un champ et une entité, essayées une fois tout le programme lu. */
+typedef struct SiteChamp {
+    Noeud *n;
+    char **champs, **entites;   /* les découpes, dans l'ordre de la phrase */
+    size_t nb;
+    int ligne, colonne;         /* l'article : là où l'entité ou le champ se disent inconnus */
+} SiteChamp;
+
 typedef struct {
     Jeton *j;
     size_t n;          /* le dernier jeton est toujours J_FIN */
@@ -622,6 +631,8 @@ typedef struct {
     int site_l, site_c;       /* où l'écran est nommé, pour dire qu'il n'existe pas : l'écran se cherche une fois tout lu */
     int site_document;        /* « Le site montre le document … » : un document ne se publie pas, il s'imprime */
     char *site_nom;           /* l'écran désigné, tel que P_ECRAN le nomme ; à libérer à la fin de l'analyse */
+    struct SiteChamp *site_champs;   /* 3.57 : « Le site (ne) montre (pas) le courriel du membre. », résolus une fois tout lu */
+    size_t nb_site_champs;
     int ouvrir_vu;            /* un « Ouvrir » déjà lu : l'apparence se déclare avant (§ 22.5) */
     int affichage_vu;
     int profondeur;
@@ -8211,15 +8222,17 @@ static int lire_champs(Analyse *a, Noeud *n, const Classe *base, int mode, const
                 continue;
             }
             /* « , « Suisse » au départ » : valeur des objets déjà conservés quand le champ apparaît (§ 16.7) */
-            size_t q = a->i + 1;
-            if (a->j[q].type == J_MOINS) q++;
-            int litteral = a->j[q].type == J_TEXTE || a->j[q].type == J_NOMBRE || a->j[q].type == J_DATE
-                           || a->j[q].type == J_HEURE   /* « 08:00 au départ » (§ 14.7) */
-                           || est_mot(&a->j[q], "vrai") || est_mot(&a->j[q], "faux");
-            if (cour(a)->type == J_VIRGULE && litteral && est_mot(&a->j[q + 1], "au") && est_mot(&a->j[q + 2], "départ")
+            /* par voir(), qui s'arrête au dernier jeton : lus par leur rang seul (a->j[q]), ces jetons se cherchaient après
+             * la fin du tableau quand le texte s'arrête sur le dernier champ, sans point final (29 novembre 2026) */
+            const size_t q = voir(a, 1)->type == J_MOINS ? 2 : 1;
+            const Jeton *jq = voir(a, q);
+            int litteral = jq->type == J_TEXTE || jq->type == J_NOMBRE || jq->type == J_DATE
+                           || jq->type == J_HEURE   /* « 08:00 au départ » (§ 14.7) */
+                           || est_mot(jq, "vrai") || est_mot(jq, "faux");
+            if (cour(a)->type == J_VIRGULE && litteral && est_mot(voir(a, q + 1), "au") && est_mot(voir(a, q + 2), "départ")
                 && !c->nb_enfants) {
                 if (mode != 1) {
-                    erreur(a, &a->j[q], grym_dupliquer("Seul un champ d'entité a une valeur de départ."));
+                    erreur(a, jq, grym_dupliquer("Seul un champ d'entité a une valeur de départ."));
                     return 0;
                 }
                 avancer(a);
@@ -11678,6 +11691,194 @@ static Noeud *site_montre(Analyse *a, const Jeton *t) {
     return n;
 }
 
+/* Les découpes de « courriel du membre », « numéro de suivi de la ligne de commande » (les jetons [d, f), sans l'article du
+ * champ) : à chaque « du », « de », « de la », « de l' », « d' », le champ avant, l'entité après. Rend leur nombre. */
+static size_t decoupes_site(Analyse *a, size_t d, size_t f, char ***champs, char ***entites) {
+    size_t nb = 0;
+    *champs = grym_allouer((f - d + 1) * sizeof **champs);
+    *entites = grym_allouer((f - d + 1) * sizeof **entites);
+    for (size_t k = d + 1; k + 1 < f; k++) {
+        const Jeton *j = &a->j[k];
+        size_t e = 0;
+        if (est_mot(j, "du")) e = k + 1;
+        else if (j->type == J_ELISION && j->valeur && strcmp(j->valeur, "d") == 0) e = k + 1;
+        else if (est_mot(j, "de")) {
+            const Jeton *x = &a->j[k + 1];
+            e = est_mot(x, "la") || (x->type == J_ELISION && x->valeur && strcmp(x->valeur, "l") == 0) ? k + 2 : k + 1;
+        }
+        if (!e || e >= f) continue;
+        (*champs)[nb] = nom_ecran(a, d, k);
+        (*entites)[nb] = nom_ecran(a, e, f);
+        nb++;
+    }
+    return nb;
+}
+
+/* Une découpe qui désigne un champ simple d'une entité connue, ou −1. */
+static long decoupe_connue(Portee *p, char *const *champs, char *const *entites, size_t nb) {
+    for (size_t k = 0; k < nb; k++) {
+        const Classe *c = classe_de(p, entites[k]);
+        if (c && classe_champ(p, c, champs[k], NULL, NULL)) return (long)k;
+    }
+    return -1;
+}
+
+/* « Le site montre le document du dossier. » : un champ « document » d'une entité déjà déclarée, et non le document (qui
+ * s'imprime) que la 3.55 refusait. d : le jeton de « le ». */
+static int site_champ_document(Analyse *a, size_t d) {
+    size_t f = d + 1;
+    while (f < a->n && a->j[f].type != J_POINT && a->j[f].type != J_FIN && a->j[f].ligne == a->j[d].ligne) f++;
+    char **champs, **entites;
+    const size_t nb = decoupes_site(a, d + 1, f, &champs, &entites);
+    const long k = decoupe_connue(a->portee, champs, entites, nb);
+    for (size_t q = 0; q < nb; q++) { free(champs[q]); free(entites[q]); }
+    free(champs);
+    free(entites);
+    return k >= 0;
+}
+
+/* « Le site ne montre pas le courriel du membre. » (montre 0 : le champ est omis de toute page) et « Le site montre le
+ * courriel du membre. » (montre 1 : il est publié, en connaissance de cause) (3.57, § 24.5). Une déclaration du premier
+ * niveau du programme principal ; l'entité et le champ se cherchent une fois tout lu (analyser_interne), comme l'écran du
+ * site. Aucun mot réservé : « site » ne compte qu'à cette place. La phrase n'exécute rien et ne compile rien. */
+static Noeud *site_champ(Analyse *a, const Jeton *t, int montre) {
+    const char *tournure = montre ? "« Le site montre … »" : "« Le site ne montre pas … »";
+    if (a->formule || a->niveau)
+        return erreur(a, t, grym_formater("%s se déclare au premier niveau du programme.", tournure));
+    if (a->portee->fichier_index != 0)
+        return erreur(a, t, grym_formater("%s se déclare au premier niveau du programme principal : un fichier utilisé ne le dit "
+                                          "pas.", tournure));
+    a->i += montre ? 3 : 5;   /* le site [ne] montre [pas] */
+    const char *exemple = montre ? "Écris « Le site montre le courriel du membre. » ou « Le site montre l'écran des œuvres. »"
+                                 : "Écris « Le site ne montre pas le courriel du membre. »";
+    const Jeton *art = cour(a);
+    const int article = est_mot(art, "le") || est_mot(art, "la") || est_mot(art, "les")
+                        || (art->type == J_ELISION && art->valeur && strcmp(art->valeur, "l") == 0);
+    if (!article) return erreur(a, art, grym_dupliquer(exemple));
+    const size_t d = a->i + 1;
+    size_t f = d;
+    while (f < a->n && a->j[f].type != J_POINT && a->j[f].type != J_FIN && a->j[f].type != J_DEUX_POINTS
+           && a->j[f].ligne == art->ligne) f++;
+    char **champs, **entites;
+    const size_t nb = decoupes_site(a, d, f, &champs, &entites);
+    if (!nb) {
+        free(champs);
+        free(entites);
+        return erreur(a, art, grym_dupliquer(exemple));
+    }
+    a->i = f;
+    if (!fin_phrase(a, 0)) {
+        for (size_t q = 0; q < nb; q++) { free(champs[q]); free(entites[q]); }
+        free(champs);
+        free(entites);
+        return NULL;
+    }
+    Noeud *n = noeud_creer(P_SITE, t->ligne, t->colonne, t->debut);
+    n->forme = montre ? 2 : 1;
+    n->fin = fin_jeton(&a->j[a->i - 1]);
+    SiteChamp *x = grym_allouer((a->nb_site_champs + 1) * sizeof *x);
+    if (a->nb_site_champs) memcpy(x, a->site_champs, a->nb_site_champs * sizeof *x);
+    free(a->site_champs);
+    a->site_champs = x;
+    SiteChamp *c = &a->site_champs[a->nb_site_champs++];
+    c->n = n;
+    c->champs = champs;
+    c->entites = entites;
+    c->nb = nb;
+    c->ligne = art->ligne;
+    c->colonne = art->colonne;
+    return n;
+}
+
+/* « le courriel du membre », « l'adresse de la personne » : l'article du champ et la préposition de l'entité, accordés.
+ * À libérer. */
+static char *dire_champ_site(Portee *p, const Classe *c, const char *champ) {
+    Genre g = GENRE_LIBRE;
+    classe_champ(p, c, champ, &g, NULL);
+    const char *art = voyelle_initiale(champ) ? "l'" : g == GENRE_FEMININ ? "la " : "le ";
+    const char *de = voyelle_initiale(c->nom) ? "de l'" : c->genre == GENRE_FEMININ ? "de la " : "du ";
+    return grym_formater("%s%s %s%s", art, champ, de, c->nom);
+}
+
+/* Les phrases « Le site (ne) montre (pas) le … du … », une fois tout lu : l'entité, le champ, une seule phrase par champ,
+ * la phrase « Le site montre l'écran … » ; jamais un mot de passe ni un secret montrés. 0 et un diagnostic sur un refus. */
+static int resoudre_site_champs(Analyse *a, Diagnostic *diag) {
+    for (size_t k = 0; k < a->nb_site_champs; k++) {
+        SiteChamp *sc = &a->site_champs[k];
+        const long q = decoupe_connue(a->portee, sc->champs, sc->entites, sc->nb);
+        char *m = NULL;
+        int ligne = sc->ligne, colonne = sc->colonne;
+        if (q < 0) {
+            /* l'entité de la dernière découpe (« ligne de commande », pas « suivi de la ligne de commande ») qui existe, sinon
+             * celle de la dernière découpe */
+            long e = -1;
+            for (size_t r = 0; r < sc->nb; r++) if (classe_de(a->portee, sc->entites[r])) e = (long)r;
+            if (e < 0) m = grym_formater("L'entité « %s » n'existe pas : le site ne peut rien en cacher ni en montrer.",
+                                         sc->entites[sc->nb - 1]);
+            else {
+                const Classe *c = classe_de(a->portee, sc->entites[e]);
+                const char *art = voyelle_initiale(c->nom) ? "L'" : c->genre == GENRE_FEMININ ? "La " : "Le ";
+                m = grym_formater("%s%s n'a pas de champ « %s ».", art, c->nom, sc->champs[e]);
+            }
+        } else {
+            const Classe *c = classe_de(a->portee, sc->entites[q]);
+            const char *champ = sc->champs[q];
+            const char *type = NULL;   /* le type du champ : déclaré par la classe, une aptitude ou un ancêtre */
+            const Classe *origine = NULL;
+            if (classe_champ(a->portee, c, champ, NULL, &origine) && origine)
+                for (size_t r = 0; r < origine->nb && !type; r++)
+                    if (strcmp(origine->champs[r], champ) == 0) type = origine->types ? origine->types[r] : NULL;
+            char *dit = dire_champ_site(a->portee, c, champ);
+            if (!c->conserve)
+                m = grym_formater("« %s » n'est pas une entité conservée : seul l'objet d'une entité paraît sur le site.", c->nom);
+            else if (sc->n->forme == 2 && type && (strcmp(type, "mot de passe") == 0 || strcmp(type, "secret") == 0)) {
+                dit[0] = (char)(dit[0] - 32);
+                m = grym_formater("%s est un %s : il n'est jamais publié, aucune phrase ne le montre.", dit, type);
+            }
+            for (size_t r = 0; r < k && !m; r++) {   /* une seule phrase par champ */
+                const SiteChamp *av = &a->site_champs[r];
+                if (av->n->texte && strcmp(av->n->texte, c->nom) == 0 && strcmp(av->n->texte2, champ) == 0) {
+                    dit[0] = (char)(dit[0] - 32);
+                    m = grym_formater("%s a déjà sa phrase (ligne %d) : une seule par champ.", dit, av->n->ligne);
+                    ligne = sc->n->ligne;
+                    colonne = sc->n->colonne;
+                }
+            }
+            if (!m && !a->site_vu) {
+                m = grym_formater("« Le site %s %s. » parle d'un site que rien ne déclare : écris aussi « Le site montre l'écran … ».",
+                                  sc->n->forme == 2 ? "montre" : "ne montre pas", dit);
+                ligne = sc->n->ligne;
+                colonne = sc->n->colonne;
+            }
+            if (!m) {
+                sc->n->texte = grym_dupliquer(c->nom);
+                sc->n->texte2 = grym_dupliquer(champ);
+                sc->n->texte3 = dit;
+                dit = NULL;
+            }
+            free(dit);
+        }
+        if (m) {
+            diag->message = m;
+            diag->ligne = ligne;
+            diag->colonne = colonne;
+            return 0;
+        }
+    }
+    return 1;
+}
+
+static void liberer_site_champs(Analyse *a) {
+    for (size_t k = 0; k < a->nb_site_champs; k++) {
+        for (size_t q = 0; q < a->site_champs[k].nb; q++) { free(a->site_champs[k].champs[q]); free(a->site_champs[k].entites[q]); }
+        free(a->site_champs[k].champs);
+        free(a->site_champs[k].entites);
+    }
+    free(a->site_champs);
+    a->site_champs = NULL;
+    a->nb_site_champs = 0;
+}
+
 /* « Fermer l'écran. » (§ 22.3) */
 static Noeud *fermer_ecran(Analyse *a, const Jeton *t) {
     if (!(voir(a, 1)->type == J_ELISION && est_mot(voir(a, 2), "écran")))
@@ -13145,7 +13346,8 @@ static Noeud *phrase(Analyse *a, int colonne) {
     if (est_mot(t, "le") && est_mot(voir(a, 1), "site")) {
         /* « Le site montre l'écran des œuvres. » (3.55) : aucun mot réservé, « site » ne compte que suivi de « montre » ; un
          * nom « site » (variable, entité, écran, action) garde son sens pour toute autre phrase, « Le site vaut … » comprise */
-        if (est_mot(voir(a, 2), "montre")) {
+        const int ne_pas = est_mot(voir(a, 2), "ne") && est_mot(voir(a, 3), "montre") && est_mot(voir(a, 4), "pas");   /* 3.57 */
+        if (est_mot(voir(a, 2), "montre") || ne_pas) {
             /* sauf si la phrase crée ou modifie une variable « site montre … » (« Le site montre vaut 3. », acceptée avant
              * la 3.55) : « vaut » ou « devient » avant le point, et la phrase garde son sens (art. 13) */
             int affectation = 0;
@@ -13154,7 +13356,16 @@ static Noeud *phrase(Analyse *a, int colonne) {
                 if (j->type == J_POINT || j->type == J_FIN || j->type == J_DEUX_POINTS) break;
                 if (est_mot(j, "vaut") || est_mot(j, "devient")) affectation = 1;
             }
-            if (!affectation) return site_montre(a, t);
+            if (!affectation && ne_pas) return site_champ(a, t, 0);
+            if (!affectation) {
+                /* 3.57 : « Le site montre le courriel du membre. », un champ ; « l'écran … » et « le document … » (refusé)
+                 * gardent leur sens de la 3.55, sauf un champ « document » d'une entité déjà déclarée */
+                const Jeton *x = voir(a, 3), *y = voir(a, 4);
+                const int elision = x->type == J_ELISION && x->valeur && strcmp(x->valeur, "l") == 0;
+                const int champ = (est_mot(x, "le") || est_mot(x, "la") || est_mot(x, "les") || (elision && !est_mot(y, "écran") && y->type != J_FIN && y->type != J_POINT))
+                                  && !(est_mot(x, "le") && est_mot(y, "document") && !site_champ_document(a, a->i + 3));
+                return champ ? site_champ(a, t, 1) : site_montre(a, t);
+            }
         }
         if (!a->formule && !a->niveau && a->portee->fichier_index == 0) {   /* aide à la saisie : la tournure, après « Le site » */
             a->i += 2;
@@ -14167,6 +14378,9 @@ static int analyser_interne(const char *source, size_t taille, Portee *portee, i
     }
     free(a.site_nom);
     a.site_nom = NULL;
+    /* 3.57 : « Le site ne montre pas le courriel du membre. » : l'entité et le champ, une fois tout lu */
+    if (racine && !a.echec && a.nb_site_champs && !resoudre_site_champs(&a, diag)) a.echec = 1;
+    liberer_site_champs(&a);
     if (racine && !a.echec && !interactif) verifier_contrats(&a);   /* § 13.7 bis ; pas dans la boucle interactive */
     if (racine && !a.echec && !interactif && copie.fichier_index == 0) {   /* un bouton sans événement (§ 22.2) */
         const char *ecran = NULL;

@@ -5,6 +5,7 @@
  *   grym lancer fichier.grymb           exécute un bytecode compilé
  *   grym servir fichier.grym            l'application dans le navigateur (docs/v2.md)
  *   grym veiller fichier.grym           le veilleur : les échéances jouées à leur heure (grammaire § 23.7)
+ *   grym publier fichier.grym           le site : un dossier de pages fixes (grammaire § 24.5)
  *   grym compiler fichier.grym          produit fichier.grymb
  *   grym desassembler fichier.grym(b)   affiche les instructions (docs/vm.md, § 12)
  */
@@ -19,6 +20,7 @@
 #include "compilateur.h"
 #include "imprimeur.h"
 #include "site.h"
+#include "publier.h"
 #include "vm.h"
 #include "serveur.h"
 #include "aiguilleur.h"
@@ -1157,6 +1159,75 @@ static int boucle(const char *base) {
     return EXIT_SUCCESS;
 }
 
+/* « essai.grym » → « essai<suffixe> », à côté : la base (« .grymd ») ou le dossier du site (« .site »). À libérer. */
+static char *a_cote(const char *chemin, const char *suffixe) {
+    const size_t l = strlen(chemin);
+    const size_t coupe = l > 6 && (strcmp(chemin + l - 6, ".grymc") == 0 || strcmp(chemin + l - 6, ".grymb") == 0) ? l - 6
+                       : l > 5 && strcmp(chemin + l - 5, ".grym") == 0 ? l - 5 : l;
+    return grym_formater("%.*s%s", (int)coupe, chemin, suffixe);
+}
+
+/* grym publier (3.57, grammaire § 24.5 à 24.8) : le site, un dossier de pages fixes. Tout ce qui empêche la publication se
+ * dit d'abord, avant d'écrire quoi que ce soit : l'écran du site absent, un écran atteint qui ne se publie pas (les messages
+ * de « grym verifier », ici des erreurs), un champ sensible sans sa phrase, deux adresses pareilles. La base s'ouvre en
+ * lecture seule ; le dossier doit être neuf ou vide. */
+static int publier(const char *chemin, const char *base, const char *dossier) {
+    const char *point = strrchr(chemin, '.');
+    if (point && strcmp(point, ".grymb") == 0) {
+        fprintf(stderr, "%s : erreur : un site se publie depuis la source (.grym ou .grymc), pas depuis le bytecode.\n", chemin);
+        return EXIT_FAILURE;
+    }
+    Programme p;
+    if (!analyser_fichier(chemin, &p)) return EXIT_FAILURE;
+    Diagnostic d;
+    Module *b = compiler(&p, &d);
+    if (!b) {
+        signaler(chemin, &d);
+        diagnostic_liberer(&d);
+        programme_liberer(&p);
+        return EXIT_FAILURE;
+    }
+    const int chiffree = b->base_chiffree;
+    module_detruire(b);
+    if (!site_ecran(&p)) {
+        fprintf(stderr, "%s : erreur : Ce programme ne dit pas quel écran ouvre le site. Écris par exemple : « Le site montre "
+                        "l'écran des œuvres. »\n", chemin);
+        programme_liberer(&p);
+        return EXIT_FAILURE;
+    }
+    size_t raisons = 0;
+    for (int sorte = 0; sorte < 3; sorte++) {
+        AvertissementSite *w = NULL;
+        const size_t n = sorte == 0 ? site_impubliable(&p, &w) : sorte == 1 ? site_champs_sans_phrase(&p, &w) : site_collisions(&p, &w);
+        for (size_t k = 0; k < n; k++)
+            fprintf(stderr, "%s:%d:%d : erreur : %s\n", w[k].fichier ? w[k].fichier : chemin, w[k].ligne, w[k].colonne, w[k].message);
+        site_liberer(w, n);
+        raisons += n;
+    }
+    if (raisons) {
+        fprintf(stderr, "« %s » ne se publie pas : %lu raison%s, rien n'est écrit.\n", chemin, (unsigned long)raisons,
+                raisons > 1 ? "s" : "");
+        programme_liberer(&p);
+        return EXIT_FAILURE;
+    }
+    char *base_vue = base ? grym_dupliquer(base) : a_cote(chemin, ".grymd");
+    char *dossier_vu = dossier ? grym_dupliquer(dossier) : a_cote(chemin, ".site");
+    char *mdp = NULL;
+    if (chiffree && getenv("GRYM_MOT_DE_PASSE_BASE")) mdp = grym_dupliquer(getenv("GRYM_MOT_DE_PASSE_BASE"));
+    else if (chiffree && terminal()) mdp = lire_masque("Mot de passe de la base : ");
+    char *erreur = NULL;
+    size_t pages = 0;
+    const int ok = publier_site(&p, chemin, base_vue, dossier_vu, mdp, &pages, &erreur);
+    if (ok) printf("« %s » est publié dans « %s » : %lu page%s.\n", chemin, dossier_vu, (unsigned long)pages, pages > 1 ? "s" : "");
+    else fprintf(stderr, "%s\n", erreur);
+    if (mdp) { memset(mdp, 0, strlen(mdp)); free(mdp); }
+    free(erreur);
+    free(base_vue);
+    free(dossier_vu);
+    programme_liberer(&p);
+    return ok ? EXIT_SUCCESS : EXIT_FAILURE;
+}
+
 static int veiller(const char *chemin, const char *base, const char *ecriture, const char *trousseau, int un_tour) {
     time_t t;
     char *erreur = NULL;
@@ -1310,6 +1381,16 @@ int main(int argc, char **argv) {
         }
         if (bon) return veiller(argv[2], base, ecriture, trousseau, un_tour);
     }
+    if (argc >= 3 && strcmp(argv[1], "publier") == 0) {   /* grym publier app.grym [--base f] [--dossier d] (§ 24.5) */
+        const char *base = NULL, *dossier = NULL;
+        int bon = 1;
+        for (int k = 3; k < argc && bon; k++) {
+            if (strcmp(argv[k], "--base") == 0 && k + 1 < argc) base = argv[++k];
+            else if (strcmp(argv[k], "--dossier") == 0 && k + 1 < argc) dossier = argv[++k];
+            else bon = 0;
+        }
+        if (bon) return publier(argv[2], base, dossier);
+    }
     if (argc >= 5 && strcmp(argv[1], "certificat") == 0)   /* grym certificat dossier cabinet nom… (docs/v2.md, § 12) */
         return certificat(argv[2], argv[3], (const char *const *)(argv + 4), (size_t)(argc - 4));
     if (argc == 3 && strcmp(argv[1], "compiler") == 0) return compiler_fichier(argv[2]);
@@ -1337,6 +1418,9 @@ int main(int argc, char **argv) {
             "    [--trousseau nom]                 le mot de passe de la base, pris dans le trousseau du système\n"
             "    [--un-tour]                       un seul tour, puis l'arrêt (un planificateur extérieur)\n"
             "    [--plist] [--systemd] [--tache]   le fichier qui démarre ce veilleur à l'ouverture de session\n"
+            "  grym publier fichier.grym           le site : un dossier de pages fixes, la base lue sans rien y écrire (§ 24.5)\n"
+            "    [--base f.grymd]                  la base (par défaut : fichier.grymd, à côté du programme)\n"
+            "    [--dossier d]                     le dossier, neuf ou vide (par défaut : fichier.site, à côté)\n"
             "  grym certificat dossier cabinet nom…  l'autorité du cabinet et le certificat du serveur (§ 12)\n"
             "  grym compiler fichier.grym          produit fichier.grymb\n"
             "  grym migration fichier.grym         ce que le prochain lancement fera à la base, sans rien changer\n"

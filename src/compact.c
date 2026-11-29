@@ -4025,6 +4025,27 @@ static void instruction(Reecriture *r, size_t d, size_t f) {
             mot(r, "écran", t);
             for (size_t k = d + 1; k < f; k++) copier(r, &r->e[k]);
             point(r, f);
+        } else if (!strcmp(c, "site_cache") || !strcmp(c, "site_publie")) {
+            /* 3.57 : _site_cache membre.courriel → Le site ne montre pas le courriel de membre. ; _site_publie : Le site
+             * montre … ; l'analyse accorde l'article et la préposition (« du membre ») dans la forme canonique */
+            const int cache = !strcmp(c, "site_cache");
+            size_t pt = d + 1;
+            while (pt < f && r->e[pt].type != J_POINT) pt++;
+            if (pt == d + 1 || pt >= f || pt + 1 >= f) {
+                echouer(r, t, grym_dupliquer(cache ? "Forme attendue : « _site_cache membre.courriel »."
+                                                   : "Forme attendue : « _site_publie membre.courriel »."));
+                return;
+            }
+            mot(r, "le", t);
+            mot(r, "site", t);
+            if (cache) mot(r, "ne", t);
+            mot(r, "montre", t);
+            if (cache) mot(r, "pas", t);
+            mot(r, "le", &r->e[d + 1]);
+            for (size_t k = pt + 1; k < f; k++) copier(r, &r->e[k]);
+            mot(r, "de", &r->e[pt]);
+            for (size_t k = d + 1; k < pt; k++) copier(r, &r->e[k]);
+            point(r, f);
         } else if (!strcmp(c, "base_chiffrée")) {   /* _base_chiffrée → La base est chiffrée. (2.37) */
             if (d + 1 != f) { echouer(r, t, grym_dupliquer("« _base_chiffrée » s'écrit seul.")); return; }
             mot(r, "la", t);

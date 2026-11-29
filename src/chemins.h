@@ -13,6 +13,9 @@ FILE *grym_fopen(const char *chemin, const char *mode);
 /* Supprime un fichier dont le chemin est en UTF-8, comme remove. */
 int grym_supprimer(const char *chemin);
 
+/* Supprime un dossier VIDE (chemin en UTF-8), comme rmdir ; 0 si fait (3.57 : le dossier provisoire d'une publication). */
+int grym_supprimer_dossier(const char *chemin);
+
 /* Renomme un fichier (chemins en UTF-8), comme rename ; 0 si fait. */
 int grym_renommer(const char *de, const char *vers);
 

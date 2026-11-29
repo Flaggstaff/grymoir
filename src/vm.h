@@ -95,6 +95,22 @@ void machine_mode_publication(Machine *m, int actif);
  * rien à changer. NULL (l'état de départ) : rien n'est appelé. */
 void machine_identifiants(Machine *m, void (*identifiants)(void *contexte, size_t element, const long *ids,
                                                            const char *const *entites, size_t n));
+/* La publication (3.57, grammaire § 24.5) : ce que le site fait des champs, « Le site ne montre pas le courriel du membre. »
+ * (montres[k] = 0) ou « Le site montre … » (1). Dès cet appel, en mode publication : un champ caché, un mot de passe ou un
+ * secret est omis des colonnes des listes (titre compris) et des fiches, sa clé ne nomme pas l'objet, et le lire refuse la
+ * page ; un courriel, un téléphone, un fichier, une image ou un son sans sa phrase refuse la page. Sans cet appel (patch 2,
+ * essais de la photographie) : rien de cela. */
+void machine_champs_du_site(Machine *m, const char *const *entites, const char *const *champs, const unsigned char *montres,
+                            size_t n);
+/* « aujourd'hui » fixé pour toute la publication (le jour, compté comme date_jours) ; 0 : l'horloge. */
+void machine_jour_fixe(Machine *m, long jour);
+/* La publication (3.57, § 24.6) : la page fixe de l'objet (entite, id), sa fiche, rendue par l'interface de publication
+ * (serveur_interface_publication) après qu'un module de compilateur_mode_publication("") a déclaré le programme et ouvert la
+ * base en lecture seule. publie dit si un objet lié a sa page (un bouton vers elle, sinon du texte) ; cibles reçoit, avant
+ * l'ouverture, l'objet de chaque élément (identifiant 0 : aucun). 1, ou 0 et *erreur (à libérer). */
+int machine_publier_fiche(Machine *m, const char *entite, long id, int (*publie)(void *contexte, const char *entite, long id),
+                          void (*cibles)(void *contexte, const long *ids, const char *const *entites, size_t n), void *contexte,
+                          Chaine *sortie, char **erreur);
 /* Les gestes d'un scénario restés sans écran (3.08) : leur nombre ; *texte (alloué) dit le premier. */
 size_t machine_gestes_restants(const Machine *m, char **texte);
 

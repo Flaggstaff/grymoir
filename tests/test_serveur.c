@@ -3082,7 +3082,8 @@ int main(void) {
     {
         static const char *const SANS_QUESTION[] = { "aptitudes.grym", "boucles.grym", "conserver.grym", "dates.grym",
             "entites.grym", "facture.grym", "fichiers.grym", "formules.grym", "methodes.grym", "objets.grym",
-            "partitions.grym", "rabais.grym", "registre.grym" };
+            "partitions.grym", "rabais.grym", "registre.grym",
+            "partotheque-site.grym" };   /* 3.57 : le site de la partothèque ; servi, il ne fait que déclarer */
         for (size_t k = 0; k < sizeof SANS_QUESTION / sizeof *SANS_QUESTION; k++) {
             memset(&sc, 0, sizeof sc);
             REQUETES(get("/"));
@@ -3123,7 +3124,7 @@ int main(void) {
         }
         if (d) closedir(d);
         total++;
-        if (n != 15) { echecs++; printf("ÉCHEC : %d exemples .grym dans exemples/, 15 attendus ici\n", n); }
+        if (n != 16) { echecs++; printf("ÉCHEC : %d exemples .grym dans exemples/, 16 attendus ici\n", n); }
     }
 #endif
 

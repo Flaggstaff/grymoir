@@ -2998,6 +2998,8 @@ Interface serveur_interface_publication(Serveur *s, const OptionsPage *o) {
     return i;
 }
 
+char *serveur_feuille(const Serveur *s) { return feuille_de_style(s); }
+
 char *serveur_page_publiee(Serveur *s) {
     char *p = s->page_publiee;
     s->page_publiee = NULL;

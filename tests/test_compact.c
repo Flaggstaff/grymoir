@@ -358,6 +358,29 @@ int main(void) {
     ERR("_site_montre\n", 1, 1, "Forme attendue : « _site_montre des_œuvres »");
     ERR("_site_montre des_œuvres\n", 1, 14, "L'écran « des œuvres » n'existe pas");
     ERR("_site_montre des_œuvres\n_site_montre des_œuvres\n_écran des_œuvres\n    _texte « a »\n_fin\n", 2, 1, "Le site montre déjà l'écran « des œuvres » (ligne 1)");
+    /* 3.57 : _site_cache membre.courriel → Le site ne montre pas le courriel du membre. ; _site_publie : Le site montre … */
+    {
+        const char *decl = "_classe _un membre _conservé\n    _un nom (texte) _unique\n    _un courriel (courriel)\n_fin\n"
+                           "_classe _une ligne_de_commande _conservé\n    _un numéro_de_suivi (texte)\n_fin\n"
+                           "_écran des_membres\n    _texte « a »\n_fin\n_site_montre des_membres\n";
+        const char *litt = "Un membre, conservé, a :\n    un nom (texte), unique,\n    un courriel (courriel).\n"
+                           "Une ligne de commande, conservée, a :\n    un numéro de suivi (texte).\n"
+                           "L'écran des membres montre :\n    le texte « a ».\nLe site montre l'écran des membres.\n";
+        char *c = grym_formater("%s_site_cache membre.courriel\n_site_publie membre.nom\n_site_cache ligne_de_commande.numéro_de_suivi\n", decl);
+        char *l = grym_formater("%sLe site ne montre pas le courriel du membre.\nLe site montre le nom du membre.\n"
+                                "Le site ne montre pas le numéro de suivi de la ligne de commande.\n", litt);
+        ALLER_RETOUR(c, l);
+        free(c);
+        free(l);
+        c = grym_formater("%s_site_cache membre.courriel\n_afficher 1\n", decl);
+        EXEC(c, "1\n");   /* rien ne s'exécute */
+        free(c);
+        c = grym_formater("%s_site_cache membre.fax\n", decl);
+        ERR(c, 12, 13, "Le membre n'a pas de champ « fax ».");
+        free(c);
+        ERR("_site_cache\n", 1, 1, "Forme attendue : « _site_cache membre.courriel »");
+        ERR("_site_publie membre\n", 1, 1, "Forme attendue : « _site_publie membre.courriel »");
+    }
     ALLER_RETOUR("_quand_arrive « à traiter »\n    _afficher (_fichier_arrivé).nom_de_fichier\n_fin\n",
                  "Quand un fichier arrive dans « à traiter » :\n    Afficher le nom de fichier du fichier arrivé.\n");
     ALLER_RETOUR("_quand_arrive « ~/Documents/entrée »\n    _le x << _fichier_arrivé\n    _afficher (_fichier_arrivé).taille\n_fin\n",

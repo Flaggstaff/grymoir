@@ -2513,8 +2513,17 @@ Module *compiler(const Programme *p, Diagnostic *diag) {
         }
     } else if (mode_publication) {
         /* un écran photographié (3.56) : les déclarations, puis son ouverture seule ; aucune phrase de premier niveau */
-        const Noeud *e = trouver_ecran(p->phrases, p->nb, mode_publication);
-        if (!e) {
+        const Noeud *e = *mode_publication ? trouver_ecran(p->phrases, p->nb, mode_publication) : NULL;
+        if (!*mode_publication) {   /* 3.57 : les déclarations seules, pour les fiches (machine_publier_fiche) */
+            for (size_t k = 0; k < p->nb; k++)
+                if (p->phrases[k]->type == P_BASE_CHIFFREE) m->base_chiffree = 1;
+            Noeud **garde = grym_allouer((p->nb ? p->nb : 1) * sizeof *garde);
+            size_t n = 0;
+            for (size_t k = 0; k < p->nb; k++)
+                if (declaration_de_publication(p->phrases[k]->type)) garde[n++] = p->phrases[k];
+            phrases(&c, garde, n);
+            free(garde);
+        } else if (!e) {
             c.echec = 1;
             diag->message = grym_formater("L'écran « %s » n'existe pas : il ne se publie pas.", mode_publication);
         } else if (strncmp(e->texte, "document ", 9) == 0) {

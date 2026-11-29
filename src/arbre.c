@@ -491,7 +491,15 @@ static void decrire_noeud(const Noeud *n, Chaine *c) {
         decrire(n->enfants[0], c);
         chaine_ajouter(c, ")");
         return;
-    case P_SITE:   /* (site [des œuvres]) (3.55) */
+    case P_SITE:   /* (site [des œuvres]) (3.55) ; (site-cache [membre] [courriel]), (site-publie [membre] [courriel]) (3.57) */
+        if (n->forme == 1 || n->forme == 2) {
+            chaine_ajouter(c, n->forme == 1 ? "(site-cache [" : "(site-publie [");
+            chaine_ajouter(c, n->texte ? n->texte : "");
+            chaine_ajouter(c, "] [");
+            chaine_ajouter(c, n->texte2 ? n->texte2 : "");
+            chaine_ajouter(c, "])");
+            return;
+        }
         chaine_ajouter(c, "(site [");
         chaine_ajouter(c, n->texte ? n->texte : "");
         chaine_ajouter(c, "])");

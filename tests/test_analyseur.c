@@ -288,6 +288,70 @@ static void essais_site(void) {
     VS("Le site montre ", "l'écran");
     VS("Le site montre l'", "écran");
     VS("Le total vaut 1.\nLe site ", "montre l'écran | vaut | devient");
+
+    /* 3.57 : ce que le site fait d'un champ, « Le site ne montre pas le courriel du membre. » (il le cache partout) et « Le
+     * site montre le courriel du membre. » (il le publie, en connaissance de cause) ; l'entité et le champ se cherchent une
+     * fois tout lu ; l'article s'accorde dans la forme canonique */
+    const char *gens =
+        "Une personne, conservée, a : un nom (texte), unique, un courriel (courriel), une adresse (texte).\n"
+        "Un membre, conservé, est une personne.\n"
+        "Un membre a : un téléphone (téléphone), une photo (image), facultative, un code (mot de passe).\n"
+        "Une œuvre, conservée, a : un titre (texte), une partition (fichier).\n"
+        "Une ligne de commande, conservée, a : un numéro de suivi (texte).\n"
+        "Un dossier, conservé, a : un document (fichier).\n"
+        "L'écran des membres montre :\n    la liste des membres conservés.\nLe site montre l'écran des membres.\n";
+    const char *arbre_gens =
+        "(entité [personne] [nom : texte unique] [courriel : courriel] [adresse : texte])\n"
+        "(entité [membre] (est [personne]) [téléphone : téléphone] [photo : image facultatif] [code : mot de passe])\n"
+        "(entité [œuvre] [titre : texte] [partition : fichier])\n"
+        "(entité [ligne de commande] [numéro de suivi : texte])\n"
+        "(entité [dossier] [document : fichier])\n"
+        "(écran [des membres] (conservés [membre]))\n(site [des membres])\n";
+    char *att;
+#define SITE_CHAMP(phrase, noeud) do { src = grym_formater("%s%s", gens, phrase); att = grym_formater("%s%s", arbre_gens, noeud); \
+    V(src, att); free(src); free(att); } while (0)
+    SITE_CHAMP("Le site ne montre pas le courriel du membre.\n", "(site-cache [membre] [courriel])");
+    SITE_CHAMP("Le site montre le téléphone du membre.\n", "(site-publie [membre] [téléphone])");
+    SITE_CHAMP("Le site ne montre pas l'adresse de la personne.\n", "(site-cache [personne] [adresse])");
+    SITE_CHAMP("Le site montre la partition de l'œuvre.\n", "(site-publie [œuvre] [partition])");
+    SITE_CHAMP("Le site ne montre pas le numéro de suivi de la ligne de commande.\n", "(site-cache [ligne de commande] [numéro de suivi])");
+    SITE_CHAMP("Le site montre le document du dossier.\n", "(site-publie [dossier] [document])");   /* un champ, pas un document */
+    SITE_CHAMP("Le site ne montre pas le code du membre.\n", "(site-cache [membre] [code])");      /* inutile, mais permis */
+    SITE_CHAMP("Le site ne montre pas la photo du membre.\nLe site montre le courriel de la personne.\n",
+               "(site-cache [membre] [photo])\n(site-publie [personne] [courriel])");
+#undef SITE_CHAMP
+    /* avant la déclaration de l'entité et l'écran du site : tout se cherche une fois lu */
+    V("Le site ne montre pas le courriel du membre.\nLe site montre l'écran des membres.\n"
+      "Un membre, conservé, a : un nom (texte), unique, un courriel (courriel).\nL'écran des membres montre :\n    le texte « a ».\n",
+      "(site-cache [membre] [courriel])\n(site [des membres])\n(entité [membre] [nom : texte unique] [courriel : courriel])\n"
+      "(écran [des membres] (texte « a »))");
+    /* les refus */
+    src = grym_formater("%sLe site ne montre pas le courriel du client.\n", gens);
+    VE(src, 10, 23, "L'entité « client » n'existe pas : le site ne peut rien en cacher ni en montrer.");
+    free(src);
+    src = grym_formater("%sLe site montre le fax du membre.\n", gens);
+    VE(src, 10, 16, "Le membre n'a pas de champ « fax ».");
+    free(src);
+    src = grym_formater("Un point a : un x.\n%sLe site ne montre pas le x du point.\n", gens);
+    VE(src, 11, 23, "« point » n'est pas une entité conservée : seul l'objet d'une entité paraît sur le site.");
+    free(src);
+    src = grym_formater("%sLe site ne montre pas le courriel du membre.\nLe site montre le courriel du membre.\n", gens);
+    VE(src, 11, 1, "Le courriel du membre a déjà sa phrase (ligne 10) : une seule par champ.");
+    free(src);
+    src = grym_formater("%sLe site ne montre pas le courriel du membre.\nLe site ne montre pas le courriel du membre.\n", gens);
+    VE(src, 11, 1, "Le courriel du membre a déjà sa phrase (ligne 10) : une seule par champ.");
+    free(src);
+    src = grym_formater("%sLe site montre le code du membre.\n", gens);
+    VE(src, 10, 16, "Le code du membre est un mot de passe : il n'est jamais publié, aucune phrase ne le montre.");
+    free(src);
+    VE("Un membre, conservé, a : un courriel (courriel).\nLe site ne montre pas le courriel du membre.\n", 2, 1,
+       "« Le site ne montre pas le courriel du membre. » parle d'un site que rien ne déclare : écris aussi « Le site montre l'écran … ».");
+    VE("Pour faire :\n    Le site ne montre pas le courriel du membre.\n", 2, 5,
+       "« Le site ne montre pas … » se déclare au premier niveau du programme.");
+    VE("Si 1 = 1 :\n    Le site montre le courriel du membre.\n", 2, 5, "« Le site montre … » se déclare au premier niveau du programme.");
+    VE("Le site ne montre pas.\n", 1, 22, "Écris « Le site ne montre pas le courriel du membre. »");
+    VE("Le site ne montre pas le courriel.\n", 1, 23, "Écris « Le site ne montre pas le courriel du membre. »");
+    VE("Le site ne montre pas l'écran des œuvres.\n", 1, 23, "Écris « Le site ne montre pas le courriel du membre. »");
 }
 
 static void essais_dossier_surveille(void) {
@@ -977,6 +1041,12 @@ int main(void) {
       "un solde (nombre), −3,5 au départ, un actif (vrai ou faux), faux au départ, une date (date), 01.01.2026 au départ.",
       "(entité [client] [pays : texte départ «Suisse»] [code : texte unique départ «x»] [solde : nombre départ (− 3.5)] "
       "[actif : vrai ou faux départ faux] [date : date départ (date 2026-01-01)])");
+    /* 29 novembre 2026, trouvé par les essais par mutation sous AddressSanitizer : une déclaration d'entité coupée après
+     * son dernier champ, sans point final, faisait lire un jeton après la fin du tableau (« au départ » était cherché à des
+     * rangs non bornés). Sans sanitizer, l'essai passe avant comme après : c'est sous ASan qu'il échouait. */
+    VE("Un client, conservé, a : un nom (texte), unique, un code (mot de passe), facultatif", 1, 84, "ou un point final");
+    VE("Un client, conservé, a : un nom (texte)", 1, 40, "ou un point final");
+    VE("Un client, conservé, a : un solde (nombre), −", 1, 45, "Champ attendu");
     VE("Un client, conservé, a : un âge (nombre entier), 2,5 au départ.", 1, 50,
        "Le champ « âge » attend un nombre entier, pas un nombre à virgule.");
     VE("Un client, conservé, a : un pays (texte), 3 au départ.", 1, 43, "Le champ « pays » attend un texte, pas un nombre.");

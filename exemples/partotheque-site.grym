@@ -1,0 +1,48 @@
+Remarque : le site de la Partothèque (grammaire, § 24) : les déclarations de « partotheque.grym », et deux écrans qui ne
+Remarque : font que lire. « grym publier partotheque-site.grym » en fait un dossier de pages fixes, sur la base que
+Remarque : « partotheque.grym » a remplie (« --base partotheque.grymd »). Rien d'autre ne s'exécute : ni « remplir », ni le menu.
+
+Un genre, conservé, a :
+    un nom (texte), unique.
+Un compositeur, conservé, a :
+    un nom (texte), unique,
+    une naissance (date), facultative.
+Une œuvre, conservée, a :
+    un catalogue (texte), unique,
+    un titre (texte),
+    un compositeur (compositeur),
+    une année (année), facultative,
+    des genres (genre).
+Un instrument, conservé, a :
+    un nom (texte), unique.
+Une partition, conservée, a :
+    une cote (texte), unique,
+    une œuvre (œuvre),
+    un éditeur (texte),
+    un arrangeur (compositeur), facultatif.
+Un pupitre, conservé, a :
+    une partition (partition), et disparaît avec elle,
+    un instrument (instrument),
+    un nombre de parties (nombre entier), 1 au départ.
+
+Le site montre l'écran des œuvres.
+Les écrans ont la couleur verte.
+
+L'écran des œuvres, « Partothèque », montre :
+    le texte « Œuvres du répertoire », en petites capitales,
+    la liste des œuvres conservées, par titre, avec le catalogue, le titre, le nom du compositeur et l'année,
+    le graphique des œuvres conservées, par compositeur,
+    un bouton « Compositeurs ».
+
+L'écran des compositeurs montre :
+    la liste des compositeurs conservés, par nom, avec le nom et la naissance,
+    un bouton « Retour aux œuvres ».
+
+Quand on choisit une œuvre dans l'écran des œuvres :
+    Ouvrir la fiche de l'œuvre.
+Quand on clique sur « Compositeurs » dans l'écran des œuvres :
+    Ouvrir l'écran des compositeurs.
+Quand on choisit un compositeur dans l'écran des compositeurs :
+    Ouvrir la fiche du compositeur.
+Quand on clique sur « Retour aux œuvres » dans l'écran des compositeurs :
+    Ouvrir l'écran des œuvres.

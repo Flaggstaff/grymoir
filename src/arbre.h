@@ -271,7 +271,9 @@ typedef enum {
                         temps[1] : le jour de la semaine (3 : 1 lundi … 7 dimanche), l'intervalle (5, 6) ou le jour du mois (7) ;
                         entier : cases locales ; enfants[0] : paramètres (N_BLOC vide), enfants[1] : corps */
     P_SITE           /* « Le site montre l'écran des œuvres. » (3.55, § 24) : texte : l'écran, tel que P_ECRAN le nomme (« des œuvres ») ;
-                        une déclaration du premier niveau, que rien n'exécute ni ne compile ; src/site.c lit ce qu'elle désigne */
+                        une déclaration du premier niveau, que rien n'exécute ni ne compile ; src/site.c lit ce qu'elle désigne.
+                        3.57, § 24.5 : forme 1 « Le site ne montre pas le courriel du membre. », forme 2 « Le site montre le
+                        courriel du membre. » : texte : l'entité, texte2 : le champ, texte3 : « le courriel du membre », accordé */
 } TypeNoeud;
 
 typedef enum { ART_AUCUN, ART_LE, ART_LA, ART_L, ART_IMPLICITE, ART_LES } Article;   /* ART_LES : un ensemble (§ 13.9) */

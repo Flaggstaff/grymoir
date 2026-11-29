@@ -16,6 +16,7 @@
 #include <dirent.h>
 #include <sys/stat.h>
 #include <sys/types.h>
+#include <unistd.h>
 #endif
 
 #ifdef _WIN32
@@ -66,6 +67,13 @@ static int creer_dossier(const char *d) {
     free(w);
     return r == 0 || errno == EEXIST ? 0 : -1;
 }
+
+int grym_supprimer_dossier(const char *chemin) {
+    wchar_t *w = large(chemin);
+    int r = w ? _wrmdir(w) : -1;
+    free(w);
+    return r;
+}
 #else
 FILE *grym_fopen(const char *chemin, const char *mode) { return fopen(chemin, mode); }
 
@@ -74,6 +82,8 @@ int grym_supprimer(const char *chemin) { return remove(chemin); }
 int grym_renommer(const char *de, const char *vers) { return rename(de, vers); }
 
 static int creer_dossier(const char *d) { return mkdir(d, 0755) == 0 || errno == EEXIST ? 0 : -1; }
+
+int grym_supprimer_dossier(const char *chemin) { return rmdir(chemin); }
 #endif
 
 int grym_creer_dossiers(const char *chemin) {
