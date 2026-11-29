@@ -593,3 +593,215 @@ Json *json_depuis_xml(const char *texte, size_t taille, char **erreur) {
     if (!j) *erreur = l.erreur ? l.erreur : grym_dupliquer("XML mal formé.");
     return j;
 }
+
+/* ---------- iCalendar (grammaire 3.62 ; RFC 5545, IETF, 2009, § 3.1 : lignes, pliage, paramètres ; § 3.3.11 : texte) ---------- */
+
+typedef struct {
+    const char *p, *fin;
+    int ligne;       /* la ligne du texte où commence la ligne logique en cours */
+    int suivante;    /* la ligne du texte après elle */
+    int profondeur;
+    char *erreur;
+} LectureCal;
+
+static void *cal_echec(LectureCal *l, const char *m) {
+    if (!l->erreur) l->erreur = grym_formater("Calendrier mal formé, ligne %d : %s", l->ligne, m);
+    return NULL;
+}
+
+static size_t cal_debut(const char *t, size_t n) {
+    size_t k = 0;
+    if (n >= 3 && (unsigned char)t[0] == 0xEF && (unsigned char)t[1] == 0xBB && (unsigned char)t[2] == 0xBF) k = 3;
+    while (k < n && xml_blanc(t[k])) k++;
+    return k;
+}
+
+int json_est_icalendar(const char *t, size_t n) {
+    const size_t k = cal_debut(t, n);
+    static const char debut[] = "BEGIN:";
+    if (n - k < 6) return 0;
+    for (size_t q = 0; q < 6; q++)
+        if ((t[k + q] & ~0x20) != (debut[q] & ~0x20) && t[k + q] != debut[q]) return 0;
+    return 1;
+}
+
+/* La ligne logique suivante, dépliée (une fin de ligne suivie d'une espace ou d'une tabulation disparaît), sans sa fin de
+ * ligne ; les lignes vides sont sautées. NULL à la fin du texte. À libérer. */
+static char *cal_ligne(LectureCal *l) {
+    for (;;) {
+        if (l->p >= l->fin) return NULL;
+        l->ligne = l->suivante;
+        Chaine c = {0};
+        chaine_ajouter(&c, "");
+        for (;;) {
+            const char *d = l->p;
+            while (l->p < l->fin && *l->p != '\n' && *l->p != '\r') l->p++;
+            char *morceau = grym_formater("%.*s", (int)(l->p - d), d);
+            chaine_ajouter(&c, morceau);
+            free(morceau);
+            if (l->p < l->fin && *l->p == '\r') l->p++;
+            if (l->p < l->fin && *l->p == '\n') l->p++;
+            l->suivante++;
+            if (l->p < l->fin && (*l->p == ' ' || *l->p == '\t')) { l->p++; continue; }   /* une ligne pliée */
+            break;
+        }
+        char *r = chaine_rendre(&c);
+        const char *q = r;
+        while (*q == ' ' || *q == '\t') q++;
+        if (*q) return r;
+        free(r);
+    }
+}
+
+static int cal_nom_car(char c) {
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.';
+}
+
+/* Le nom d'une propriété ou d'un paramètre, en majuscules (ils ne distinguent pas la casse) ; NULL s'il est vide. */
+static char *cal_nom(const char **p) {
+    const char *d = *p;
+    while (cal_nom_car(**p)) (*p)++;
+    if (*p == d) return NULL;
+    char *n = grym_formater("%.*s", (int)(*p - d), d);
+    for (char *q = n; *q; q++) if (*q >= 'a' && *q <= 'z') *q = (char)(*q - 32);
+    return n;
+}
+
+/* La valeur d'une propriété : « \\ », « \; », « \, » rendent le caractère, « \n » et « \N » un retour à la ligne. */
+static char *cal_valeur(const char *v) {
+    Chaine c = {0};
+    chaine_ajouter(&c, "");
+    for (; *v; v++) {
+        char u[2] = { *v, 0 };
+        if (*v == '\\' && v[1]) {
+            v++;
+            u[0] = *v == 'n' || *v == 'N' ? '\n' : *v;
+        }
+        chaine_ajouter(&c, u);
+    }
+    return chaine_rendre(&c);
+}
+
+/* Un composant, sa ligne « BEGIN:NOM » déjà lue (nom, en majuscules) ; source : le début de cette ligne dans le texte. */
+static Json *cal_composant(LectureCal *l, const char *nom, const char *source) {
+    if (++l->profondeur > PROFONDEUR_MAX) return cal_echec(l, "imbrication trop profonde.");
+    Json *o = nouveau(JSON_OBJET);
+    size_t cap = 0;
+    for (;;) {
+        const char *debut_ligne = l->p;
+        char *ligne = cal_ligne(l);
+        if (!ligne) {
+            char *m = grym_formater("« %s » n'est pas fermé.", nom);
+            l->ligne = l->suivante - 1;
+            cal_echec(l, m);
+            free(m);
+            json_liberer(o);
+            return NULL;
+        }
+        const char *p = ligne;
+        while (*p == ' ' || *p == '\t') p++;
+        char *prop = cal_nom(&p);
+        char *tz = NULL;
+        Json *ok = o;
+        /* les paramètres : « ;NOM=valeur », la valeur entre guillemets pouvant porter « : », « ; » et « , » */
+        while (prop && ok && *p == ';') {
+            p++;
+            char *pn = cal_nom(&p);
+            if (!pn || *p != '=') { free(pn); ok = cal_echec(l, "un paramètre s'écrit « ;NOM=valeur »."); break; }
+            p++;
+            const char *d, *f;
+            if (*p == '"') {
+                d = ++p;
+                while (*p && *p != '"') p++;
+                if (!*p) { free(pn); ok = cal_echec(l, "un guillemet de paramètre n'est pas fermé."); break; }
+                f = p++;
+            } else {
+                d = p;
+                while (*p && *p != ';' && *p != ':') p++;
+                f = p;
+            }
+            while (*p && *p != ';' && *p != ':') p++;   /* une liste de valeurs : la première suffit */
+            char *pv = grym_formater("%.*s", (int)(f - d), d);
+            if (strcmp(pn, "TZID") == 0 && !tz) tz = grym_dupliquer(pv);
+            char *cle = grym_formater("%s@%s", prop, pn);
+            free(pn);
+            if (json_champ(o, cle)) { free(cle); free(pv); }   /* d'une propriété répétée, les paramètres de la première */
+            else { Json *v = nouveau(JSON_TEXTE); v->texte = pv; xml_ranger(o, cle, v, &cap); }
+        }
+        if (ok && (!prop || *p != ':')) ok = cal_echec(l, "« : » attendu après le nom de la propriété.");
+        if (!ok) { free(prop); free(tz); free(ligne); json_liberer(o); return NULL; }
+        p++;
+        if (strcmp(prop, "BEGIN") == 0 || strcmp(prop, "END") == 0) {
+            const char *q = p;
+            char *n2 = cal_nom(&q);
+            const int fin = prop[0] == 'E';
+            free(prop);
+            free(tz);
+            if (!n2 || *q) {
+                free(n2); free(ligne); json_liberer(o);
+                return cal_echec(l, fin ? "« END: » attend le nom d'un composant." : "« BEGIN: » attend le nom d'un composant.");
+            }
+            if (fin) {
+                const int pareil = strcmp(n2, nom) == 0;
+                if (!pareil) {
+                    char *m = grym_formater("« END:%s » ne ferme pas « %s ».", n2, nom);
+                    cal_echec(l, m);
+                    free(m);
+                }
+                free(n2);
+                free(ligne);
+                if (!pareil) { json_liberer(o); return NULL; }
+                break;
+            }
+            free(ligne);
+            Json *enfant = cal_composant(l, n2, debut_ligne);
+            if (!enfant) { free(n2); json_liberer(o); return NULL; }
+            xml_ranger(o, n2, enfant, &cap);
+            continue;
+        }
+        Json *v = nouveau(JSON_TEXTE);
+        char *valeur = cal_valeur(p);
+        if (tz) {   /* la valeur garde son fuseau : « TZID=Europe/Zurich:20261128T130000 » */
+            v->texte = grym_formater("TZID=%s:%s", tz, valeur);
+            free(valeur);
+            free(tz);
+        } else v->texte = valeur;
+        xml_ranger(o, prop, v, &cap);
+        free(ligne);
+    }
+    l->profondeur--;
+    const char *f = l->p;
+    while (f > source && (f[-1] == '\n' || f[-1] == '\r')) f--;
+    o->texte = grym_formater("%.*s", (int)(f - source), source);
+    return o;
+}
+
+Json *json_depuis_icalendar(const char *texte, size_t taille, char **erreur) {
+    const size_t k = cal_debut(texte, taille);
+    LectureCal l = { texte + k, texte + taille, 1, 1, 0, NULL };
+    for (const char *q = texte; q < texte + k; q++) l.suivante += *q == '\n';
+    const char *source = l.p;
+    Json *j = NULL;
+    char *ligne = cal_ligne(&l);
+    if (ligne) {
+        const char *p = ligne;
+        char *prop = cal_nom(&p);
+        char *nom = NULL;
+        if (prop && strcmp(prop, "BEGIN") == 0 && *p == ':') { p++; nom = cal_nom(&p); }
+        if (nom && !*p) j = cal_composant(&l, nom, source);
+        else cal_echec(&l, "« BEGIN: » attend le nom d'un composant.");
+        free(nom);
+        free(prop);
+        free(ligne);
+    } else cal_echec(&l, "aucun composant.");
+    if (j) {
+        char *reste = cal_ligne(&l);
+        if (reste) {
+            free(reste);
+            json_liberer(j);
+            j = cal_echec(&l, "du contenu après la fin du calendrier.");
+        }
+    }
+    if (!j) *erreur = l.erreur ? l.erreur : grym_dupliquer("Calendrier mal formé.");
+    return j;
+}

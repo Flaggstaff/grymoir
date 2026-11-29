@@ -316,6 +316,10 @@ int main(void) {
     ALLER_RETOUR("_le x << _fichier « a.wav »\n_le n << 2\n_les a << _voix x\n_les b << _n_voix(n + 1) x\n"
                  "_pour_chaque p _parmi _voix x\n    _afficher _champ « voix » p\n_fin\n", NULL);   /* 3.40 */
     ALLER_RETOUR("_le x << _fichier « a.wav »\n_le y << x _en_MP3\n", NULL);   /* 3.43 */
+    /* 3.62 : un adjectif après une conversion (« … en nombre est absent ») : la forme compacte que grym traduire écrit ne
+       se relisait pas (« absent » inattendu) ; trouvé par le balayage, sur un essai du calendrier */
+    EXEC("_afficher « 3 » _en_nombre _absent ; « 3 » _en_nombre _positif ; « 20261224 » _en_heure_locale _absent\n", "faux vrai vrai\n");
+    ALLER_RETOUR("_afficher « 3 » _en_nombre _absent\n_si « 3 » _en_nombre_entier _positif _alors\n    _afficher 1\n_fin\n", NULL);
     ALLER_RETOUR("_amorcer « Bulle » _toute_langue _parmi_langues « fr, tr »\n", NULL);   /* 3.42 */
     ALLER_RETOUR("_le x << _fichier « a.wav »\n_écouter x\n_écouter x _dès 1 + 0,5 _jusqu 3\n_arrêter_écoute\n", NULL);   /* 3.41 */
     ALLER_RETOUR("_les arguments << _liste « -n » ; « a »\n_afficher _commande(« echo » ; arguments)\n_le x << _commande(« date »)\n", NULL);

@@ -268,6 +268,7 @@ praxis.exemple.ch {
 ## 6. Les étapes
 
 1. **Lire un calendrier, écrire un calendrier.** `icalendar_lire` dans `json.c`, la forme de base dans `en date locale`, `Le calendrier de x, « … », montre :`. Essais d'abord : `PROG` de `test_machine` pour la lecture (lignes pliées, échappements, deux `VEVENT`, `TZID` local accepté, autre `TZID` refusé) et l'écriture (UID stable, pliage à 75 octets, CRLF) ; un fichier `.ics` témoin dans `tests/`. Ne fait pas : publier.
+   *Lire : livré en 3.62 (29 novembre 2026), avec ces écarts :* une propriété à `TZID` garde `TZID=fuseau:` devant sa valeur (sinon `en date locale` ne verrait pas le fuseau) ; un jour entier (`20261224`) se lit, sans heure ; sous Windows le fuseau de l'ordinateur ne se connaît pas par son nom, une valeur à `TZID` y est refusée ; pas de fichier témoin, les calendriers sont écrits dans `test_machine`. Écrire un calendrier : pas fait. Détail : grammaire § 25.1.
 2. **Le HMAC exposé et `src/http.c`.** `hmac_sha256` et ses vecteurs ; `lire_requete`, `lire_envoi`, `frein` déplacés sans changer de comportement. Essais : `test_serveur` et `tests/sessions-reseau` passent tels quels ; un essai nouveau pour `Transfer-Encoding` et `Content-Length` en double. Ne fait pas : la porte.
 3. **La porte dans le langage, sans réseau.** Analyse, refus du § 3.5, compilation, `I_REPONDRE`, `I_RECU`, `machine_recevoir`, `grym_recus`. Essais : `PROG` avec un `Transport` de requêtes écrites (garde fausse, rejouée, horodatage hors fenêtre, champ trop long, porte ouverte qui répond une constante, échec qui n'écrit rien et rend 500) ; formes canonique et compacte dans `test_imprimeur` et `test_compact`. Ne fait pas : écouter.
 4. **La porte sur 127.0.0.1.** `porte_ouvrir`, `grym portes`, `grym servir --portes`, la file, le délai, le frein par `X-Forwarded-For`. Essai `tests/portes` en sh et Python, comme `tests/sessions-concurrentes` : signature Calendly fabriquée, rejeu, 429, 503, 413. Ne fait pas : le frontal, la relève.
@@ -288,6 +289,8 @@ Recommandation : **a**. Une réponse calculée sur une porte sans secret est un 
 - b) Au moins une fois : la ligne ne s'écrit qu'à la fin ; la redemande refait tout, SMS compris.
 - c) Interdire l'envoi dans une porte.
 Recommandation : **a**, la règle même de l'envoi : un effet hors de la base ne se refait pas en silence.
+
+**Tranché le 29 novembre 2026 : Q3 = a (aucun port, aucune porte web). Q1 = a et Q2 = a, répondues aussi, restent sans objet tant qu'il n'y a pas de porte.** Les § 3.1, 3.4, 4 et 5 sur les portes, et les étapes 2, 3, 4 et 6, ne se font pas ; il reste le calendrier (étape 1) et la relève de courriel (étape 5).
 
 **Q3. Jusqu'où la charte ouvre-t-elle l'entrée ?**
 - a) Courriel et calendrier lu seulement : aucun port ouvert, jamais. Les portes web restent hors périmètre.

@@ -65,4 +65,9 @@ void grym_liberer_dossier(EntreeDossier *liste, size_t n);
  * moins) : 1 et *e ; 0 s'il n'existe pas. */
 int grym_etat_fichier(const char *chemin, EntreeDossier *e);
 
+/* Le nom du fuseau horaire de l'ordinateur, à la manière d'IANA (« Europe/Zurich ») : la variable TZ si elle en porte un,
+ * sinon le lien /etc/localtime (macOS, Linux). NULL quand il ne se connaît pas ainsi (Windows, un TZ en règle POSIX, un
+ * /etc/localtime qui est une copie). À libérer. (3.62 : lire un calendrier.) */
+char *grym_fuseau_local(void);
+
 #endif

@@ -40,4 +40,11 @@ void json_ecrire(Chaine *c, const Json *j);
 int json_est_xml(const char *texte, size_t taille);
 Json *json_depuis_xml(const char *texte, size_t taille, char **erreur);
 
+/* iCalendar lu comme JSON (grammaire 3.62, RFC 5545) : le premier composant (« BEGIN:VCALENDAR », ou un composant seul)
+ * devient le document ; un composant, un objet qui garde sa source dans texte ; une propriété, un texte sous son nom en
+ * majuscules ; un paramètre, la clé « PROPRIÉTÉ@PARAMÈTRE » ; ce qui se répète, un tableau. Une propriété qui porte un
+ * fuseau garde « TZID=fuseau: » devant sa valeur, pour que sa lecture en date ou en heure locale le voie. */
+int json_est_icalendar(const char *texte, size_t taille);
+Json *json_depuis_icalendar(const char *texte, size_t taille, char **erreur);
+
 #endif

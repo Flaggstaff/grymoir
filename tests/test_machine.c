@@ -3838,6 +3838,37 @@ int main(void) {
          "~Ce n'est pas un XML lisible : « b » ne s'y lit pas. XML mal formé, ligne 1 : la balise fermante ne répond pas à l'élément ouvert.");
     PROG("La r vaut « <a><b>1</b></a> ».\nPour chaque x du champ « c » de la r :\n    Afficher x.", "~Aucun élément « c » dans ce XML.");
     PROG("Afficher le champ « a » de 3.", "~« le champ « … » de » lit un texte (la réponse d'un envoi) ou un fichier.");
+    /* 3.62 : un calendrier iCalendar lu par « le champ » (RFC 5545) : VCALENDAR pour racine, un composant répété en liste, un
+       seul aussi, une propriété en champ (son nom en majuscules), un paramètre en « PROPRIÉTÉ@PARAMÈTRE », les lignes pliées
+       dépliées, les échappements du texte ; une propriété à fuseau garde « TZID=… : » devant sa valeur */
+    PROG("Le c vaut le texte suivant :\n    BEGIN:VCALENDAR\n    VERSION:2.0\n    BEGIN:VEVENT\n    UID:a1@x\n"
+         "    SUMMARY:Séance\\, salle 2\\; étage\\\\ bas\n      et fin\n    DESCRIPTION:un\\ndeux\n"
+         "    DTSTART;TZID=Europe/Zurich:20261128T130000\n    ATTENDEE;CN=\"Dupont; Jean: chef\":mailto:j@x.ch\n"
+         "    ATTENDEE:mailto:k@x.ch\n    BEGIN:VALARM\n    TRIGGER:-PT15M\n    END:VALARM\n    END:VEVENT\n"
+         "    BEGIN:VEVENT\n    UID:a2@x\n    summary:Deux\n    DTSTART:20261129T090000Z\n    END:VEVENT\n    END:VCALENDAR\n"
+         "Afficher le champ « VERSION » du c.\nAfficher le nombre d'éléments du champ « VEVENT » du c.\n"
+         "Pour chaque e du champ « VEVENT » du c :\n    Afficher le champ « UID » de e puis le champ « SUMMARY » de e.\n"
+         "Afficher le champ « VEVENT.0.DESCRIPTION » du c.\n"
+         "Afficher le champ « VEVENT.0.ATTENDEE@CN » du c.\nAfficher le nombre d'éléments du champ « VEVENT.0.ATTENDEE » du c.\n"
+         "Afficher le champ « VEVENT.0.ATTENDEE.1 » du c.\nAfficher le champ « VEVENT.0.VALARM.TRIGGER » du c.\n"
+         "Afficher le champ « VEVENT.0.DTSTART » du c puis le champ « VEVENT.0.DTSTART@TZID » du c.\n"
+         "Afficher le champ « VEVENT.1.DTSTART » du c puis le champ « VEVENT.2.UID » du c est absent.",
+         "2.0\n2\na1@x Séance, salle 2; étage\\ bas et fin\na2@x Deux\nun\ndeux\nDupont; Jean: chef\n2\nmailto:k@x.ch\n-PT15M\n"
+         "TZID=Europe/Zurich:20261128T130000 Europe/Zurich\n20261129T090000Z vrai");
+    /* un composant seul se lit aussi : c'est ce qu'une liste rend, le composant tel qu'écrit */
+    PROG("Le c vaut le texte suivant :\n    BEGIN:VEVENT\n    UID:seul\n    END:VEVENT\nAfficher le champ « UID » du c.", "seul");
+    PROG("Le c vaut le texte suivant :\n    BEGIN:VCALENDAR\n    BEGIN:VEVENT\n    UID:seul\n    END:VEVENT\n    END:VCALENDAR\n"
+         "Pour chaque e du champ « VEVENT » du c :\n    Afficher e.", "BEGIN:VEVENT\nUID:seul\nEND:VEVENT");
+    PROG("Le c vaut le texte suivant :\n    BEGIN:VEVENT\n    UID:seul\n    END:VEVENT\n"
+         "Pour chaque t du champ « VTODO » du c :\n    Afficher t.", "~Aucun élément « VTODO » dans ce calendrier.");
+    PROG("Le c vaut le texte suivant :\n    BEGIN:VCALENDAR\n    BEGIN:VEVENT\n    END:VCALENDAR\nAfficher le champ « X » du c.",
+         "~Ce n'est pas un calendrier lisible : « X » ne s'y lit pas. Calendrier mal formé, ligne 3 : « END:VCALENDAR » ne ferme pas « VEVENT ».");
+    PROG("Le c vaut le texte suivant :\n    BEGIN:VCALENDAR\n    VERSION:2.0\nAfficher le champ « X » du c.",
+         "~Calendrier mal formé, ligne 2 : « VCALENDAR » n'est pas fermé.");
+    PROG("Le c vaut le texte suivant :\n    BEGIN:VCALENDAR\n    sans deux points\n    END:VCALENDAR\nAfficher le champ « X » du c.",
+         "~Calendrier mal formé, ligne 2 : « : » attendu après le nom de la propriété.");
+    PROG("Le c vaut le texte suivant :\n    BEGIN:VCALENDAR\n    END:VCALENDAR\n    VERSION:2.0\nAfficher le champ « X » du c.",
+         "~Calendrier mal formé, ligne 3 : du contenu après la fin du calendrier.");
 #ifndef _WIN32
     /* L'heure suisse, quel que soit l'ordinateur, par TZ. Pas sous Windows : son C (UCRT) n'a ni setenv ni la base
        des fuseaux (« Europe/Zurich »), et sa forme « CET-1CEST » suit les dates d'été américaines ; l'exécution
@@ -3851,6 +3882,20 @@ int main(void) {
     PROG("Afficher « 2026-10-28T13:30:00Z » en date locale puis « 2026-10-28T13:30:00Z » en heure locale.", "28.10.2026 14:30");
     PROG("Afficher « 2026-07-01T13:30:00.000000Z » en heure locale puis « 2026-10-28T23:30:00Z » en date locale.", "15:30 29.10.2026");
     PROG("Afficher 28.10.2026 en format universel puis 01.07.2026 en format universel.", "2026-10-27T23:00:00Z 2026-06-30T22:00:00Z");
+    /* 3.62 : les moments d'un calendrier (RFC 5545, § 3.3.5) : la forme de base en UTC ; sans fuseau, l'heure de
+       l'ordinateur ; avec le fuseau de l'ordinateur ; un autre fuseau refusé ; un jour entier n'a pas d'heure */
+    PROG("Afficher « 20261028T133000Z » en date locale puis « 20261028T133000Z » en heure locale.", "28.10.2026 14:30");
+    PROG("Afficher « 20261028T233000Z » en date locale puis « 20260701T133000 » en heure locale.", "29.10.2026 13:30");
+    PROG("Afficher « TZID=Europe/Zurich:20261128T130000 » en date locale puis « TZID=Europe/Zurich:20261128T130000 » en heure locale.",
+         "28.11.2026 13:00");
+    PROG("Afficher « TZID=America/New_York:20261128T130000 » en heure locale.",
+         "~Le fuseau « America/New_York » n'est pas celui de l'ordinateur (« Europe/Zurich ») : GrymoiR ne le convertit pas encore.");
+    PROG("Afficher « 20261128 » en date locale puis « 20261128 » en heure locale est absent.", "28.11.2026 vrai");
+    PROG("Afficher « 20261340T000000Z » en date locale.", "~n'est pas un moment avec son fuseau");
+    PROG("Le c vaut le texte suivant :\n    BEGIN:VCALENDAR\n    BEGIN:VEVENT\n    DTSTART;TZID=Europe/Zurich:20260701T130000\n    END:VEVENT\n"
+         "    BEGIN:VEVENT\n    DTSTART:20260701T130000Z\n    END:VEVENT\n    END:VCALENDAR\n"
+         "Pour chaque e du champ « VEVENT » du c :\n    Afficher le champ « DTSTART » de e en date locale puis le champ « DTSTART » de e en heure locale.",
+         "01.07.2026 13:00\n01.07.2026 15:00");
 #endif
     PROG("Afficher « hier » en heure locale.", "~n'est pas un moment avec son fuseau");
     /* 2.58 : une action pour plusieurs écrans ; une zone qui manque à l'un */

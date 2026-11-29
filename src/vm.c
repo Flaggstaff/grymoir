@@ -2197,6 +2197,56 @@ static const Json *json_suivre(const Json *j, const char *chemin, int xml) {
     return r;
 }
 
+/* Un moment écrit comme dans un calendrier (3.62 ; RFC 5545, § 3.3.4 et 3.3.5), en date et en minutes du jour dans le
+ * fuseau de l'ordinateur : « 20261128T130000Z » (UTC, converti), « 20261128T130000 » (sans fuseau : l'heure de
+ * l'ordinateur, telle quelle), « TZID=Europe/Zurich:20261128T130000 » (seulement si ce fuseau est celui de l'ordinateur),
+ * « 20261128 » (un jour entier). Rend 0 si le texte n'a pas cette forme (l'appelant essaie la forme ISO 8601) ; 1 un
+ * moment ; 2 un jour entier ; avec *refus (à libérer) quand la forme y est mais ne se convertit pas. */
+static int moment_de_calendrier(const char *p, long *jours, long *minutes, char **refus) {
+    char *fuseau = NULL;
+    if (strncmp(p, "TZID=", 5) == 0) {
+        const char *deux = strchr(p + 5, ':');
+        if (!deux) return 0;
+        fuseau = grym_formater("%.*s", (int)(deux - p - 5), p + 5);
+        p = deux + 1;
+    }
+    size_t n = 0;
+    while (p[n] >= '0' && p[n] <= '9') n++;
+    int an, mo, jo, h = 0, mi = 0, s = 0;
+    if (n != 8 || sscanf(p, "%4d%2d%2d", &an, &mo, &jo) != 3) { free(fuseau); return 0; }
+    int sorte = 2, utc = 0;
+    if (p[8] == 'T') {
+        size_t k = 9;
+        while (p[k] >= '0' && p[k] <= '9') k++;
+        if (k != 15 || sscanf(p + 9, "%2d%2d%2d", &h, &mi, &s) != 3) { free(fuseau); return 0; }
+        utc = p[15] == 'Z' || p[15] == 'z';
+        if (p[15 + utc]) { free(fuseau); return 0; }
+        sorte = 1;
+    } else if (p[8]) { free(fuseau); return 0; }
+    if (mo < 1 || mo > 12 || jo < 1 || jo > 31 || h > 23 || mi > 59 || s > 60) { free(fuseau); return 0; }
+    if (fuseau && !utc) {
+        char *local = grym_fuseau_local();
+        if (!local) *refus = grym_formater("Le fuseau « %s » ne se compare pas à celui de l'ordinateur sur ce système : GrymoiR ne "
+                                           "le convertit pas encore.", fuseau);
+        else if (strcmp(local, fuseau) != 0)
+            *refus = grym_formater("Le fuseau « %s » n'est pas celui de l'ordinateur (« %s ») : GrymoiR ne le convertit pas encore.",
+                                   fuseau, local);
+        free(local);
+    }
+    free(fuseau);
+    if (*refus) return sorte;
+    if (utc) {
+        const time_t tt = (time_t)((long long)(date_jours(an, mo, jo) - date_jours(1970, 1, 1)) * 86400LL + h * 3600LL + mi * 60LL + s);
+        const struct tm l = *localtime(&tt);
+        *jours = date_jours(l.tm_year + 1900, l.tm_mon + 1, l.tm_mday);
+        *minutes = l.tm_hour * 60L + l.tm_min;
+    } else {
+        *jours = date_jours(an, mo, jo);
+        *minutes = h * 60L + mi;
+    }
+    return sorte;
+}
+
 /* Le document que lisent « le champ » et ses listes : la réponse d'un envoi (un texte) ou un fichier ; du JSON, ou du XML
  * dès son premier caractère « < » (2.84). NULL et *probleme sinon. */
 static Json *document_lu(const Valeur *r, const char *chemin, int *xml, char **probleme) {
@@ -2215,6 +2265,12 @@ static Json *document_lu(const Valeur *r, const char *chemin, int *xml, char **p
     }
     char *illisible = NULL;
     Json *j;
+    if (json_est_icalendar(t, n)) {   /* 3.62 : un calendrier se lit comme un XML (*xml vaut 2) */
+        *xml = 2;
+        j = json_depuis_icalendar(t, n, &illisible);
+        if (!j) { *probleme = grym_formater("Ce n'est pas un calendrier lisible : « %s » ne s'y lit pas. %s", chemin, illisible); free(illisible); }
+        return j;
+    }
     *xml = json_est_xml(t, n);
     if (*xml) {
         j = json_depuis_xml(t, n, &illisible);
@@ -7583,7 +7639,8 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
             const Json *x = *chemin ? json_suivre(j, chemin, xml) : j;
             if (!x || (x->type != JSON_TABLEAU && !xml)) {
                 json_liberer(j);
-                ok = echouer(diag, b, debut, grym_formater(xml ? "Aucun élément « %s » dans ce XML." : "Le champ « %s » n'est pas une liste.", chemin));
+                ok = echouer(diag, b, debut, grym_formater(xml == 2 ? "Aucun élément « %s » dans ce calendrier." : xml ? "Aucun élément « %s » dans ce XML."
+                                                              : "Le champ « %s » n'est pas une liste.", chemin));
                 break;
             }
             Valeur e = liste_vide();
@@ -8157,6 +8214,19 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
                 int an, mo, jo, h, mi, s = 0, oh = 0, om = 0, signe = 0;
                 char z = 0;
                 const char *p = vt.type == V_TEXTE ? vt.texte : "";
+                {   /* 3.62 : les moments d'un calendrier (moment_de_calendrier) */
+                    long jours = 0, minutes = 0;
+                    char *refus = NULL;
+                    const int sorte = moment_de_calendrier(p, &jours, &minutes, &refus);
+                    if (sorte) {
+                        valeur_liberer(&vt);
+                        if (refus) { ok = echouer(diag, b, debut, refus); break; }
+                        if (op == 11) empiler(&pile, valeur_date(jours));
+                        else if (sorte == 2) empiler(&pile, vi_absent(NULL));   /* un jour entier n'a pas d'heure */
+                        else empiler(&pile, valeur_heure(minutes));
+                        break;
+                    }
+                }
                 int lus = sscanf(p, "%4d-%2d-%2dT%2d:%2d", &an, &mo, &jo, &h, &mi);
                 const char *q = lus == 5 ? strchr(p, 'T') + 6 : NULL;
                 if (q && *q == ':') { s = atoi(q + 1); q += 3; while (*q == '.' || (*q >= '0' && *q <= '9')) q++; }

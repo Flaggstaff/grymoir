@@ -436,3 +436,25 @@ int grym_supprimer_arbre(const char *dossier, const char *en_dernier) {
     return r;
 }
 #endif
+
+char *grym_fuseau_local(void) {
+#ifdef _WIN32
+    return NULL;   /* Windows nomme ses fuseaux autrement (« W. Europe Standard Time ») : pas de table de correspondance */
+#else
+    const char *tz = getenv("TZ");
+    if (tz && *tz == ':') tz++;
+    if (tz && *tz) {
+        /* un nom de la base des fuseaux (« Europe/Zurich »), pas une règle POSIX (« CET-1CEST ») ni un chemin */
+        if (*tz == '/' || !strchr(tz, '/')) return NULL;
+        for (const char *p = tz; *p; p++)
+            if (*p == ',' || (*p >= '0' && *p <= '9' && p == tz)) return NULL;
+        return grym_dupliquer(tz);
+    }
+    char lien[1024];
+    const ssize_t n = readlink("/etc/localtime", lien, sizeof lien - 1);
+    if (n <= 0) return NULL;
+    lien[n] = 0;
+    const char *z = strstr(lien, "zoneinfo/");
+    return z && z[9] ? grym_dupliquer(z + 9) : NULL;
+#endif
+}

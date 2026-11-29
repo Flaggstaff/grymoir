@@ -222,6 +222,7 @@ static size_t fin_droite(const Reecriture *r, size_t d, size_t f) {
 }
 
 static void expression(Reecriture *r, size_t d, size_t f) {
+    size_t apres_conversion = (size_t)-1;   /* 3.62 : le nombre de jetons écrits juste après « x _en_nombre » */
     {   /* « _les genres _de o _contient x », « _lignes t _contient x » → « x est parmi les genres de o » (3.19) */
         const size_t c = contient_general(r, d, f);
         if (c < f) {
@@ -1173,6 +1174,7 @@ static void expression(Reecriture *r, size_t d, size_t f) {
                 free(w);
                 p = e ? e + 1 : p + strlen(p);
             }
+            apres_conversion = r->ns;   /* « x _en_nombre _absent » : l'adjectif qui suit porte sur la valeur convertie */
             continue;
         }
         if (est_cle(t, "correspond")) {   /* x _correspond y → x correspond à y (§ 16.1) */
@@ -1333,7 +1335,7 @@ static void expression(Reecriture *r, size_t d, size_t f) {
             const char *adj = adjectif(t);
             if (strcmp(t->valeur, "et") == 0 || strcmp(t->valeur, "ou") == 0) {
                 mot(r, t->valeur, t);
-            } else if (adj && r->ns && finit_valeur(&r->s[r->ns - 1]) && k > d) {
+            } else if (adj && r->ns && (finit_valeur(&r->s[r->ns - 1]) || r->ns == apres_conversion) && k > d) {
                 mot(r, "est", t);          /* x _positif → x est positif */
                 mot(r, adj, t);
             } else if (strcmp(t->valeur, "vrai") == 0 || strcmp(t->valeur, "faux") == 0
