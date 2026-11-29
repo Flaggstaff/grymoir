@@ -125,6 +125,8 @@ Si une étape échoue, l'ancien site reste en place et le dossier neuf est retir
 
 Ici, la question change de nature. Quatre problèmes, chacun à concevoir avant tout code.
 
+*(grammaire 3.60)* Une première pièce existe, sans rien exposer : `grym servir app.grym --public nom.exemple.ch [--frontal 127.0.0.1] [--cookie-secure]` fait tourner l'aiguilleur derrière un frontal, sur 127.0.0.1 seulement (nom public pour seul hôte, pas de jeton d'adresse, adresse du visiteur lue du frontal, frein des essais de connexion, page « Le site est plein », refus de démarrer sans utilisateur). Détail : grammaire § 24.11. Ce qui suit reste à concevoir : le WAL, le plafond mesuré, les visiteurs sans compte, le guide de déploiement.
+
 ### 6.1 Plusieurs visiteurs à la fois : une machine par visiteur
 
 En local, une machine sert un utilisateur. En public, chaque visiteur reçoit sa propre machine : ses écrans ouverts, ses zones de saisie, ses variables. Elle reste en mémoire entre deux clics et se libère après une inactivité.

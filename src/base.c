@@ -2484,6 +2484,25 @@ static int base_preparer_table(Base *b, const ClasseVM *c, char **erreur) {
 
 /* Lie la valeur d'un champ à partir du paramètre i ; renvoie le paramètre suivant, 0 en cas d'erreur. */
 /* soi, id_soi : l'objet en train d'être conservé, qui peut se désigner lui-même (« un parrain (client) »). */
+long base_nombre_conserves(Base *b, const char *entite) {
+    char *table = grym_formater("e %s", entite);
+    const int presente = table_presente(b, table, NULL);
+    free(table);
+    if (!presente) return 0;
+    Chaine sql = {0};
+    chaine_ajouter(&sql, "SELECT count(*) FROM ");
+    ajouter_nom(&sql, "e ", entite);
+    chaine_ajouter(&sql, " AS t JOIN grym_objet AS g ON g.id = t.id WHERE g.supprime IS NULL");
+    char *requete = chaine_rendre(&sql);
+    sqlite3_stmt *st = NULL;
+    long n = 0;
+    if (sqlite3_prepare_v2(b->db, requete, -1, &st, NULL) == SQLITE_OK && sqlite3_step(st) == SQLITE_ROW)
+        n = (long)sqlite3_column_int64(st, 0);
+    sqlite3_finalize(st);
+    free(requete);
+    return n;
+}
+
 int base_est_supprime(Base *b, long id) {
     sqlite3_stmt *st = NULL;
     preparer(b, "SELECT supprime IS NOT NULL FROM grym_objet WHERE id = ?", &st);

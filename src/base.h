@@ -151,6 +151,9 @@ int base_verifier_copie(const unsigned char *o, size_t n, char **erreur);
 
 /* L'objet d'identifiant id est-il dans la corbeille ? */
 int base_est_supprime(Base *b, long id);
+/* Combien d'objets de l'entité sont conservés, hors corbeille (3.60) ; 0 si sa table n'existe pas encore. Une lecture
+ * seule : « grym servir --public » s'en sert pour refuser de démarrer sans utilisateur. */
+long base_nombre_conserves(Base *b, const char *entite);
 size_t base_lies(Base *b, const Objet *o, size_t k, long **ids);   /* les identifiants d'un champ multiple, triés (3.19) */
 
 /* Le journal des changements des entités journalisées (2.85) : une ligne, dans la transaction ; les lignes d'un objet ou de

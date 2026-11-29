@@ -13,6 +13,7 @@
 #define _XOPEN_SOURCE 700   /* fileno, isatty ; realpath (--plist) */
 #endif
 
+#include "base.h"
 #include "chemins.h"
 #include "analyseur.h"
 #include "lexeur.h"
@@ -1237,6 +1238,48 @@ static int publier(const char *chemin, const char *base, const char *dossier) {
     return r == PUBLIER_ECHEC ? EXIT_FAILURE : r == PUBLIER_REPUBLIE_RESTE ? 2 : EXIT_SUCCESS;
 }
 
+/* « nom.exemple.ch » (3.60) : des lettres minuscules, des chiffres, des tirets, des points ; ni adresse entière, ni port,
+ * ni espace. C'est mot pour mot ce que le navigateur envoie dans « Host ». */
+static int nom_de_domaine(const char *s) {
+    const size_t n = strlen(s);
+    if (!n || n > 253 || s[0] == '.' || s[0] == '-' || s[n - 1] == '.' || s[n - 1] == '-') return 0;
+    for (size_t k = 0; k < n; k++) {
+        const char c = s[k];
+        if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '.')) return 0;
+        if (c == '.' && s[k + 1] == '.') return 0;
+    }
+    return 1;
+}
+
+/* « grym servir --public » (3.60) : tant qu'aucun utilisateur n'est conservé, la connexion créerait le premier compte
+ * (§ 16.20), et sur internet le premier venu l'aurait. La base est lue sans rien y écrire ; absente, elle n'est pas créée.
+ * Rend 0 s'il y a un utilisateur ; sinon 1, le refus dit. */
+static int public_sans_utilisateur(const char *chemin, const char *base, int chiffree) {
+    char *base_vue = base ? grym_dupliquer(base) : a_cote(chemin, ".grymd");
+    long n = 0;
+    int illisible = 0;
+    FILE *f = grym_fopen(base_vue, "rb");
+    if (f) {
+        fclose(f);
+        char *erreur = NULL;
+        Base *b = base_ouvrir_lecture(base_vue, chiffree ? getenv("GRYM_MOT_DE_PASSE_BASE") : NULL, &erreur);
+        if (b) {
+            n = base_nombre_conserves(b, "utilisateur");
+            base_fermer(b);
+        } else {
+            fprintf(stderr, "%s\n", erreur);
+            illisible = 1;
+        }
+        free(erreur);
+    }
+    free(base_vue);
+    if (illisible) return 1;
+    if (n > 0) return 0;
+    fprintf(stderr, "« %s » n'a encore aucun utilisateur : crée le premier compte sur ce poste (« grym lancer %s »), puis "
+                    "sers-le en public. Sur internet, le premier venu deviendrait le premier compte.\n", chemin, chemin);
+    return 1;
+}
+
 static int veiller(const char *chemin, const char *base, const char *ecriture, const char *trousseau, int un_tour) {
     time_t t;
     char *erreur = NULL;
@@ -1312,8 +1355,14 @@ int main(int argc, char **argv) {
         const char *reseau = NULL;   /* le dossier des certificats : sur le réseau local, en TLS (docs/v2.md, § 12) */
         const char *base = NULL, *ecriture = NULL;   /* la base, le dossier d'écriture imposés (docs/v2.md, § 11) */
         const char *trousseau = NULL;   /* le nom du mot de passe de la base dans le trousseau (démarrage automatique) */
+        /* 3.60 (grammaire § 24.11) : derrière un frontal, sous un nom public */
+        const char *nom_public = NULL, *frontal = NULL;
+        int cookie_secure = 0;
         for (int k = 3; k < argc && bon; k++) {
             if (strcmp(argv[k], "--sans-navigateur") == 0) navigateur = 0;
+            else if (strcmp(argv[k], "--public") == 0 && k + 1 < argc) { nom_public = argv[++k]; sessions = 1; }
+            else if (strcmp(argv[k], "--frontal") == 0 && k + 1 < argc) frontal = argv[++k];
+            else if (strcmp(argv[k], "--cookie-secure") == 0) cookie_secure = 1;
             else if (strcmp(argv[k], "--sessions") == 0) sessions = 1;   /* 3.18 : une session par navigateur */
             else if (strcmp(argv[k], "--reseau") == 0 && k + 1 < argc) { reseau = argv[++k]; sessions = 1; }   /* § 12 */
             else if (strcmp(argv[k], "--base") == 0 && k + 1 < argc) base = argv[++k];
@@ -1332,11 +1381,38 @@ int main(int argc, char **argv) {
                 port = (int)p;
             } else bon = 0;
         }
+        AiguilleurPublic en_public = { NULL, 0x7F000001UL, 0 };
+        if (bon && !nom_public && (frontal || cookie_secure)) {
+            fputs("--frontal et --cookie-secure n'ont de sens qu'avec --public.\n", stderr);
+            return EXIT_FAILURE;
+        }
+        if (bon && nom_public) {
+            if (reseau) {
+                fputs("--public et --reseau ne vont pas ensemble : derrière un frontal, c'est lui qui chiffre.\n", stderr);
+                return EXIT_FAILURE;
+            }
+            if (!nom_de_domaine(nom_public)) {
+                fprintf(stderr, "--public attend un nom de domaine, comme « nom.exemple.ch » : « %s » n'en est pas un.\n", nom_public);
+                return EXIT_FAILURE;
+            }
+            if (frontal && !aiguilleur_ipv4(frontal, strlen(frontal), &en_public.frontal)) {
+                fprintf(stderr, "--frontal attend une adresse IPv4, comme « 127.0.0.1 » : « %s » n'en est pas une.\n", frontal);
+                return EXIT_FAILURE;
+            }
+            en_public.nom = nom_public;
+            en_public.cookie_secure = cookie_secure;
+        }
         if (bon && sessions) {
             /* le programme doit se compiler avant qu'aucune session ne parte : l'erreur se voit ici, une fois */
             Module *b = charger(argv[2]);
             if (!b) return EXIT_FAILURE;
             const int chiffree = b->base_chiffree;
+            if (nom_public && !b->connexion) {   /* 3.60 : pas de visiteur sans compte (plan du chantier 3, Q3) */
+                fprintf(stderr, "« %s » ne dit pas « Les utilisateurs se connectent. » : en public, chaque visiteur se "
+                                "connecte.\n", argv[2]);
+                module_detruire(b);
+                return EXIT_FAILURE;
+            }
             const int a_echeances = nombre_d_echeances(b) > 0;
             const char *point = strrchr(argv[2], '.');
             const int depuis_bytecode = point && strcmp(point, ".grymb") == 0;
@@ -1365,13 +1441,17 @@ int main(int argc, char **argv) {
                 memset(mdp, 0, strlen(mdp));
                 free(mdp);
             }
+            if (nom_public) {
+                const int r = public_sans_utilisateur(argv[2], base, chiffree);
+                if (r) return EXIT_FAILURE;
+            }
             /* 3.53 : le veilleur du programme, s'il a des échéances (le mot de passe de la base est maintenant connu) */
             const int avec_veilleur = a_echeances && !depuis_bytecode;
             if (a_echeances && depuis_bytecode)
                 printf("« %s » a des échéances : le veilleur les joue depuis la source (« grym veiller fichier.grym »), pas "
                        "depuis le bytecode.\n", argv[2]);
             return aiguilleur_servir(argv[0], argv[2], port, navigateur, inactivite, reseau, base, ecriture, ouvrir_navigateur,
-                                     avec_veilleur);
+                                     avec_veilleur, nom_public ? &en_public : NULL);
         }
         if (bon) return servir(argv[0], argv[2], port, navigateur, base, ecriture);
     }
@@ -1417,6 +1497,9 @@ int main(int argc, char **argv) {
             "  grym servir fichier.grym            l'application dans le navigateur\n"
             "    [--sessions] [--inactivite M]     une session par navigateur (docs/v2.md, § 11)\n"
             "    [--reseau dossier]                sur le réseau local, en TLS, avec ses certificats (§ 12)\n"
+            "    [--public nom.exemple.ch]         derrière un frontal, sous ce nom, sans ouvrir de port (§ 24.11)\n"
+            "    [--frontal 127.0.0.1]             l'adresse du frontal : lui seul dit l'adresse du visiteur\n"
+            "    [--cookie-secure]                 le frontal fait le HTTPS : cookie « Secure », origine en https\n"
             "    [--base f.grymd] [--ecriture d]   la base et le dossier d'écriture d'une application fabriquée\n"
             "    [--trousseau nom]                 le mot de passe de la base, pris dans le trousseau du système\n"
             "    [--plist] [--systemd] [--tache]   le fichier qui démarre ce service à l'ouverture de session :\n"

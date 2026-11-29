@@ -3053,12 +3053,21 @@ static char *connecter(Machine *m, Chaine *sortie, Cadre *cadres, int *fatal) {
     }
     const char *env_n = getenv("GRYM_UTILISATEUR"), *env_m = getenv("GRYM_MOT_DE_PASSE_UTILISATEUR");
     const int auto_ = env_n && env_m;
+    /* 3.60, « grym servir --public » : la session dit chaque essai à l'aiguilleur, sur sa sortie, qu'il lit ; lui seul
+     * connaît l'adresse du visiteur et freine les essais par adresse (aiguilleur.c, MARQUE_REFUS, MARQUE_CONNECTE) */
+    const char *env_p = getenv("GRYM_PUBLIC");
+    const int en_public = env_p && *env_p;
     for (int essai = 0; essai < 5; essai++) {
         Valeur nb;
         char *e = NULL;
         if (!base_chercher(m->base, m, "utilisateur\x1f" "2\x1f\x1f" "0\x1f", NULL, 0, &nb, &e)) { *fatal = 1; return e; }
         const int premier = nb.nombre.n == 0;   /* aucun utilisateur : le premier compte */
         valeur_liberer(&nb);
+        if (premier && en_public) {   /* 3.60 : sur internet, le premier venu deviendrait le premier compte */
+            *fatal = 1;
+            return grym_dupliquer("Aucun utilisateur n'est conservé : le premier compte se crée sur le poste, pas sur un site "
+                                  "public.");
+        }
         char *nom = NULL, *mdp = NULL, *mdp2 = NULL;
         if (auto_) {
             nom = grym_dupliquer(env_n);
@@ -3122,6 +3131,10 @@ static char *connecter(Machine *m, Chaine *sortie, Cadre *cadres, int *fatal) {
         }
         effacer_texte(mdp);
         effacer_texte(mdp2);
+        if (en_public && !probleme) {
+            fputs(m->connecte ? "[grym-public] connecté\n" : "[grym-public] refus\n", stdout);
+            fflush(stdout);
+        }
         if (m->connecte) {   /* le journal porte son nom (2.87) */
             free(m->signature);
             m->signature = nom;

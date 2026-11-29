@@ -97,7 +97,9 @@ static void prise_delai(int f, int secondes) {
 static int prise_valide(int f) { return f >= 0; }
 #endif
 
-enum { MAX_SESSIONS = 32, MAX_ENTETES = 65536, MAX_CORPS = 64 * 1024 * 1024 };
+/* MAX_FREINS : 64 adresses jusqu'à la 3.59 ; derrière un frontal (3.60) les adresses sont celles d'internet, et une table
+ * courte oublierait l'adresse freinée dès que soixante-quatre autres passent. */
+enum { MAX_SESSIONS = 32, MAX_ENTETES = 65536, MAX_CORPS = 64 * 1024 * 1024, MAX_FREINS = 1024 };
 
 typedef struct {
     char visiteur[33];   /* le cookie du visiteur ; vide : place libre */
@@ -106,6 +108,10 @@ typedef struct {
     char jeton[33];      /* son jeton : l'aiguilleur le présente pour le visiteur */
     Tube sortie;         /* sa sortie standard, lue et recopiée ; TUBE_NUL */
     time_t derniere;     /* sa dernière requête */
+    uint32_t ip;         /* --public : l'adresse de sa dernière requête, à qui ses essais de connexion se comptent */
+    int connecte;        /* --public : son visiteur est connecté ; le frein des essais ne le touche plus */
+    char ligne[160];     /* --public : la ligne de sa sortie en cours de lecture (les marques tiennent sur une ligne) */
+    size_t nligne;
 } Session;
 
 /* Une connexion d'un navigateur : en clair sur 127.0.0.1, en TLS sur le réseau (§ 12). */
@@ -131,7 +137,8 @@ typedef struct {
     char jeton[33];          /* celui de l'adresse affichée */
     char hote[32], origine[48];
     TlsServeur *tls;         /* --reseau : le chiffrement ; NULL sur 127.0.0.1 */
-    struct { uint32_t ip; time_t debut; int echecs, nouveaux; } freins[64];   /* par adresse : les essais récents */
+    struct { uint32_t ip; time_t debut; int echecs, nouveaux, connexions; } freins[MAX_FREINS];   /* par adresse */
+    const AiguilleurPublic *pub;   /* --public (3.60) : derrière un frontal ; NULL sinon */
     char **hotes, **origines;   /* --reseau : les noms du certificat, avec le port ; « https://… » */
     size_t nb_hotes;
     Session s[MAX_SESSIONS];
@@ -140,6 +147,9 @@ typedef struct {
     VeilleurFils veilleur;
     time_t relance_veilleur; /* 0, ou quand le relancer */
 } Aiguilleur;
+
+static void recopier(Aiguilleur *a, Session *s, const char *b, size_t n);
+static void ligne_de_session(Aiguilleur *a, Session *s);
 
 static int hex_aleatoire(char *hex) {
     unsigned char o[16];
@@ -287,7 +297,10 @@ static int lancer_session(Aiguilleur *a, Session *s) {
     si.hStdInput = GetStdHandle(STD_INPUT_HANDLE);
     PROCESS_INFORMATION pi;
     memset(&pi, 0, sizeof pi);
+    /* 3.60 : la session publique seule reçoit GRYM_PUBLIC (le veilleur, lancé par le même processus, ne l'a pas) */
+    if (a->pub) SetEnvironmentVariableA("GRYM_PUBLIC", "1");
     const BOOL ok = CreateProcessW(exe, ligne_cmd, NULL, NULL, TRUE, CREATE_NO_WINDOW, NULL, NULL, &si, &pi);
+    if (a->pub) SetEnvironmentVariableA("GRYM_PUBLIC", NULL);
     free(ligne_cmd);
     CloseHandle(ecrire);
     if (!ok) { CloseHandle(lire); return 0; }
@@ -323,6 +336,8 @@ static int lancer_session(Aiguilleur *a, Session *s) {
     s->pid = pi.hProcess;
     s->sortie = lire;
     s->derniere = time(NULL);
+    s->connecte = 0;
+    s->nligne = 0;
     return 1;
 }
 
@@ -350,6 +365,7 @@ static int lancer_session(Aiguilleur *a, Session *s) {
         close(t[1]);
         close(a->ecoute);
         setenv("GRYM_SESSION", "1", 1);   /* « le service à plusieurs postes » (3.18) */
+        if (a->pub) setenv("GRYM_PUBLIC", "1", 1);   /* 3.60 : pas de premier compte, les essais de connexion se disent */
         const char *argv[10];
         int n = 0;
         argv[n++] = a->grym;
@@ -394,6 +410,8 @@ static int lancer_session(Aiguilleur *a, Session *s) {
     s->pid = p;
     s->sortie = t[0];
     s->derniere = time(NULL);
+    s->connecte = 0;
+    s->nligne = 0;
     return 1;
 }
 
@@ -525,7 +543,7 @@ static void surveiller_sessions(Aiguilleur *a) {
             if (!PeekNamedPipe(s->sortie, NULL, 0, NULL, &dispo, NULL)) { CloseHandle(s->sortie); s->sortie = TUBE_NUL; break; }
             if (!dispo) break;
             if (!ReadFile(s->sortie, b, sizeof b, &lu, NULL) || !lu) { CloseHandle(s->sortie); s->sortie = TUBE_NUL; break; }
-            fwrite(b, 1, lu, stdout);
+            recopier(a, s, b, lu);
         }
         if (s->pid != 0 && WaitForSingleObject(s->pid, 0) == WAIT_OBJECT_0) {   /* la session est finie */
             CloseHandle(s->pid);
@@ -541,8 +559,8 @@ static void surveiller_sessions(Aiguilleur *a) {
         struct pollfd q = { s->sortie, POLLIN, 0 };
         while (poll(&q, 1, 0) > 0) {
             ssize_t n = read(s->sortie, b, sizeof b);
-            if (n <= 0) { close(s->sortie); s->sortie = -1; break; }
-            fwrite(b, 1, (size_t)n, stdout);
+            if (n <= 0) { if (s->nligne) ligne_de_session(a, s); close(s->sortie); s->sortie = -1; break; }
+            recopier(a, s, b, (size_t)n);
         }
     }
     fflush(stdout);
@@ -574,24 +592,161 @@ static int parmi(const char *x, size_t n, char *const *liste, size_t nb, const c
  * sessions neuves (chacune donnant cinq essais au programme) s'y heurte. La table oublie l'adresse la plus ancienne. */
 enum { FENETRE = 600, LIMITE = 10 };
 
-static int *frein(Aiguilleur *a, uint32_t ip, int echec) {
+/* quoi : 0 les nouveaux visiteurs, 1 les jetons faux, 2 les essais de connexion refusés (--public, 3.60). */
+static int *frein(Aiguilleur *a, uint32_t ip, int quoi) {
     const time_t t = time(NULL);
     int k, vieux = 0;
-    for (k = 0; k < 64; k++) {
+    for (k = 0; k < MAX_FREINS; k++) {
         if (a->freins[k].ip == ip && a->freins[k].debut) break;
         if (a->freins[k].debut < a->freins[vieux].debut) vieux = k;
     }
-    if (k == 64) {
+    if (k == MAX_FREINS) {
         k = vieux;
         a->freins[k].ip = ip;
         a->freins[k].debut = t;
-        a->freins[k].echecs = a->freins[k].nouveaux = 0;
+        a->freins[k].echecs = a->freins[k].nouveaux = a->freins[k].connexions = 0;
     }
     if (t - a->freins[k].debut > FENETRE) {
         a->freins[k].debut = t;
-        a->freins[k].echecs = a->freins[k].nouveaux = 0;
+        a->freins[k].echecs = a->freins[k].nouveaux = a->freins[k].connexions = 0;
     }
-    return echec ? &a->freins[k].echecs : &a->freins[k].nouveaux;
+    return quoi == 2 ? &a->freins[k].connexions : quoi == 1 ? &a->freins[k].echecs : &a->freins[k].nouveaux;
+}
+
+/* ---------- Derrière un frontal (« --public », 3.60, grammaire § 24.11) ---------- */
+
+int aiguilleur_ipv4(const char *s, size_t n, unsigned long *ip) {
+    unsigned long v = 0;
+    size_t k = 0;
+    for (int partie = 0; partie < 4; partie++) {
+        if (partie && (k >= n || s[k++] != '.')) return 0;
+        unsigned long x = 0;
+        size_t chiffres = 0;
+        while (k < n && s[k] >= '0' && s[k] <= '9' && chiffres < 3) { x = x * 10 + (unsigned long)(s[k++] - '0'); chiffres++; }
+        if (!chiffres || x > 255) return 0;
+        v = (v << 8) | x;
+    }
+    if (k != n) return 0;
+    *ip = v;
+    return 1;
+}
+
+/* Une adresse IPv6 écrite (« 2001:db8::1 ») : ses huit groupes, « :: » déplié. Sans zone ni crochets ; la forme
+ * « ::ffff:1.2.3.4 » est lue par l'appelant. */
+static int ipv6(const char *s, size_t n, unsigned g[8]) {
+    unsigned avant[8], apres[8];
+    int na = 0, np = 0, double_vu = 0;
+    size_t k = 0;
+    if (n >= 2 && s[0] == ':' && s[1] == ':') { double_vu = 1; k = 2; }
+    while (k < n) {
+        unsigned x = 0;
+        size_t chiffres = 0;
+        for (; k < n && chiffres < 4; k++, chiffres++) {
+            const char c = s[k];
+            if (c >= '0' && c <= '9') x = x * 16 + (unsigned)(c - '0');
+            else if ((c | 0x20) >= 'a' && (c | 0x20) <= 'f') x = x * 16 + (unsigned)((c | 0x20) - 'a' + 10);
+            else break;
+        }
+        if (!chiffres || na + np >= 8) return 0;
+        if (double_vu) apres[np++] = x; else avant[na++] = x;
+        if (k == n) break;
+        if (s[k] != ':') return 0;
+        k++;
+        if (k < n && s[k] == ':') {
+            if (double_vu) return 0;
+            double_vu = 1;
+            k++;
+        } else if (k == n) return 0;   /* un seul « : » en fin */
+    }
+    if (double_vu ? na + np > 7 : na != 8) return 0;
+    for (int q = 0; q < 8; q++) g[q] = q < na ? avant[q] : q >= 8 - np ? apres[q - (8 - np)] : 0;
+    return 1;
+}
+
+/* L'adresse du visiteur. Hors --public, ou quand la requête ne vient pas du frontal déclaré : celle du pair, la seule
+ * qui ne se falsifie pas. Venue du frontal : la dernière adresse du dernier « X-Forwarded-For », celle que le frontal a
+ * vue lui-même et ajoutée ; ce qui précède, le visiteur a pu l'écrire. Une adresse IPv6 se compte par réseau (ses 64
+ * premiers bits : un abonné en reçoit autant d'adresses qu'il veut), rangée dans 240.0.0.0/4, que personne n'habite.
+ * Un en-tête absent ou illisible : l'adresse du frontal lui-même. */
+static uint32_t adresse_visiteur(const Aiguilleur *a, const char *e, uint32_t pair) {
+    if (!a->pub || pair != (uint32_t)a->pub->frontal) return pair;
+    const char *v = NULL;
+    size_t n = 0;
+    const char *nom = "x-forwarded-for";
+    const size_t ln = strlen(nom);
+    for (const char *l = strstr(e, "\r\n"); l && l[2] && !(l[2] == '\r' && l[3] == '\n'); l = strstr(l + 2, "\r\n")) {
+        const char *d = l + 2;
+        size_t k = 0;
+        while (k < ln && d[k] && (d[k] | 0x20) == nom[k]) k++;
+        if (k == ln && d[k] == ':') {
+            v = d + ln + 1;
+            n = (size_t)(strstr(v, "\r\n") - v);
+        }
+    }
+    if (!v) return pair;
+    for (size_t k = n; k > 0; k--)
+        if (v[k - 1] == ',') { v += k; n -= k; break; }
+    while (n && (*v == ' ' || *v == '\t')) { v++; n--; }
+    while (n && (v[n - 1] == ' ' || v[n - 1] == '\t')) n--;
+    unsigned long ip4 = 0;
+    if (aiguilleur_ipv4(v, n, &ip4)) return (uint32_t)ip4;
+    if (n > 7 && v[0] == ':' && v[1] == ':' && (v[2] | 0x20) == 'f' && (v[3] | 0x20) == 'f' && (v[4] | 0x20) == 'f'
+        && (v[5] | 0x20) == 'f' && v[6] == ':' && aiguilleur_ipv4(v + 7, n - 7, &ip4))
+        return (uint32_t)ip4;
+    unsigned g[8];
+    if (!ipv6(v, n, g)) return pair;
+    uint32_t h = 2166136261u;   /* FNV-1a des quatre premiers groupes */
+    for (int q = 0; q < 4; q++) {
+        h = (h ^ (g[q] >> 8)) * 16777619u;
+        h = (h ^ (g[q] & 0xFF)) * 16777619u;
+    }
+    return 0xF0000000u | (h & 0x0FFFFFFFu);
+}
+
+/* Ce qu'une session publique dit à l'aiguilleur sur sa sortie (vm.c, « connecter ») : une ligne par essai de connexion. */
+#define MARQUE_REFUS "[grym-public] refus"
+#define MARQUE_CONNECTE "[grym-public] connecté"
+
+static void ligne_de_session(Aiguilleur *a, Session *s) {
+    size_t n = s->nligne;
+    const int finie = n && s->ligne[n - 1] == '\n';
+    if (finie) n--;
+    const size_t lr = strlen(MARQUE_REFUS), lc = strlen(MARQUE_CONNECTE);
+    size_t garde = n;
+    if (finie && n >= lr && memcmp(s->ligne + n - lr, MARQUE_REFUS, lr) == 0) {
+        ++*frein(a, s->ip, 2);
+        garde = n - lr;
+    } else if (finie && n >= lc && memcmp(s->ligne + n - lc, MARQUE_CONNECTE, lc) == 0) {
+        s->connecte = 1;
+        garde = n - lc;
+    }
+    if (garde == n) fwrite(s->ligne, 1, s->nligne, stdout);   /* une ligne ordinaire, telle quelle */
+    else if (garde) { fwrite(s->ligne, 1, garde, stdout); fputc('\n', stdout); }
+    s->nligne = 0;
+}
+
+/* Recopie la sortie d'une session dans le terminal ; en public, ligne par ligne, sans ses marques. */
+static void recopier(Aiguilleur *a, Session *s, const char *b, size_t n) {
+    if (!a->pub) { fwrite(b, 1, n, stdout); return; }
+    for (size_t k = 0; k < n; k++) {
+        s->ligne[s->nligne++] = b[k];
+        if (b[k] == '\n' || s->nligne == sizeof s->ligne) ligne_de_session(a, s);
+    }
+}
+
+/* Toutes les places sont prises par des sessions qui tournent : en public, une page, pas une ligne de texte. Le thème de
+ * l'application n'est connu que d'une session : cette page a le sien, sobre, clair ou sombre selon le navigateur. */
+static void repondre_plein(Flux *f) {
+    repondre_simple(f, "503 Service Unavailable", "Retry-After: 120\r\n",
+                    "<!doctype html><html lang=\"fr\"><meta charset=\"utf-8\">"
+                    "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
+                    "<title>Le site est plein</title>"
+                    "<style>body{font-family:system-ui,sans-serif;max-width:32rem;margin:20vh auto;padding:0 1.5rem;"
+                    "line-height:1.5;color:#1f2328;background:#fbfbf9}h1{font-size:1.6rem}"
+                    "@media(prefers-color-scheme:dark){body{color:#e6e6e3;background:#161719}}</style>"
+                    "<h1>Le site est plein</h1>"
+                    "<p>Toutes les places du site sont prises. Réessaie dans deux minutes : une place se libère dès "
+                    "qu'un visiteur s'en va.</p></html>");
 }
 
 #ifdef _WIN32
@@ -613,7 +768,48 @@ static DWORD WINAPI transmettre_fil(LPVOID p) {
 }
 #endif
 
-static void accueillir(Aiguilleur *a, int fd, uint32_t ip) {
+/* Une place pour un nouveau visiteur, son cookie, et le renvoi à « / » ; 0 quand toutes les places sont prises par des
+ * sessions qui tournent, ou sans générateur aléatoire (la réponse est alors faite). */
+static int placer(Aiguilleur *a, Flux *f, uint32_t ip) {
+    Session *s = NULL;
+    for (int k = 0; k < MAX_SESSIONS && !s; k++)
+        if (!a->s[k].visiteur[0]) s = &a->s[k];
+    if (!s) {
+        /* plus de place libre : la place d'un visiteur dont la session ne tourne plus, le plus anciennement vu, est
+         * reprise. Avant (28 novembre 2026), une place ne se libérait jamais : au 33e visiteur depuis le lancement,
+         * 503 jusqu'au redémarrage, alors qu'un navigateur fermé perd son cookie et revient en nouveau visiteur. Le
+         * visiteur délogé, s'il revient avec son ancien cookie, est renvoyé à l'adresse affichée (en public : il
+         * reçoit une place neuve). */
+        surveiller_sessions(a);   /* les sessions qui viennent de finir */
+        for (int k = 0; k < MAX_SESSIONS; k++)
+            if (a->s[k].pid == 0 && (!s || a->s[k].derniere < s->derniere)) s = &a->s[k];
+        if (s) {
+            printf("Visiteur %.6s… : sa place, inoccupée, est reprise.\n", s->visiteur);
+            if (s->sortie != TUBE_NUL) arreter_session(s);
+        }
+    }
+    if (!s) {
+        if (a->pub) repondre_plein(f);
+        else repondre_simple(f, "503 Service Unavailable", NULL, "Trop de sessions ouvertes : réessaie plus tard.");
+        return 0;
+    }
+    if (!hex_aleatoire(s->visiteur)) { s->visiteur[0] = 0; refuser(f, "Aucun générateur aléatoire."); return 0; }
+    s->pid = 0;
+    s->sortie = TUBE_NUL;
+    s->derniere = time(NULL);   /* vu à l'instant : sa place n'est pas la première reprise */
+    s->ip = ip;
+    s->connecte = 0;
+    s->nligne = 0;
+    char *c = grym_formater("Set-Cookie: grym_aiguilleur=%s; HttpOnly; SameSite=Strict; Path=/%s\r\nLocation: /\r\n",
+                            s->visiteur, a->tls || (a->pub && a->pub->cookie_secure) ? "; Secure" : "");
+    repondre_simple(f, "303 See Other", c, "");
+    free(c);
+    printf("Nouveau visiteur %.6s….\n", s->visiteur);
+    fflush(stdout);
+    return 1;
+}
+
+static void accueillir(Aiguilleur *a, int fd, uint32_t pair) {
     Flux flux = { fd, NULL }, *f = &flux;
     prise_delai(fd, 5);   /* la poignée de main et les en-têtes : 5 s au plus */
     if (a->tls) {
@@ -632,8 +828,30 @@ static void accueillir(Aiguilleur *a, int fd, uint32_t ip) {
      * les noms du certificat seulement (§ 12) */
     if (!parmi(h, lh, a->hotes, a->nb_hotes, a->hote)) { refuser(f, "Nom d'hôte inattendu."); goto fin; }
     if (post && !parmi(o, lo, a->origines, a->nb_hotes, a->origine)) { refuser(f, "Origine inattendue."); goto fin; }
+    const uint32_t ip = adresse_visiteur(a, e, pair);   /* --public : celle que le frontal a vue ; sinon le pair */
     Session *s = session_de(a, v, lv);
-    if (s && strncmp(e, "GET /?jeton=", 12) == 0) {
+    if (a->pub) {
+        /* 3.60 : pas de jeton d'adresse ; l'adresse publique suffit, la connexion du programme fait le reste. Une
+         * adresse qui a épuisé ses essais de connexion attend, sauf ses visiteurs déjà connectés. */
+        if (*frein(a, ip, 2) >= LIMITE && !(s && s->connecte)) {
+            repondre_simple(f, "429 Too Many Requests", "Retry-After: 600\r\n",
+                            "Trop d'essais de connexion depuis cette adresse : attends dix minutes.");
+            goto fin;
+        }
+        if (!s) {
+            if (strncmp(e, "GET ", 4) != 0) { refuser(f, "Accès refusé : ouvre d'abord la page du site."); goto fin; }
+            if (*frein(a, ip, 0) >= LIMITE) {
+                repondre_simple(f, "429 Too Many Requests", "Retry-After: 600\r\n",
+                                "Trop de visites depuis cette adresse : attends dix minutes.");
+                goto fin;
+            }
+            ++*frein(a, ip, 0);
+            placer(a, f, ip);
+            goto fin;
+        }
+        s->ip = ip;
+    }
+    if (!a->pub && s && strncmp(e, "GET /?jeton=", 12) == 0) {
         /* un visiteur connu rouvre l'adresse à jeton (un marque-page, l'icône d'un écran d'accueil) : avec le bon jeton,
          * il retourne à sa session, sans nouveau cookie ; avant (28 novembre 2026), la requête partait telle quelle à la
          * session, qui comparait ce jeton au sien et répondait 403 */
@@ -642,7 +860,7 @@ static void accueillir(Aiguilleur *a, int fd, uint32_t ip) {
         else refuser(f, "Accès refusé : ouvre l'adresse affichée dans le terminal.");
         goto fin;
     }
-    if (!s && strncmp(e, "GET /?jeton=", 12) == 0) {
+    if (!a->pub && !s && strncmp(e, "GET /?jeton=", 12) == 0) {
         /* un nouveau visiteur, avec le jeton de l'adresse affichée : sa session, son cookie */
         const char *j = e + 12, *fj = strchr(j, ' ');
         if (*frein(a, ip, 1) >= LIMITE || *frein(a, ip, 0) >= LIMITE) {
@@ -656,32 +874,7 @@ static void accueillir(Aiguilleur *a, int fd, uint32_t ip) {
             goto fin;
         }
         ++*frein(a, ip, 0);
-        for (int k = 0; k < MAX_SESSIONS && !s; k++)
-            if (!a->s[k].visiteur[0]) s = &a->s[k];
-        if (!s) {
-            /* plus de place libre : la place d'un visiteur dont la session ne tourne plus, le plus anciennement vu, est
-             * reprise. Avant (28 novembre 2026), une place ne se libérait jamais : au 33e visiteur depuis le lancement,
-             * 503 jusqu'au redémarrage, alors qu'un navigateur fermé perd son cookie et revient en nouveau visiteur. Le
-             * visiteur délogé, s'il revient avec son ancien cookie, est renvoyé à l'adresse affichée. */
-            surveiller_sessions(a);   /* les sessions qui viennent de finir */
-            for (int k = 0; k < MAX_SESSIONS; k++)
-                if (a->s[k].pid == 0 && (!s || a->s[k].derniere < s->derniere)) s = &a->s[k];
-            if (s) {
-                printf("Visiteur %.6s… : sa place, inoccupée, est reprise.\n", s->visiteur);
-                if (s->sortie != TUBE_NUL) arreter_session(s);
-            }
-        }
-        if (!s) { repondre_simple(f, "503 Service Unavailable", NULL, "Trop de sessions ouvertes : réessaie plus tard."); goto fin; }
-        if (!hex_aleatoire(s->visiteur)) { s->visiteur[0] = 0; refuser(f, "Aucun générateur aléatoire."); goto fin; }
-        s->pid = 0;
-        s->sortie = TUBE_NUL;
-        s->derniere = time(NULL);   /* vu à l'instant : sa place n'est pas la première reprise */
-        char *c = grym_formater("Set-Cookie: grym_aiguilleur=%s; HttpOnly; SameSite=Strict; Path=/%s\r\nLocation: /\r\n",
-                                s->visiteur, a->tls ? "; Secure" : "");
-        repondre_simple(f, "303 See Other", c, "");
-        free(c);
-        printf("Nouveau visiteur %.6s….\n", s->visiteur);
-        fflush(stdout);
+        placer(a, f, ip);
         goto fin;
     }
     if (!s) { refuser(f, "Accès refusé : ouvre l'adresse affichée dans le terminal."); goto fin; }
@@ -735,9 +928,10 @@ fin:
 
 int aiguilleur_servir(const char *grym, const char *programme, int port, int navigateur, int inactivite,
                       const char *reseau, const char *base, const char *ecriture, void (*ouvrir)(const char *adresse),
-                      int avec_veilleur) {
-    Aiguilleur a;
+                      int avec_veilleur, const AiguilleurPublic *en_public) {
+    static Aiguilleur a;   /* 3.60 : la table des freins a grandi ; hors de la pile */
     memset(&a, 0, sizeof a);
+    a.pub = reseau ? NULL : en_public;
     a.base = base;
     a.ecriture = ecriture;
     char **noms = NULL;
@@ -821,8 +1015,24 @@ int aiguilleur_servir(const char *grym, const char *programme, int port, int nav
         a.nb_hotes = nb_noms;
         snprintf(adresse, sizeof adresse, "%s/?jeton=%s", a.origines[0], a.jeton);
     }
-    printf("« %s » est servi, une session par navigateur, à l'adresse :\n  %s\n%sCtrl+C pour arrêter.\n", programme, adresse,
-           a.tls ? "Sur le réseau local, en TLS : chaque poste a installé l'autorité du cabinet (docs/v2.md, § 12).\n" : "");
+    if (a.pub) {
+        /* 3.60 : derrière un frontal. L'écoute reste sur 127.0.0.1, en clair ; le seul hôte accepté est le nom public,
+         * la seule origine celle du site (https si le frontal chiffre, --cookie-secure). */
+        a.hotes = grym_allouer(sizeof *a.hotes);
+        a.origines = grym_allouer(sizeof *a.origines);
+        a.hotes[0] = grym_dupliquer(a.pub->nom);
+        a.origines[0] = grym_formater("%s://%s", a.pub->cookie_secure ? "https" : "http", a.pub->nom);
+        a.nb_hotes = 1;
+        printf("« %s » est servi en public, une session par navigateur, derrière un frontal :\n"
+               "  le frontal (%lu.%lu.%lu.%lu) transmet à http://127.0.0.1:%d\n"
+               "  les visiteurs ouvrent %s\n"
+               "Aucun port n'est ouvert vers l'extérieur : grym n'écoute que sur cette machine.\nCtrl+C pour arrêter.\n",
+               programme, a.pub->frontal >> 24, (a.pub->frontal >> 16) & 255, (a.pub->frontal >> 8) & 255,
+               a.pub->frontal & 255, a.port, a.origines[0]);
+    } else {
+        printf("« %s » est servi, une session par navigateur, à l'adresse :\n  %s\n%sCtrl+C pour arrêter.\n", programme, adresse,
+               a.tls ? "Sur le réseau local, en TLS : chaque poste a installé l'autorité du cabinet (docs/v2.md, § 12).\n" : "");
+    }
     fflush(stdout);
 #ifdef _WIN32
     SetConsoleCtrlHandler(sur_ctrl, TRUE);
@@ -835,7 +1045,7 @@ int aiguilleur_servir(const char *grym, const char *programme, int port, int nav
     sigaction(SIGTERM, &sa, NULL);
 #endif
     if (avec_veilleur) a.avec_veilleur = veilleur_fils_lancer(&a.veilleur, grym, programme, base, ecriture);
-    if (navigateur && ouvrir) ouvrir(adresse);
+    if (navigateur && ouvrir && !a.pub) ouvrir(adresse);   /* en public, l'adresse est celle du frontal */
     while (!arreter) {
 #ifdef _WIN32
         WSAPOLLFD q = { (SOCKET)a.ecoute, POLLRDNORM, 0 };

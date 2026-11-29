@@ -1,0 +1,153 @@
+#!/bin/sh
+# « grym servir app.grym --public nom.exemple.ch [--frontal 127.0.0.1] [--cookie-secure] » (3.60, grammaire § 24.11,
+# docs/conceptions/3-web-public.md, § 6, patch 6) : l'aiguilleur derrière un frontal. Il écoute en clair sur 127.0.0.1,
+# n'accepte que le nom public, donne une session sans jeton d'adresse, lit l'adresse du visiteur dans
+# « X-Forwarded-For » seulement quand la requête vient du frontal déclaré, freine les essais de connexion par adresse,
+# répond par une page quand toutes les places sont prises, et refuse de démarrer tant qu'aucun utilisateur n'existe.
+# Le client Python joue le frontal. Sans python3, ou sous Windows, les parties servies sont sautées.
+racine=$(cd "$(dirname "$0")/.." && pwd)
+grym="$racine/grym"
+d=$(cd "$(mktemp -d)" && pwd -P)
+cp "$racine/tests/sessions/p.grym" "$d/"
+cd "$d" || exit 1
+pid=
+trap '[ -n "$pid" ] && kill $pid 2> /dev/null; wait 2> /dev/null; rm -rf "$d"' EXIT
+total=0; echecs=0
+verifier() { total=$((total + 1)); if [ "$1" != "$2" ]; then echecs=$((echecs + 1)); echo "ÉCHEC : $3"; echo "attendu :"; echo "$2"; echo "obtenu :"; echo "$1"; [ -f ag.txt ] && { echo "terminal de l'aiguilleur :"; cat ag.txt; }; fi; }
+
+# 1. Les refus de démarrer, mot pour mot ; aucun ne crée de base
+verifier "$("$grym" servir p.grym --public site.exemple.ch --sans-navigateur 2>&1 < /dev/null; echo "code $?")" "« p.grym » n'a encore aucun utilisateur : crée le premier compte sur ce poste (« grym lancer p.grym »), puis sers-le en public. Sur internet, le premier venu deviendrait le premier compte.
+code 1" "aucune base : refus de démarrer"
+verifier "$(ls)" "p.grym" "le refus n'a rien créé"
+printf 'Afficher « bonjour ».\n' > q.grym
+verifier "$("$grym" servir q.grym --public site.exemple.ch --sans-navigateur 2>&1 < /dev/null; echo "code $?")" "« q.grym » ne dit pas « Les utilisateurs se connectent. » : en public, chaque visiteur se connecte.
+code 1" "un programme sans connexion"
+verifier "$("$grym" servir p.grym --public site.exemple.ch --reseau cert --sans-navigateur 2>&1 < /dev/null; echo "code $?")" "--public et --reseau ne vont pas ensemble : derrière un frontal, c'est lui qui chiffre.
+code 1" "--public avec --reseau"
+verifier "$("$grym" servir p.grym --public 'evil ch' --sans-navigateur 2>&1 < /dev/null; echo "code $?")" "--public attend un nom de domaine, comme « nom.exemple.ch » : « evil ch » n'en est pas un.
+code 1" "un nom public qui n'en est pas un"
+verifier "$("$grym" servir p.grym --public 'https://site.exemple.ch' --sans-navigateur 2>&1 < /dev/null; echo "code $?")" "--public attend un nom de domaine, comme « nom.exemple.ch » : « https://site.exemple.ch » n'en est pas un.
+code 1" "une adresse entière à la place du nom"
+verifier "$("$grym" servir p.grym --public site.exemple.ch --frontal frontal.local --sans-navigateur 2>&1 < /dev/null; echo "code $?")" "--frontal attend une adresse IPv4, comme « 127.0.0.1 » : « frontal.local » n'en est pas une.
+code 1" "un frontal qui n'est pas une adresse"
+verifier "$("$grym" servir p.grym --sessions --cookie-secure --sans-navigateur 2>&1 < /dev/null; echo "code $?")" "--frontal et --cookie-secure n'ont de sens qu'avec --public.
+code 1" "--cookie-secure sans --public"
+verifier "$("$grym" servir p.grym --sessions --frontal 127.0.0.1 --sans-navigateur 2>&1 < /dev/null; echo "code $?")" "--frontal et --cookie-secure n'ont de sens qu'avec --public.
+code 1" "--frontal sans --public"
+# une base qui existe, sans utilisateur : même refus (la table peut manquer, ou être vide)
+printf 'Un utilisateur, conservé, a :\n    un nom (texte), unique,\n    un mot de passe (mot de passe).\nAfficher 1.\n' > r.grym
+"$grym" lancer r.grym > /dev/null 2>&1
+cp r.grymd vide.grymd
+verifier "$("$grym" servir p.grym --public site.exemple.ch --base vide.grymd --sans-navigateur 2>&1 < /dev/null; echo "code $?")" "« p.grym » n'a encore aucun utilisateur : crée le premier compte sur ce poste (« grym lancer p.grym »), puis sers-le en public. Sur internet, le premier venu deviendrait le premier compte.
+code 1" "une base sans utilisateur : refus de démarrer"
+# 2. Dans une session publique, le premier compte ne se crée jamais (la base vidée pendant que le service tourne)
+verifier "$(printf 'ana\nsecret123\nsecret123\n' | (export GRYM_PUBLIC=1; "$grym" lancer p.grym 2>&1); echo "code $?")" "p.grym:2:1 : erreur : Aucun utilisateur n'est conservé : le premier compte se crée sur le poste, pas sur un site public.
+Exécution annulée : rien n'a été conservé dans la base.
+code 1" "une session publique sans utilisateur"
+# et aucun compte n'est né : le service refuse toujours de démarrer sur cette base
+verifier "$("$grym" servir p.grym --public site.exemple.ch --sans-navigateur > /dev/null 2>&1 < /dev/null; echo "code $?")" "code 1" "et aucun compte n'est né"
+rm -f p.grymd
+# le premier compte, créé sur le poste
+printf 'ana\nsecret123\nsecret123\nbleu\n' | "$grym" lancer p.grym > /dev/null 2>&1
+
+case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) echo "sessions-public : les parties servies sont sautées (Windows)"; echo "$((total - echecs))/$total tests réussis"; [ "$echecs" -eq 0 ]; exit;; esac
+command -v python3 > /dev/null || { echo "sessions-public : les parties servies sont sautées (python3 absent)"; echo "$((total - echecs))/$total tests réussis"; [ "$echecs" -eq 0 ]; exit; }
+
+# Le port est celui que le système donne (sans --port), lu dans l'annonce : un port choisi d'avance peut être celui
+# d'une session qui vient de finir.
+servir() {   # servir <options…> : lance l'aiguilleur, attend qu'il écoute
+    [ -n "$pid" ] && { kill $pid 2> /dev/null; wait $pid 2> /dev/null; }
+    "$grym" servir p.grym --public site.exemple.ch --sans-navigateur "$@" > ag.txt 2>&1 < /dev/null &
+    pid=$!
+    n=0
+    while ! grep -q 'Ctrl+C' ag.txt 2> /dev/null && [ "$n" -lt 200 ]; do sleep 0.1; n=$((n + 1)); done
+    port=$(sed -n 's/^  le frontal .*127\.0\.0\.1:\([0-9]*\)$/\1/p' ag.txt)
+}
+client() { python3 "$racine/tests/sessions/public.py" "$1" "$port" 2>&1; }
+
+# 3. Les gardes : le nom public seulement, pas de jeton d'adresse, l'origine
+servir
+verifier "$(cat ag.txt)" "« p.grym » est servi en public, une session par navigateur, derrière un frontal :
+  le frontal (127.0.0.1) transmet à http://127.0.0.1:$port
+  les visiteurs ouvrent http://site.exemple.ch
+Aucun port n'est ouvert vers l'extérieur : grym n'écoute que sur cette machine.
+Ctrl+C pour arrêter." "ce que l'aiguilleur annonce"
+verifier "$(client gardes)" "entrée sans jeton : 303 / True True False
+page : 200 True
+hôte 127.0.0.1 : 403
+hôte inconnu : 403
+hôte avec un port : 403
+envoi sans cookie : 403
+autre origine : 403
+origine en https, sans --cookie-secure : 403
+sans origine : 403
+cookie inconnu, nouveau visiteur : 303
+toujours debout : 200" "les gardes"
+# il n'écoute que sur 127.0.0.1 : une autre adresse de la machine ne répond pas (Linux : toute 127.x.y.z est la machine)
+verifier "$(python3 - "$port" <<'FIN'
+import socket, sys
+try:
+    socket.create_connection(('127.0.0.2', int(sys.argv[1])), timeout=3).close()
+    print('ouvert')
+except OSError:
+    print('fermé')
+FIN
+)" "fermé" "aucune écoute hors de 127.0.0.1"
+
+# 4. L'adresse du visiteur, lue du frontal
+servir
+verifier "$(client adresses)" "douze adresses : [303]
+une adresse : 303 303 429
+liste, la dernière freinée : 429
+liste, la dernière libre : 303
+deux en-têtes, le dernier freiné : 429
+IPv6, un réseau : 303 303 429
+IPv6, un autre réseau : 303
+IPv6, la forme longue du réseau freiné : 429
+illisible : 303" "l'adresse du visiteur"
+servir --frontal 10.9.8.7
+verifier "$(sed -n 2p ag.txt)" "  le frontal (10.9.8.7) transmet à http://127.0.0.1:$port" "le frontal annoncé"
+verifier "$(client ailleurs)" "l'en-tête d'un autre que le frontal : 303 303 429" "l'en-tête venu d'ailleurs est ignoré"
+
+# 5. Le frein des essais de connexion, par adresse
+servir
+verifier "$(client connexion)" "les neuf premiers essais faux sont servis : [200]
+le onzième : 429 True
+un nouveau visiteur de la même adresse : 429
+une autre adresse se connecte : 200 True
+son voisin non connecté, après dix essais faux : 429
+le visiteur connecté reste servi : 200 True
+dix mots de passe faux : 429" "le frein des essais de connexion"
+verifier "$(grep -c 'grym-public' ag.txt)" "0" "les marques des sessions ne se recopient pas dans le terminal"
+
+# 6. Le site plein : une page, pas une ligne de texte
+servir
+verifier "$(client plein)" "trente-deux visiteurs : [(303, 200)]
+le trente-troisième : 503 120 text/html; charset=utf-8 True True False
+le premier reste servi : 200" "le site plein"
+
+# 7. --cookie-secure : le frontal fait le HTTPS
+servir --cookie-secure
+verifier "$(sed -n 3p ag.txt)" "  les visiteurs ouvrent https://site.exemple.ch" "l'adresse publique en https"
+verifier "$(client secure)" "cookie : 303 True True
+origine en http : 403
+origine en https : True" "le cookie Secure et l'origine en https"
+
+# 8. Le service ordinaire n'a pas changé : sans --public, le jeton d'adresse reste exigé
+kill $pid 2> /dev/null; wait $pid 2> /dev/null
+"$grym" servir p.grym --sessions --sans-navigateur > ag.txt 2>&1 < /dev/null &
+pid=$!
+n=0
+while ! grep -q 'jeton=' ag.txt 2> /dev/null && [ "$n" -lt 200 ]; do sleep 0.1; n=$((n + 1)); done
+port=$(sed -n 's/.*127\.0\.0\.1:\([0-9]*\)\/?jeton=.*/\1/p' ag.txt)
+verifier "$(python3 - "$port" <<'FIN'
+import http.client, sys
+def req(h):
+    c = http.client.HTTPConnection('127.0.0.1', int(sys.argv[1]), timeout=10)
+    c.request('GET', '/', headers=h)
+    return c.getresponse().status
+print(req({'Host': f'127.0.0.1:{sys.argv[1]}'}), req({'Host': 'site.exemple.ch'}))
+FIN
+2>&1)" "403 403" "sans --public : ni entrée sans jeton, ni nom public"
+echo "$((total - echecs))/$total tests réussis"
+[ "$echecs" -eq 0 ]
