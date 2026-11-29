@@ -47,17 +47,24 @@ void serveur_terminer(Serveur *s, Chaine *sortie, const char *erreur, const char
 
 /* La publication (3.56, grammaire § 24) : la page FIXE d'un écran, rendue comme celle de `grym servir` mais sans formulaire,
  * sans champ caché, sans jeton, sans script, sans bouton qui poste, sans fil ni affichage. Les adresses viennent de
- * l'appelant (le patch suivant les fixera) ; chaque rappel rend une adresse à libérer, ou NULL :
- * - adresse_fichier : « style.css » (la feuille), « places » (la feuille des positions libres), « logo », « signature »,
- *   « image » (l'image de l'élément `element`) ; NULL : rien n'est lié (une image manque).
+ * l'appelant ; chaque rappel rend une adresse à libérer, ou NULL :
+ * - adresse_fichier : « style.css » (la feuille commune, sans octets), « places » (la feuille des positions libres de
+ *   l'écran : ses octets, type « text/css »), « logo », « signature », « image » (le fichier de l'élément `element` : une
+ *   image, un son, ou tout autre fichier d'une fiche, type NULL), « police » (la police du thème, pour la feuille commune,
+ *   serveur_feuille) ; octets et taille : son contenu (3.58), type : son type MIME, ou NULL s'il n'est ni image, ni son,
+ *   ni feuille, ni police ; nom : le nom du fichier, s'il en a un (sinon NULL). NULL : rien n'est lié.
  * - adresse_bouton : le lien d'un bouton ; NULL : le bouton est omis de la page (« Fermer l'écran. », un bouton qui
  *   ferait autre chose qu'ouvrir une page).
- * - adresse_ligne : le lien d'une ligne de liste vers la page de son objet (id, entité) ; NULL : la ligne reste du texte. */
+ * - adresse_ligne : le lien d'une ligne de liste vers la page de son objet (id, entité) ; NULL : la ligne reste du texte.
+ * - pied (3.58, facultatif) : le texte du pied de la page (« Publié le 29.11.2026 »), demandé au moment de la rendre, une
+ *   fois ce que la page montre calculé ; NULL : pas de pied. */
 typedef struct {
     void *contexte;
-    char *(*adresse_fichier)(void *contexte, const char *quoi, size_t element);
+    char *(*adresse_fichier)(void *contexte, const char *quoi, size_t element, const unsigned char *octets, size_t taille,
+                             const char *type, const char *nom);
     char *(*adresse_bouton)(void *contexte, size_t element, const ElementEcran *bouton);
     char *(*adresse_ligne)(void *contexte, size_t element, size_t ligne, long id, const char *entite);
+    char *(*pied)(void *contexte);
 } OptionsPage;
 
 /* L'interface de la machine en mode publication (machine_mode_publication) : celle du navigateur, sauf qu'aucune question ne
@@ -66,8 +73,9 @@ typedef struct {
 Interface serveur_interface_publication(Serveur *s, const OptionsPage *o);
 /* La page fixe du dernier écran photographié (à libérer), ou NULL si aucun écran n'a attendu. */
 char *serveur_page_publiee(Serveur *s);
-/* La feuille de style telle que « /style.css » la sert, le thème du programme appliqué (3.57 : « style.css » du site). */
-char *serveur_feuille(const Serveur *s);
+/* La feuille de style telle que « /style.css » la sert, le thème du programme appliqué (3.57 : « style.css » du site) ; la
+ * police du thème à l'adresse que donne o (« police », 3.58), au lieu de « /police ». */
+char *serveur_feuille(const Serveur *s, const OptionsPage *o);
 /* Les objets des lignes d'une liste, pour leurs liens : à donner à machine_identifiants (le contexte est le serveur). */
 void serveur_identifiants(void *serveur, size_t element, const long *ids, const char *const *entites, size_t n);
 

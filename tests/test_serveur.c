@@ -421,8 +421,9 @@ static char *rien_a_recevoir(void *contexte, size_t *taille, int *interrompu) {
 static void rien_a_envoyer(void *contexte, const char *donnees, size_t taille) { (void)contexte; (void)donnees; (void)taille; }
 
 /* Des adresses factices, que la commande du patch suivant remplacera : de quoi voir chaque lien dans la page. */
-static char *pub_fichier(void *contexte, const char *quoi, size_t k) {
-    (void)contexte;
+static char *pub_fichier(void *contexte, const char *quoi, size_t k, const unsigned char *octets, size_t taille,
+                         const char *type, const char *nom) {
+    (void)contexte; (void)octets; (void)taille; (void)type; (void)nom;
     if (strcmp(quoi, "image") == 0) return grym_formater("fichiers/image-%lu.png", (unsigned long)k);
     if (strcmp(quoi, "style.css") == 0) return grym_dupliquer("../style.css");
     return NULL;
@@ -458,7 +459,7 @@ static char *publier_ecran(const char *src, const char *base, const char *ecran,
     } else {
         Transport t = { NULL, rien_a_recevoir, rien_a_envoyer };
         Serveur *s = serveur_creer(PORT, JETON, "essai.grym", t);
-        OptionsPage o = { NULL, pub_fichier, pub_bouton, pub_ligne };
+        OptionsPage o = { NULL, pub_fichier, pub_bouton, pub_ligne, NULL };
         Interface i = serveur_interface_publication(s, &o);
         Machine *m = machine_creer();
         machine_interface(m, &i);
@@ -497,7 +498,7 @@ static int executer_sur(const char *src, const char *base, int publication, char
     if (b) {
         Transport t = { NULL, rien_a_recevoir, rien_a_envoyer };
         Serveur *s = serveur_creer(PORT, JETON, "essai.grym", t);
-        OptionsPage o = { NULL, pub_fichier, pub_bouton, pub_ligne };
+        OptionsPage o = { NULL, pub_fichier, pub_bouton, pub_ligne, NULL };
         Interface i = serveur_interface_publication(s, &o);
         Machine *m = machine_creer();
         if (publication) { machine_interface(m, &i); machine_mode_publication(m, 1); }

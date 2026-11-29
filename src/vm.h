@@ -104,6 +104,9 @@ void machine_champs_du_site(Machine *m, const char *const *entites, const char *
                             size_t n);
 /* « aujourd'hui » fixé pour toute la publication (le jour, compté comme date_jours) ; 0 : l'horloge. */
 void machine_jour_fixe(Machine *m, long jour);
+/* La publication (3.58, § 24.9) : combien de fois le jour a été lu depuis la création de la machine (« aujourd'hui », la date
+ * prévue hors d'une échéance, une heure seule en format universel). Une page dont la photographie l'a lu dit « Publié le … ». */
+unsigned long machine_aujourdhui_lus(const Machine *m);
 /* La publication (3.57, § 24.6) : la page fixe de l'objet (entite, id), sa fiche, rendue par l'interface de publication
  * (serveur_interface_publication) après qu'un module de compilateur_mode_publication("") a déclaré le programme et ouvert la
  * base en lecture seule. publie dit si un objet lié a sa page (un bouton vers elle, sinon du texte) ; cibles reçoit, avant

@@ -251,6 +251,7 @@ struct Machine {
     int publication;           /* la publication (3.56, § 24) : la base en lecture seule, ce qui varierait refusé à sa ligne */
     void (*identifiants)(void *contexte, size_t element, const long *ids, const char *const *entites, size_t n);   /* 3.56 */
     int site_politique;        /* 3.57 : ce que le site montre des champs est donné (machine_champs_du_site) */
+    unsigned long aujourdhui_lus;   /* 3.58 : combien de fois le jour a été lu (« aujourd'hui »…) ; la page dit « Publié le » */
     char **site_entites, **site_champs;   /* « Le site (ne) montre (pas) le courriel du membre. » */
     unsigned char *site_montres;
     size_t nb_site;
@@ -876,6 +877,8 @@ void machine_champs_du_site(Machine *m, const char *const *entites, const char *
 }
 
 void machine_jour_fixe(Machine *m, long jour) { m->jour_fixe = jour; }
+
+unsigned long machine_aujourdhui_lus(const Machine *m) { return m->aujourdhui_lus; }
 
 void machine_identifiants(Machine *m, void (*identifiants)(void *, size_t, const long *, const char *const *, size_t)) {
     m->identifiants = identifiants;
@@ -5836,14 +5839,19 @@ int machine_publier_fiche(Machine *m, const char *entite, long id, int (*publie)
             if (*t) {
                 el[n].etiquette = lettre_etiquette(c, q, t);
                 el[n].lien = v->type == V_TEXTE ? lien_du_type(c->types[q]) : 0;
-                if (o->definis[q] && v->type == V_FICHIER) {   /* une image, un son : la page le dira (l'étape 4 le copiera) */
+                if (o->definis[q] && v->type == V_FICHIER) {
+                    /* 3.58 : une image, un son, tout autre fichier : ses octets, que la publication copie (format NULL :
+                     * ni image ni son, un lien qui le télécharge) ; illisible, la page ne se publie pas */
                     char *illisible = NULL;
-                    const char *montre = format_montre(v->fichier, &illisible);
-                    if (montre && octets_du_fichier(v->fichier, &illisible)) {
-                        el[n].octets = v->fichier->octets;
+                    const unsigned char *octets = octets_du_fichier(v->fichier, &illisible);
+                    if (octets) {
+                        el[n].octets = octets;
                         el[n].taille = v->fichier->taille;
-                        el[n].format = montre;
-                    }
+                        el[n].format = format_montre(v->fichier, &illisible);
+                        el[n].indication = v->fichier->nom;   /* une fiche publiée : le nom d'origine (l'extension, le lien) */
+                    } else
+                        *erreur = grym_formater("Le fichier « %s » du champ « %s » ne se lit pas : %s", t, c->champs[q],
+                                                illisible ? illisible : "il manque.");
                     free(illisible);
                 }
                 if (el[n].etiquette || el[n].lien || el[n].octets) el[n].valeur_depuis = strlen(libelle) + 3;
@@ -7728,6 +7736,12 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
                 valeur_liberer(&e->images[k]);
                 e->images[k] = v;   /* l'écran la garde : ses octets vivent jusqu'au prochain tour */
                 v = vi_absent(NULL);
+                if (e->images[k].type == V_FICHIER) {   /* 3.58 : un fichier resté en base se lit ici, sinon l'image restait vide */
+                    char *illisible = NULL;
+                    if (!octets_du_fichier(e->images[k].fichier, &illisible))
+                        probleme = illisible ? illisible : grym_dupliquer("L'image ne se lit pas.");
+                    else free(illisible);
+                }
                 e->elements[k].octets = e->images[k].type == V_FICHIER ? e->images[k].fichier->octets : NULL;
                 e->elements[k].taille = e->images[k].type == V_FICHIER ? e->images[k].fichier->taille : 0;
                 e->elements[k].format = e->images[k].type == V_FICHIER ? e->images[k].fichier->format : NULL;
@@ -8212,6 +8226,7 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
                     break;
                 }
                 int an, mo, jo;
+                if (vt.type != V_DATE) m->aujourdhui_lus++;   /* une heure seule est d'aujourd'hui (3.58) */
                 date_civile(vt.type == V_DATE ? vt.jours : aujourdhui, &an, &mo, &jo);
                 struct tm l = {0};
                 l.tm_year = an - 1900;
@@ -10174,11 +10189,15 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
             break;
         case I_AUJOURDHUI:
             empiler(&pile, valeur_date(aujourdhui));   /* lue une fois, au début de l'exécution (§ 14.3) */
+            m->aujourdhui_lus++;   /* 3.58 : une page publiée qui le lit dit « Publié le … » */
             break;
         case I_PREVUE:   /* « la date prévue », « l'heure prévue » (3.50) : l'occurrence jouée (3.52) ; sinon, le moment de
                             l'exécution */
             if (m->en_echeance) empiler(&pile, op ? valeur_heure(m->prevue.minute) : valeur_date(m->prevue.jour));
-            else empiler(&pile, op ? valeur_heure(maintenant) : valeur_date(aujourdhui));
+            else {
+                empiler(&pile, op ? valeur_heure(maintenant) : valeur_date(aujourdhui));
+                if (!op) m->aujourdhui_lus++;   /* 3.58 */
+            }
             break;
         case I_ECHEANCE: {   /* une occurrence d'échéance jouée (3.52, docs/vm.md) */
             char *probleme = NULL;

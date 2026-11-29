@@ -98,6 +98,7 @@ static void erreurs_vider(EcranWeb *e) {
 }
 
 static void graphique(Chaine *c, const EcranWeb *e, size_t k);   /* § 22.11 */
+static char *feuille_des_places(const EcranWeb *e);   /* § 22.9 */
 
 struct Serveur {
     long minuterie_ms;   /* la minuterie de l'écran attendu (3.03, § 22.2), 0 sans ; la page la dit à grym.js */
@@ -504,7 +505,8 @@ static void variables(Chaine *c, int sombre, int accent, const Serveur *s) {
 
 /* La feuille de style : les jetons du thème, clair ou sombre selon le système du visiteur (docs/web.md, § 2.2).
  * Mesures reprises des jetons : corps 14/20, titre d'écran 20/28, étiquette 12/16, contrôles de 32, rayons 8 et 12. */
-static char *feuille_de_style(const Serveur *s) {
+/* police : l'adresse de la police du thème (« /police » pour grym servir ; celle du fichier copié pour un site, 3.58). */
+static char *feuille_de_style(const Serveur *s, const char *police) {
     Chaine c = {0};
     int a = s->accent >= 0 && s->accent < 5 ? s->accent : 0;
     variables(&c, 0, a, s);
@@ -654,9 +656,12 @@ static char *feuille_de_style(const Serveur *s) {
     "textarea{font:inherit;color:var(--texte);background:var(--surface);width:100%;box-sizing:border-box;"
     "padding:4px 8px;border:1px solid var(--bordure);border-radius:8px}textarea[readonly]{background:var(--fond-desactive)}"
     "p.image{margin:0}p.image img{display:block;max-width:100%;max-height:24rem;border-radius:6px}");
-    if (s->police)   /* la police de l'application (2.13), servie à /police : après la règle de body, qu'elle remplace */
-        chaine_ajouter(&c, "@font-face{font-family:\"Police de l'application\";src:url(/police)}"
+    if (s->police && police) {   /* la police de l'application (2.13), servie à /police : après la règle de body, qu'elle remplace */
+        chaine_ajouter(&c, "@font-face{font-family:\"Police de l'application\";src:url(");
+        chaine_ajouter(&c, police);
+        chaine_ajouter(&c, ")}"
                            "body,button,input,select,textarea{font-family:\"Police de l'application\",\"Atkinson Hyperlegible Next\",system-ui,sans-serif}");
+    }
     return chaine_rendre(&c);
 }
 
@@ -960,6 +965,10 @@ static const char SCRIPT[] =
     "var i=document.createElement('input');i.type='hidden';i.name='minuterie';i.value='1';f.appendChild(i);f.submit();},m);})();";
 
 static const char *type_image(const char *format);
+static const char *type_ou_rien(const char *format) { return format ? type_image(format) : NULL; }
+static const char *type_police(const Serveur *s) {   /* la police du thème (2.13) : OpenType ou TrueType */
+    return s->taille_police >= 4 && !memcmp(s->police, "OTTO", 4) ? "font/otf" : "font/ttf";
+}
 static EcranWeb *ecran_dessus(const Serveur *s) { return s->nb_ecrans ? s->ecrans[s->nb_ecrans - 1] : NULL; }
 
 static int est_case(const ElementEcran *e) { return e->type && strcmp(e->type, "vrai ou faux") == 0; }
@@ -1500,8 +1509,9 @@ static void lien_de_bouton(Chaine *c, const OptionsPage *o, size_t k, const Elem
 
 /* La publication (3.56) : l'adresse d'un fichier de la page fixe, écrite dans un attribut (« <img src=" » avant, « "> »
  * après), ou rien si l'appelant n'en donne pas. Rend 1 si elle est écrite. */
-static int adresse_de_fichier(Chaine *c, const OptionsPage *o, const char *quoi, size_t k, const char *avant, const char *apres) {
-    char *a = o && o->adresse_fichier ? o->adresse_fichier(o->contexte, quoi, k) : NULL;
+static int adresse_de_fichier(Chaine *c, const OptionsPage *o, const char *quoi, size_t k, const unsigned char *octets,
+                              size_t taille, const char *type, const char *nom, const char *avant, const char *apres) {
+    char *a = o && o->adresse_fichier ? o->adresse_fichier(o->contexte, quoi, k, octets, taille, type, nom) : NULL;
     if (!a) return 0;
     chaine_ajouter(c, avant);
     echapper(c, a);
@@ -1523,11 +1533,17 @@ static char *page_html(Serveur *s, const OptionsPage *o) {
     echapper(&c, e->titre);
     if (pub) {
         chaine_ajouter(&c, "</title>");
-        adresse_de_fichier(&c, o, "style.css", 0, "<link rel=\"stylesheet\" href=\"", "\">");
+        adresse_de_fichier(&c, o, "style.css", 0, NULL, 0, NULL, NULL, "<link rel=\"stylesheet\" href=\"", "\">");
     } else chaine_ajouter(&c, "</title><link rel=\"stylesheet\" href=\"/style.css\">");
     for (size_t k = 0; k < e->n; k++)
         if (e->el[k].sorte == ELEMENT_LIBRE) {   /* les places du bloc en position libre (§ 22.9) */
-            if (pub) { adresse_de_fichier(&c, o, "places", 0, "<link rel=\"stylesheet\" href=\"", "\">"); break; }
+            if (pub) {   /* 3.58 : la feuille des places, un fichier du site que l'appelant écrit */
+                char *css = feuille_des_places(e);
+                adresse_de_fichier(&c, o, "places", 0, (const unsigned char *)css, strlen(css), "text/css", NULL,
+                                   "<link rel=\"stylesheet\" href=\"", "\">");
+                free(css);
+                break;
+            }
             char *l = grym_formater("<link rel=\"stylesheet\" href=\"/ecran-style/%lu\">", e->serie);
             chaine_ajouter(&c, l);
             free(l);
@@ -1547,7 +1563,8 @@ static char *page_html(Serveur *s, const OptionsPage *o) {
         free(s->avis);
         s->avis = NULL;
     }
-    if (pub && s->signature) adresse_de_fichier(&c, o, "signature", 0, "<header class=\"bandeau\"><img src=\"", "\" alt=\"\"></header>\n");
+    if (pub && s->signature) adresse_de_fichier(&c, o, "signature", 0, s->signature, s->taille_signature, s->type_signature, NULL,
+                                                "<header class=\"bandeau\"><img src=\"", "\" alt=\"\"></header>\n");
     else if (s->signature) chaine_ajouter(&c, "<header class=\"bandeau\"><img src=\"/signature\" alt=\"\"></header>\n");   /* 2.16 */
     if (!pub && s->nb_ecrans > 1) {   /* le fil : les écrans ouverts dessous, du premier au plus proche */
         chaine_ajouter(&c, "<p class=\"fil\">");
@@ -1571,7 +1588,8 @@ static char *page_html(Serveur *s, const OptionsPage *o) {
     chaine_ajouter(&c, "\"><button class=\"invisible\" name=\"valider\" value=\"1\" tabindex=\"-1\" aria-hidden=\"true\">"
                        "Valider</button>\n<div class=\"entete\">");
     }
-    if (pub && s->logo && !s->signature) adresse_de_fichier(&c, o, "logo", 0, "<img src=\"", "\" alt=\"\">");
+    if (pub && s->logo && !s->signature) adresse_de_fichier(&c, o, "logo", 0, s->logo, s->taille_logo, s->type_logo, NULL,
+                                                            "<img src=\"", "\" alt=\"\">");
     else if (s->logo && !s->signature) chaine_ajouter(&c, "<img src=\"/logo\" alt=\"\">");   /* une signature le remplace (2.16) */
     chaine_ajouter(&c, e->taille_titre > 0 ? "<h1 class=\"titre-grand\">" : e->taille_titre < 0 ? "<h1 class=\"titre-petit\">" : "<h1>");
     echapper(&c, e->titre);
@@ -1763,10 +1781,21 @@ static char *page_html(Serveur *s, const OptionsPage *o) {
                 free(debut);
                 if (pub && el->octets && el->format) {   /* une page fixe : le fichier à l'adresse que donne l'appelant */
                     const int son = strncmp(type_image(el->format), "audio/", 6) == 0;
-                    if (adresse_de_fichier(&c, o, "image", k, son ? "<audio controls preload=\"metadata\" src=\"" : "<br><img src=\"",
+                    if (adresse_de_fichier(&c, o, "image", k, el->octets, el->taille, type_image(el->format), el->indication,
+                                           son ? "<audio controls preload=\"metadata\" src=\"" : "<br><img src=\"",
                                            son ? "\" aria-label=\"" : "\" alt=\"")) {
                         echapper(&c, el->texte + el->valeur_depuis);
                         chaine_ajouter(&c, son ? "\"></audio>" : "\">");
+                    } else echapper(&c, el->texte + el->valeur_depuis);
+                } else if (pub && el->octets) {   /* 3.58 : un autre fichier d'une fiche, un lien qui le télécharge sous son nom */
+                    /* une fiche publiée porte le nom d'origine du fichier dans indication (machine_publier_fiche) */
+                    const char *nom = el->indication && *el->indication ? el->indication : el->texte + el->valeur_depuis;
+                    if (adresse_de_fichier(&c, o, "image", k, el->octets, el->taille, NULL, el->indication,
+                                           "<a href=\"", "\" download=\"")) {
+                        echapper(&c, nom);
+                        chaine_ajouter(&c, "\">");
+                        echapper(&c, nom);
+                        chaine_ajouter(&c, "</a>");
                     } else echapper(&c, el->texte + el->valeur_depuis);
                 } else if (el->octets && el->format) {   /* une image ou un son de la fiche (§ 15.7) : servi à part, comme une image */
                     const int son = strncmp(type_image(el->format), "audio/", 6) == 0;
@@ -1786,7 +1815,8 @@ static char *page_html(Serveur *s, const OptionsPage *o) {
         case ELEMENT_IMAGE: {   /* « l'image « plan.png » » (§ 22.8) : servie à part, la politique de sécurité n'admet que 'self' */
             if (el->calculee && !el->octets) { chaine_ajouter(&c, "<p class=\"image\"></p>\n"); break; }   /* absente */
             if (pub) {
-                if (!adresse_de_fichier(&c, o, "image", k, "<p class=\"image\"><img src=\"", "\" alt=\"\"></p>\n"))
+                if (!el->octets || !adresse_de_fichier(&c, o, "image", k, el->octets, el->taille, type_ou_rien(el->format), NULL,
+                                                       "<p class=\"image\"><img src=\"", "\" alt=\"\"></p>\n"))
                     chaine_ajouter(&c, "<p class=\"image\"></p>\n");
                 break;
             }
@@ -1807,7 +1837,8 @@ static char *page_html(Serveur *s, const OptionsPage *o) {
                     chaine_ajouter(&c, "\"><span class=\"tete\"><span class=\"titre\">");
                     echapper(&c, el->texte);
                     chaine_ajouter(&c, "</span>");
-                    if (el->octets) adresse_de_fichier(&c, o, "image", k, "<img src=\"", "\" alt=\"\">");
+                    if (el->octets) adresse_de_fichier(&c, o, "image", k, el->octets, el->taille, type_ou_rien(el->format), NULL,
+                                                       "<img src=\"", "\" alt=\"\">");
                     chaine_ajouter(&c, "</span>");
                     if (el->indication && *el->indication) {
                         chaine_ajouter(&c, "<span class=\"description\">");
@@ -1866,6 +1897,13 @@ static char *page_html(Serveur *s, const OptionsPage *o) {
     if (zones && !pub)   /* sans script, un menu changé attend ce bouton (docs/web.md, § 3.1) */
         chaine_ajouter(&c, "<noscript><div class=\"boutons\"><button name=\"valider\" value=\"1\">Valider les zones</button></div></noscript>\n");
     chaine_ajouter(&c, pub ? "</div>\n" : "</form>\n");
+    char *pied = pub && o->pied ? o->pied(o->contexte) : NULL;
+    if (pied) {   /* 3.58 : « Publié le 29.11.2026 », sur la seule page qui a lu le jour */
+        chaine_ajouter(&c, "<footer class=\"publie\">");
+        echapper(&c, pied);
+        chaine_ajouter(&c, "</footer>\n");
+        free(pied);
+    }
     if (!pub && s->affichage.n) {   /* ce que le programme a affiché : sous l'écran, comme la console de l'atelier */
         chaine_ajouter(&c, "<h2 class=\"journal\">Affichage</h2><pre class=\"sortie\">");
         echapper(&c, s->affichage.d);
@@ -2169,7 +2207,7 @@ static Suite traiter(Serveur *s, const char *donnees, size_t n, Question *q,
         noter_refus(s, r.cookie ? "cookie sans le bon jeton" : "aucun cookie", r.cible);
         page_simple(s, "403 Forbidden", "Accès refusé : ouvre l'adresse affichée dans le terminal.");
     } else if (strcmp(r.methode, "GET") == 0 && strcmp(r.cible, "/style.css") == 0) {
-        char *f = feuille_de_style(s);
+        char *f = feuille_de_style(s, "/police");
         repondre(s, "200 OK", "text/css; charset=utf-8", f, NULL);
         free(f);
     } else if (strcmp(r.methode, "GET") == 0 && strncmp(r.cible, "/image/", 7) == 0) {
@@ -2187,8 +2225,7 @@ static Suite traiter(Serveur *s, const char *donnees, size_t n, Question *q,
     } else if (strcmp(r.methode, "GET") == 0 && strcmp(r.cible, "/grym.js") == 0) {
         repondre(s, "200 OK", "text/javascript; charset=utf-8", SCRIPT, NULL);
     } else if (strcmp(r.methode, "GET") == 0 && strcmp(r.cible, "/police") == 0 && s->police) {
-        repondre_octets(s, "200 OK", s->taille_police >= 4 && !memcmp(s->police, "OTTO", 4) ? "font/otf" : "font/ttf",
-                        s->police, s->taille_police, NULL);
+        repondre_octets(s, "200 OK", type_police(s), s->police, s->taille_police, NULL);
     } else if (strcmp(r.methode, "GET") == 0 && strcmp(r.cible, "/signature") == 0 && s->signature) {
         repondre_octets(s, "200 OK", s->type_signature, s->signature, s->taille_signature, NULL);
     } else if (strcmp(r.methode, "GET") == 0 && strcmp(r.cible, "/logo") == 0 && s->logo) {
@@ -2998,7 +3035,14 @@ Interface serveur_interface_publication(Serveur *s, const OptionsPage *o) {
     return i;
 }
 
-char *serveur_feuille(const Serveur *s) { return feuille_de_style(s); }
+/* 3.58 : la police du thème, copiée par l'appelant ; sans adresse, la feuille ne la nomme pas (le système choisit). */
+char *serveur_feuille(const Serveur *s, const OptionsPage *o) {
+    char *police = s->police && o && o->adresse_fichier
+                   ? o->adresse_fichier(o->contexte, "police", 0, s->police, s->taille_police, type_police(s), NULL) : NULL;
+    char *f = feuille_de_style(s, police);
+    free(police);
+    return f;
+}
 
 char *serveur_page_publiee(Serveur *s) {
     char *p = s->page_publiee;

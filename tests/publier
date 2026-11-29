@@ -1,5 +1,6 @@
 #!/bin/sh
-# « grym publier » (29 novembre 2026, grammaire 3.57, § 24.5 à 24.8 ; plan : conceptions/3-web-public.md, patch 3) : un programme
+# « grym publier » (29 novembre 2026, grammaire 3.57, § 24.5 à 24.8 ; les fichiers copiés et « Publié le » : 3.58, voir aussi
+# tests/publier-fichiers ; plan : conceptions/3-web-public.md, patch 3) : un programme
 # à écrans et sa base deviennent un dossier de pages fixes. Ce script publie un petit site écrit pour l'essai (deux entités
 # liées, une liste, un bouton vers un second écran qui revient au premier, un objet lié à lui-même, un courriel, un pays et une
 # partition cachés, un mot de passe, un objet à la corbeille, des noms accentués, un titre « <script> » et un titre
@@ -168,7 +169,7 @@ oeuvre/5.html
 oeuvre/6.html
 style.css"
 total=$((total + 1))
-obtenu=$(liste_dossier "$S")
+obtenu=$(liste_dossier "$S" | grep -v '^fichiers/')
 [ "$obtenu" = "$attendu" ] || echouer "le dossier publié : attendu
 $attendu
 obtenu
@@ -190,7 +191,11 @@ contient "accueil : la colonne d'un lien montre la clé" "$S/index.html" "<td>Ba
 contient "accueil : aujourd'hui, fixé" "$S/index.html" "Aujourd&#39;hui :15.03.2027"
 sans "accueil : « Fermer l'écran. » est omis" "$S/index.html" "Fermer"
 sans "accueil : l'objet à la corbeille n'y est pas" "$S/index.html" "Supprimée"
-sans "accueil : l'image n'est pas encore copiée (étape 4)" "$S/index.html" "<img"
+contient "accueil : l'image, copiée par son empreinte (3.58)" "$S/index.html" '<p class="image"><img src="fichiers/'
+contient "accueil : il lit aujourd'hui, « Publié le » en pied (3.58)" "$S/index.html" '<footer class="publie">Publié le 15.03.2027</footer>'
+total=$((total + 1))
+[ "$(cd "$S" && find fichiers -type f | grep -c .)" -eq 1 ] && cmp -s "$S/$(cd "$S" && find fichiers -type f)" "$d/projet/logo.png" \
+    || echouer "l'image de l'accueil : un seul fichier copié, ses octets identiques (3.58)"
 sans "accueil : aucun script" "$S/index.html" "<script"
 sans "accueil : aucun formulaire" "$S/index.html" "<form"
 # l'écran atteint par le bouton, qui revient à l'accueil

@@ -1,0 +1,304 @@
+#!/bin/sh
+# « grym publier », les fichiers (29 novembre 2026, grammaire 3.58, § 24.9 ; plan : conceptions/3-web-public.md, patch 4).
+# Un site d'essai : des membres avec une photo (image), une fiche (fichier) et un salut (son) ; deux membres qui ont la même
+# photo ; un fichier « page.html » ; l'image « plan.png » d'un écran ; un écran en position libre ; un écran qui lit
+# « aujourd'hui » ; le logo, puis la signature et la police du thème. On vérifie : chaque fichier copié une seule fois, sous
+# fichiers/<empreinte>.<extension>, ses octets identiques à l'original ; les liens relatifs ; aucune adresse du serveur
+# dans tout le dossier ; la feuille d'un écran en position libre ; « Publié le » sur la seule page qui lit aujourd'hui ;
+# deux publications identiques, et deux dates qui ne changent que cette page ; un fichier disparu refusé avant d'écrire ;
+# une image qui dépend de la ligne choisie refusée.
+racine=$(cd "$(dirname "$0")/.." && pwd)
+G="$racine/grym"
+d=$(cd "$(mktemp -d)" && pwd -P); trap 'rm -rf "$d"' EXIT
+total=0; echecs=0
+GRYM_HORLOGE="2027-03-15T10:00"; export GRYM_HORLOGE   # « aujourd'hui » fixé : le 15.03.2027
+echouer() { echecs=$((echecs + 1)); echo "ÉCHEC : $*"; }
+contient() {   # contient "titre" fichier "fragment, mot pour mot"
+    total=$((total + 1))
+    if ! grep -qF -- "$3" "$2" 2>/dev/null; then echouer "$1 : « $3 » manque dans $2"; fi
+}
+sans() {   # sans "titre" fichier "fragment qui ne doit pas y être"
+    total=$((total + 1))
+    if grep -qF -- "$3" "$2" 2>/dev/null; then echouer "$1 : « $3 » ne devait pas être dans $2"; fi
+}
+nulle_part() {   # nulle_part "titre" dossier "fragment" : dans aucun fichier du dossier
+    total=$((total + 1))
+    if grep -rqF -- "$3" "$2" 2>/dev/null; then echouer "$1 : « $3 » se trouve dans $(grep -rlF -- "$3" "$2" | tr '\n' ' ')"; fi
+}
+publier() {   # publier sortie code-attendu args… : grym publier dans $d/projet
+    sortie_f="$1"; attendu="$2"; shift 2
+    total=$((total + 1))
+    (cd "$d/projet" && "$G" publier "$@" < /dev/null) > "$sortie_f" 2>&1; code=$?
+    if [ "$code" -ne "$attendu" ]; then echouer "grym publier $* : code $code, attendu $attendu : $(cat "$sortie_f")"; fi
+}
+liste_dossier() { (cd "$1" && find . -type f | LC_ALL=C sort | sed 's|^\./||'); }
+# le fichier copié dont les octets sont ceux de l'original : son nom, relatif au site ; rien s'il n'y en a pas
+copie_de() {
+    for f in $(cd "$1" && find fichiers -type f 2>/dev/null | LC_ALL=C sort); do
+        if cmp -s "$1/$f" "$2"; then echo "$f"; fi
+    done
+}
+une_copie() {   # une_copie "titre" site original extension : exactement une copie, nommée <64 hex>.<extension>
+    total=$((total + 1))
+    c=$(copie_de "$2" "$3")
+    n=$(printf '%s' "$c" | grep -c .)
+    if [ "$n" -ne 1 ]; then echouer "$1 : $n copie(s) de $(basename "$3") dans $2/fichiers"; return; fi
+    if [ -n "$4" ]; then motif="^fichiers/[0-9a-f]{64}\\.$4\$"; else motif='^fichiers/[0-9a-f]{64}$'; fi
+    printf '%s\n' "$c" | grep -Eq "$motif" || echouer "$1 : le nom « $c » n'est pas fichiers/<empreinte>${4:+.$4}"
+}
+empreinte_verifiee() {   # l'empreinte du nom est le SHA-256 des octets, si l'outil est là (sinon, rien à dire)
+    if command -v shasum >/dev/null 2>&1; then h=$(shasum -a 256 < "$1" | cut -c1-64)
+    elif command -v openssl >/dev/null 2>&1; then h=$(openssl dgst -sha256 < "$1" | sed 's/.*= *//')
+    else return 0; fi
+    total=$((total + 1))
+    case "$(basename "$1")" in "$h"|"$h".*) ;; *) echouer "le nom de $(basename "$1") n'est pas l'empreinte $h" ;; esac
+}
+liens_resolus() {   # chaque href et src relatif de chaque page, chaque url() d'une feuille, mène à un fichier du site
+    total=$((total + 1))
+    manque=""
+    for f in $(cd "$1" && find . \( -name '*.html' -o -name '*.css' \) | LC_ALL=C sort); do
+        dossier_page=$(dirname "$1/$f")
+        for h in $( (grep -o 'href="[^"]*"' "$1/$f"; grep -o 'src="[^"]*"' "$1/$f") | sed 's/^[a-z]*="//; s/"$//';
+                    grep -o 'url([^)]*)' "$1/$f" | sed 's/^url(//; s/)$//'); do
+            case "$h" in
+                mailto:*|tel:*) continue ;;
+                /*|*://*|*\?*|*#*) manque="$manque $f→$h(absolu)"; continue ;;
+            esac
+            cible=$(cd "$dossier_page" && cd "$(dirname "$h")" 2>/dev/null && pwd)/$(basename "$h")
+            case "$cible" in "$(cd "$1" && pwd)"/*) ;; *) manque="$manque $f→$h(dehors)"; continue ;; esac
+            [ -f "$cible" ] || manque="$manque $f→$h"
+        done
+    done
+    [ -z "$manque" ] || echouer "des liens ne mènent à rien dans $1 :$manque"
+}
+sans_adresse_du_serveur() {   # aucune adresse absolue du serveur, nulle part dans le dossier
+    for a in '/image/' '/ecran-image' '/ecran-style' '/logo' '/signature' '/police' '"/style.css' '"/grym.js' \
+             'src="/' 'href="/' 'url(/' '127.0.0.1'; do
+        nulle_part "aucune adresse « $a »" "$1" "$a"
+    done
+}
+
+# --- les fichiers ---
+mkdir -p "$d/projet" "$d/originaux"
+cp "$racine/exemples/pixel.png" "$d/originaux/a.png"
+{ cat "$racine/exemples/pixel.png"; printf 'autre image'; } > "$d/originaux/b.png"   # un PNG, d'autres octets
+{ cat "$racine/exemples/pixel.png"; printf 'le plan'; } > "$d/originaux/plan.png"
+{ cat "$racine/exemples/pixel.png"; printf 'le logo'; } > "$d/originaux/logo.png"
+{ cat "$racine/exemples/pixel.png"; printf 'la signature'; } > "$d/originaux/signature.png"
+printf '%%PDF-1.4\nun document du club\n%%%%EOF\n' > "$d/originaux/statuts.pdf"
+printf '<p>une page envoyée</p>\n' > "$d/originaux/page.html"
+printf 'RIFF\044\000\000\000WAVEfmt un salut\n' > "$d/originaux/salut.wav"
+printf 'OTTO une police pour essai\n' > "$d/originaux/police.otf"
+for f in a.png b.png statuts.pdf page.html salut.wav; do cp "$d/originaux/$f" "$d/projet/"; done
+cp "$d/originaux/plan.png" "$d/originaux/logo.png" "$d/originaux/signature.png" "$d/originaux/police.otf" "$d/projet/"
+
+cat > "$d/projet/decl.grym" <<'EOF'
+Un membre, conservé, a :
+    un nom (texte), unique,
+    une photo (image), facultative,
+    un document (fichier), facultatif,
+    un salut (son), facultatif,
+    une entrée (date), facultative.
+EOF
+{ cat "$d/projet/decl.grym"; cat <<'EOF'
+Le a vaut un nouveau membre :
+    Le nom vaut « Alice ».
+    La photo vaut le fichier « a.png ».
+    Le document vaut le fichier « statuts.pdf ».
+    Le salut vaut le fichier « salut.wav ».
+    L'entrée vaut 01.01.2020.
+Conserver le a.
+Le b vaut un nouveau membre :
+    Le nom vaut « Bruno ».
+    La photo vaut le fichier « a.png ».
+Conserver le b.
+Le c vaut un nouveau membre :
+    Le nom vaut « Chloé ».
+    La photo vaut le fichier « b.png ».
+    Le document vaut le fichier « page.html ».
+Conserver le c.
+EOF
+} > "$d/projet/remplir.grym"
+(cd "$d/projet" && "$G" lancer remplir.grym < /dev/null) > "$d/remplir.txt" 2>&1 || echouer "la base d'essai ne se remplit pas : $(cat "$d/remplir.txt")"
+mv "$d/projet/remplir.grymd" "$d/projet/club.grymd"
+rm -f "$d/projet/a.png" "$d/projet/b.png" "$d/projet/statuts.pdf" "$d/projet/page.html" "$d/projet/salut.wav"   # la base les garde
+{ cat "$d/projet/decl.grym"; cat <<'EOF'
+Les écrans ont la couleur verte et le logo « logo.png ».
+L'écran des membres, « Le club », montre :
+    le texte « Nos membres »,
+    l'image « plan.png »,
+    la liste des membres conservés, par nom, avec le nom,
+    un bouton « Plan »,
+    un bouton « Du jour ».
+L'écran du plan, « Plan », montre :
+    en position libre :
+        le texte « Salle », à 16 de la gauche et 22 du haut,
+        l'image « plan.png », à 120 de la gauche et 16 du haut, large de 120, haute de 80,
+    un bouton « Retour ».
+L'écran du jour, « Du jour », montre :
+    le texte « Nous sommes le » suivi d'aujourd'hui,
+    un bouton « Retour ».
+Quand on choisit un membre dans l'écran des membres :
+    Ouvrir la fiche du membre.
+Quand on clique sur « Plan » dans l'écran des membres :
+    Ouvrir l'écran du plan.
+Quand on clique sur « Du jour » dans l'écran des membres :
+    Ouvrir l'écran du jour.
+Quand on clique sur « Retour » dans l'écran du plan :
+    Ouvrir l'écran des membres.
+Quand on clique sur « Retour » dans l'écran du jour :
+    Ouvrir l'écran des membres.
+Le site montre l'écran des membres.
+Le site montre la photo du membre.
+Le site montre le document du membre.
+Le site montre le salut du membre.
+EOF
+} > "$d/projet/club.grym"
+
+# --- la publication ---
+publier "$d/sortie" 0 club.grym
+S="$d/projet/club.site"
+contient "le bilan" "$d/sortie" "« club.grym » est publié dans « club.site » : 6 pages."
+# les fichiers copiés : une fois chacun, octets identiques (cmp), nommés par leur empreinte
+une_copie "la photo d'Alice et de Bruno, copiée une fois" "$S" "$d/originaux/a.png" png
+une_copie "la photo de Chloé" "$S" "$d/originaux/b.png" png
+une_copie "l'image « plan.png », sur deux écrans, copiée une fois" "$S" "$d/originaux/plan.png" png
+une_copie "le logo du thème" "$S" "$d/originaux/logo.png" png
+une_copie "un fichier PDF, son extension gardée" "$S" "$d/originaux/statuts.pdf" pdf
+une_copie "un fichier HTML, copié sans extension" "$S" "$d/originaux/page.html" ""
+une_copie "un son" "$S" "$d/originaux/salut.wav" wav
+total=$((total + 1))
+n=$(cd "$S" && find fichiers -type f | grep -c .)
+[ "$n" -eq 7 ] || echouer "7 fichiers copiés attendus, $n trouvés : $(cd "$S" && find fichiers -type f | tr '\n' ' ')"
+for f in $(cd "$S" && find fichiers -type f | LC_ALL=C sort); do empreinte_verifiee "$S/$f"; done
+# le dossier : les pages, les feuilles, les fichiers
+attendu=".grym-site
+ecran/jour.html
+ecran/plan.css
+ecran/plan.html
+index.html
+membre/1.html
+membre/2.html
+membre/3.html
+style.css"
+total=$((total + 1))
+obtenu=$(liste_dossier "$S" | grep -v '^fichiers/')
+[ "$obtenu" = "$attendu" ] || echouer "le dossier publié : attendu
+$attendu
+obtenu
+$obtenu"
+liens_resolus "$S"
+sans_adresse_du_serveur "$S"
+# les liens, relatifs : depuis index.html, fichiers/… ; depuis ecran/ et membre/, ../fichiers/…
+plan=$(copie_de "$S" "$d/originaux/plan.png"); logo=$(copie_de "$S" "$d/originaux/logo.png")
+photo=$(copie_de "$S" "$d/originaux/a.png"); doc=$(copie_de "$S" "$d/originaux/statuts.pdf")
+salut=$(copie_de "$S" "$d/originaux/salut.wav"); html=$(copie_de "$S" "$d/originaux/page.html")
+contient "accueil : l'image de l'écran" "$S/index.html" "<p class=\"image\"><img src=\"$plan\" alt=\"\"></p>"
+contient "accueil : le logo" "$S/index.html" "<img src=\"$logo\" alt=\"\">"
+contient "écran : l'image, un dossier plus haut" "$S/ecran/plan.html" "<img src=\"../$plan\" alt=\"\">"
+contient "écran : le logo, un dossier plus haut" "$S/ecran/plan.html" "<img src=\"../$logo\" alt=\"\">"
+contient "fiche : la photo" "$S/membre/1.html" "Photo : <br><img src=\"../$photo\" alt=\""
+contient "fiche : la même photo, le même fichier" "$S/membre/2.html" "Photo : <br><img src=\"../$photo\" alt=\""
+contient "fiche : le son" "$S/membre/1.html" "Salut : <audio controls preload=\"metadata\" src=\"../$salut\" aria-label=\""
+contient "fiche : un fichier, un lien qui le télécharge" "$S/membre/1.html" "<a href=\"../$doc\" download=\"statuts.pdf\">statuts.pdf</a>"
+contient "fiche : un fichier HTML, sans extension" "$S/membre/3.html" "<a href=\"../$html\" download=\"page.html\">page.html</a>"
+# la position libre : sa feuille, liée relativement, avec les places ; la feuille commune une fois
+contient "position libre : la feuille de l'écran" "$S/ecran/plan.html" '<link rel="stylesheet" href="../ecran/plan.css">'
+contient "position libre : la feuille commune" "$S/ecran/plan.html" '<link rel="stylesheet" href="../style.css">'
+contient "position libre : la place d'un élément" "$S/ecran/plan.css" "{margin:22px 0 0 16px"
+sans "pas de feuille d'écran sans position libre" "$S/index.html" "plan.css"
+contient "la feuille commune : le thème" "$S/style.css" "--accent:"
+# « Publié le » : la seule page qui lit aujourd'hui
+contient "l'écran du jour : aujourd'hui" "$S/ecran/jour.html" "Nous sommes le15.03.2027"
+contient "l'écran du jour : Publié le, en pied" "$S/ecran/jour.html" '<footer class="publie">Publié le 15.03.2027</footer>'
+for p in index.html ecran/plan.html membre/1.html membre/2.html membre/3.html; do
+    sans "pas de « Publié le » dans $p" "$S/$p" "Publié le"
+done
+nulle_part "la date n'est que sur l'écran du jour" "$S/index.html" "15.03.2027"
+
+# --- le déterminisme : deux publications, les mêmes octets ---
+publier "$d/sortie" 0 club.grym --dossier "$d/deux"
+total=$((total + 1))
+diff -r "$S" "$d/deux" > "$d/diff" 2>&1 || echouer "deux publications diffèrent : $(cat "$d/diff")"
+# un autre jour : seule la page qui lit aujourd'hui change
+total=$((total + 1))
+(cd "$d/projet" && export GRYM_HORLOGE="2027-04-02T08:00"; "$G" publier club.grym --dossier "$d/demain" < /dev/null) > "$d/sortie" 2>&1 \
+    || echouer "la publication d'un autre jour : $(cat "$d/sortie")"
+total=$((total + 1))
+differents=$(diff -rq "$S" "$d/demain" 2>&1 | sed "s|$S/||; s|$d/demain/||" | awk '{print $2}' | LC_ALL=C sort | tr '\n' ' ')
+[ "$differents" = "ecran/jour.html " ] || echouer "un autre jour : seule ecran/jour.html devait changer, pas « $differents »"
+contient "un autre jour : sa date" "$d/demain/ecran/jour.html" "Publié le 02.04.2027"
+
+# --- la signature et la police du thème ---
+sed 's/^Les écrans ont la couleur verte et le logo « logo.png »\./Les écrans ont la couleur verte, la police « police.otf », le logo « logo.png » et la signature « signature.png »./' \
+    "$d/projet/club.grym" > "$d/projet/theme.grym"
+cp "$d/projet/club.grymd" "$d/projet/theme.grymd"
+publier "$d/sortie" 0 theme.grym
+T="$d/projet/theme.site"
+une_copie "la signature" "$T" "$d/originaux/signature.png" png
+une_copie "la police" "$T" "$d/originaux/police.otf" otf
+sig=$(copie_de "$T" "$d/originaux/signature.png"); pol=$(copie_de "$T" "$d/originaux/police.otf")
+contient "la signature, en bandeau" "$T/index.html" "<header class=\"bandeau\"><img src=\"$sig\" alt=\"\"></header>"
+contient "la signature, depuis un écran" "$T/ecran/jour.html" "<header class=\"bandeau\"><img src=\"../$sig\" alt=\"\"></header>"
+contient "la police, dans la feuille commune" "$T/style.css" "src:url($pol)"
+liens_resolus "$T"
+sans_adresse_du_serveur "$T"
+
+# --- les refus, avant d'écrire quoi que ce soit ---
+# un fichier désigné qui a disparu : la ligne, le fichier, aucun dossier
+mkdir -p "$d/sans-plan"
+cp "$d/projet/club.grym" "$d/projet/club.grymd" "$d/projet/logo.png" "$d/sans-plan/"
+total=$((total + 1))
+(cd "$d/sans-plan" && "$G" publier club.grym < /dev/null) > "$d/sortie" 2>&1 && echouer "un fichier disparu ne refuse pas la publication"
+contient "un fichier disparu : sa ligne et son nom" "$d/sortie" "club.grym:10:"
+contient "un fichier disparu : le message" "$d/sortie" "Fichier « plan.png » introuvable ou illisible."
+total=$((total + 1))
+[ ! -e "$d/sans-plan/club.site" ] && [ ! -e "$d/sans-plan/club.site.provisoire" ] || echouer "un fichier disparu : un dossier est né"
+# une image qui dépend de la ligne choisie
+sed 's/^    l.image « plan.png »,$/    l'"'"'image de la photo du membre choisi de l'"'"'écran,/' "$d/projet/club.grym" > "$d/projet/choisie.grym"
+cp "$d/projet/club.grymd" "$d/projet/choisie.grymd"
+publier "$d/sortie" 1 choisie.grym
+contient "une image de la ligne choisie, refusée" "$d/sortie" "L'image de l'écran des membres (ligne 10) dépend du membre choisi de l'écran : une page fixe n'a pas de choix."
+total=$((total + 1))
+[ ! -e "$d/projet/choisie.site" ] && [ ! -e "$d/projet/choisie.site.provisoire" ] || echouer "une image choisie : un dossier est né"
+# une image calculée qui ne dépend de rien de l'écran : publiée, copiée
+sed 's/^    l.image « plan.png »,$/    l'"'"'image de la photo du membre conservé dont le nom est « Chloé »,/' "$d/projet/club.grym" > "$d/projet/calculee.grym"
+cp "$d/projet/club.grymd" "$d/projet/calculee.grymd"
+publier "$d/sortie" 0 calculee.grym
+C="$d/projet/calculee.site"
+chloe=$(copie_de "$C" "$d/originaux/b.png")
+contient "une image calculée, copiée" "$C/index.html" "<p class=\"image\"><img src=\"$chloe\" alt=\"\"></p>"
+sans_adresse_du_serveur "$C"
+
+# une liste dont la condition lit aujourd'hui, un texte visible selon le jour : la page dit « Publié le », seule
+sed 's/^    la liste des membres conservés, par nom, avec le nom,$/    la liste des membres conservés dont l'"'"'entrée < aujourd'"'"'hui, par nom, avec le nom,/' \
+    "$d/projet/club.grym" > "$d/projet/condition.grym"
+cp "$d/projet/club.grymd" "$d/projet/condition.grymd"
+publier "$d/sortie" 0 condition.grym
+contient "une liste qui lit aujourd'hui : Publié le" "$d/projet/condition.site/index.html" '<footer class="publie">Publié le 15.03.2027</footer>'
+contient "une liste qui lit aujourd'hui : Alice y est" "$d/projet/condition.site/index.html" '>Alice</a>'
+sans "une liste qui lit aujourd'hui : Bruno n'y est pas" "$d/projet/condition.site/index.html" 'Bruno'
+sans "une liste qui lit aujourd'hui : la fiche, sans date" "$d/projet/condition.site/membre/1.html" "Publié le"
+sed 's/^    le texte « Nos membres »,$/    le texte « Nos membres », visible si aujourd'"'"'hui > 01.01.2000,/' "$d/projet/club.grym" > "$d/projet/visible.grym"
+cp "$d/projet/club.grymd" "$d/projet/visible.grymd"
+publier "$d/sortie" 0 visible.grym
+contient "une condition qui lit aujourd'hui : Publié le" "$d/projet/visible.site/index.html" '<footer class="publie">Publié le 15.03.2027</footer>'
+contient "une condition qui lit aujourd'hui : le texte visible" "$d/projet/visible.site/index.html" 'Nos membres'
+sans "une condition qui lit aujourd'hui : pas sur l'écran du plan" "$d/projet/visible.site/ecran/plan.html" "Publié le"
+
+# une signature SVG (elle remplace le logo, § 22.5) : jamais un fichier .svg dans le site (un hébergeur le servirait comme une page, ses scripts compris) ;
+# il est mis dans la page elle-même (data:), où une image ne joue aucun script
+mkdir -p "$d/svg"
+printf '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><script>alert(1)</script></svg>\n' > "$d/svg/signature.svg"
+sed 's/^Les écrans ont la couleur verte et le logo « logo.png »\./Les écrans ont la couleur verte, la police « police.otf », le logo « logo.png » et la signature « signature.svg »./' \
+    "$d/projet/club.grym" > "$d/svg/club.grym"
+cp "$d/projet/club.grymd" "$d/projet/plan.png" "$d/projet/police.otf" "$d/projet/logo.png" "$d/svg/"
+total=$((total + 1))
+(cd "$d/svg" && "$G" publier club.grym < /dev/null) > "$d/sortie" 2>&1 || echouer "une signature SVG : la publication échoue : $(cat "$d/sortie")"
+total=$((total + 1))
+[ -z "$(cd "$d/svg/club.site" 2>/dev/null && find . -name '*.svg')" ] || echouer "une signature SVG : un fichier .svg est dans le site"
+contient "une signature SVG : dans la page" "$d/svg/club.site/index.html" '<header class="bandeau"><img src="data:image/svg+xml;base64,'
+contient "une signature SVG : dans la page d'un écran aussi" "$d/svg/club.site/ecran/plan.html" '<header class="bandeau"><img src="data:image/svg+xml;base64,'
+
+echo "publier-fichiers : $((total - echecs))/$total essais réussis"
+[ "$echecs" -eq 0 ]
