@@ -235,6 +235,7 @@ struct Machine {
     int *xml_enfants;       /* chacun : 1 s'il a déjà des enfants ou un contenu */
     size_t xml_n;
     int xml_balise;         /* la balise du dernier élément ouvert n'est pas encore fermée par « > » : un attribut y va */
+    struct CalEcrit *cal;   /* le calendrier en cours d'écriture (3.63), NULL hors d'un calendrier */
     int envoi_ouvert;       /* les valeurs d'un envoi s'évaluent : un secret s'y lit (2.42) */
     char *dossier;          /* dossier du programme : base des chemins relatifs */
     char **natifs_noms;     /* les bibliothèques natives chargées (3.14) : leur nom, leur poignée système */
@@ -631,6 +632,7 @@ typedef struct EcranVM {
 } EcranVM;
 
 static char *texte_valeur(const Machine *m, const Valeur *v);
+static void xml_oublier(Machine *m);
 
 /* ---------- Les gestes d'un scénario (§ 9.7, 3.08) ---------- */
 
@@ -968,6 +970,7 @@ void machine_montrer_echecs(Machine *m, void (*montrer)(void *contexte, const ch
 }
 
 void machine_detruire(Machine *m) {
+    xml_oublier(m);   /* un XML ou un calendrier (3.63) qu'une erreur a laissé ouvert */
     for (size_t k = 0; k < m->nb_gestes; k++) {
         free(m->gestes[k].ecran);
         free(m->gestes[k].element);
@@ -2037,7 +2040,208 @@ static void xml_fermer(Machine *m) {
     free(nom);
 }
 
+/* ---------------------------------------------------------------- */
+/* Calendrier déclaré (3.63 ; iCalendar, RFC 5545)                  */
+/* ---------------------------------------------------------------- */
+
+/* Le calendrier en cours d'écriture. Les instructions sont celles du XML (I_XML_DEBUT … I_XML_FIN) : la « racine » qui
+ * commence par \x1f annonce un calendrier, son nom derrière. Un événement se remplit ligne à ligne, puis s'écrit d'un
+ * coup à sa fermeture, une fois vérifié. */
+typedef struct CalEcrit {
+    Chaine sortie;
+    char *nom;
+    int ouvert;              /* dans « l'événement : » */
+    char *uid, *titre, *lieu, *description;
+    int debut, fin;          /* 0 : pas dit ; 1 : un jour entier ; 2 : un jour et une heure */
+    long debut_jours, debut_minutes, fin_jours, fin_minutes;
+    int a_duree;
+    long duree;
+} CalEcrit;
+
+static void cal_vider_evenement(CalEcrit *c) {
+    free(c->uid); free(c->titre); free(c->lieu); free(c->description);
+    c->uid = c->titre = c->lieu = c->description = NULL;
+    c->ouvert = c->debut = c->fin = c->a_duree = 0;
+}
+
+static void cal_oublier(Machine *m) {
+    if (!m->cal) return;
+    cal_vider_evenement(m->cal);
+    free(chaine_rendre(&m->cal->sortie));
+    free(m->cal->nom);
+    free(m->cal);
+    m->cal = NULL;
+}
+
+/* Une ligne « NOM:valeur », pliée à 75 octets (RFC 5545, § 3.1), jamais au milieu d'un caractère UTF-8, finie par CRLF.
+ * texte : la valeur est un texte, ses « \\ », « ; », « , » et retours à la ligne s'échappent (§ 3.3.11). */
+static void cal_ligne_ecrire(Chaine *c, const char *nom, const char *valeur, int texte) {
+    Chaine l = {0};
+    chaine_ajouter(&l, nom);
+    chaine_ajouter(&l, ":");
+    for (const char *p = valeur; *p; p++) {
+        char u[3] = { *p, 0, 0 };
+        if (texte && (*p == '\\' || *p == ';' || *p == ',')) { u[0] = '\\'; u[1] = *p; }
+        else if (*p == '\n') { u[0] = '\\'; u[1] = 'n'; }
+        else if (*p == '\r') continue;
+        chaine_ajouter(&l, u);
+    }
+    size_t dans_ligne = 0;
+    for (size_t k = 0; k < l.n; ) {
+        size_t n = 1;   /* un caractère entier : son premier octet et ses octets de suite (10xxxxxx) */
+        while (k + n < l.n && ((unsigned char)l.d[k + n] & 0xC0) == 0x80) n++;
+        if (dans_ligne + n > 75) { chaine_ajouter(c, "\r\n "); dans_ligne = 1; }
+        char *morceau = grym_formater("%.*s", (int)n, l.d + k);
+        chaine_ajouter(c, morceau);
+        free(morceau);
+        dans_ligne += n;
+        k += n;
+    }
+    chaine_ajouter(c, "\r\n");
+    free(chaine_rendre(&l));
+}
+
+/* Un jour et une heure de l'ordinateur, en temps universel : « 20261128T130000Z ». *instant reçoit le moment, pour
+ * comparer et ajouter. 0 si l'ordinateur ne sait pas le convertir. */
+static int cal_utc(long jours, long minutes, char sortie[20], time_t *instant) {
+    int an, mo, jo;
+    date_civile(jours, &an, &mo, &jo);
+    struct tm l;
+    memset(&l, 0, sizeof l);
+    l.tm_year = an - 1900;
+    l.tm_mon = mo - 1;
+    l.tm_mday = jo;
+    l.tm_hour = (int)(minutes / 60);
+    l.tm_min = (int)(minutes % 60);
+    l.tm_isdst = -1;
+    const time_t t = mktime(&l);
+    if (t == (time_t)-1) return 0;
+    if (instant) *instant = t;
+    if (sortie) {
+        const struct tm *u = gmtime(&t);
+        if (!u) return 0;
+        snprintf(sortie, 20, "%04d%02d%02dT%02d%02d%02dZ", (u->tm_year + 1900) % 10000, u->tm_mon + 1, u->tm_mday, u->tm_hour,
+                 u->tm_min, u->tm_sec);
+    }
+    return 1;
+}
+
+static void cal_instant(time_t t, char sortie[20]) {
+    const struct tm *u = gmtime(&t);
+    if (u) snprintf(sortie, 20, "%04d%02d%02dT%02d%02d%02dZ", (u->tm_year + 1900) % 10000, u->tm_mon + 1, u->tm_mday, u->tm_hour,
+                    u->tm_min, u->tm_sec);
+    else sortie[0] = 0;
+}
+
+/* Une ligne d'un événement reçoit sa valeur. nom : « identifiant », « début », « début à », « durée », « fin », « fin à »,
+ * « titre », « lieu », « description ». NULL, ou le refus (à libérer). */
+static char *cal_poser(Machine *m, const char *nom, const Valeur *v) {
+    CalEcrit *c = m->cal;
+    if (!c->ouvert) return grym_formater("« %s » s'écrit dans un événement : « l'événement : ».", nom);
+    const int heure_de_debut = strcmp(nom, "début à") == 0, heure_de_fin = strcmp(nom, "fin à") == 0;
+    if (heure_de_debut || heure_de_fin) {   /* l'heure qui suit le jour ; absente, l'événement reste d'un jour entier */
+        int *quoi = heure_de_debut ? &c->debut : &c->fin;
+        if (v->type == V_ABSENT || !*quoi) return NULL;
+        if (v->type != V_HEURE)
+            return grym_formater("%s d'un événement est une date, ou une date et une heure : « %s : la date à 14:00 ».",
+                                 heure_de_debut ? "Le début" : "La fin", heure_de_debut ? "le début" : "la fin");
+        *quoi = 2;
+        *(heure_de_debut ? &c->debut_minutes : &c->fin_minutes) = v->jours;
+        return NULL;
+    }
+    if (strcmp(nom, "début") == 0 || strcmp(nom, "fin") == 0) {
+        const int d = nom[0] == 'd';
+        if (d ? c->debut : c->fin) return grym_formater("L'événement a déjà %s.", d ? "son début" : "sa fin");
+        if (v->type == V_ABSENT) return NULL;
+        if (v->type != V_DATE)
+            return grym_formater("%s d'un événement est une date, ou une date et une heure : « %s : la date à 14:00 ».",
+                                 d ? "Le début" : "La fin", d ? "le début" : "la fin");
+        *(d ? &c->debut : &c->fin) = 1;
+        *(d ? &c->debut_jours : &c->fin_jours) = v->jours;
+        return NULL;
+    }
+    if (strcmp(nom, "durée") == 0) {
+        if (c->a_duree) return grym_dupliquer("L'événement a déjà sa durée.");
+        if (v->type == V_ABSENT) return NULL;
+        long n = 0;
+        if (v->type == V_NOMBRE && dec_est_entier(&v->nombre)) {
+            char *t = dec_canonique(&v->nombre);
+            char *fin = NULL;
+            if (strlen(t) <= 7) n = strtol(t, &fin, 10);   /* « 60 », « 60.0 » : la partie entière suffit */
+            free(t);
+        }
+        if (n <= 0 || n > 60L * 24 * 366)
+            return grym_dupliquer("La durée d'un événement est un nombre entier de minutes, supérieur à zéro.");
+        c->a_duree = 1;
+        c->duree = n;
+        return NULL;
+    }
+    if (strcmp(nom, "identifiant") == 0) {
+        if (c->uid) return grym_dupliquer("L'événement a déjà son identifiant.");
+        if (v->type == V_ABSENT) return NULL;
+        if (v->type == V_OBJET && v->objet && v->objet->id > 0) {
+            /* stable d'une écriture à l'autre : l'entité et l'identifiant en base, qui n'est jamais réattribué (§ 16.3) */
+            c->uid = grym_formater("%s-%ld@grymoir", v->objet->classe->nom, v->objet->id);
+            for (char *p = c->uid; *p; p++) if (*p == ' ') *p = '-';
+            return NULL;
+        }
+        if (v->type == V_TEXTE && v->texte[0]) { c->uid = grym_dupliquer(v->texte); return NULL; }
+        return grym_dupliquer("L'identifiant d'un événement est un objet conservé ou un texte.");
+    }
+    char **ou = strcmp(nom, "titre") == 0 ? &c->titre : strcmp(nom, "lieu") == 0 ? &c->lieu : &c->description;
+    if (*ou) return grym_formater("L'événement a déjà %s.", ou == &c->titre ? "son titre" : ou == &c->lieu ? "son lieu" : "sa description");
+    if (v->type == V_ABSENT) return NULL;
+    if (v->type == V_OBJET || v->type == V_FICHIER || v->type == V_LISTE || v->type == V_ENSEMBLE || v->type == V_TABLE || v->type == V_LIGNE)
+        return grym_formater("« %s » d'un événement est un texte, un nombre, une date ou une heure.", nom);
+    *ou = texte_valeur(m, v);
+    return NULL;
+}
+
+/* L'événement se ferme : vérifié, puis écrit. estampille : le moment de l'écriture, en temps universel (DTSTAMP). */
+static char *cal_fermer(Machine *m, const char *estampille) {
+    CalEcrit *c = m->cal;
+    if (!c->uid) return grym_dupliquer("Un événement a son identifiant : sans lui, le téléphone le dédouble à chaque lecture.");
+    if (!c->debut) return grym_dupliquer("Un événement a son début : « le début : la date à l'heure ».");
+    if (c->a_duree && c->fin) return grym_dupliquer("Un événement a sa durée ou sa fin, pas les deux.");
+    if (c->fin && c->fin != c->debut)
+        return grym_dupliquer("Le début et la fin d'un événement vont ensemble : deux jours entiers, ou deux moments avec leur heure.");
+    if (c->a_duree && c->debut == 1)
+        return grym_dupliquer("Un événement d'un jour entier n'a pas de durée : donne l'heure de son début (« le début : la date à "
+                              "14:00 »), ou sa fin.");
+    char debut[20] = "", fin[20] = "";
+    if (c->debut == 1) {
+        int an, mo, jo;
+        date_civile(c->debut_jours, &an, &mo, &jo);
+        snprintf(debut, sizeof debut, "%04d%02d%02d", an % 10000, mo, jo);
+        if (c->fin) {   /* le dernier jour compris : la norme veut le lendemain (DTEND est exclu, § 3.6.1) */
+            if (c->fin_jours < c->debut_jours) return grym_dupliquer("La fin de l'événement précède son début.");
+            date_civile(c->fin_jours + 1, &an, &mo, &jo);
+            snprintf(fin, sizeof fin, "%04d%02d%02d", an % 10000, mo, jo);
+        }
+    } else {
+        time_t t0 = 0, t1 = 0;
+        if (!cal_utc(c->debut_jours, c->debut_minutes, debut, &t0)) return grym_dupliquer("Le début de l'événement ne se convertit pas en temps universel.");
+        if (c->fin) {
+            if (!cal_utc(c->fin_jours, c->fin_minutes, fin, &t1)) return grym_dupliquer("La fin de l'événement ne se convertit pas en temps universel.");
+            if (t1 < t0) return grym_dupliquer("La fin de l'événement précède son début.");
+        } else if (c->a_duree) cal_instant(t0 + (time_t)c->duree * 60, fin);
+    }
+    Chaine *s = &c->sortie;
+    chaine_ajouter(s, "BEGIN:VEVENT\r\n");
+    cal_ligne_ecrire(s, "UID", c->uid, 1);
+    cal_ligne_ecrire(s, "DTSTAMP", estampille, 0);
+    cal_ligne_ecrire(s, c->debut == 1 ? "DTSTART;VALUE=DATE" : "DTSTART", debut, 0);
+    if (fin[0]) cal_ligne_ecrire(s, c->debut == 1 ? "DTEND;VALUE=DATE" : "DTEND", fin, 0);
+    if (c->titre) cal_ligne_ecrire(s, "SUMMARY", c->titre, 1);
+    if (c->lieu) cal_ligne_ecrire(s, "LOCATION", c->lieu, 1);
+    if (c->description) cal_ligne_ecrire(s, "DESCRIPTION", c->description, 1);
+    chaine_ajouter(s, "END:VEVENT\r\n");
+    cal_vider_evenement(c);
+    return NULL;
+}
+
 static void xml_oublier(Machine *m) {   /* une erreur au milieu : le XML en cours est abandonné */
+    cal_oublier(m);
     while (m->xml_n) free(m->xml_pile[--m->xml_n]);
     free(m->xml_pile);
     free(m->xml_enfants);
@@ -7458,7 +7662,19 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
             break;
         }
         case I_XML_DEBUT: {   /* 2.46 */
-            if (m->xml) xml_oublier(m);   /* un XML resté ouvert par une erreur rattrapée */
+            if (m->xml || m->cal) xml_oublier(m);   /* un XML resté ouvert par une erreur rattrapée */
+            if (b->constantes[op].texte[0] == '\x1f') {   /* 3.63 : un calendrier, son nom après la marque */
+                m->cal = grym_allouer(sizeof *m->cal);
+                memset(m->cal, 0, sizeof *m->cal);
+                m->cal->nom = grym_dupliquer(b->constantes[op].texte + 1);
+                chaine_ajouter(&m->cal->sortie, "BEGIN:VCALENDAR\r\nVERSION:2.0\r\n");
+                char *produit = grym_formater("-//GrymoiR//%s//FR", m->cal->nom);
+                cal_ligne_ecrire(&m->cal->sortie, "PRODID", produit, 1);
+                free(produit);
+                cal_ligne_ecrire(&m->cal->sortie, "CALSCALE", "GREGORIAN", 0);
+                cal_ligne_ecrire(&m->cal->sortie, "X-WR-CALNAME", m->cal->nom, 1);
+                break;
+            }
             m->xml = grym_allouer(sizeof *m->xml);
             memset(m->xml, 0, sizeof *m->xml);
             chaine_ajouter(m->xml, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
@@ -7466,6 +7682,11 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
             break;
         }
         case I_XML_ELEMENT:
+            if (m->cal) {   /* « l'événement : » (3.63) */
+                if (m->cal->ouvert) { xml_oublier(m); ok = echouer(diag, b, debut, grym_dupliquer("Un événement ne contient pas d'événement.")); break; }
+                m->cal->ouvert = 1;
+                break;
+            }
             if (!m->xml) { ok = echouer(diag, b, debut, grym_dupliquer("Un élément s'écrit dans un XML : « le XML de … »."));
                            break; }
             xml_ouvrir(m, b->constantes[op].texte);
@@ -7473,6 +7694,12 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
         case I_XML_ATTRIBUT: {
             Valeur v = depiler(&pile);
             char *probleme = NULL;
+            if (m->cal) {   /* une ligne d'un événement (3.63) */
+                probleme = cal_poser(m, b->constantes[op].texte, &v);
+                valeur_liberer(&v);
+                if (probleme) { xml_oublier(m); ok = echouer(diag, b, debut, probleme); }
+                break;
+            }
             if (!m->xml) probleme = grym_dupliquer("Un attribut s'écrit dans un XML : « le XML de … ».");
             else if (!m->xml_balise)
                 probleme = grym_formater("L'attribut « %s » vient avant le contenu et les éléments de « %s ».",
@@ -7510,10 +7737,28 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
             break;
         }
         case I_XML_FERMER:
+            if (m->cal) {   /* l'événement se ferme : vérifié, écrit (3.63) */
+                char estampille[20] = "";
+                char *probleme = !m->cal->ouvert ? grym_dupliquer("Événement fermé sans être ouvert.")
+                                 : !cal_utc(aujourdhui, maintenant, estampille, NULL) ? grym_dupliquer("L'heure de l'ordinateur ne se convertit pas en temps universel.")
+                                 : cal_fermer(m, estampille);
+                if (probleme) { xml_oublier(m); ok = echouer(diag, b, debut, probleme); }
+                break;
+            }
             if (!m->xml || m->xml_n < 2) { ok = echouer(diag, b, debut, grym_dupliquer("Élément XML fermé sans être ouvert.")); break; }
             xml_fermer(m);
             break;
         case I_XML_FIN: {
+            if (m->cal) {   /* le fichier « nom.ics » (3.63) */
+                if (m->cal->ouvert) { xml_oublier(m); ok = echouer(diag, b, debut, grym_dupliquer("Calendrier mal fermé.")); break; }
+                chaine_ajouter(&m->cal->sortie, "END:VCALENDAR\r\n");
+                char *nom = grym_formater("%s.ics", m->cal->nom);
+                Valeur f = vi_fichier(m->cal->sortie.d, m->cal->sortie.n, nom);
+                free(nom);
+                cal_oublier(m);
+                empiler(&pile, f);
+                break;
+            }
             if (!m->xml || m->xml_n != 1) { xml_oublier(m); ok = echouer(diag, b, debut, grym_dupliquer("XML mal fermé.")); break; }
             const char *racine = m->xml_pile[0];
             char *nom = grym_formater("%s.xml", strchr(racine, ':') ? strchr(racine, ':') + 1 : racine);

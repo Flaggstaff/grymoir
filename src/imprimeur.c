@@ -191,6 +191,19 @@ static char *pluriel_adjectif(const char *f) {
     return grym_formater("%ss", f);
 }
 
+/* Un calendrier déclaré (3.63) : sa « racine » commence par la marque \x1f, son nom d'action par « calendrier ». */
+static int est_calendrier(const char *racine) { return racine && racine[0] == '\x1f'; }
+
+/* « des séances », « d'agenda » ; en forme compacte « des_séances », « d_agenda ». */
+static void nom_de_calendrier(Impression *im, const char *action) {
+    char *s = texte_avec_sigles(action + 11);   /* sans « calendrier » */
+    for (const char *p = s; *p; p++) {
+        char t[2] = { im->compact && (*p == ' ' || *p == '\'') ? '_' : *p, 0 };
+        aj(im, t);
+    }
+    free(s);
+}
+
 static void ecrire_nom(Impression *im, const char *nom, int crochets) {
     char *s = texte_avec_sigles(nom);
     ecrire_nom_tel(im, s, crochets);
@@ -656,8 +669,11 @@ static void expression(Impression *im, const Noeud *n) {
     }
     case N_XML:   /* « le XML de facture » (2.46) ; « _xml facture » ; avec ses valeurs (2.63), comme un appel */
         if (im->compact) {
+            if (est_calendrier(n->texte2)) { aj(im, "_calendrier "); nom_de_calendrier(im, n->texte); }   /* 3.63 */
+            else {
             aj(im, "_xml ");
             ecrire_nom(im, n->texte + 7, 0);
+            }
             if (n->nb_enfants) {
                 aj(im, "(");
                 for (size_t k = 0; k < n->nb_enfants; k++) {
@@ -669,8 +685,11 @@ static void expression(Impression *im, const Noeud *n) {
             }
             return;
         }
+        if (est_calendrier(n->texte2)) { aj(im, "le calendrier "); nom_de_calendrier(im, n->texte); }   /* 3.63 */
+        else {
         aj(im, "le XML de ");
         ecrire_nom(im, n->texte + 7, 0);
+        }
         for (size_t k = 0; k < n->nb_enfants; k++) {
             aj(im, k ? " et " : " ");
             const Noeud *x = n->enfants[k];
@@ -1959,6 +1978,25 @@ static void phrase(Impression *im, const Noeud *n, int niveau) {
     retrait(im, niveau);
     switch (n->type) {
     case P_XML:   /* un élément d'un XML déclaré (2.46) ; la virgule du dernier devient un point (P_ACTION 'X') */
+        if (n->op == 'v') {   /* « l'événement : » ; « _événement » … « _fin » (3.63) */
+            aj(im, c ? "_événement\n" : "l'événement :\n");
+            bloc(im, n->enfants[0], niveau + 1);
+            fin_compacte(im, niveau);
+            return;
+        }
+        if (n->op == 'p') {   /* une ligne d'un événement (3.63) : « le début : d à h, » ; « _début d _à h » */
+            static const char *const NOMS[] = { "identifiant", "début", "durée", "fin", "titre", "lieu", "description" };
+            static const char *const LITT[] = { "l'identifiant", "le début", "la durée", "la fin", "le titre", "le lieu", "la description" };
+            static const char *const COMP[] = { "_identifiant", "_début", "_durée", "_fin_à", "_titre", "_lieu", "_description" };
+            int q = 0;
+            while (q < 6 && strcmp(n->texte, NOMS[q]) != 0) q++;
+            aj(im, c ? COMP[q] : LITT[q]);
+            aj(im, c ? " " : " : ");
+            expression(im, n->enfants[0]);
+            if (n->nb_enfants > 1) { aj(im, c ? " _à " : " à "); expression(im, n->enfants[1]); }
+            aj(im, c ? "\n" : ",\n");
+            return;
+        }
         if (c) {   /* « _attribut « n » v », « _contenu v », « _élément « n » [v | _enfants … _fin] » */
             aj(im, n->op == 'a' ? "_attribut " : n->op == 'c' ? "_contenu " : "_élément ");
             if (n->op != 'c') { ecrire_texte(im, n->texte); if (n->nb_enfants) aj(im, " "); }
@@ -2986,15 +3024,19 @@ static void phrase(Impression *im, const Noeud *n, int niveau) {
     case P_ACTION: {
         size_t apres_nom = im->nb;
         if (n->op == 'X' && c) {   /* « _xml facture « invoice:request » » … « _fin » (2.46) */
+            const int cal = est_calendrier(n->texte3);   /* « _calendrier des_séances « Praxis » » (3.63) */
+            if (cal) { aj(im, "_calendrier "); nom_de_calendrier(im, n->texte); }
+            else {
             aj(im, "_xml ");
             ecrire_nom(im, n->texte + 7, 0);
+            }
             if (n->enfants[0]->nb_enfants) {   /* « _xml quittance(_une chose_tarifée) » (2.63) */
                 aj(im, "(");
                 parametres(im, n->enfants[0], 0);
                 aj(im, ")");
             }
             aj(im, " ");
-            ecrire_texte(im, n->texte3);
+            ecrire_texte(im, n->texte3 + cal);
             aj(im, "\n");
             bloc(im, n->enfants[1], niveau + 1);
             fin_compacte(im, niveau);
@@ -3002,11 +3044,15 @@ static void phrase(Impression *im, const Noeud *n, int niveau) {
             return;
         }
         if (n->op == 'X') {   /* « Le XML de facture, « invoice:request », montre : » (2.46) */
+            const int cal = est_calendrier(n->texte3);   /* « Le calendrier des séances, « Praxis », montre : » (3.63) */
+            if (cal) { aj(im, "Le calendrier "); nom_de_calendrier(im, n->texte); }
+            else {
             aj(im, "Le XML de ");
             ecrire_nom(im, n->texte + 7, 0);   /* sans « xml de » */
+            }
             parametres(im, n->enfants[0], 1);   /* « d'une chose tarifée » (2.63) */
             aj(im, ", ");
-            ecrire_texte(im, n->texte3);
+            ecrire_texte(im, n->texte3 + cal);
             aj(im, ", montre :\n");
             bloc(im, n->enfants[1], niveau + 1);
             if (im->c.n >= 2 && im->c.d[im->c.n - 2] == ',' && im->c.d[im->c.n - 1] == '\n') im->c.d[im->c.n - 2] = '.';

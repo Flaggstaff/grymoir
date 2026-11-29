@@ -1633,6 +1633,27 @@ static void phrase(Compilation *c, const Noeud *ph) {
     case P_XML: {   /* un élément d'un XML déclaré (2.46) */
         long k = ph->texte ? bloc_constante(c->b, C_TEXTE, ph->texte) : 0;
         if (k < 0) { trop_grand(c, ph); return; }
+        if (ph->op == 'p') {   /* une ligne d'un événement (3.63) : sa valeur ; l'heure d'un début ou d'une fin, à part */
+            expression(c, ph->enfants[0]);
+            emettre(c, I_XML_ATTRIBUT, k, ph->ligne, ph->colonne);
+            if (ph->nb_enfants > 1) {
+                char *nh = grym_formater("%s à", ph->texte);
+                const long kh = bloc_constante(c->b, C_TEXTE, nh);
+                free(nh);
+                if (kh < 0) { trop_grand(c, ph); return; }
+                expression(c, ph->enfants[1]);
+                emettre(c, I_XML_ATTRIBUT, kh, ph->ligne, ph->colonne);
+            }
+            return;
+        }
+        if (ph->op == 'v') {   /* « l'événement : » (3.63) */
+            const long ke = bloc_constante(c->b, C_TEXTE, "événement");
+            if (ke < 0) { trop_grand(c, ph); return; }
+            emettre(c, I_XML_ELEMENT, ke, ph->ligne, ph->colonne);
+            phrase(c, ph->enfants[0]);
+            emettre(c, I_XML_FERMER, 0, ph->ligne, ph->colonne);
+            return;
+        }
         if (ph->op == 'a') { expression(c, ph->enfants[0]); emettre(c, I_XML_ATTRIBUT, k, ph->ligne, ph->colonne); return; }
         if (ph->op == 'c') { expression(c, ph->enfants[0]); emettre(c, I_XML_CONTENU, 0, ph->ligne, ph->colonne); return; }
         emettre(c, I_XML_ELEMENT, k, ph->ligne, ph->colonne);

@@ -665,6 +665,8 @@ typedef struct {
     int document;            /* … dans un document (2.25) : une taille se dit partout (« l'image « logo.png », large de 40 ») */
     int boucle;              /* boucles englobantes dans la formule ou le programme en cours (§ 10) */
     int dans_xml;            /* le corps d'un XML déclaré (2.46) : attributs, contenus, éléments */
+    int dans_calendrier;     /* le corps d'un calendrier déclaré (3.63) : ses événements */
+    int dans_evenement;      /* … dans « l'événement : » : ses lignes (identifiant, début, durée, fin, titre, lieu, description) */
     int action_rend;         /* l'action en cours a un « Rendre » (2.57) */
     int duree_permise;       /* « par pas de 1 mois » : une durée peut suivre la valeur lue (§ 14.2) */
     int motif;               /* case du motif du bloc « En cas d'échec » englobant, −1 hors d'un tel bloc (§ 18) */
@@ -2144,6 +2146,8 @@ static int voyelle_initiale(const char *s) {
 static Noeud *valeur(Analyse *a);
 static Noeud *base(Analyse *a);
 static int de_ou_d(const Jeton *t);
+static int lien_de_calendrier(const Jeton *t);
+static int meme_nom_compact(const char *compact, const char *nom);
 static void arrets(Analyse *a, const char *m1, const char *m2);
 static Symbole *ensemble_en(Analyse *a, size_t k, size_t *fin);
 static Noeud *expression_avant(Analyse *a, const char *m1, const char *m2);
@@ -3286,6 +3290,56 @@ static Noeud *base(Analyse *a) {
             }
             return n;
         }
+        /* « le calendrier des séances » (3.63) : le fichier qu'un calendrier déclaré écrit. Seulement pour un calendrier
+         * déclaré plus haut : sans lui, « le calendrier de la saison » reste ce qu'il était (un champ, une variable). */
+        {
+            const int m2 = est_mot(t, "le") ? 1 : a->article_force == ART_LE ? 0 : -1;
+            if (m2 >= 0 && est_mot(voir(a, m2), "calendrier")
+                && (lien_de_calendrier(voir(a, m2 + 1)) || voir(a, m2 + 1)->type == J_CROCHETS)) {
+                const size_t d = a->i + (size_t)m2 + 1;
+                size_t meilleur = 0, q_meilleur = 0;
+                Portee *px = a->portee;
+                for (size_t q = 0; q < px->nb_xml; q++) {
+                    if (px->xml_racines[q][0] != '\x1f') continue;
+                    if (a->j[d].type == J_CROCHETS) {   /* la forme compacte : « [des séances] », « [d agenda] » */
+                        if (meme_nom_compact(a->j[d].valeur, px->xml_noms[q])) { meilleur = d + 1; q_meilleur = q; }
+                        continue;
+                    }
+                    for (size_t k = d + 2; k <= a->n && mot_de_nom(a, k - 1); k++) {
+                        char *x = cle(a, d, k);
+                        if (!strcmp(x, px->xml_noms[q]) && k > meilleur) { meilleur = k; q_meilleur = q; }
+                        free(x);
+                    }
+                }
+                char *nom_c = meilleur ? grym_formater("calendrier %s", px->xml_noms[q_meilleur]) : NULL;
+                Symbole *sc = nom_c ? visible(a, nom_c) : NULL;
+                if (sc) {
+                    Noeud *n = noeud_creer(N_XML, t->ligne, t->colonne, t->debut);
+                    n->texte = nom_c;
+                    n->texte2 = grym_dupliquer(px->xml_racines[q_meilleur]);
+                    a->article_force = ART_AUCUN;
+                    a->i = meilleur;
+                    n->fin = fin_jeton(&a->j[a->i - 1]);
+                    if (sc->nb_parametres > 0) {   /* ses valeurs, comme celles d'un XML (2.63) */
+                        if (!complement_de(a, a->i)) {
+                            char *m = grym_formater("Le calendrier %s attend %s : « le calendrier %s de la séance ».",
+                                                    px->xml_noms[q_meilleur], sc->nb_parametres > 1 ? "ses valeurs" : "sa valeur",
+                                                    px->xml_noms[q_meilleur]);
+                            noeud_liberer(n);
+                            return erreur(a, t, m);
+                        }
+                        Noeud *ap = appel_calcul(a, sc, t);
+                        if (!ap) { noeud_liberer(n); return NULL; }
+                        for (size_t q = 0; q < ap->nb_enfants; q++) noeud_ajouter(n, ap->enfants[q]);
+                        n->fin = ap->fin;
+                        ap->nb_enfants = 0;
+                        noeud_liberer(ap);
+                    }
+                    return n;
+                }
+                free(nom_c);
+            }
+        }
         /* « le XML de facture » (2.46) : le fichier qu'un XML déclaré écrit */
         {
             const int m2 = est_mot(t, "le") ? 1 : a->article_force == ART_LE ? 0 : -1;
@@ -3293,6 +3347,7 @@ static Noeud *base(Analyse *a) {
                 size_t d = a->i + (size_t)m2 + 2, meilleur = 0, q_meilleur = 0;
                 Portee *px = a->portee;
                 for (size_t q = 0; q < px->nb_xml; q++) {
+                    if (px->xml_racines[q][0] == '\x1f') continue;   /* un calendrier (3.63) */
                     if (a->j[d].type == J_CROCHETS) {   /* la forme compacte : « [facture] » */
                         if (!strcmp(a->j[d].valeur, px->xml_noms[q])) { meilleur = d + 1; q_meilleur = q; }
                         continue;
@@ -7151,6 +7206,20 @@ static Noeud *expression_avant(Analyse *a, const char *m1, const char *m2) {
 
 static int de_ou_d(const Jeton *t) {
     return est_mot(t, "de") || (t->type == J_ELISION && strcmp(t->valeur, "d") == 0);
+}
+
+/* « le calendrier des séances », « de garde », « du cabinet », « d'agenda » (3.63) : le mot qui lie fait partie du nom. */
+static int lien_de_calendrier(const Jeton *t) {
+    return de_ou_d(t) || est_mot(t, "des") || est_mot(t, "du");
+}
+
+/* Le nom d'un calendrier en forme compacte, « d agenda » pour « d'agenda » : l'apostrophe y devient une espace. */
+static int meme_nom_compact(const char *compact, const char *nom) {
+    for (;; compact++, nom++) {
+        const char c = *compact == '\'' ? ' ' : *compact, n = *nom == '\'' ? ' ' : *nom;
+        if (c != n) return 0;
+        if (!c) return 1;
+    }
 }
 
 /* « … de la transcription », « … du texte », « … d'une phrase », « … de « CQ CQ » » : le texte dont on prend les mots
@@ -13252,6 +13321,146 @@ static Noeud *declaration_xml(Analyse *a, int colonne, Jeton *tle) {
     return n;
 }
 
+/* ---------------------------------------------------------------- */
+/* Calendrier déclaré (3.63)                                        */
+/* ---------------------------------------------------------------- */
+
+/* « l'événement : » et son bloc ; dans ce bloc, « l'identifiant : v, », « le début : d [à h], », « la durée : n, »,
+ * « la fin : d [à h], », « le titre : v, », « le lieu : v, », « la description : v, ». Une ligne n'est reconnue que
+ * suivie de « : » : « Le titre vaut … » reste une phrase. P_XML, op 'v' (l'événement, enfant : son bloc) ou 'p' (une
+ * ligne ; texte : son nom ; un enfant, deux pour un début ou une fin avec son heure). */
+static Noeud *element_calendrier(Analyse *a, int colonne) {
+    static const char *const ARTICLES[] = { "l", "le", "la", "la", "le", "le", "la" };
+    static const char *const NOMS[] = { "identifiant", "début", "durée", "fin", "titre", "lieu", "description" };
+    Jeton *t = cour(a);
+    (void)colonne;
+    if (t->type == J_ELISION && (est_mot(voir(a, 1), "événement") || est_mot(voir(a, 1), "evenement"))
+        && voir(a, 2)->type == J_DEUX_POINTS) {
+        Jeton *dp = voir(a, 2);
+        if (a->dans_evenement) return erreur(a, t, grym_dupliquer("Un événement ne contient pas d'événement."));
+        if (voir(a, 3)->type != J_FIN && voir(a, 3)->ligne == dp->ligne)
+            return erreur(a, voir(a, 3), grym_dupliquer("Après « l'événement : », ses lignes viennent en dessous, indentées : "
+                                                         "« l'identifiant : … », « le début : … »."));
+        Noeud *n = noeud_creer(P_XML, t->ligne, t->colonne, t->debut);
+        n->op = 'v';
+        a->i += 3;
+        a->dans_evenement++;
+        Noeud *b = corps_en_bloc(a, dp, t->retrait);
+        a->dans_evenement--;
+        if (!b) { noeud_liberer(n); return NULL; }
+        noeud_ajouter(n, b);
+        n->fin = b->fin;
+        return n;
+    }
+    int quoi = -1;
+    for (int q = 0; q < 7 && quoi < 0; q++) {
+        const int article = q == 0 ? t->type == J_ELISION && strcmp(t->valeur, "l") == 0 : est_mot(t, ARTICLES[q]);
+        if (article && est_mot(voir(a, 1), NOMS[q]) && voir(a, 2)->type == J_DEUX_POINTS) quoi = q;
+    }
+    if (quoi < 0) return NULL;
+    if (!a->dans_evenement)
+        return erreur(a, t, grym_formater("« %s%s%s » s'écrit dans un événement : « l'événement : ».", ARTICLES[quoi],
+                                          quoi == 0 ? "'" : " ", NOMS[quoi]));
+    Noeud *n = noeud_creer(P_XML, t->ligne, t->colonne, t->debut);
+    n->op = 'p';
+    n->texte = grym_dupliquer(NOMS[quoi]);
+    a->i += 3;
+    const int moment = quoi == 1 || quoi == 3;
+    Noeud *v = moment ? expression_avant(a, "à", NULL) : expression(a);
+    if (!v) { noeud_liberer(n); return NULL; }
+    noeud_ajouter(n, v);
+    n->fin = v->fin;
+    if (moment && est_mot(cour(a), "à")) {   /* « le début : la date de la séance à l'heure de la séance » */
+        avancer(a);
+        Noeud *h = expression(a);
+        if (!h) { noeud_liberer(n); return NULL; }
+        noeud_ajouter(n, h);
+        n->fin = h->fin;
+    }
+    if (cour(a)->type == J_VIRGULE || cour(a)->type == J_POINT) { avancer(a); return n; }
+    noeud_liberer(n);
+    return erreur(a, cour(a), grym_dupliquer("« , » ou « . » attendu après une ligne d'un événement."));
+}
+
+/* « Le calendrier des séances, « Praxis », montre : » : la phrase est-elle cette déclaration ? Sur la ligne, après le nom
+ * (et ses paramètres) : une virgule, un texte, une virgule, « montre », « : ». Sinon la phrase garde son sens d'avant. */
+static size_t virgule_de_calendrier(Analyse *a) {
+    for (size_t k = a->i + 3; k + 4 < a->n && a->j[k].type != J_FIN && a->j[k].ligne == a->j[a->i].ligne; k++) {
+        if (a->j[k].type == J_DEUX_POINTS || a->j[k].type == J_POINT) return 0;
+        if (a->j[k].type == J_VIRGULE)
+            return a->j[k + 1].type == J_TEXTE && a->j[k + 2].type == J_VIRGULE && est_mot(&a->j[k + 3], "montre")
+                   && a->j[k + 4].type == J_DEUX_POINTS ? k : 0;
+    }
+    return 0;
+}
+
+/* Une action sans paramètre, ou avec (« Le calendrier des séances d'un thérapeute, « … », montre : »), comme un XML (2.46,
+ * 2.63). Son nom garde le mot qui le lie (« des séances ») ; sa « racine », le nom du calendrier précédé de la marque
+ * \x1f, que nul nom XML ne porte : la machine y reconnaît un calendrier (I_XML_DEBUT). */
+static Noeud *declaration_calendrier(Analyse *a, int colonne, Jeton *tle, size_t virgule) {
+    const size_t d = a->i + 2;
+    size_t fin_nom = a->j[d].type == J_CROCHETS ? d + 1 : d + 1;
+    if (a->j[d].type != J_CROCHETS)
+        while (fin_nom < virgule && !marque_parametre(a, fin_nom) && mot_de_nom(a, fin_nom)) fin_nom++;
+    if (fin_nom == d + 1 && a->j[d].type != J_CROCHETS)
+        return erreur(a, tle, grym_dupliquer("Un calendrier se déclare ainsi : « Le calendrier des séances, « Praxis », montre : »."));
+    if (fin_nom < virgule && !marque_parametre(a, fin_nom))
+        return erreur(a, &a->j[fin_nom], grym_dupliquer("Un calendrier se déclare ainsi : « Le calendrier des séances, « Praxis », montre : »."));
+    const char *titre = a->j[virgule + 1].valeur;
+    int bon = *titre && strlen(titre) <= 60 && titre[0] != '.';
+    for (const unsigned char *p = (const unsigned char *)titre; *p; p++)
+        if (*p < 0x20 || *p == '/' || *p == '\\' || *p == ':' || *p == '"' || *p == '<' || *p == '>' || *p == '|' || *p == '?' || *p == '*') bon = 0;
+    if (!bon)
+        return erreur(a, &a->j[virgule + 1], grym_dupliquer("Le nom d'un calendrier devient un nom de fichier : un texte court, sans "
+                                                            "« / », « \\ » ni « : »."));
+    char *nom_court = cle(a, d, fin_nom);
+    if (a->j[d].type == J_CROCHETS) {   /* la forme compacte : « [d agenda] » rend « d'agenda » */
+        if (!strncmp(nom_court, "d ", 2)) nom_court[1] = '\'';
+    }
+    Portee *px = a->portee;
+    for (size_t q = 0; q < px->nb_xml; q++)
+        if (px->xml_racines[q][0] == '\x1f' && !strcmp(px->xml_noms[q], nom_court)) {
+            Noeud *e = erreur(a, &a->j[d], grym_formater("Le calendrier %s est déjà déclaré.", nom_court));
+            free(nom_court);
+            return e;
+        }
+    Noeud *params = fin_nom < virgule ? parametres(a, fin_nom, virgule, 1)
+                                      : noeud_creer(N_BLOC, tle->ligne, tle->colonne, tle->debut);
+    if (!params) { free(nom_court); return NULL; }
+    char *nom = grym_formater("calendrier %s", nom_court);
+    char **noms = grym_allouer((px->nb_xml + 1) * sizeof *noms), **racines = grym_allouer((px->nb_xml + 1) * sizeof *racines);
+    for (size_t q = 0; q < px->nb_xml; q++) { noms[q] = px->xml_noms[q]; racines[q] = px->xml_racines[q]; }
+    free(px->xml_noms);
+    free(px->xml_racines);
+    px->xml_noms = noms;
+    px->xml_racines = racines;
+    px->xml_noms[px->nb_xml] = nom_court;
+    px->xml_racines[px->nb_xml++] = grym_formater("\x1f%s", titre);
+    portee_declarer(a->portee, nom, GENRE_LIBRE, tle->ligne);
+    Symbole *s = &a->portee->s[a->portee->n - 1];
+    s->sorte = S_ACTION;
+    s->nb_parametres = (int)params->nb_enfants;
+    s->types_params = types_des_parametres(params);
+    Contexte ctx = entrer_formule(a, 2, params);
+    a->i = virgule + 5;
+    a->dans_calendrier++;
+    Noeud *corps = corps_en_bloc(a, &a->j[virgule + 4], colonne);
+    a->dans_calendrier--;
+    int locaux = a->nb_locaux;
+    sortir_formule(a, ctx);
+    if (!corps) { noeud_liberer(params); free(nom); return NULL; }
+    Noeud *n = noeud_creer(P_ACTION, tle->ligne, tle->colonne, tle->debut);
+    n->texte = nom;
+    n->texte3 = grym_formater("\x1f%s", titre);
+    n->op = 'X';
+    n->forme = 1;
+    n->entier = locaux;
+    noeud_ajouter(n, params);
+    noeud_ajouter(n, corps);
+    n->fin = corps->fin;
+    return n;
+}
+
 static Noeud *phrase(Analyse *a, int colonne) {
     Jeton *t = cour(a);
     attendre(a, A_DEBUT | (a->interactif ? A_VALEUR | A_BOOLEEN : 0) | (a->boucle ? A_BOUCLE : 0));
@@ -13284,6 +13493,15 @@ static Noeud *phrase(Analyse *a, int colonne) {
     if (a->dans_xml) {   /* le corps d'un XML : ses éléments, ou une phrase (« Pour chaque », « Si ») qui en écrit (2.46) */
         Noeud *x = element_xml(a, colonne);
         if (x || a->echec) return x;
+    }
+    if (a->dans_calendrier) {   /* le corps d'un calendrier : ses événements, ou une phrase qui en écrit (3.63) */
+        Noeud *x = element_calendrier(a, colonne);
+        if (x || a->echec) return x;
+    }
+    if (est_mot(t, "le") && est_mot(voir(a, 1), "calendrier") && !a->formule && !a->dans_calendrier
+        && (lien_de_calendrier(voir(a, 2)) || voir(a, 2)->type == J_CROCHETS)) {
+        const size_t virgule = virgule_de_calendrier(a);
+        if (virgule) return declaration_calendrier(a, colonne, t, virgule);
     }
     if (est_mot(t, "le") && est_mot(voir(a, 1), "xml") && de_ou_d(voir(a, 2)) && !a->formule) return declaration_xml(a, colonne, t);
     if (t->type == J_ELISION && est_mot(voir(a, 1), "écran") && ecran_suit(a)) return declaration_ecran(a, t);
@@ -14274,6 +14492,7 @@ static int analyser_interne(const char *source, size_t taille, Portee *portee, i
     Analyse a;
     memset(&a, 0, sizeof a);   /* tout champ ajouté naît à zéro (le scénario, § 9.7, en a ajouté trois) */
     a.dans_xml = 0;   /* 2.46 */
+    a.dans_calendrier = a.dans_evenement = 0;   /* 3.63 */
     a.action_rend = 0;
     a.j = j;
     a.n = n;

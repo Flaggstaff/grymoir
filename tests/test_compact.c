@@ -320,6 +320,16 @@ int main(void) {
        se relisait pas (« absent » inattendu) ; trouvé par le balayage, sur un essai du calendrier */
     EXEC("_afficher « 3 » _en_nombre _absent ; « 3 » _en_nombre _positif ; « 20261224 » _en_heure_locale _absent\n", "faux vrai vrai\n");
     ALLER_RETOUR("_afficher « 3 » _en_nombre _absent\n_si « 3 » _en_nombre_entier _positif _alors\n    _afficher 1\n_fin\n", NULL);
+    /* 3.63 : le calendrier déclaré */
+    ALLER_RETOUR("_calendrier des_séances « Praxis »\n    _événement\n        _identifiant « a »\n        _début 24.12.2026 _à 14:00\n"
+                 "        _durée 60\n        _titre « T »\n        _lieu « L »\n        _description « D »\n    _fin\n    _événement\n"
+                 "        _identifiant « b »\n        _début 24.12.2026\n        _fin_à 26.12.2026\n    _fin\n_fin\n_le f << _calendrier des_séances\n",
+                 "Le calendrier des séances, « Praxis », montre :\n    l'événement :\n        l'identifiant : « a »,\n"
+                 "        le début : 24.12.2026 à 14:00,\n        la durée : 60,\n        le titre : « T »,\n        le lieu : « L »,\n"
+                 "        la description : « D »,\n    l'événement :\n        l'identifiant : « b »,\n        le début : 24.12.2026,\n"
+                 "        la fin : 26.12.2026.\nLe f vaut le calendrier des séances.\n");
+    ALLER_RETOUR("_calendrier d_agenda « A »\n    _événement\n        _identifiant « a »\n        _début 24.12.2026\n    _fin\n_fin\n",
+                 "Le calendrier d'agenda, « A », montre :\n    l'événement :\n        l'identifiant : « a »,\n        le début : 24.12.2026.\n");
     ALLER_RETOUR("_amorcer « Bulle » _toute_langue _parmi_langues « fr, tr »\n", NULL);   /* 3.42 */
     ALLER_RETOUR("_le x << _fichier « a.wav »\n_écouter x\n_écouter x _dès 1 + 0,5 _jusqu 3\n_arrêter_écoute\n", NULL);   /* 3.41 */
     ALLER_RETOUR("_les arguments << _liste « -n » ; « a »\n_afficher _commande(« echo » ; arguments)\n_le x << _commande(« date »)\n", NULL);

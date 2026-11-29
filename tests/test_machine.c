@@ -3892,6 +3892,70 @@ int main(void) {
          "~Le fuseau « America/New_York » n'est pas celui de l'ordinateur (« Europe/Zurich ») : GrymoiR ne le convertit pas encore.");
     PROG("Afficher « 20261128 » en date locale puis « 20261128 » en heure locale est absent.", "28.11.2026 vrai");
     PROG("Afficher « 20261340T000000Z » en date locale.", "~n'est pas un moment avec son fuseau");
+    /* 3.63 : un calendrier déclaré s'écrit en iCalendar (RFC 5545) : un événement par « l'événement : », son identifiant
+       (un objet conservé ou un texte), son début à l'heure de l'ordinateur écrit en temps universel, sa durée ou sa fin ;
+       un champ absent n'est pas écrit ; le fichier se relit par « le champ » (3.62) */
+    PROG("Une séance, conservée, a :\n    une date (date),\n    une heure (heure),\n    une durée (nombre entier),\n    un titre (texte), facultatif.\n"
+         "La a vaut une nouvelle séance :\n    La date vaut 28.11.2026.\n    L'heure vaut 14:00.\n    La durée vaut 60.\n    Le titre vaut « Bilan; suite, fin ».\nConserver la a.\n"
+         "La b vaut une nouvelle séance :\n    La date vaut 01.07.2026.\n    L'heure vaut 9:30.\n    La durée vaut 45.\nConserver la b.\n"
+         "Le calendrier des séances, « Praxis », montre :\n    Pour chaque séance conservée, par date :\n        l'événement :\n"
+         "            l'identifiant : la séance,\n            le début : la date de la séance à l'heure de la séance,\n"
+         "            la durée : la durée de la séance,\n            le titre : le titre de la séance,\n            le lieu : « Cabinet ».\n"
+         "Le f vaut le calendrier des séances.\nAfficher le nom de fichier du f.\nAfficher le nombre d'éléments du champ « VEVENT » du f.\n"
+         "Pour chaque e du champ « VEVENT » du f :\n"
+         "    Afficher le champ « UID » de e puis le champ « DTSTART » de e puis le champ « DTEND » de e puis le champ « SUMMARY » de e est absent.\n"
+         "Afficher le champ « VEVENT.1.SUMMARY » du f puis le champ « VEVENT.1.LOCATION » du f.\n"
+         "Afficher le champ « VERSION » du f puis le champ « PRODID » du f puis le champ « X-WR-CALNAME » du f.\n"
+         "Afficher le champ « VEVENT.1.DTSTART » du f en heure locale puis le champ « VEVENT.0.DTSTAMP » du f est absent.",
+         "Praxis.ics\n2\nséance-2@grymoir 20260701T073000Z 20260701T081500Z vrai\nséance-1@grymoir 20261128T130000Z 20261128T140000Z faux\n"
+         "Bilan; suite, fin Cabinet\n2.0 -//GrymoiR//Praxis//FR Praxis\n14:00 faux");
+    /* un jour entier, avec sa fin (le dernier jour compris) ; un identifiant en texte ; une description sur deux lignes ;
+       un titre long, plié à l'écriture et rendu entier à la lecture ; la taille dit les lignes pliées et les CRLF */
+    PROG("Le calendrier de garde, « Garde 2026 », montre :\n    l'événement :\n        l'identifiant : « noel »,\n        le début : 24.12.2026,\n"
+         "        la fin : 26.12.2026,\n        le titre : « Fermeture annuelle du cabinet, réouverture le lundi : les urgences appellent le numéro de garde affiché à la porte »,\n"
+         "        la description : le texte suivant :\n            un\n            deux\n"
+         "Le f vaut le calendrier de garde.\nAfficher le nom de fichier du f.\n"
+         "Afficher le champ « VEVENT.DTSTART » du f puis le champ « VEVENT.DTSTART@VALUE » du f puis le champ « VEVENT.DTEND » du f.\n"
+         "Afficher le champ « VEVENT.SUMMARY » du f.\nAfficher le champ « VEVENT.DESCRIPTION » du f.\n"
+         "Afficher le champ « VEVENT.DTSTART » du f en date locale puis la taille du f.",
+         "Garde 2026.ics\n20261224 DATE 20261227\n"
+         "Fermeture annuelle du cabinet, réouverture le lundi : les urgences appellent le numéro de garde affiché à la porte\nun\ndeux\n24.12.2026 397");
+    /* un calendrier sans événement est un calendrier ; un calendrier à valeur, comme un XML (2.63) */
+    PROG("Le calendrier du vide, « Vide », montre :\n    Si faux :\n        l'événement :\n            l'identifiant : « x ».\n"
+         "Le f vaut le calendrier du vide.\nAfficher le nom de fichier du f puis le champ « VERSION » du f.", "Vide.ics 2.0");
+    /* les refus, à l'exécution puis à l'analyse */
+#define CAL(corps) "Le calendrier de c, « C », montre :\n    l'événement :\n" corps "Le f vaut le calendrier de c."
+    PROG(CAL("        le début : 24.12.2026.\n"), "~Un événement a son identifiant : sans lui, le téléphone le dédouble à chaque lecture.");
+    PROG(CAL("        l'identifiant : « a ».\n"), "~Un événement a son début : « le début : la date à l'heure ».");
+    PROG(CAL("        l'identifiant : « a »,\n        le début : 24.12.2026,\n        le titre : « x »,\n        le titre : « y ».\n"),
+         "~L'événement a déjà son titre.");
+    PROG(CAL("        l'identifiant : « a »,\n        le début : 24.12.2026,\n        la durée : 60.\n"),
+         "~Un événement d'un jour entier n'a pas de durée : donne l'heure de son début (« le début : la date à 14:00 »), ou sa fin.");
+    PROG(CAL("        l'identifiant : « a »,\n        le début : 24.12.2026 à 14:00,\n        la durée : 60,\n        la fin : 24.12.2026 à 15:00.\n"),
+         "~Un événement a sa durée ou sa fin, pas les deux.");
+    PROG(CAL("        l'identifiant : « a »,\n        le début : 24.12.2026 à 14:00,\n        la fin : 24.12.2026 à 13:00.\n"),
+         "~La fin de l'événement précède son début.");
+    PROG(CAL("        l'identifiant : « a »,\n        le début : 24.12.2026 à 14:00,\n        la fin : 25.12.2026.\n"),
+         "~Le début et la fin d'un événement vont ensemble : deux jours entiers, ou deux moments avec leur heure.");
+    PROG(CAL("        l'identifiant : 3,\n        le début : 24.12.2026.\n"), "~L'identifiant d'un événement est un objet conservé ou un texte.");
+    PROG(CAL("        l'identifiant : « »,\n        le début : 24.12.2026.\n"), "~L'identifiant d'un événement est un objet conservé ou un texte.");
+    PROG(CAL("        l'identifiant : « a »,\n        le début : « demain ».\n"),
+         "~Le début d'un événement est une date, ou une date et une heure : « le début : la date à 14:00 ».");
+    PROG(CAL("        l'identifiant : « a »,\n        le début : 24.12.2026 à 3.\n"),
+         "~Le début d'un événement est une date, ou une date et une heure : « le début : la date à 14:00 ».");
+    PROG(CAL("        l'identifiant : « a »,\n        le début : 24.12.2026 à 14:00,\n        la durée : 0.\n"),
+         "~La durée d'un événement est un nombre entier de minutes, supérieur à zéro.");
+    PROG(CAL("        l'identifiant : absent,\n        le début : 24.12.2026.\n"), "~Un événement a son identifiant");
+#undef CAL
+    PROG("Une s, conservée, a :\n    un n (texte).\nLe calendrier de c, « C », montre :\n    l'événement :\n        l'identifiant : une nouvelle s,\n"
+         "        le début : 24.12.2026.\nLe f vaut le calendrier de c.", "~L'identifiant d'un événement est un objet conservé ou un texte.");
+    PROG("Le calendrier de c, « C », montre :\n    le titre : « x ».\nLe f vaut le calendrier de c.", "~« le titre » s'écrit dans un événement : « l'événement : ».");
+    PROG("Le f vaut le calendrier des oublis.", "~« calendrier des oublis » inconnu.");
+    PROG("Le calendrier de c, « C », montre :\n    l'événement :\n        l'identifiant : « a ».\n"
+         "Le calendrier de c, « D », montre :\n    l'événement :\n        l'identifiant : « a ».", "~Le calendrier de c est déjà déclaré.");
+    PROG("Le calendrier de c, « a/b », montre :\n    l'événement :\n        l'identifiant : « a ».",
+         "~Le nom d'un calendrier devient un nom de fichier : un texte court, sans « / », « \\ » ni « : ».");
+    PROG("Le calendrier de c, « C », montre :\n    l'événement :\n        l'attribut « k » : 1.", "~");
     PROG("Le c vaut le texte suivant :\n    BEGIN:VCALENDAR\n    BEGIN:VEVENT\n    DTSTART;TZID=Europe/Zurich:20260701T130000\n    END:VEVENT\n"
          "    BEGIN:VEVENT\n    DTSTART:20260701T130000Z\n    END:VEVENT\n    END:VCALENDAR\n"
          "Pour chaque e du champ « VEVENT » du c :\n    Afficher le champ « DTSTART » de e en date locale puis le champ « DTSTART » de e en heure locale.",

@@ -13,7 +13,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-typedef enum { O_SI, O_BOUCLE, O_SELON, O_FORMULE, O_CLASSE, O_INIT, O_ESSAI, O_ECRAN, O_BLOC, O_ENVOI, O_XML } Ouverture;
+typedef enum { O_SI, O_BOUCLE, O_SELON, O_FORMULE, O_CLASSE, O_INIT, O_ESSAI, O_ECRAN, O_BLOC, O_ENVOI, O_XML, O_CALENDRIER } Ouverture;
 
 typedef struct {
     Ouverture type;
@@ -1200,6 +1200,19 @@ static void expression(Reecriture *r, size_t d, size_t f) {
             mot(r, "ligne", t);
             continue;
         }
+        if (est_cle(t, "calendrier") && k + 1 < f && r->e[k + 1].type == J_CROCHETS) {
+            /* _calendrier des_séances → le calendrier [des séances] (3.63) ; avec ses valeurs, comme _xml (2.63) */
+            mot(r, "le", t);
+            mot(r, "calendrier", t);
+            if (k + 2 < f && r->e[k + 2].type == J_PAR_OUV) {
+                size_t fin = fermante(r, k + 2, f);
+                if (fin == f) { echouer(r, &r->e[k + 2], grym_dupliquer("« ) » attendu.")); return; }
+                copier(r, &r->e[k + 1]);
+                arguments(r, k + 3, fin, 1, &r->e[k + 2]);
+                k = fin;
+            }
+            continue;
+        }
         if (est_cle(t, "xml")) {                     /* _xml facture → le XML de facture (2.46) */
             mot(r, "le", t);
             mot(r, "xml", t);
@@ -1860,6 +1873,65 @@ static void instruction(Reecriture *r, size_t d, size_t f) {
         fixer_retrait(r, premier, prof);
         ouvrir(r, O_XML, prof, t);
         return;
+    }
+    /* le calendrier déclaré (3.63) : « _calendrier des_séances « Praxis » », puis « _événement » … « _fin » et ses lignes */
+    {
+        const size_t cal_par = t->type == J_MOT_CLE && est_cle(t, "calendrier") && f >= d + 5 && r->e[d + 1].type == J_CROCHETS
+                               && r->e[d + 2].type == J_PAR_OUV ? fermante(r, d + 2, f) : f;
+        const int avec = cal_par + 2 == f && r->e[f - 1].type == J_TEXTE;
+        const int sans = t->type == J_MOT_CLE && est_cle(t, "calendrier") && f == d + 3 && r->e[d + 1].type == J_CROCHETS
+                         && r->e[d + 2].type == J_TEXTE;
+        if (avec || sans) {
+            mot(r, "le", t);
+            mot(r, "calendrier", t);
+            copier(r, &r->e[d + 1]);
+            if (avec) parametres(r, d + 3, cal_par, 1);
+            emettre(r, J_VIRGULE, NULL, &r->e[f - 1], 1);
+            copier(r, &r->e[f - 1]);
+            emettre(r, J_VIRGULE, NULL, &r->e[f - 1], 1);
+            mot(r, "montre", &r->e[f - 1]);
+            emettre(r, J_DEUX_POINTS, NULL, &r->e[f - 1], 1);
+            fixer_retrait(r, premier, prof);
+            ouvrir(r, O_CALENDRIER, prof, t);
+            return;
+        }
+        int dans_calendrier = 0;
+        for (size_t q = 0; q < r->np; q++) dans_calendrier |= r->pile[q].type == O_CALENDRIER;
+        if (dans_calendrier && t->type == J_MOT_CLE && est_cle(t, "événement") && f == d + 1) {
+            emettre(r, J_ELISION, "l", t, 1);
+            mot(r, "événement", t);
+            emettre(r, J_DEUX_POINTS, NULL, t, 1);
+            fixer_retrait(r, premier, prof);
+            ouvrir(r, O_CALENDRIER, prof, t);   /* ses lignes : un bloc, fermé par « _fin » */
+            return;
+        }
+        static const char *const CLES[] = { "identifiant", "début", "durée", "fin_à", "titre", "lieu", "description" };
+        static const char *const ARTICLES[] = { NULL, "le", "la", "la", "le", "le", "la" };
+        static const char *const NOMS[] = { "identifiant", "début", "durée", "fin", "titre", "lieu", "description" };
+        int ligne = -1;
+        for (int q = 0; dans_calendrier && t->type == J_MOT_CLE && q < 7; q++) if (est_cle(t, CLES[q])) ligne = q;
+        if (ligne >= 0) {
+            if (f < d + 2) { echouer(r, t, grym_dupliquer("Une valeur suit le nom d'une ligne d'événement : « _titre « Séance » ».")); return; }
+            if (ligne == 0) emettre(r, J_ELISION, "l", t, 1);
+            else mot(r, ARTICLES[ligne], t);
+            mot(r, NOMS[ligne], t);
+            emettre(r, J_DEUX_POINTS, NULL, t, 1);
+            size_t a_ = f;   /* « _début d _à h » : le jour, puis l'heure */
+            int par = 0;
+            for (size_t q = d + 1; q < f && a_ == f && (ligne == 1 || ligne == 3); q++) {
+                if (r->e[q].type == J_PAR_OUV) par++;
+                else if (r->e[q].type == J_PAR_FERM) par--;
+                else if (!par && r->e[q].type == J_MOT_CLE && est_cle(&r->e[q], "à")) a_ = q;
+            }
+            expression(r, d + 1, a_);
+            if (a_ < f) {
+                mot(r, "à", &r->e[a_]);
+                expression(r, a_ + 1, f);
+            }
+            emettre(r, J_VIRGULE, NULL, &r->e[f - 1], 1);
+            fixer_retrait(r, premier, prof);
+            return;
+        }
     }
     int dans_xml = 0;
     for (size_t q = 0; q < r->np; q++) dans_xml |= r->pile[q].type == O_XML;
