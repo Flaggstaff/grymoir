@@ -12,6 +12,11 @@
  * leur contenu ; la feuille d'un écran en position libre s'écrit à côté de sa page (index.css, ecran/<nom>.css) ; une page
  * qui a lu le jour dit « Publié le … » en pied. Tout se calcule en mémoire d'abord : le dossier ne naît qu'une fois le site
  * entier fait, si rien n'a été refusé.
+ *
+ * 3.59 (§ 24.10) : republier. Un dossier qui porte la marque « .grym-site » (un vrai fichier, au contenu exact) est un site
+ * publié par grym : le nouveau site, fait en entier dans le provisoire, le remplace en trois temps (l'ancien renommé en
+ * « dossier.ancien », le provisoire renommé en « dossier », l'ancien supprimé) ; une étape qui échoue défait les précédentes.
+ * Les restes marqués d'un arrêt brutal sont nettoyés avant de commencer, un ancien site laissé seul reprend sa place.
  */
 #include "publier.h"
 #include "arbre.h"
@@ -29,6 +34,10 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+
+/* La marque d'un site publié par grym, sans date ; son contenu exact la fait reconnaître (le même depuis la 3.57). */
+static const char MARQUE[] = "Ce dossier est un site publié par GrymoiR (grym publier) : chaque publication le remplace en "
+                             "entier ; ce qui s'y ajoute à la main se perdra.\n";
 
 typedef struct { char *entite; long id; } ObjetPublie;
 typedef struct { char *adresse; unsigned char *octets; size_t taille; } Ecrit;   /* un fichier du site, en mémoire */
@@ -402,41 +411,126 @@ static char *dire_ecran(const char *nom) {
     return r;
 }
 
-/* Le dossier demandé : absent, ou un dossier vide (jamais un lien, jamais un fichier) ; le provisoire, absent. */
-static int dossier_libre(const char *dossier, const char *provisoire, char **erreur) {
+/* ---- Le dossier demandé, ses restes, la republication (3.59) ---- */
+
+enum { CIBLE_ABSENTE, CIBLE_VIDE, CIBLE_SITE };
+
+/* Vrai si `dossier` est un vrai dossier (jamais un lien) dont « .grym-site » est un vrai fichier au contenu exact de la marque. */
+static int porte_la_marque(const char *dossier) {
     EntreeDossier e;
-    if (grym_etat_fichier(dossier, &e)) {
-        if (e.sorte == ENTREE_LIEN) {
-            *erreur = grym_formater("« %s » est un lien : la publication n'écrit que dans un vrai dossier.", dossier);
-            return 0;
-        }
-        if (e.sorte != ENTREE_DOSSIER) {
-            *erreur = grym_formater("« %s » existe et n'est pas un dossier : rien n'est écrit.", dossier);
-            return 0;
-        }
-        EntreeDossier *l = NULL;
+    if (!grym_etat_fichier(dossier, &e) || e.sorte != ENTREE_DOSSIER) return 0;
+    char *m = grym_formater("%s/.grym-site", dossier);
+    int ok = 0;
+    if (grym_etat_fichier(m, &e) && e.sorte == ENTREE_FICHIER && e.taille == (long long)(sizeof MARQUE - 1)) {
         size_t n = 0;
-        const int lu = grym_lister_dossier(dossier, &l, &n);
-        grym_liberer_dossier(l, n);
-        if (!lu || n) {
-            *erreur = grym_formater("Le dossier « %s » existe et n'est pas vide : la publication écrit dans un dossier neuf ou vide, "
-                                    "sans rien toucher à ce qu'il contient (republier un site viendra). Choisis un autre "
-                                    "dossier (--dossier).", dossier);
+        char *c = chemin_lire(m, &n);
+        ok = c && n == sizeof MARQUE - 1 && memcmp(c, MARQUE, n) == 0;
+        free(c);
+    }
+    free(m);
+    return ok;
+}
+
+/* GRYM_PUBLIER_ECHEC, pour les essais seulement : les étapes du remplacement à faire échouer (« renommer-ancien »,
+ * « renommer-provisoire », « remettre-ancien », « supprimer-ancien »), séparées par des espaces. */
+static int echec_injecte(const char *etape) {
+    const char *e = getenv("GRYM_PUBLIER_ECHEC");
+    return e && *e && strstr(e, etape) != NULL;
+}
+
+static char *reste_etranger(const char *chemin) {
+    return grym_formater("« %s » existe déjà, sans la marque « .grym-site » : ce n'est pas un reste d'une publication de grym, et "
+                         "la publication n'y touche pas. Supprime-le ou renomme-le, puis publie de nouveau.", chemin);
+}
+
+/* La sorte du dossier demandé (CIBLE_…) : absent, un dossier vide, ou un site marqué ; 0 et *erreur pour tout le reste (un
+ * lien, un fichier, un dossier illisible, un dossier non vide sans la marque). Ne touche à rien. */
+static int sorte_du_dossier(const char *dossier, int *sorte, char **erreur) {
+    EntreeDossier e;
+    *sorte = CIBLE_ABSENTE;
+    if (!grym_etat_fichier(dossier, &e)) return 1;
+    if (e.sorte == ENTREE_LIEN) {
+        *erreur = grym_formater("« %s » est un lien : la publication n'écrit que dans un vrai dossier.", dossier);
+        return 0;
+    }
+    if (e.sorte != ENTREE_DOSSIER) {
+        *erreur = grym_formater("« %s » existe et n'est pas un dossier : rien n'est écrit.", dossier);
+        return 0;
+    }
+    EntreeDossier *l = NULL;
+    size_t n = 0;
+    const int lu = grym_lister_dossier(dossier, &l, &n);
+    grym_liberer_dossier(l, n);
+    if (!lu) {
+        *erreur = grym_formater("Le dossier « %s » ne se lit pas : rien n'est écrit.", dossier);
+        return 0;
+    }
+    if (!n) { *sorte = CIBLE_VIDE; return 1; }
+    if (porte_la_marque(dossier)) { *sorte = CIBLE_SITE; return 1; }
+    *erreur = grym_formater("Le dossier « %s » existe et n'est pas vide, sans la marque « .grym-site » : ce n'est pas un site "
+                            "publié par grym, et la publication n'y touche pas. Choisis un autre dossier (--dossier), ou vide "
+                            "celui-ci.", dossier);
+    return 0;
+}
+
+/* Avant de commencer : tout se regarde d'abord, et un refus ne touche à rien. Un « .provisoire » ou un « .ancien » qui
+ * existe doit porter la marque (sinon refus qui le nomme). Puis les restes d'un arrêt brutal se règlent : le provisoire
+ * marqué est supprimé ; un ancien marqué, le dossier absent (arrêt entre les deux renommages), reprend sa place, car c'est
+ * le dernier site complet qu'on sait en place ; un ancien marqué à côté d'un site marqué (arrêt pendant la suppression)
+ * est supprimé ; à côté d'un dossier vide, refus : on ne choisit pas. *sorte : celle du dossier, une fois les restes réglés. */
+static int dossier_pret(const char *dossier, const char *provisoire, const char *ancien, int *sorte, Chaine *avis,
+                        char **erreur) {
+    EntreeDossier e;
+    const int a_provisoire = grym_etat_fichier(provisoire, &e), a_ancien = grym_etat_fichier(ancien, &e);
+    if (a_provisoire && !porte_la_marque(provisoire)) { *erreur = reste_etranger(provisoire); return 0; }
+    if (a_ancien && !porte_la_marque(ancien)) { *erreur = reste_etranger(ancien); return 0; }
+    if (!sorte_du_dossier(dossier, sorte, erreur)) return 0;
+    if (a_ancien && *sorte == CIBLE_VIDE) {
+        *erreur = grym_formater("« %s » (un ancien site) et le dossier vide « %s » existent tous deux : la publication ne choisit "
+                                "pas entre eux. Supprime l'un des deux, puis publie de nouveau.", ancien, dossier);
+        return 0;
+    }
+    if (a_provisoire) {
+        if (grym_supprimer_arbre(provisoire, ".grym-site") != 0) {
+            *erreur = grym_formater("« %s », reste d'une publication interrompue, ne se supprime pas : efface-le à la main, puis "
+                                    "publie de nouveau.", provisoire);
             return 0;
         }
+        char *a = grym_formater("« %s », reste d'une publication interrompue, est supprimé.\n", provisoire);
+        chaine_ajouter(avis, a);
+        free(a);
     }
-    if (grym_etat_fichier(provisoire, &e)) {
-        *erreur = grym_formater("« %s » existe déjà (une publication interrompue ?) : supprime-le, puis publie de nouveau.",
-                                provisoire);
-        return 0;
+    if (a_ancien && *sorte == CIBLE_ABSENTE) {
+        if (grym_renommer(ancien, dossier) != 0) {
+            *erreur = grym_formater("« %s », l'ancien site laissé par une publication interrompue, ne reprend pas sa place : "
+                                    "renomme-le en « %s » à la main, puis publie de nouveau.", ancien, dossier);
+            return 0;
+        }
+        char *a = grym_formater("« %s », l'ancien site laissé par une publication interrompue, reprend sa place : « %s ».\n",
+                                ancien, dossier);
+        chaine_ajouter(avis, a);
+        free(a);
+        *sorte = CIBLE_SITE;
+    } else if (a_ancien) {
+        if (grym_supprimer_arbre(ancien, ".grym-site") != 0) {
+            *erreur = grym_formater("« %s », reste d'une publication interrompue, ne se supprime pas : efface-le à la main, puis "
+                                    "publie de nouveau.", ancien);
+            return 0;
+        }
+        char *a = grym_formater("« %s », reste d'une publication interrompue, est supprimé.\n", ancien);
+        chaine_ajouter(avis, a);
+        free(a);
     }
     return 1;
 }
 
 int publier_site(const Programme *p, const char *chemin, const char *base, const char *dossier_demande, const char *mdp,
-                 size_t *pages, char **erreur) {
+                 size_t *pages, char **avis, char **erreur) {
     *erreur = NULL;
+    *avis = NULL;
     *pages = 0;
+    Chaine notes = {0};
+    int sorte = CIBLE_ABSENTE;
     char *dossier = grym_dupliquer(dossier_demande);
     for (size_t l = strlen(dossier); l > 1 && (dossier[l - 1] == '/' || dossier[l - 1] == '\\'); l--) dossier[l - 1] = 0;
     Publication P;
@@ -445,11 +539,14 @@ int publier_site(const Programme *p, const char *chemin, const char *base, const
     P.accueil = site_ecran(p);
     P.limite = limite_de_pages();
     P.provisoire = grym_formater("%s.provisoire", dossier);
-    if (!P.accueil || !*dossier || !dossier_libre(dossier, P.provisoire, erreur)) {
+    char *ancien = grym_formater("%s.ancien", dossier);
+    if (!P.accueil || !*dossier || !dossier_pret(dossier, P.provisoire, ancien, &sorte, &notes, erreur)) {
         if (!*erreur) *erreur = grym_dupliquer(P.accueil ? "Aucun dossier où publier." : "Ce programme n'a pas d'écran du site.");
+        *avis = notes.d;
         free(P.provisoire);
+        free(ancien);
         free(dossier);
-        return 0;
+        return PUBLIER_ECHEC;
     }
     /* « aujourd'hui », fixé une fois : toutes les pages disent le même jour (GRYM_HORLOGE le fixe pour les essais) */
     long jour = 0;
@@ -457,7 +554,12 @@ int publier_site(const Programme *p, const char *chemin, const char *base, const
         time_t t;
         Moment mo;
         char *e = NULL;
-        if (!echeances_maintenant(&t, &e)) { *erreur = e; free(P.provisoire); free(dossier); return 0; }
+        if (!echeances_maintenant(&t, &e)) {
+            *erreur = e;
+            *avis = notes.d;
+            free(P.provisoire); free(ancien); free(dossier);
+            return PUBLIER_ECHEC;
+        }
         if (moment_local(t, &mo)) jour = mo.jour;
     }
     P.jour = jour;
@@ -532,8 +634,6 @@ int publier_site(const Programme *p, const char *chemin, const char *base, const
         chaine_ajouter(&c, "footer.publie{max-width:960px;margin:0 auto;padding:8px 24px 24px;color:var(--texte-2);font-size:.875rem}\n");
         garder(&P, "style.css", (const unsigned char *)c.d, c.n);
         free(c.d);
-        static const char MARQUE[] = "Ce dossier est un site publié par GrymoiR (grym publier) : chaque publication le remplace en "
-                                     "entier ; ce qui s'y ajoute à la main se perdra.\n";
         garder(&P, ".grym-site", (const unsigned char *)MARQUE, sizeof MARQUE - 1);
     }
     /* tout est fait, rien n'est refusé : le dossier provisoire naît, les fichiers s'y écrivent dans l'ordre des adresses */
@@ -547,15 +647,50 @@ int publier_site(const Programme *p, const char *chemin, const char *base, const
         if (!ok) *erreur = grym_formater("Impossible de créer « %s ».", P.provisoire);
         for (size_t k = 0; ok && k < P.nb_site; k++) ok = ecrire(&P, P.site[k].adresse, P.site[k].octets, P.site[k].taille, erreur);
     }
-    if (ok) {   /* tout est écrit : le provisoire prend la place du dossier demandé (vide, ou absent) */
+    if (ok) {   /* juste avant de remplacer : le dossier est encore ce qu'il était, et rien n'a pris la place de l'ancien */
         EntreeDossier e;
-        if (grym_etat_fichier(dossier, &e) && grym_supprimer_dossier(dossier) != 0) {
+        int maintenant = CIBLE_ABSENTE;
+        if (grym_etat_fichier(ancien, &e)) {
+            *erreur = grym_formater("« %s » est apparu pendant la publication : rien n'est changé.", ancien);
+            ok = 0;
+        } else if (!sorte_du_dossier(dossier, &maintenant, erreur) || maintenant != sorte) {
+            if (!*erreur) *erreur = grym_formater("Le dossier « %s » a changé pendant la publication : rien n'est changé.", dossier);
+            ok = 0;
+        }
+    }
+    int resultat = PUBLIER_ECHEC;
+    if (ok && sorte == CIBLE_SITE) {   /* republier, en trois temps ; une étape qui échoue défait les précédentes */
+        if (echec_injecte("renommer-ancien") || grym_renommer(dossier, ancien) != 0) {
+            *erreur = grym_formater("« %s » ne se renomme pas en « %s » : rien n'est changé, l'ancien site reste en place.", dossier,
+                                    ancien);
+            ok = 0;
+        } else if (echec_injecte("renommer-provisoire") || grym_renommer(P.provisoire, dossier) != 0) {
+            if (!echec_injecte("remettre-ancien") && grym_renommer(ancien, dossier) == 0)
+                *erreur = grym_formater("« %s » ne se renomme pas en « %s » : rien n'est changé, l'ancien site reste en place.",
+                                        P.provisoire, dossier);
+            else
+                *erreur = grym_formater("« %s » ne se renomme pas en « %s », et l'ancien site ne reprend pas sa place : il est dans "
+                                        "« %s », à renommer en « %s » à la main.", P.provisoire, dossier, ancien, dossier);
+            ok = 0;
+        } else if (echec_injecte("supprimer-ancien") || grym_supprimer_arbre(ancien, ".grym-site") != 0) {
+            *erreur = grym_formater("Attention : l'ancien site, « %s », ne s'est pas supprimé : le nouveau site est en place dans "
+                                    "« %s » ; efface « %s » à la main (la prochaine publication essaiera aussi).", ancien, dossier,
+                                    ancien);
+            resultat = PUBLIER_REPUBLIE_RESTE;
+        } else resultat = PUBLIER_REPUBLIE;
+    } else if (ok) {   /* un site neuf : le provisoire prend la place du dossier demandé (vide, ou absent) */
+        if (sorte == CIBLE_VIDE && grym_supprimer_dossier(dossier) != 0) {
             *erreur = grym_formater("Le dossier « %s » ne se remplace pas : rien n'est écrit.", dossier);
             ok = 0;
         } else if (grym_renommer(P.provisoire, dossier) != 0) {
             *erreur = grym_formater("« %s » ne se renomme pas en « %s » : rien n'est écrit.", P.provisoire, dossier);
+            if (sorte == CIBLE_VIDE) {   /* le dossier vide revient */
+                char *vide = grym_formater("%s/", dossier);
+                grym_creer_dossiers(vide);
+                free(vide);
+            }
             ok = 0;
-        }
+        } else resultat = PUBLIER_NEUF;
     }
     if (!ok && ok_creation) defaire(&P);
     *pages = P.nb_ecrans + P.nb_objets;
@@ -575,6 +710,8 @@ int publier_site(const Programme *p, const char *chemin, const char *base, const
     free(P.site);
     free(P.copies);
     free(P.provisoire);
+    free(ancien);
     free(dossier);
-    return ok;
+    *avis = notes.d;
+    return ok ? resultat : PUBLIER_ECHEC;
 }

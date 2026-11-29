@@ -76,7 +76,7 @@ grym publier partotheque.grym          →  partotheque.site/
 - Se publient l'écran d'accueil et, de proche en proche, les écrans qu'il ouvre par un lien (§ 4.1).
 - `grym` ouvre la base en lecture seule et écrit un dossier de pages. Rien n'est écrit dans la base. *(0.26, grammaire 3.56)* Le programme ne s'exécute pas en entier : ni ses phrases de premier niveau, ni ses événements (`Quand on ouvre`, `Quand on ferme`, un clic, un choix), ni ses actions. Seules s'exécutent les lectures que l'affichage d'un écran demande : ses listes, ses textes, titres et images calculés, ses états (`visible si`), les calculs qu'ils appellent, par la vraie machine, sur la base ouverte en lecture seule. Un seul langage, une seule sémantique (plan : `conceptions/3-web-public.md`, Q1).
 - **Adresses stables.** Une page d'objet porte l'identifiant de l'objet en base : `oeuvres/12.html`. Un identifiant n'est jamais réattribué (grammaire, § 16.3) : un lien vers une œuvre, partagé ou mis en favori, ne désignera jamais une autre œuvre.
-- **Sortie déterministe.** Même programme, même base, même dossier, octet pour octet. Le site se compare avec `git diff` et se téléverse en ne changeant que les pages modifiées. Seule exception : une page dont une liste dépend d'`aujourd'hui` (§ 4.1).
+- **Sortie déterministe.** Même programme, même base, même dossier, octet pour octet. Le site se compare avec `git diff` et se téléverse en ne changeant que les pages modifiées, à condition de comparer les octets et non les dates (§ 4.3). Seule exception : une page dont une liste dépend d'`aujourd'hui` (§ 4.1).
 - La corbeille reste hors du site : une recherche l'écarte déjà (grammaire, § 16.12).
 - Les images et fichiers des objets publiés sont copiés dans le dossier.
 
@@ -103,13 +103,15 @@ Une entité est publique si une liste d'un écran publié la montre. Seuls ses o
 
 ### 4.3 Republier
 
-`grym` n'écrase jamais un fichier (grammaire, § 15.2). Pour republier :
+`grym` n'écrase jamais un fichier (grammaire, § 15.2). Pour republier *(fait en 3.59, grammaire § 24.10)* :
 
-1. `grym` écrit le nouveau site dans un dossier neuf, `partotheque.site.nouveau` ;
-2. si `partotheque.site` existe, il doit contenir le fichier `.grym-site`, que `grym` y dépose à chaque publication ; sinon, refus : « « partotheque.site » n'a pas été produit par grym : il n'est jamais remplacé. » ;
-3. l'ancien dossier est renommé, le nouveau prend sa place, puis l'ancien est retiré.
+1. `grym` écrit le nouveau site en entier dans un dossier neuf, `partotheque.site.provisoire` ;
+2. si `partotheque.site` existe et n'est pas vide, il doit contenir le fichier `.grym-site`, que `grym` y dépose à chaque publication, avec son contenu exact ; sinon, refus, rien n'est touché : « Le dossier « partotheque.site » existe et n'est pas vide, sans la marque « .grym-site » : ce n'est pas un site publié par grym, et la publication n'y touche pas. Choisis un autre dossier (--dossier), ou vide celui-ci. » ;
+3. l'ancien dossier est renommé `partotheque.site.ancien`, le nouveau prend sa place, puis l'ancien est retiré (sans jamais suivre un lien symbolique qu'il contiendrait).
 
-Si une étape échoue, l'ancien site reste en place et le dossier neuf est retiré : une publication réussit entièrement ou ne laisse aucune trace (charte, principe 1).
+Si une étape échoue, l'ancien site reste en place et le dossier neuf est retiré : une publication réussit entièrement ou ne laisse aucune trace (charte, principe 1). Seule exception : si le retrait final de l'ancien échoue, le nouveau site est en place, `grym` dit quoi effacer à la main et sort avec le code 2. Les restes marqués d'un arrêt brutal sont réglés au début de la publication suivante (un ancien site laissé seul reprend sa place) ; non marqués, ils sont refusés.
+
+**Les dates des fichiers changent toutes à chaque republication**, même quand leurs octets ne changent pas. Un envoi vers l'hébergeur doit donc comparer les contenus : `rsync --checksum` (ou `git`, qui ne voit que les contenus) n'envoie que les pages modifiées ; un `rsync` sans `--checksum`, ou un client FTP qui compare les dates, renverrait tout le site.
 
 ## 5. Servir en local *(sortie 2)*
 
@@ -172,6 +174,8 @@ Ce que `grym` doit faire seul, sans que le développeur y pense :
 - mots de passe hachés avec Argon2id, recommandé par l'OWASP (« Password Storage Cheat Sheet ») et normalisé par la RFC 9106 (IRTF, 2021) ; cité de mémoire, à relire. L'implémentation de référence d'Argon2 s'embarquerait dans le dépôt comme SQLite, sans dépendance extérieure ;
 - limitation des tentatives de connexion ;
 - taille des envois bornée (50 Mo, comme la v2.0-b).
+
+Le site publié (sortie 1), lui, n'a besoin d'aucun processus : on l'envoie chez l'hébergeur. Comme chaque republication réécrit tous les fichiers, leurs dates changent toutes : l'envoi compare les octets (`rsync --checksum`), jamais les dates (§ 4.3, grammaire § 24.10).
 
 Ce que `grym` ne fait pas : le chiffrement HTTPS. Un serveur frontal s'en charge (Caddy, par exemple, qui obtient ses certificats tout seul), devant `grym` qui écoute en local. Le guide de déploiement explique ce montage pas à pas, pour un développeur qui n'est pas administrateur système.
 
@@ -240,3 +244,4 @@ Un bloc `en position libre :` (grammaire, § 22.9) devient une grille d'une seul
 | 0.24 | 2026-10-18 | Fiches : l'étiquette colorée, le courriel en `mailto:` (encodé, sauf les caractères sûrs d'une adresse), l'adresse web en lien `target=_blank`, `rel=noopener noreferrer`, seulement en http(s) |
 | 0.25 | 2026-10-18 | `media-src 'self'` dans la politique de sécurité : sans elle, `default-src 'none'` bloquait tout lecteur de son. Fiche déduite : un son devient un lecteur, une image une image, servis par `/ecran-image/` |
 | 0.26 | 2026-11-28 | § 4 : « le programme ne s'exécute pas » était faux dans sa lettre : à la publication, seules les lectures qu'un écran demande s'exécutent, par la vraie machine, sur la base en lecture seule ; ni phrase de premier niveau, ni événement, ni action (grammaire 3.56) |
+| 0.27 | 2026-11-29 | § 4.3 : republier est fait (grammaire 3.59, § 24.10) : le provisoire s'appelle `.provisoire` (et non `.nouveau`), le message de refus est celui de la grammaire, la marque est vérifiée à son contenu exact, l'échec du seul retrait final de l'ancien laisse le nouveau site en place (code 2) ; les dates des fichiers changent à chaque republication, l'envoi compare les octets (`rsync --checksum`), aussi en § 4 et § 6.4 |

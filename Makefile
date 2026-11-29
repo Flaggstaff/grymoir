@@ -118,6 +118,7 @@ test: grym grym-arbre test_lexeur test_analyseur test_machine test_imprimeur tes
 	sh tests/publier-refus
 	sh tests/publier
 	sh tests/publier-fichiers
+	sh tests/publier-republier
 	sh tests/echeances-liste
 	sh tests/echeances-jouees
 	sh tests/veilleur

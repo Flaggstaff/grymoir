@@ -16,6 +16,14 @@ int grym_supprimer(const char *chemin);
 /* Supprime un dossier VIDE (chemin en UTF-8), comme rmdir ; 0 si fait (3.57 : le dossier provisoire d'une publication). */
 int grym_supprimer_dossier(const char *chemin);
 
+/* Supprime le dossier `dossier` et tout ce qu'il contient (3.59) ; 0 si tout est parti. Sûre : un lien symbolique (sous
+ * Windows, tout point d'analyse : lien, jonction) est supprimé lui-même, jamais suivi ; on ne sort jamais du dossier (POSIX :
+ * descente par descripteurs, openat avec O_NOFOLLOW, jamais dans un autre système de fichiers monté dedans). `dossier`
+ * lui-même doit être un vrai dossier, sinon -1 sans rien toucher. Une entrée qui résiste n'arrête pas les autres ; le
+ * résultat est alors -1 et le dossier reste, avec ce qui a résisté. en_dernier (ou NULL) : un nom, à la racine du dossier,
+ * supprimé seulement quand tout le reste est parti (la marque d'un site : un reste à moitié supprimé se reconnaît encore). */
+int grym_supprimer_arbre(const char *dossier, const char *en_dernier);
+
 /* Renomme un fichier (chemins en UTF-8), comme rename ; 0 si fait. */
 int grym_renommer(const char *de, const char *vers);
 

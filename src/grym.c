@@ -1170,7 +1170,9 @@ static char *a_cote(const char *chemin, const char *suffixe) {
 /* grym publier (3.57, grammaire § 24.5 à 24.8) : le site, un dossier de pages fixes. Tout ce qui empêche la publication se
  * dit d'abord, avant d'écrire quoi que ce soit : l'écran du site absent, un écran atteint qui ne se publie pas (les messages
  * de « grym verifier », ici des erreurs), un champ sensible sans sa phrase, deux adresses pareilles. La base s'ouvre en
- * lecture seule ; le dossier doit être neuf ou vide. */
+ * lecture seule ; le dossier doit être neuf, vide, ou un site déjà publié par grym, qui est alors remplacé (3.59, § 24.10).
+ * Code de sortie : 0 publié ou republié ; 1 rien n'est changé ; 2 republié, mais l'ancien site (« dossier.ancien ») ne s'est
+ * pas supprimé : le nouveau est en place, l'ancien est à effacer à la main. */
 static int publier(const char *chemin, const char *base, const char *dossier) {
     const char *point = strrchr(chemin, '.');
     if (point && strcmp(point, ".grymb") == 0) {
@@ -1215,17 +1217,24 @@ static int publier(const char *chemin, const char *base, const char *dossier) {
     char *mdp = NULL;
     if (chiffree && getenv("GRYM_MOT_DE_PASSE_BASE")) mdp = grym_dupliquer(getenv("GRYM_MOT_DE_PASSE_BASE"));
     else if (chiffree && terminal()) mdp = lire_masque("Mot de passe de la base : ");
-    char *erreur = NULL;
+    char *erreur = NULL, *avis = NULL;
     size_t pages = 0;
-    const int ok = publier_site(&p, chemin, base_vue, dossier_vu, mdp, &pages, &erreur);
-    if (ok) printf("« %s » est publié dans « %s » : %lu page%s.\n", chemin, dossier_vu, (unsigned long)pages, pages > 1 ? "s" : "");
-    else fprintf(stderr, "%s\n", erreur);
+    const int r = publier_site(&p, chemin, base_vue, dossier_vu, mdp, &pages, &avis, &erreur);
+    if (avis) fputs(avis, stderr);
+    if (r == PUBLIER_NEUF)
+        printf("« %s » est publié dans « %s » : %lu page%s.\n", chemin, dossier_vu, (unsigned long)pages, pages > 1 ? "s" : "");
+    else if (r != PUBLIER_ECHEC)
+        printf("« %s » est republié dans « %s » : %lu page%s, à la place du site précédent.\n", chemin, dossier_vu,
+               (unsigned long)pages, pages > 1 ? "s" : "");
+    fflush(stdout);
+    if (erreur) fprintf(stderr, "%s\n", erreur);
     if (mdp) { memset(mdp, 0, strlen(mdp)); free(mdp); }
     free(erreur);
+    free(avis);
     free(base_vue);
     free(dossier_vu);
     programme_liberer(&p);
-    return ok ? EXIT_SUCCESS : EXIT_FAILURE;
+    return r == PUBLIER_ECHEC ? EXIT_FAILURE : r == PUBLIER_REPUBLIE_RESTE ? 2 : EXIT_SUCCESS;
 }
 
 static int veiller(const char *chemin, const char *base, const char *ecriture, const char *trousseau, int un_tour) {

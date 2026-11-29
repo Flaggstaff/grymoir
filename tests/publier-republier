@@ -1,0 +1,273 @@
+#!/bin/sh
+# « grym publier » qui republie (29 novembre 2026, grammaire 3.59, § 24.10 ; plan : conceptions/3-web-public.md, patch 5).
+# Un dossier qui porte la marque « .grym-site » est un site publié par grym : il est remplacé en entier, en trois temps
+# (l'ancien renommé en « .ancien », le provisoire renommé à sa place, l'ancien supprimé). On vérifie : republier sans
+# changement donne les mêmes octets ; un changement de la base ajoute et retire des pages ; un dossier non vide sans marque
+# (ou dont la marque n'est pas celle de grym) est refusé, intact ; les restes d'un arrêt brutal (« .provisoire »,
+# « .ancien ») sont nettoyés s'ils portent la marque, refusés sinon ; un ancien site laissé seul reprend sa place ; un échec
+# à chaque étape laisse l'ancien site intact, octet pour octet, sans reste ; un échec de la seule suppression finale laisse
+# le nouveau site en place, avec un avertissement (code 2) ; un lien symbolique dans l'ancien site n'est jamais suivi.
+racine=$(cd "$(dirname "$0")/.." && pwd)
+G="$racine/grym"
+d=$(cd "$(mktemp -d)" && pwd -P); trap 'chmod -R u+w "$d" 2>/dev/null; rm -rf "$d"' EXIT
+total=0; echecs=0
+GRYM_HORLOGE="2027-03-15T10:00"; export GRYM_HORLOGE
+unset GRYM_PUBLIER_ECHEC GRYM_PAGES_AU_PLUS
+echouer() { echecs=$((echecs + 1)); echo "ÉCHEC : $*"; }
+contient() {   # contient "titre" fichier "fragment, mot pour mot"
+    total=$((total + 1))
+    if ! grep -qF -- "$3" "$2" 2>/dev/null; then echouer "$1 : « $3 » manque dans $2 : $(cat "$2")"; fi
+}
+sans() {   # sans "titre" fichier "fragment qui ne doit pas y être"
+    total=$((total + 1))
+    if grep -qF -- "$3" "$2" 2>/dev/null; then echouer "$1 : « $3 » ne devait pas être dans $2"; fi
+}
+echec=""; limite=""   # GRYM_PUBLIER_ECHEC et GRYM_PAGES_AU_PLUS de la prochaine publication (vides : rien)
+publier() {   # publier sortie code-attendu args… : grym publier dans $d/projet
+    sortie_f="$1"; attendu="$2"; shift 2
+    total=$((total + 1))
+    (cd "$d/projet" && export GRYM_PUBLIER_ECHEC="$echec" GRYM_PAGES_AU_PLUS="$limite" && "$G" publier "$@" < /dev/null) \
+        > "$sortie_f" 2>&1; code=$?
+    if [ "$code" -ne "$attendu" ]; then echouer "grym publier $* : code $code, attendu $attendu : $(cat "$sortie_f")"; fi
+}
+pareil() {   # pareil "titre" dossier-a dossier-b : diff -r vide
+    total=$((total + 1))
+    diff -r "$2" "$3" > "$d/diff" 2>&1 || echouer "$1 : $(cat "$d/diff")"
+}
+absent() {   # absent "titre" chemin… : rien n'existe à ces chemins (ni fichier, ni dossier, ni lien)
+    t_a="$1"; shift
+    for c in "$@"; do
+        total=$((total + 1))
+        if [ -e "$c" ] || [ -h "$c" ]; then echouer "$t_a : « $c » existe"; fi
+    done
+}
+present() {   # present "titre" chemin
+    total=$((total + 1))
+    [ -e "$2" ] || echouer "$1 : « $2 » manque"
+}
+sans_reste() {   # sans_reste "titre" : ni provisoire, ni ancien à côté du site
+    absent "$1" "$S.provisoire" "$S.ancien"
+}
+liste_dossier() { (cd "$1" && find . | LC_ALL=C sort); }
+
+# --- le site d'essai : des œuvres, une liste qui mène à leurs fiches ; deux bases ---
+mkdir -p "$d/projet"
+cat > "$d/projet/decl.grym" <<'EOF'
+Une œuvre, conservée, a :
+    un titre (texte),
+    une année (nombre entier).
+EOF
+{ cat "$d/projet/decl.grym"; cat <<'EOF'
+Le a vaut une nouvelle œuvre :
+    Le titre vaut « Messe en si ».
+    L'année vaut 1749.
+Conserver le a.
+Le b vaut une nouvelle œuvre :
+    Le titre vaut « Art de la fugue ».
+    L'année vaut 1750.
+Conserver le b.
+EOF
+} > "$d/projet/remplir1.grym"
+{ cat "$d/projet/remplir1.grym"; cat <<'EOF'
+Le c vaut une nouvelle œuvre :
+    Le titre vaut « Requiem ».
+    L'année vaut 1791.
+Conserver le c.
+Supprimer le b.
+EOF
+} > "$d/projet/remplir2.grym"
+for n in 1 2; do
+    (cd "$d/projet" && "$G" lancer "remplir$n.grym" < /dev/null) > /dev/null 2>&1 || echouer "la base $n ne se remplit pas"
+done
+mv "$d/projet/remplir1.grymd" "$d/projet/essai.grymd"
+mv "$d/projet/remplir2.grymd" "$d/projet/autre.grymd"
+{ cat "$d/projet/decl.grym"; cat <<'EOF'
+L'écran des œuvres, « Partothèque », montre :
+    la liste des œuvres conservées, par titre, avec le titre et l'année.
+Quand on choisit une œuvre dans l'écran des œuvres :
+    Ouvrir la fiche de l'œuvre.
+Le site montre l'écran des œuvres.
+EOF
+} > "$d/projet/essai.grym"
+S="$d/projet/essai.site"
+
+# --- la première publication : un site neuf ---
+publier "$d/sortie" 0 essai.grym
+contient "un site neuf" "$d/sortie" "« essai.grym » est publié dans « essai.site » : 3 pages."
+present "la première publication" "$S/oeuvre/2.html"
+cp -R "$S" "$d/avant"
+
+# --- republier sans rien changer : les mêmes octets ---
+publier "$d/sortie" 0 essai.grym
+contient "republié" "$d/sortie" "« essai.grym » est republié dans « essai.site » : 3 pages, à la place du site précédent."
+pareil "republier sans changement : mêmes octets" "$d/avant" "$S"
+sans_reste "republier sans changement"
+# une troisième fois, avec la barre finale : toujours le même site
+publier "$d/sortie" 0 essai.grym --dossier "essai.site/"
+contient "republié, barre finale" "$d/sortie" "est republié dans"
+pareil "republier une troisième fois" "$d/avant" "$S"
+sans_reste "republier une troisième fois"
+
+# --- un fichier ajouté à la main se perd (la marque le dit) ---
+printf 'ajouté à la main\n' > "$S/a-la-main.txt"
+publier "$d/sortie" 0 essai.grym
+absent "un fichier ajouté à la main" "$S/a-la-main.txt"
+pareil "après un ajout à la main" "$d/avant" "$S"
+
+# --- republier après un changement de la base : une page naît, une autre disparaît ---
+publier "$d/sortie" 0 essai.grym --base autre.grymd
+contient "republié, autre base" "$d/sortie" "« essai.grym » est republié dans « essai.site » : 3 pages, à la place du site précédent."
+present "la nouvelle page" "$S/oeuvre/3.html"
+absent "la page disparue" "$S/oeuvre/2.html"
+contient "la nouvelle œuvre dans la liste" "$S/index.html" "Requiem"
+sans "l'œuvre supprimée hors de la liste" "$S/index.html" "Art de la fugue"
+sans_reste "republier après un changement"
+# et retour à la première base : le premier site, octet pour octet
+publier "$d/sortie" 0 essai.grym
+pareil "retour à la première base" "$d/avant" "$S"
+
+# --- un dossier non vide sans marque : refusé, intact ---
+mkdir -p "$d/plein/sous"; printf 'à garder\n' > "$d/plein/garde.txt"; printf 'aussi\n' > "$d/plein/sous/b.txt"
+liste_avant=$(liste_dossier "$d/plein")
+publier "$d/sortie" 1 essai.grym --dossier "$d/plein"
+contient "sans marque, refusé (message exact)" "$d/sortie" "Le dossier « $d/plein » existe et n'est pas vide, sans la marque « .grym-site » : ce n'est pas un site publié par grym, et la publication n'y touche pas. Choisis un autre dossier (--dossier), ou vide celui-ci."
+total=$((total + 1))
+[ "$(liste_dossier "$d/plein")" = "$liste_avant" ] && [ "$(cat "$d/plein/garde.txt")" = "à garder" ] \
+    && [ "$(cat "$d/plein/sous/b.txt")" = "aussi" ] || echouer "le dossier sans marque a été touché"
+absent "sans marque : aucun reste" "$d/plein.provisoire" "$d/plein.ancien"
+# une marque qui n'est pas celle de grym (autre contenu) : refusée de même
+printf 'autre chose\n' > "$d/plein/.grym-site"
+publier "$d/sortie" 1 essai.grym --dossier "$d/plein"
+contient "une marque étrangère, refusée" "$d/sortie" "Le dossier « $d/plein » existe et n'est pas vide, sans la marque « .grym-site »"
+contient "une marque étrangère, intacte" "$d/plein/.grym-site" "autre chose"
+# une marque qui est un lien vers la vraie : refusée (un lien n'est jamais suivi)
+rm "$d/plein/.grym-site"; ln -s "$S/.grym-site" "$d/plein/.grym-site"
+publier "$d/sortie" 1 essai.grym --dossier "$d/plein"
+contient "une marque en lien, refusée" "$d/sortie" "Le dossier « $d/plein » existe et n'est pas vide, sans la marque « .grym-site »"
+present "une marque en lien : le dossier intact" "$d/plein/garde.txt"
+# un lien à la place du dossier, un fichier à la place du dossier : refusés comme avant
+ln -s "$S" "$d/lien.site"
+publier "$d/sortie" 1 essai.grym --dossier "$d/lien.site"
+contient "un lien à la place du dossier" "$d/sortie" "« $d/lien.site » est un lien : la publication n'écrit que dans un vrai dossier."
+printf 'x\n' > "$d/fichier.site"
+publier "$d/sortie" 1 essai.grym --dossier "$d/fichier.site"
+contient "un fichier à la place du dossier" "$d/sortie" "« $d/fichier.site » existe et n'est pas un dossier : rien n'est écrit."
+pareil "les refus : le site intact" "$d/avant" "$S"
+
+# --- un « .provisoire » marqué, laissé par un plantage : supprimé avant de commencer ---
+cp -R "$d/avant" "$S.provisoire"; printf 'reste\n' > "$S.provisoire/reste.txt"
+publier "$d/sortie" 0 essai.grym
+contient "le provisoire marqué, nettoyé (avis)" "$d/sortie" "« essai.site.provisoire », reste d'une publication interrompue, est supprimé."
+contient "le provisoire marqué : republié" "$d/sortie" "est republié dans"
+sans_reste "le provisoire marqué"
+pareil "le provisoire marqué : le site" "$d/avant" "$S"
+# un « .provisoire » sans marque : refusé, nommé, intact ; le site intact
+mkdir -p "$S.provisoire"; printf 'à moi\n' > "$S.provisoire/mien.txt"
+publier "$d/sortie" 1 essai.grym
+contient "le provisoire sans marque, refusé" "$d/sortie" "« essai.site.provisoire » existe déjà, sans la marque « .grym-site » : ce n'est pas un reste d'une publication de grym, et la publication n'y touche pas. Supprime-le ou renomme-le, puis publie de nouveau."
+contient "le provisoire sans marque, intact" "$S.provisoire/mien.txt" "à moi"
+pareil "le provisoire sans marque : le site intact" "$d/avant" "$S"
+rm -rf "$S.provisoire"
+# un « .provisoire » qui est un lien vers un site : refusé, le lien et sa cible intacts
+ln -s "$d/avant" "$S.provisoire"
+publier "$d/sortie" 1 essai.grym
+contient "le provisoire en lien, refusé" "$d/sortie" "« essai.site.provisoire » existe déjà, sans la marque « .grym-site »"
+total=$((total + 1)); [ -h "$S.provisoire" ] || echouer "le provisoire en lien a disparu"
+present "le provisoire en lien : sa cible intacte" "$d/avant/index.html"
+rm "$S.provisoire"
+
+# --- un « .ancien » marqué, le site absent (arrêt entre deux renommages) : l'ancien reprend sa place d'abord ---
+mv "$S" "$S.ancien"
+cp -R "$d/avant" "$S.provisoire"   # le provisoire complet de la publication interrompue
+publier "$d/sortie" 0 essai.grym
+contient "l'ancien remis en place (avis)" "$d/sortie" "« essai.site.ancien », l'ancien site laissé par une publication interrompue, reprend sa place : « essai.site »."
+contient "l'ancien remis : republié" "$d/sortie" "est republié dans"
+sans_reste "l'ancien remis en place"
+pareil "l'ancien remis : le site" "$d/avant" "$S"
+# la même reprise suivie d'un refus (la limite de pages) : l'ancien site reste à sa place, intact
+mv "$S" "$S.ancien"
+limite=1; publier "$d/sortie" 1 essai.grym --base autre.grymd; limite=""
+contient "la reprise puis la limite : la reprise dite" "$d/sortie" "« essai.site.ancien », l'ancien site laissé par une publication interrompue, reprend sa place : « essai.site »."
+contient "la reprise puis la limite : la limite dite" "$d/sortie" "Le site dépasse 1 pages"
+pareil "la reprise puis la limite : l'ancien site en place" "$d/avant" "$S"
+sans_reste "la reprise puis la limite"
+# un « .ancien » marqué, le site en place (arrêt pendant la suppression) : supprimé
+cp -R "$d/avant" "$S.ancien"; rm -f "$S.ancien/index.html"   # à moitié supprimé, la marque encore là
+publier "$d/sortie" 0 essai.grym
+contient "l'ancien en trop, nettoyé (avis)" "$d/sortie" "« essai.site.ancien », reste d'une publication interrompue, est supprimé."
+sans_reste "l'ancien en trop"
+pareil "l'ancien en trop : le site" "$d/avant" "$S"
+# un « .ancien » sans marque : refusé, nommé, intact
+mkdir -p "$S.ancien"; printf 'à moi\n' > "$S.ancien/mien.txt"
+publier "$d/sortie" 1 essai.grym
+contient "l'ancien sans marque, refusé" "$d/sortie" "« essai.site.ancien » existe déjà, sans la marque « .grym-site » : ce n'est pas un reste d'une publication de grym, et la publication n'y touche pas. Supprime-le ou renomme-le, puis publie de nouveau."
+contient "l'ancien sans marque, intact" "$S.ancien/mien.txt" "à moi"
+pareil "l'ancien sans marque : le site intact" "$d/avant" "$S"
+rm -rf "$S.ancien"
+
+# --- un échec à chaque étape du remplacement (injecté) : l'ancien site intact, aucun reste ---
+for etape in renommer-ancien renommer-provisoire; do
+    echec="$etape"; publier "$d/sortie" 1 essai.grym --base autre.grymd; echec=""
+    contient "échec à « $etape » : le message" "$d/sortie" "rien n'est changé, l'ancien site reste en place."
+    pareil "échec à « $etape » : l'ancien site intact" "$d/avant" "$S"
+    sans_reste "échec à « $etape »"
+done
+contient "échec au second renommage : le message" "$d/sortie" "« essai.site.provisoire » ne se renomme pas en « essai.site » : rien n'est changé, l'ancien site reste en place."
+# le second renommage échoue, et l'ancien ne revient pas : il reste dans « .ancien », et le message le dit
+echec="renommer-provisoire remettre-ancien"; publier "$d/sortie" 1 essai.grym --base autre.grymd; echec=""
+contient "l'ancien ne revient pas : le message" "$d/sortie" "l'ancien site ne reprend pas sa place : il est dans « essai.site.ancien », à renommer en « essai.site » à la main."
+pareil "l'ancien ne revient pas : il est intact dans .ancien" "$d/avant" "$S.ancien"
+absent "l'ancien ne revient pas : pas de provisoire" "$S.provisoire"
+mv "$S.ancien" "$S"
+# la suppression finale échoue : le nouveau site est en place, l'ancien reste, code 2, le message dit quoi effacer
+echec=supprimer-ancien; publier "$d/sortie" 2 essai.grym --base autre.grymd; echec=""
+contient "la suppression échoue : le bilan" "$d/sortie" "est republié dans « essai.site » : 3 pages"
+contient "la suppression échoue : l'avertissement" "$d/sortie" "Attention : l'ancien site, « essai.site.ancien », ne s'est pas supprimé"
+contient "la suppression échoue : quoi effacer" "$d/sortie" "efface « essai.site.ancien » à la main"
+present "la suppression échoue : le nouveau site" "$S/oeuvre/3.html"
+present "la suppression échoue : l'ancien reste" "$S.ancien/oeuvre/2.html"
+# la publication suivante le nettoie
+publier "$d/sortie" 0 essai.grym
+contient "le reste nettoyé ensuite" "$d/sortie" "« essai.site.ancien », reste d'une publication interrompue, est supprimé."
+pareil "le reste nettoyé : le site" "$d/avant" "$S"
+sans_reste "le reste nettoyé"
+
+# --- des échecs réels, par les permissions (sans effet pour root : sautés) ---
+if [ "$(id -u)" -ne 0 ]; then
+    # le dossier parent en lecture seule : rien ne se crée, l'ancien site intact octet pour octet, aucun reste
+    chmod a-w "$d/projet"
+    publier "$d/sortie" 1 essai.grym --base autre.grymd
+    chmod u+w "$d/projet"
+    pareil "le parent en lecture seule : l'ancien site intact" "$d/avant" "$S"
+    sans_reste "le parent en lecture seule"
+    # un sous-dossier de l'ancien site en lecture seule : la suppression finale échoue, le nouveau site est en place
+    chmod a-w "$S/oeuvre"
+    publier "$d/sortie" 2 essai.grym --base autre.grymd
+    contient "un sous-dossier protégé : l'avertissement" "$d/sortie" "Attention : l'ancien site, « essai.site.ancien », ne s'est pas supprimé"
+    present "un sous-dossier protégé : le nouveau site" "$S/oeuvre/3.html"
+    present "un sous-dossier protégé : la marque de l'ancien gardée" "$S.ancien/.grym-site"
+    chmod u+w "$S.ancien/oeuvre"
+    publier "$d/sortie" 0 essai.grym
+    pareil "un sous-dossier protégé, puis rendu : le site" "$d/avant" "$S"
+    sans_reste "un sous-dossier protégé, puis rendu"
+else
+    echo "publier-republier : essais de permissions sautés (root : chmod n'empêche rien)"
+fi
+
+# --- un lien symbolique dans l'ancien site, vers un dossier extérieur : jamais suivi ---
+mkdir -p "$d/dehors/sous"; printf 'précieux\n' > "$d/dehors/precieux.txt"; printf 'aussi\n' > "$d/dehors/sous/b.txt"
+ln -s "$d/dehors" "$S/lien-dossier"
+ln -s "$d/dehors/precieux.txt" "$S/oeuvre/lien-fichier"
+ln -s "$d/nulle-part" "$S/lien-casse"
+liste_dehors=$(liste_dossier "$d/dehors")
+publier "$d/sortie" 0 essai.grym
+contient "un lien dans l'ancien site : republié" "$d/sortie" "est republié dans"
+total=$((total + 1))
+[ "$(liste_dossier "$d/dehors")" = "$liste_dehors" ] && [ "$(cat "$d/dehors/precieux.txt")" = "précieux" ] \
+    && [ "$(cat "$d/dehors/sous/b.txt")" = "aussi" ] || echouer "un lien dans l'ancien site : le dossier extérieur a été touché"
+absent "un lien dans l'ancien site : les liens partis" "$S/lien-dossier" "$S/oeuvre/lien-fichier" "$S/lien-casse"
+pareil "un lien dans l'ancien site : le site" "$d/avant" "$S"
+sans_reste "un lien dans l'ancien site"
+
+echo "publier-republier : $((total - echecs))/$total essais réussis"
+[ "$echecs" -eq 0 ]
