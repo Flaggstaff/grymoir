@@ -92,4 +92,8 @@ void diagnostic_liberer(Diagnostic *d);
 size_t erreurs_suivantes(const char *source, size_t taille, const char *chemin, int compact,
                          const Diagnostic *premiere, Diagnostic *suite, size_t max);
 
+/* 3.64 : l'état d'une analyse (avertissements, indices de la lecture en deux passes, sigles) est à chaque fil. Un fil qui
+ * a analysé et qui finit l'appelle pour le rendre ; le fil principal d'un programme n'en a pas besoin. */
+void analyse_oublier_fil(void);
+
 #endif

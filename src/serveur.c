@@ -101,6 +101,8 @@ static void graphique(Chaine *c, const EcranWeb *e, size_t k);   /* § 22.11 */
 static char *feuille_des_places(const EcranWeb *e);   /* § 22.9 */
 
 struct Serveur {
+    char **echecs;       /* les échecs d'échéances à montrer sur la prochaine page, une fois (3.64, § 23.9) */
+    size_t nb_echecs;
     long minuterie_ms;   /* la minuterie de l'écran attendu (3.03, § 22.2), 0 sans ; la page la dit à grym.js */
     unsigned long ouvertures;   /* écrans ouverts depuis le début : la série de chacun */
     int port;
@@ -771,9 +773,33 @@ static void option(Chaine *c, const char *valeur, const char *texte, int choisie
     chaine_ajouter(c, "</option>");
 }
 
+/* Les échecs d'échéances que la base n'avait pas encore montrés (3.64, § 23.9) : un paragraphe chacun, en tête de la
+ * première page servie après eux, puis oubliés (la machine les a notés montrés). */
+static void echecs_dans_la_page(Serveur *s, Chaine *c) {
+    for (size_t k = 0; k < s->nb_echecs; k++) {
+        chaine_ajouter(c, "<p class=\"message\" role=\"alert\">");
+        echapper(c, s->echecs[k]);
+        chaine_ajouter(c, "</p>\n");
+        free(s->echecs[k]);
+    }
+    free(s->echecs);
+    s->echecs = NULL;
+    s->nb_echecs = 0;
+}
+
+void serveur_montrer_echec(void *serveur, const char *texte) {
+    Serveur *s = serveur;
+    char **e = grym_allouer((s->nb_echecs + 1) * sizeof *e);
+    if (s->nb_echecs) memcpy(e, s->echecs, s->nb_echecs * sizeof *e);
+    free(s->echecs);
+    s->echecs = e;
+    s->echecs[s->nb_echecs++] = grym_dupliquer(texte);
+}
+
 static void page_question(Serveur *s, const Question *q) {
     Chaine c = {0};
     debut_page(s, &c);
+    echecs_dans_la_page(s, &c);
     if (s->avis) {
         chaine_ajouter(&c, "<p class=\"avis\">");
         echapper(&c, s->avis);
@@ -920,6 +946,7 @@ static void page_question(Serveur *s, const Question *q) {
 static void page_finale(Serveur *s, const char *erreur, const char *annulation) {
     Chaine c = {0};
     debut_page(s, &c);
+    echecs_dans_la_page(s, &c);
     if (erreur) {
         chaine_ajouter(&c, "<p class=\"erreur\">");
         echapper(&c, erreur);
@@ -1556,6 +1583,7 @@ static char *page_html(Serveur *s, const OptionsPage *o) {
         free(m);
     }
     chaine_ajouter(&c, s->nb_ecrans == 1 ? " class=\"accueil\"><main>\n" : "><main>\n");
+    if (!pub) echecs_dans_la_page(s, &c);   /* 3.64 : jamais sur une page publiée */
     if (!pub && s->avis) {
         chaine_ajouter(&c, "<p class=\"avis\">");
         echapper(&c, s->avis);
@@ -3102,6 +3130,8 @@ void serveur_fermer(Serveur *s) {
     if (s->reseau) WSACleanup();
 #endif
     retirer_images(s, (size_t)-1);
+    for (size_t k = 0; k < s->nb_echecs; k++) free(s->echecs[k]);
+    free(s->echecs);
     free(s->images);
     while (s->nb_ecrans) ecran_liberer(s->ecrans[--s->nb_ecrans]);
     free(s->ecrans);

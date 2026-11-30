@@ -4431,6 +4431,45 @@ int base_arrivee_echec(Base *b, const char *cle, const char *nom, long long tail
     return 1;
 }
 
+/* 3.64 : l'échéance (ou l'arrivée) avait déjà validé sa marque à mi-chemin, avec ce qui précédait un envoi (§ 22.18). La
+ * condition « si personne ne l'a faite depuis » n'a plus de sens : c'est elle qui l'a faite. L'échec s'écrit toujours, et
+ * la marque dit « échouée » si elle est encore la sienne. */
+int base_echeance_echec_apres_validation(Base *b, const char *cle, const char *occurrence, const char *motif, const char *sorte,
+                                         const char *fichier, long ligne, char **erreur) {
+    if (refuser_ecriture(b, erreur)) return 0;
+    if (!tables_echeances(b, 1, erreur)) return 0;
+    sqlite3_stmt *st = NULL;
+    if (preparer(b, "UPDATE grym_echeance SET issue = 'échouée' WHERE cle = ? AND faite = ?", &st) != SQLITE_OK) {
+        rendre(b, st);
+        return erreur_sql(b, erreur);
+    }
+    sqlite3_bind_text(st, 1, cle, -1, SQLITE_TRANSIENT);
+    sqlite3_bind_text(st, 2, occurrence, -1, SQLITE_TRANSIENT);
+    const int rc = sqlite3_step(st);
+    rendre(b, st);
+    if (rc != SQLITE_DONE) return erreur_sql(b, erreur);
+    return inserer_echec(b, cle, occurrence, motif, sorte, fichier, ligne, erreur);
+}
+
+int base_arrivee_echec_apres_validation(Base *b, const char *cle, const char *nom, long long taille, const char *modifie,
+                                        const char *motif, const char *sorte, const char *fichier, long ligne, char **erreur) {
+    if (refuser_ecriture(b, erreur)) return 0;
+    if (!tables_echeances(b, 1, erreur)) return 0;
+    sqlite3_stmt *st = NULL;
+    if (preparer(b, "UPDATE grym_arrivee SET issue = 'échoué' WHERE cle = ? AND nom = ? AND taille = ? AND modifie = ?", &st) != SQLITE_OK) {
+        rendre(b, st);
+        return erreur_sql(b, erreur);
+    }
+    sqlite3_bind_text(st, 1, cle, -1, SQLITE_TRANSIENT);
+    sqlite3_bind_text(st, 2, nom, -1, SQLITE_TRANSIENT);
+    sqlite3_bind_int64(st, 3, (sqlite3_int64)taille);
+    sqlite3_bind_text(st, 4, modifie, -1, SQLITE_TRANSIENT);
+    const int rc = sqlite3_step(st);
+    rendre(b, st);
+    if (rc != SQLITE_DONE) return erreur_sql(b, erreur);
+    return inserer_echec(b, cle, nom, motif, sorte, fichier, ligne, erreur);
+}
+
 int base_echecs_a_montrer(Base *b, char ****lignes, size_t *n, char **erreur) {
     *lignes = NULL;
     *n = 0;

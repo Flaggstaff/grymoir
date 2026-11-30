@@ -2,6 +2,17 @@
 #ifndef GRYM_TEXTE_H
 #define GRYM_TEXTE_H
 
+/* GRYM_PAR_FIL (3.64) : une variable globale du cœur, à chaque fil. L'atelier analyse dans plusieurs fils à la fois
+ * (l'éditeur dans celui de l'interface, chaque exécution dans le sien) ; l'état d'une analyse, partagé, se corrompait.
+ * C99 n'a pas de mot pour cela : l'extension de chaque compilateur. Sans fils connus, une variable du processus. */
+#if defined(_MSC_VER)
+#define GRYM_PAR_FIL __declspec(thread)
+#elif defined(__GNUC__) || defined(__clang__)
+#define GRYM_PAR_FIL __thread
+#else
+#define GRYM_PAR_FIL
+#endif
+
 #include <stddef.h>
 
 typedef struct { char *d; size_t n, cap; } Chaine;
@@ -40,6 +51,7 @@ void sigle_retenir(const char *mot);       /* un mot écrit tout en capitales, d
 void sigle_dementir(const char *mot);      /* le même mot écrit autrement : ce n'est plus un sigle */
 char *texte_avec_sigles(const char *nom);  /* « numéro rcc » → « numéro RCC » */
 char *texte_sigles(void);                  /* les sigles retenus, en minuscules, séparés par une espace */
-void sigles_oublier(void);                 /* l'analyse d'un programme repart de zéro */
+void sigles_oublier(void);                 /* l'analyse d'un programme repart de zéro ; un fil qui finit le libère */
+/* 3.64 : le registre est à chaque fil (l'atelier analyse dans plusieurs fils à la fois). */
 
 #endif

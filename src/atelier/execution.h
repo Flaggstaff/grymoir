@@ -43,6 +43,7 @@ public:
     std::atomic<int> transcriptions_en_cours{0};   // des zones transcrites en arrière-plan (24 octobre 2026)
     QString amorce;   // « Amorcer la transcription avec t. » (2.80) : lu et écrit dans le fil de la machine seulement
     explicit Travail(const QString &chemin);
+    QString chemin_du_programme() const { return chemin; }   // 3.64 : pour le veilleur de l'application
     void run() override;
     // Une application fabriquée par l'atelier : sa base dans le dossier de données du système, pas à côté du
     // programme (docs/atelier.md, § 8). Vide : à côté du programme, comme grym lancer.
@@ -62,6 +63,7 @@ public:
     QVector<bool> acceptes;
 
 signals:
+    void echec_d_echeance(const QString &texte);   // un échec d'échéance que la base n'avait pas encore montré (3.64)
     void transcrire_zone(int cible, const QByteArray &octets);   // la transcription en arrière-plan (24 octobre 2026)
     void texte(const QString &t);
     void effacer();
@@ -129,6 +131,12 @@ private:
     QString chemin;
 };
 
+// grym-atelier veiller programme [--base f] [--ecriture d] [--un-tour] (3.64, grammaire § 23.9) : le veilleur de
+// l'application, sans fenêtre (QCoreApplication), avec ce que l'atelier sait faire sans écran : envoyer sur internet,
+// envoyer un courriel, transcrire, séparer les voix, alléger un son. Les chemins sont ceux de la ligne de commande, tels
+// quels. Rend le code de sortie.
+int veiller_application(const char *programme, const char *base, const char *ecriture, bool un_tour);
+
 class Execution : public QMainWindow {
     Q_OBJECT
 public:
@@ -139,6 +147,11 @@ public:
     // Une application fabriquée : la fenêtre prend la taille de chaque écran qui n'en recouvre aucun (la connexion, puis
     // l'accueil), sans dépasser l'écran de l'ordinateur, et se centre ; plus grand, il défile. Avant demarrer().
     void ajuster_au_premier_ecran() { ajuster_fenetre = true; }
+    // Une application fabriquée (3.64, grammaire § 23.9) : dès que son programme attend (un écran, une question), elle
+    // lance son veilleur, son propre exécutable sans fenêtre (« veiller »), qui joue les échéances, y compris celles qui
+    // envoient ou transcrivent ; elle l'arrête en se fermant. Avant demarrer(). Jamais dans l'atelier : un programme
+    // qu'on essaie n'envoie pas de courriel dans le dos de qui l'écrit.
+    void activer_veilleur() { veilleur_voulu = true; }
     ~Execution() override;
     void demarrer();
     void demander_micro();
@@ -188,6 +201,10 @@ private:
     bool fichier_envoye = false;
     QWidget *vue_ecran = nullptr;   // l'écran montré : sa zone de défilement, qui contient le cadre centré
     bool ajuster_fenetre = false;
+    bool veilleur_voulu = false, veilleur_lance = false;
+    class QProcess *veilleur = nullptr;   // le veilleur de l'application (macOS, Linux) ; sous Windows : veilleur_fils_lancer
+    void lancer_veilleur();
+    void arreter_veilleur();
     // les écrans du dessous, masqués tant qu'un écran les recouvre (§ 22.3)
     struct EcranMontre { QWidget *vue; QLabel *erreur; QVector<class QTableWidget *> tables; QVector<QPushButton *> boutons;
                          QVector<QWidget *> zones; QString titre; QVector<QWidget *> controles; };

@@ -1,0 +1,176 @@
+#!/bin/sh
+# Le veilleur de l'application (3.64, grammaire § 23.9 ; plan docs/conceptions/1-programme-qui-vit-seul.md, étape 6) :
+# « grym-atelier veiller programme » joue les échéances que « grym veiller » laisse à l'application, celles qui envoient
+# sur internet, envoient un courriel ou transcrivent. Ici une échéance qui envoie : un faux service local reçoit l'envoi
+# (GRYM_ESSAI_REDIRECTION, qui ne redirige que vers cette machine). Le temps réel ne passe que de quelques secondes :
+# GRYM_HORLOGE place « maintenant ». Sans atelier construit, sans python3, ou sous Windows : sauté.
+racine=$(cd "$(dirname "$0")/.." && pwd)
+G="$racine/grym"
+E="$racine/essai_echeance"
+A="$racine/construction/grym-atelier"
+[ -x "$A" ] || A="$racine/construction/grym-atelier.app/Contents/MacOS/grym-atelier"
+if [ ! -x "$A" ]; then echo "veilleur-application : sauté (atelier absent)"; exit 0; fi
+case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) echo "veilleur-application : sauté (Windows)"; exit 0;; esac
+command -v python3 > /dev/null || { echo "veilleur-application : sauté (python3 absent)"; exit 0; }
+d=$(cd "$(mktemp -d)" && pwd -P)
+service=
+trap '[ -n "$service" ] && kill $service 2> /dev/null; wait 2> /dev/null; [ -n "$GARDER" ] || rm -rf "$d"' EXIT; [ -n "$GARDER" ] && echo "dossier : $d"
+total=0; echecs=0
+egal() { total=$((total + 1)); if [ "$2" != "$3" ]; then echecs=$((echecs + 1)); printf 'ÉCHEC : %s\n  attendu : %s\n  obtenu  : %s\n' "$1" "$2" "$3"; fi; }
+contient() { total=$((total + 1)); if ! printf '%s' "$3" | grep -qF -- "$2"; then echecs=$((echecs + 1)); printf 'ÉCHEC : %s\n  attendu : %s\n  obtenu  : %s\n' "$1" "$2" "$3"; fi; }
+QT_QPA_PLATFORM=offscreen; export QT_QPA_PLATFORM
+
+# le faux service : il note chaque envoi reçu, répond du JSON ; « /panne » répond 500
+cat > "$d/service.py" <<'FIN'
+import http.server, json, sys
+class S(http.server.BaseHTTPRequestHandler):
+    def do_POST(self):
+        corps = self.rfile.read(int(self.headers.get('Content-Length', 0))).decode('utf-8')
+        open(sys.argv[1] + '/recus.txt', 'a', encoding='utf-8').write(self.path + ' ' + corps + '\n')
+        if self.path.startswith('/panne'):
+            self.send_response(500); r = b'{}'
+        else:
+            self.send_response(200); r = json.dumps({'ok': 'reçu ' + json.loads(corps).get('quoi', '')}).encode('utf-8')
+        self.send_header('Content-Type', 'application/json'); self.send_header('Content-Length', str(len(r))); self.end_headers()
+        self.wfile.write(r)
+    def log_message(self, *a): pass
+s = http.server.HTTPServer(('127.0.0.1', 0), S)
+open(sys.argv[1] + '/port.txt', 'w').write(str(s.server_address[1]))
+s.serve_forever()
+FIN
+python3 "$d/service.py" "$d" &
+service=$!
+n=0
+while [ ! -s "$d/port.txt" ] && [ "$n" -lt 100 ]; do sleep 0.1; n=$((n + 1)); done
+GRYM_ESSAI_REDIRECTION="https://service.exemple.ch=http://127.0.0.1:$(cat "$d/port.txt")"; export GRYM_ESSAI_REDIRECTION
+: > "$d/recus.txt"
+
+cat > "$d/app.grym" <<'FIN'
+Une prise, conservée, a : une réponse (texte), un jour (date).
+Chaque jour à 7:00 :
+    La r vaut l'envoi à « https://service.exemple.ch/ping » de :
+        « quoi » : « bonjour ».
+    La p vaut une nouvelle prise :
+        La réponse vaut le champ « ok » de la r.
+        Le jour vaut la date prévue.
+    Conserver la p.
+FIN
+tour() { h=$1; shift; (cd "$d" && GRYM_HORLOGE=$h "$@" 2>&1); }
+
+# 1. grym seul la laisse à l'application : rien n'est joué, rien n'est envoyé
+contient "grym veiller la laisse à l'application" "« chaque jour à 7:00 » attend l'application : elle envoie sur internet." "$(tour 2027-03-15T07:00:30 "$G" veiller app.grym --un-tour)"
+egal "aucun envoi n'est parti" "0" "$(wc -l < "$d/recus.txt" | tr -d ' ')"
+
+# 2. le veilleur de l'application : la naissance, puis l'occurrence, une fois
+sortie=$(tour 2027-03-15T06:59:00 "$A" veiller app.grym --un-tour); code=$?
+egal "le veilleur de l'application réussit" "0" "$code"
+contient "il se présente" "Veilleur de « app.grym » : 1 échéance" "$sortie"
+contient "l'échéance est neuve : notée, sans être jouée" "« chaque jour à 7:00 » est neuve" "$sortie"
+egal "rien n'est encore envoyé" "0" "$(wc -l < "$d/recus.txt" | tr -d ' ')"
+sortie=$(tour 2027-03-15T07:00:02 "$A" veiller app.grym --un-tour)
+contient "l'occurrence de 7:00 est jouée" "« chaque jour à 7:00 » du 15.03.2027 à 7:00 : jouée en" "$sortie"
+egal "l'envoi est arrivé au service, une fois" '/ping {"quoi":"bonjour"}' "$(cat "$d/recus.txt")"
+egal "et sa réponse est conservée" "reçu bonjour|2027-03-15" "$("$E" requete "$d/app.grymd" 'SELECT "c réponse", "c jour" FROM "e prise"')"
+sortie=$(tour 2027-03-15T07:05:00 "$A" veiller app.grym --un-tour)
+egal "un tour de plus ne rejoue rien" "1" "$(wc -l < "$d/recus.txt" | tr -d ' ')"
+egal "la forme « --veiller » fait de même" "0 1" "$(tour 2027-03-15T07:06:00 "$A" --veiller app.grym --un-tour > /dev/null; echo "$? $(wc -l < "$d/recus.txt" | tr -d ' ')")"
+
+# 3. un service en panne. Un envoi valide ce qui le précède (§ 22.18) : ce que l'échéance avait écrit avant lui reste, sa
+# marque aussi (l'envoi ne se refait pas). L'échec s'écrit quand même dans la base, et son texte dit ce qui est resté ;
+# avant la 3.64, il ne s'écrivait pas (la marque était déjà prise) et le journal disait « Rien n'a été écrit ».
+cat > "$d/panne.grym" <<'FIN'
+Une prise, conservée, a : une réponse (texte).
+Chaque jour à 7:00 :
+    La p vaut une nouvelle prise :
+        La réponse vaut « avant ».
+    Conserver la p.
+    La r vaut l'envoi à « https://service.exemple.ch/panne » de :
+        « quoi » : « x ».
+Afficher « ouvert ».
+FIN
+tour 2027-03-15T06:59:00 "$A" veiller panne.grym --un-tour > /dev/null
+sortie=$(tour 2027-03-15T07:00:02 "$A" veiller panne.grym --un-tour)
+contient "l'échéance échoue, et dit ce qui est resté" "L'échéance « chaque jour à 7:00 » du 15.03.2027 à 7:00 a échoué : Le service a répondu 500 : {} (ligne 6). Ce qu'elle avait écrit avant son envoi est resté écrit, et l'envoi n'est pas refait. L'échec est écrit dans la base" "$sortie"
+egal "ce qui précédait l'envoi est resté" "avant" "$("$E" requete "$d/panne.grymd" 'SELECT "c réponse" FROM "e prise"')"
+egal "l'échec est dans la base, pas encore montré ; la marque dit échouée" "1|0|échouée" "$("$E" requete "$d/panne.grymd" 'SELECT (SELECT count(*) FROM grym_echec), (SELECT montre FROM grym_echec), (SELECT issue FROM grym_echeance)')"
+egal "l'occurrence est consommée : l'envoi ne repart pas" "1" "$(tour 2027-03-15T07:02:00 "$A" veiller panne.grym --un-tour > /dev/null; grep -c '^/panne' "$d/recus.txt")"
+egal "grym lancer le montre à l'ouverture, avec le même texte" "L'échéance « chaque jour à 7:00 » du 15.03.2027 à 7:00 a échoué : Le service a répondu 500 : {} (ligne 6). Ce qu'elle avait écrit avant son envoi est resté écrit, et l'envoi n'est pas refait.
+ouvert" "$(cd "$d" && "$G" lancer panne.grym 2>&1)"
+# une échéance qui échoue AVANT son envoi : rien n'est écrit, comme toujours
+cat > "$d/avant.grym" <<'FIN'
+Une prise, conservée, a : une réponse (texte).
+Chaque jour à 7:00 :
+    La p vaut une nouvelle prise :
+        La réponse vaut « avant ».
+    Conserver la p.
+    Afficher 1 ÷ 0.
+    La r vaut l'envoi à « https://service.exemple.ch/ping » de :
+        « quoi » : « jamais ».
+FIN
+tour 2027-03-15T06:59:00 "$A" veiller avant.grym --un-tour > /dev/null
+contient "un échec avant l'envoi : rien n'est écrit" "a échoué : Division par zéro (ligne 6). Rien n'a été écrit. L'échec est écrit dans la base" "$(tour 2027-03-15T07:00:02 "$A" veiller avant.grym --un-tour)"
+egal "son échec est écrit, et rien n'est parti" "1 0" "$("$E" requete "$d/avant.grymd" 'SELECT count(*) FROM grym_echec') $(grep -c jamais "$d/recus.txt")"
+# une arrivée dans un dossier surveillé, qui envoie puis échoue : de même
+mkdir "$d/boite"
+cat > "$d/arrive.grym" <<'FIN'
+Une prise, conservée, a : une réponse (texte).
+Quand un fichier arrive dans « boite » :
+    La p vaut une nouvelle prise :
+        La réponse vaut le nom de fichier du fichier arrivé.
+    Conserver la p.
+    La r vaut l'envoi à « https://service.exemple.ch/panne » de :
+        « quoi » : « fichier ».
+FIN
+(cd "$d" && GRYM_STABILITE=0 "$A" veiller arrive.grym --un-tour > /dev/null 2>&1)
+printf 'abc' > "$d/boite/a.txt"
+contient "une arrivée qui envoie puis échoue le dit aussi" "L'arrivée de « a.txt » dans « boite » a échoué : Le service a répondu 500 : {} (ligne 6). Ce qu'elle avait écrit avant son envoi est resté écrit, et l'envoi n'est pas refait." "$(cd "$d" && GRYM_STABILITE=0 "$A" veiller arrive.grym --un-tour 2>&1)"
+egal "son échec est dans la base, le fichier noté échoué" "a.txt|1|échoué" "$("$E" requete "$d/arrive.grymd" 'SELECT (SELECT "c réponse" FROM "e prise"), (SELECT count(*) FROM grym_echec), (SELECT issue FROM grym_arrivee WHERE nom = '"'a.txt'"')')"
+
+# 4. l'application fabriquée lance son veilleur en s'ouvrant, et il s'arrête quand elle disparaît. Linux seulement : sous
+# macOS, les dossiers de l'application (Application Support, Documents) ne se déplacent pas par une variable, et l'essai
+# écrirait dans ceux de l'utilisateur.
+if [ "$(uname -s)" = Linux ] && command -v pgrep > /dev/null; then
+    mkdir -p "$d/appli/Contents/MacOS" "$d/appli/Contents/Resources/Programme" "$d/maison" "$d/donnees/Essai veilleur"
+    cp "$A" "$d/appli/Contents/MacOS/grym-atelier"
+    printf 'nom : Essai veilleur\nprogramme : app2.grym\n' > "$d/appli/Contents/Resources/Programme/application.txt"
+    cat > "$d/appli/Contents/Resources/Programme/app2.grym" <<'FIN'
+Une prise, conservée, a : une réponse (texte).
+Chaque jour à 7:00 :
+    La r vaut l'envoi à « https://service.exemple.ch/ouverte » de :
+        « quoi » : « application ».
+    La p vaut une nouvelle prise :
+        La réponse vaut le champ « ok » de la r.
+    Conserver la p.
+L'écran d'accueil, « Accueil », montre :
+    le texte « Bonjour ».
+Ouvrir l'écran d'accueil.
+FIN
+    base2="$d/donnees/Essai veilleur/app2.grymd"
+    HOME="$d/maison" XDG_DATA_HOME="$d/donnees" GRYM_HORLOGE=2027-03-15T06:59:00 "$A" veiller "$d/appli/Contents/Resources/Programme/app2.grym" --base "$base2" --un-tour > /dev/null 2>&1
+    (HOME="$d/maison" XDG_DATA_HOME="$d/donnees" GRYMOIR_ESSAIS=1 GRYM_HORLOGE=2027-03-15T07:00:02 "$d/appli/Contents/MacOS/grym-atelier" > "$d/appli.txt" 2>&1) &
+    appli=$!
+    n=0
+    while ! grep -q '^/ouverte' "$d/recus.txt" && [ "$n" -lt 300 ]; do sleep 0.1; n=$((n + 1)); done
+    egal "l'application ouverte a joué son échéance : l'envoi est arrivé" '/ouverte {"quoi":"application"}' "$(grep '^/ouverte' "$d/recus.txt")"
+    n=0
+    while [ "$("$E" requete "$base2" 'SELECT count(*) FROM "e prise"' 2> /dev/null)" != 1 ] && [ "$n" -lt 100 ]; do sleep 0.1; n=$((n + 1)); done
+    egal "dans la base de l'application" "reçu application" "$("$E" requete "$base2" 'SELECT "c réponse" FROM "e prise"')"
+    egal "son veilleur tourne, un seul" "1" "$(pgrep -f "veiller $d/appli/Contents/Resources/Programme/app2.grym" | wc -l | tr -d ' ')"
+    contient "son journal passe par la sortie de l'application" "« chaque jour à 7:00 » du 15.03.2027 à 7:00 : jouée en" "$(cat "$d/appli.txt")"
+    # l'application disparaît sans prévenir (tuée) : le veilleur le voit à son tour suivant, 30 s au plus, et s'arrête
+    pkill -KILL -f "$d/appli/Contents/MacOS/grym-atelier$" 2> /dev/null; kill -KILL $appli 2> /dev/null; wait $appli 2> /dev/null
+    n=0
+    while pgrep -f "veiller $d/appli/Contents/Resources/Programme/app2.grym" > /dev/null && [ "$n" -lt 450 ]; do sleep 0.1; n=$((n + 1)); done
+    egal "l'application disparue, son veilleur s'arrête de lui-même" "0" "$(pgrep -f "veiller $d/appli/Contents/Resources/Programme/app2.grym" | wc -l | tr -d ' ')"
+    egal "rien n'est né dans les dossiers de l'utilisateur de l'essai, hors des siens" "Documents" "$(ls "$d/maison" | tr '\n' ' ' | sed 's/ $//')"
+else
+    echo "veilleur-application : l'application qui lance son veilleur n'est éprouvée que sous Linux"
+fi
+
+# 5. les refus de la commande
+contient "sans programme" "grym-atelier veiller programme.grym" "$("$A" veiller 2>&1)"
+contient "une option inconnue" "grym-atelier veiller programme.grym" "$("$A" veiller app.grym --quoi 2>&1)"
+egal "un programme sans échéance : rien à veiller, et le succès" "0" "$(printf 'Afficher 1.\n' > "$d/rien.grym"; cd "$d" && "$A" veiller rien.grym --un-tour > "$d/rien.txt" 2>&1; echo $?)"
+contient "et il le dit" "n'a aucune échéance : rien à veiller." "$(cat "$d/rien.txt")"
+echo "$((total - echecs))/$total tests réussis"
+[ $echecs = 0 ]

@@ -75,6 +75,8 @@ extern "C" {
 #include "analyseur.h"
 #include "compilateur.h"
 #include "vm.h"
+#include "texte.h"
+#include "veilleur.h"
 }
 
 extern volatile std::sig_atomic_t grym_fermeture_demandee;   // principal.cpp ; tests/test_atelier.cpp
@@ -448,6 +450,7 @@ static char *iface_transcrire(void *contexte, const unsigned char *octets, size_
 // laisserait l'événement à moitié fait). Demandée depuis le fil de la machine, elle se ferme quand le calcul rend la main.
 static QPointer<QProgressDialog> fenetre_avancement;   // lue et écrite dans le fil de l'interface seulement
 static void montrer_avancement(const QString &texte, int fait, int total) {
+    if (!qobject_cast<QApplication *>(qApp)) return;   // 3.64 : le veilleur de l'application n'a pas de fenêtre
     QMetaObject::invokeMethod(qApp, [texte, fait, total] {
         if (!fenetre_avancement) {
             auto *d = new QProgressDialog(QApplication::activeWindow());
@@ -470,6 +473,7 @@ static void montrer_avancement(const QString &texte, int fait, int total) {
 struct Avancement {   // montre à la construction, ferme à la destruction, quel que soit le chemin de sortie
     explicit Avancement(const QString &texte) { montrer_avancement(texte, 0, 0); }
     ~Avancement() {
+        if (!qobject_cast<QApplication *>(qApp)) return;
         QMetaObject::invokeMethod(qApp, [] {
             if (fenetre_avancement) { fenetre_avancement->close(); fenetre_avancement->deleteLater(); }
         }, Qt::QueuedConnection);
@@ -611,10 +615,19 @@ static QString demande_mot_de_passe(bool nouveau, bool refuse, bool *renonce) {
     return QString();
 }
 
+// Le dernier mot de passe donné pour la base (3.64) : le veilleur de l'application le reçoit à son lancement, par
+// GRYM_MOT_DE_PASSE_BASE, comme les sessions de l'aiguilleur ; il est effacé d'ici aussitôt. Lu et écrit dans le fil de
+// l'interface seulement.
+static QByteArray mot_de_passe_pour_veilleur;
+
 char *atelier_demander_mot_de_passe(void *, int nouveau) {
     QString mdp;
     bool renonce = false;
-    auto faire = [&] { mdp = demande_mot_de_passe((nouveau & 1) != 0, (nouveau & 2) != 0, &renonce); };
+    auto faire = [&] {
+        mdp = demande_mot_de_passe((nouveau & 1) != 0, (nouveau & 2) != 0, &renonce);
+        mot_de_passe_pour_veilleur.fill(0);
+        mot_de_passe_pour_veilleur = mdp.toUtf8();
+    };
     if (QThread::currentThread() == qApp->thread()) faire();
     else QMetaObject::invokeMethod(qApp, faire, Qt::BlockingQueuedConnection);
     return mdp.isEmpty() ? nullptr : grym_dupliquer(mdp.toUtf8().constData());
@@ -786,6 +799,13 @@ static void situer(Machine *m, const QString &chemin, const QString &base_impose
 }
 
 void Travail::run() {
+    // 3.64 : l'état d'une analyse est à ce fil (GRYM_PAR_FIL, texte.h) ; il se rend à la fin du fil, quelle que soit la sortie
+    struct OublierLeFil {
+        OublierLeFil() = default;
+        OublierLeFil(const OublierLeFil &) = delete;
+        OublierLeFil &operator=(const OublierLeFil &) = delete;
+        ~OublierLeFil() { analyse_oublier_fil(); }
+    } const oubli;
     QFile f(chemin);
     if (!f.open(QIODevice::ReadOnly)) {
         emit fin(false, QString("Impossible d'ouvrir « %1 ».").arg(chemin), QString());
@@ -843,6 +863,10 @@ void Travail::run() {
                    iface_compresser};           // « x en MP3 » (3.43)
     machine_interface(m, &i);
     machine_demande_mot_de_passe(m, atelier_demander_mot_de_passe, nullptr);   // « La base est chiffrée. » (2.37)
+    // 3.64 : les échecs d'échéances que la base n'a pas encore montrés, chacun dans une fenêtre, à l'ouverture
+    machine_montrer_echecs(m, [](void *contexte, const char *texte) {
+        emit static_cast<Travail *>(contexte)->echec_d_echeance(QString::fromUtf8(texte));
+    }, this);
     machine_essais_mot_de_passe(m, 5);   // un mot de passe faux se redemande, sans relancer l'application (6 novembre 2026)
     situer(m, chemin, base_imposee, dossier_ecriture);
     Chaine sortie = {};
@@ -983,6 +1007,18 @@ Execution::Execution(const QString &chemin) : travail(chemin) {
         fil->ensureCursorVisible();
     });
     connect(&travail, &Travail::question, this, &Execution::poser);
+    // 3.64 (grammaire § 23.9) : une échéance a échoué sans personne ; l'application le dit à son ouverture, une fois. Une
+    // fenêtre qui n'arrête rien : le programme continue derrière elle.
+    connect(&travail, &Travail::echec_d_echeance, this, [this](const QString &texte) {
+        auto *boite = new QMessageBox(QMessageBox::Warning, QString::fromUtf8("Une échéance a échoué"), texte, QMessageBox::Ok, this);
+        boite->setObjectName("echec_echeance");
+        boite->setAttribute(Qt::WA_DeleteOnClose);
+        boite->setModal(false);
+        boite->show();
+    });
+    // le veilleur de l'application part quand son programme attend pour la première fois : la base est alors ouverte
+    connect(&travail, &Travail::question, this, &Execution::lancer_veilleur);
+    connect(&travail, &Travail::ecran_attente, this, &Execution::lancer_veilleur);
     connect(&travail, &Travail::utilise_micro, this, &Execution::demander_micro);
     connect(&travail, &Travail::document, this, [this](const QByteArray &pdf, const QString &nom) {
         // « Ouvrir le document … » (2.25) : le PDF dans la visionneuse du système (Aperçu sous macOS), d'où l'on
@@ -1433,7 +1469,77 @@ void Execution::demander_micro() {
 
 // Détruite pendant l'exécution (fin brutale du processus principal) : on arrête la machine, qui annule,
 // et on l'attend ; un fil détruit en marche emporterait tout sans annulation.
+// Le veilleur de l'application (3.64). macOS et Linux : un QProcess (jamais fork() dans un programme à plusieurs fils),
+// dont le veilleur surveille le père par GRYM_VEILLEUR_PARENT, et que SIGTERM arrête après l'occurrence en cours.
+// Windows : veilleur_fils_lancer, comme l'aiguilleur (CreateProcess, un événement pour l'arrêt).
+#ifdef Q_OS_WIN
+static VeilleurFils veilleur_windows;
+#endif
+
+void Execution::lancer_veilleur() {
+    if (!veilleur_voulu || veilleur_lance) return;
+    veilleur_lance = true;   // une fois, quoi qu'il arrive
+    // un programme sans échéance : le veilleur le dit (« rien à veiller ») et s'arrête aussitôt, de lui-même
+    const QByteArray programme = travail.chemin_du_programme().toUtf8();
+    const QByteArray base = travail.base_imposee.toUtf8(), ecriture = travail.dossier_ecriture.toUtf8();
+#ifdef Q_OS_WIN
+    if (!mot_de_passe_pour_veilleur.isEmpty()) qputenv("GRYM_MOT_DE_PASSE_BASE", mot_de_passe_pour_veilleur);
+    veilleur_fils_lancer(&veilleur_windows, QCoreApplication::applicationFilePath().toUtf8().constData(), programme.constData(),
+                         base.isEmpty() ? nullptr : base.constData(), ecriture.isEmpty() ? nullptr : ecriture.constData());
+    if (!mot_de_passe_pour_veilleur.isEmpty()) qunsetenv("GRYM_MOT_DE_PASSE_BASE");
+#else
+    veilleur = new QProcess(this);
+    QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+    env.insert("GRYM_VEILLEUR_PARENT", QString::number(QCoreApplication::applicationPid()));
+    env.remove("GRYM_SESSION");
+    if (!mot_de_passe_pour_veilleur.isEmpty()) env.insert("GRYM_MOT_DE_PASSE_BASE", QString::fromUtf8(mot_de_passe_pour_veilleur));
+    veilleur->setProcessEnvironment(env);
+    veilleur->setProcessChannelMode(QProcess::ForwardedChannels);   // son journal, dans celui de l'application
+    veilleur->setStandardInputFile(QProcess::nullDevice());
+    QStringList args{"veiller", QString::fromUtf8(programme)};
+    if (!base.isEmpty()) args << "--base" << QString::fromUtf8(base);
+    if (!ecriture.isEmpty()) args << "--ecriture" << QString::fromUtf8(ecriture);
+    veilleur->start(QCoreApplication::applicationFilePath(), args);
+#endif
+    mot_de_passe_pour_veilleur.fill(0);
+    mot_de_passe_pour_veilleur.clear();
+}
+
+// L'application se ferme : le veilleur finit l'occurrence en cours (30 s au plus), puis s'arrête ; au-delà, il est arrêté
+// net, sa transaction s'annule et l'occurrence reste à jouer (comme pour les autres hôtes, § 23.7).
+void Execution::arreter_veilleur() {
+#ifdef Q_OS_WIN
+    veilleur_fils_arreter(&veilleur_windows);
+#else
+    if (!veilleur) return;
+    if (veilleur->state() != QProcess::NotRunning) {
+        hide();   // la fenêtre disparaît tout de suite ; le veilleur peut prendre jusqu'à 30 s pour finir
+        veilleur->terminate();
+        if (!veilleur->waitForFinished(30000)) {
+            veilleur->kill();
+            veilleur->waitForFinished(5000);
+        }
+    }
+    veilleur->deleteLater();
+    veilleur = nullptr;
+#endif
+}
+
+// « grym-atelier veiller programme … » : voir execution.h
+int veiller_application(const char *programme, const char *base, const char *ecriture, bool un_tour) {
+    static Interface i = {};   // sans écran : la machine n'ouvre rien, ne demande rien
+    i.envoyer = iface_envoyer;
+    i.courriel = iface_courriel;
+    i.transcrire = iface_transcrire;
+    i.transcrire_segments = iface_transcrire_segments;
+    i.separer_voix = iface_separer_voix;
+    i.compresser = iface_compresser;
+    veilleur_hote(&i);
+    return veilleur_veiller(programme, base && *base ? base : nullptr, ecriture && *ecriture ? ecriture : nullptr, un_tour ? 1 : 0);
+}
+
 Execution::~Execution() {
+    arreter_veilleur();   // 3.64 : rien hors d'une application fabriquée
     if (travail.isRunning()) {
         grym_interruption = 1;
         attente = attente_ecran = false;

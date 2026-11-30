@@ -54,6 +54,11 @@ enum { SOMMEIL_MAX = 30, RELAIS = 5, PREMIER_ESSAI = 5, UNE_HEURE = 3600, EN_RET
 
 static const char PREFIXE[] = "\x01" "échéance ";
 
+/* L'interface de l'hôte (3.64) : NULL, celle de la console. */
+static const Interface *interface_hote = NULL;
+
+void veilleur_hote(const Interface *interface) { interface_hote = interface; }
+
 /* ---------------------------------------------------------------- */
 /* L'arrêt demandé, et le sommeil qui l'entend                       */
 /* ---------------------------------------------------------------- */
@@ -327,6 +332,7 @@ static int charger_version(const char *chemin, Version *x, char **erreur) {
     x->v = grym_allouer((n ? n : 1) * sizeof *x->v);
     memset(x->v, 0, (n ? n : 1) * sizeof *x->v);
     Machine *console = machine_creer();   /* l'interface de la console : ce qu'elle ne sait pas faire */
+    if (interface_hote) machine_interface(console, interface_hote);   /* 3.64 : ou celle de l'hôte, qui en sait plus */
     int ok = 1;
     for (size_t k = 0; k < tout->nb && ok; k++) {
         const Bloc *b = tout->blocs[k];
@@ -440,6 +446,7 @@ static Module *module_de(const Veillee *v) {
 
 static Machine *machine_pour(const Veilleur *w) {
     Machine *m = machine_creer();
+    if (interface_hote) machine_interface(m, interface_hote);   /* 3.64 : ce que l'hôte sait faire (l'application) */
     if (w->dossier) machine_dossier(m, w->dossier);
     machine_base(m, w->base);
     if (w->ecriture) machine_dossier_ecriture(m, w->ecriture);
@@ -844,6 +851,12 @@ int veilleur_veiller(const char *programme, const char *base, const char *ecritu
         fprintf(stderr, "%s\n", erreur);
         free(erreur);
         return EXIT_FAILURE;
+    }
+    if (!x.n) {   /* 3.64 : l'application lance son veilleur sans savoir si son programme a des échéances */
+        printf("« %s » n'a aucune échéance : rien à veiller.\n", programme);
+        fflush(stdout);
+        version_liberer(&x);
+        return EXIT_SUCCESS;
     }
     /* une échéance donne le même résultat où qu'elle tourne : « le service à plusieurs postes » n'est pas le sien */
 #ifdef _WIN32

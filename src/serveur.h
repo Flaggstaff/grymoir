@@ -35,6 +35,10 @@ void serveur_fermer(Serveur *s);
  * à libérer, ou NULL. Pour machine_demande_mot_de_passe, le serveur en contexte. */
 char *serveur_demander_mot_de_passe(void *serveur, int nouveau);
 
+/* Les échecs d'échéances que la base n'a pas encore montrés (3.64, grammaire § 23.9) : à donner à machine_montrer_echecs,
+ * le serveur en contexte. Chacun s'écrit en tête de la première page servie ensuite, une fois. */
+void serveur_montrer_echec(void *serveur, const char *texte);
+
 /* « http://127.0.0.1:PORT/?jeton=… » : l'adresse à ouvrir. */
 const char *serveur_adresse(const Serveur *s);
 

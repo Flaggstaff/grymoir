@@ -938,6 +938,7 @@ static int servir(const char *grym, const char *chemin, int port, int navigateur
     Interface i = serveur_interface(s);
     machine_interface(m, &i);
     machine_demande_mot_de_passe(m, serveur_demander_mot_de_passe, s);   /* une base chiffrée (2.37) */
+    machine_montrer_echecs(m, serveur_montrer_echec, s);   /* 3.64 : les échecs d'échéances, sur la première page */
     situer(m, chemin);
     /* --base, --ecriture (8 novembre 2026) : la base et le dossier d'une application fabriquée, pour la servir à
      * plusieurs postes sans la déplacer (docs/v2.md, § 11) */

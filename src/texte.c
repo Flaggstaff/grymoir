@@ -39,8 +39,8 @@ char *grym_formater(const char *fmt, ...) {
 /* Le registre des sortes (§ 18.2) : un motif se reconnaît à son adresse, sa longueur et son empreinte (FNV-1a, 64 bits),
  * pour qu'un motif libéré dont l'adresse resservirait ne prête jamais sa sorte à un autre texte. Aucune allocation. */
 #define SORTES_RETENUES 64
-static struct { const char *motif; size_t longueur; uint64_t empreinte; const char *sorte; } sortes_retenues[SORTES_RETENUES];
-static unsigned sorte_suivante;
+static GRYM_PAR_FIL struct { const char *motif; size_t longueur; uint64_t empreinte; const char *sorte; } sortes_retenues[SORTES_RETENUES];
+static GRYM_PAR_FIL unsigned sorte_suivante;   /* 3.64 : à chaque fil, comme le registre des sigles */
 
 static uint64_t empreinte_fnv(const char *s, size_t *longueur) {
     uint64_t h = 1469598103934665603u;
@@ -249,8 +249,11 @@ int texte_contient(const char *texte, const char *partie, char sens) {
  * une fois tout en capitales, et jamais autrement, est un sigle : le libellé et la forme canonique lui rendent ses
  * capitales. Les noms restent insensibles à la casse : le registre ne change que l'affichage. */
 typedef struct { char *mot; unsigned char vu; } MotVu;   /* vu : 1 en capitales, 2 autrement */
-static MotVu *mots;
-static size_t nb_mots, cap_mots;   /* table à adressage ouvert, cap_mots puissance de deux */
+/* 3.64 : un registre par fil (GRYM_PAR_FIL). Chaque fil lit les sigles de ce qu'il a lui-même analysé ; une table
+ * commune se corrompait quand deux fils l'agrandissaient ensemble, et l'analyse de l'un effaçait les sigles de l'autre.
+ * Un fil qui finit appelle sigles_oublier(). */
+static GRYM_PAR_FIL MotVu *mots;
+static GRYM_PAR_FIL size_t nb_mots, cap_mots;   /* table à adressage ouvert, cap_mots puissance de deux */
 
 static size_t hacher(const char *m) {
     size_t h = (size_t)1469598103934665603u;   /* tronqué là où size_t fait 32 bits (WebAssembly) : un autre hachage, aussi bon */

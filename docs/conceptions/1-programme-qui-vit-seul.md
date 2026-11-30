@@ -409,6 +409,11 @@ facturé le lit dans `la date prévue`. (b) ferait dater des pièces d'un jour o
   « chaque année le 1er janvier ». Rien ne l'empêche ; aucun projet ne le demande encore.
 - **Le service Qt toujours allumé** (un `.plist` pour `--veiller`) : utile pour le courriel de nuit ; à décider après
   l'étape 6, quand on saura le coût de Qt sans fenêtre.
+
+*Étape 6 livrée en 3.64 (30 novembre 2026), avec ces écarts :* l'hôte est l'exécutable de l'atelier lui-même,
+sans fenêtre (`grym-atelier veiller`), lancé par l'application fabriquée à sa première attente ; l'atelier ne le lance
+pas pour un programme qu'on écrit ; les échecs se montrent aussi dans le navigateur et dans l'atelier. Trouvé en
+chemin : une échéance qui échouait après un envoi ne s'écrivait pas en échec. Détail : grammaire § 23.9.
 - **Relire en direct un écran ouvert** après une échéance (un événement « relire » rendu par l'interface, qui ne fait
   que relire les listes avant l'attente suivante) : les listes se relisent déjà au geste suivant et à chaque minuterie.
 - **Le verrou plus court** (écrire seulement à la fin, ou attendre plus de 2 s) : il touche toutes les exécutions, pas

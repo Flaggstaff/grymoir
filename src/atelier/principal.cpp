@@ -276,6 +276,26 @@ int main(int argc, char **argv) {
         volatile int *rien = nullptr;
         return *rien;   // un accès mémoire interdit, voulu
     }
+    // grym-atelier veiller programme [--base f.grymd] [--ecriture dossier] [--un-tour] (3.64, grammaire § 23.9) : le
+    // veilleur de l'application, sans fenêtre. Il joue les échéances du programme, y compris celles que « grym veiller »
+    // laisse à l'application (un envoi sur internet, un courriel, une transcription). L'application fabriquée le lance
+    // en s'ouvrant ; « --veiller » est accepté aussi.
+    if (argc >= 2 && (std::strcmp(argv[1], "veiller") == 0 || std::strcmp(argv[1], "--veiller") == 0)) {
+        const char *base = nullptr, *ecriture = nullptr;
+        bool un_tour = false, bon = argc >= 3 && argv[2][0] != '-';
+        for (int k = 3; k < argc && bon; k++) {
+            if (std::strcmp(argv[k], "--base") == 0 && k + 1 < argc) base = argv[++k];
+            else if (std::strcmp(argv[k], "--ecriture") == 0 && k + 1 < argc) ecriture = argv[++k];
+            else if (std::strcmp(argv[k], "--un-tour") == 0) un_tour = true;
+            else bon = false;
+        }
+        if (!bon) {
+            std::fprintf(stderr, "Usage : grym-atelier veiller programme.grym [--base f.grymd] [--ecriture dossier] [--un-tour]\n");
+            return 2;
+        }
+        QCoreApplication app(argc, argv);
+        return veiller_application(argv[2], base, ecriture, un_tour);
+    }
     QApplication app(argc, argv);
     QApplication::setOrganizationName("GrymoiR");
     QApplication::setApplicationName("Atelier");
@@ -310,6 +330,7 @@ int main(int argc, char **argv) {
         annoncer_plantage(plantages, nom, &e);
         // la fenêtre prend la taille de l'accueil (sans vide autour), centrée ; un écran plus grand défile
         e.ajuster_au_premier_ecran();
+        e.activer_veilleur();   // 3.64 : l'application ouverte joue ses échéances (§ 23.9)
         e.show();
         e.demarrer();
         return app.exec() == 0 ? 0 : 1;

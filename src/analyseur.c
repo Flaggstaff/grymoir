@@ -1521,9 +1521,11 @@ static char *chemin_mal_forme(Analyse *a, const Classe *e, size_t d) {
 
 /* Les avertissements de la dernière analyse, celle du fichier analysé, pas de ses fichiers utilisés : ils ne
  * refusent rien ; grym, l'aide à la saisie et l'atelier les montrent. */
-static Avertissement *avertis;
-static size_t nb_avertis, cap_avertis;
-static int profondeur_utilise;   /* > 0 : on analyse un fichier utilisé (§ 21), qui avertit quand il est analysé seul */
+/* 3.64 : l'état d'une analyse est à chaque fil (GRYM_PAR_FIL, texte.h) : l'éditeur et une exécution de l'atelier analysent
+ * en même temps ; partagé, il se corrompait (plantage de test_atelier dans analyser_deux_fois, 30 novembre 2026). */
+static GRYM_PAR_FIL Avertissement *avertis;
+static GRYM_PAR_FIL size_t nb_avertis, cap_avertis;
+static GRYM_PAR_FIL int profondeur_utilise;   /* > 0 : on analyse un fichier utilisé (§ 21), qui avertit quand il est analysé seul */
 
 size_t analyse_avertissements(const Avertissement **sortie) {
     *sortie = avertis;
@@ -1555,12 +1557,28 @@ static void avertir(Analyse *a, int ligne, int colonne, char *message) {
  * première lecture relève, la seconde applique ; un désaccord ou une valeur de type inconnu, et l'indice se tait. */
 typedef struct { char *cle, *type; int conflit; } Indice;
 typedef struct { Indice *v; size_t n, cap; } Indices;
-static Indices releves, appliques;   /* ce que la lecture en cours relève ; ce que la précédente a relevé */
-static int relever, appliquer;
+static GRYM_PAR_FIL Indices releves, appliques;   /* ce que la lecture en cours relève ; ce que la précédente a relevé */
+static GRYM_PAR_FIL int relever, appliquer;
 
 static void indices_vider(Indices *t) {
     for (size_t k = 0; k < t->n; k++) { free(t->v[k].cle); free(t->v[k].type); }
     t->n = 0;
+}
+
+/* 3.64 : un fil qui finit rend ce que ses analyses gardaient (l'état est à chaque fil). */
+void analyse_oublier_fil(void) {
+    avertissements_vider();
+    free(avertis);
+    avertis = NULL;
+    cap_avertis = 0;
+    indices_vider(&releves);
+    indices_vider(&appliques);
+    free(releves.v);
+    free(appliques.v);
+    memset(&releves, 0, sizeof releves);
+    memset(&appliques, 0, sizeof appliques);
+    relever = appliquer = 0;
+    sigles_oublier();
 }
 
 static Indice *indice_de(Indices *t, const char *cle) {

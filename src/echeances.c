@@ -364,13 +364,18 @@ char *echeance_texte_echec(const char *cle, const char *prevue, const char *moti
     char *quand = prevue && moment_lire(prevue, &m) ? moment_en_clair(m) : grym_dupliquer(prevue ? prevue : "?");
     const char *t = motif && *motif ? motif : "raison inconnue";
     size_t l = strlen(t);
+    /* 3.64 : la marque \x1f en fin de motif : l'échéance avait déjà validé ce qui précédait un envoi (§ 22.18) */
+    const int partiel = l > 1 && t[l - 1] == '\x1f';
+    if (partiel) l--;
+    const char *suite = partiel ? "Ce qu'elle avait écrit avant son envoi est resté écrit, et l'envoi n'est pas refait."
+                                : "Rien n'a été écrit.";
     if (l > 1 && t[l - 1] == '.') l--;   /* le point du motif : la parenthèse vient avant */
     char *ou = ligne > 0 ? (fichier ? grym_formater(" (%s, ligne %ld)", fichier, ligne) : grym_formater(" (ligne %ld)", ligne))
                          : grym_dupliquer("");
     /* une arrivée (3.54) : « prevue » est le nom du fichier arrivé (grym_echec range une arrivée ainsi) */
-    char *r = dossier ? grym_formater("L'arrivée de « %s » dans « %s » a échoué : %.*s%s. Rien n'a été écrit.", prevue ? prevue : "?",
-                                      dossier, (int)l, t, ou)
-                      : grym_formater("L'échéance « %s » du %s a échoué : %.*s%s. Rien n'a été écrit.", phrase, quand, (int)l, t, ou);
+    char *r = dossier ? grym_formater("L'arrivée de « %s » dans « %s » a échoué : %.*s%s. %s", prevue ? prevue : "?",
+                                      dossier, (int)l, t, ou, suite)
+                      : grym_formater("L'échéance « %s » du %s a échoué : %.*s%s. %s", phrase, quand, (int)l, t, ou, suite);
     free(dossier);
     free(ou);
     free(quand);

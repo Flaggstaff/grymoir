@@ -6,12 +6,20 @@
 #ifndef GRYM_VEILLEUR_H
 #define GRYM_VEILLEUR_H
 
+#include "interface.h"
+
 /* Fait vivre les échéances de programme (une source, .grym ou .grymc ; le programme a au moins une échéance, l'appelant
  * l'a vérifié). base, ecriture : imposées (--base, --ecriture) ou NULL ; un_tour : un seul tour, puis l'arrêt (un
  * planificateur extérieur, les essais). Le mot de passe d'une base chiffrée, s'il en faut un, est déjà dans
  * GRYM_MOT_DE_PASSE_BASE. Écrit son journal sur la sortie standard ; s'arrête sur SIGINT, SIGTERM (Windows : Ctrl+C, la
  * fermeture de la console, la demande de son hôte), l'occurrence en cours finie d'abord. Rend le code de sortie. */
 int veilleur_veiller(const char *programme, const char *base, const char *ecriture, int un_tour);
+
+/* L'interface de l'hôte (3.64, grammaire § 23.9) : à poser avant veilleur_veiller. L'application de l'atelier donne la
+ * sienne, sans écran : elle envoie sur internet, envoie un courriel, transcrit ; ses échéances ne sont plus « laissées à
+ * l'application », elles se jouent. NULL (grym veiller) : l'interface de la console. *interface doit vivre autant que le
+ * veilleur. */
+void veilleur_hote(const Interface *interface);
 
 /* Le veilleur, fils d'un hôte : « grym veiller programme [--base b] [--ecriture e] », lancé par grym (le chemin de
  * l'exécutable, ou son nom cherché dans le PATH), sa sortie mêlée à celle de l'hôte. Il s'arrête de lui-même si l'hôte

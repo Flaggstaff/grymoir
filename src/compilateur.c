@@ -8,13 +8,14 @@
 #include <string.h>
 
 /* Boucle en cours : où va « Passer au tour suivant », quels sauts « Sortir » doit corriger. */
-static int mode_exemples = 0;   /* grym exemples (grammaire, § 9.6) */
-static int mode_scenario = 0;   /* grym scenarios (§ 9.7) : le rang du scénario à jouer, à partir de 1 ; 0 hors de ce mode */
-static int nb_scenarios_vus = 0;
+/* 3.64 : les modes sont à chaque fil (GRYM_PAR_FIL) : on les pose dans le fil qui compile */
+static GRYM_PAR_FIL int mode_exemples = 0;   /* grym exemples (grammaire, § 9.6) */
+static GRYM_PAR_FIL int mode_scenario = 0;   /* grym scenarios (§ 9.7) : le rang du scénario à jouer, à partir de 1 ; 0 hors de ce mode */
+static GRYM_PAR_FIL int nb_scenarios_vus = 0;
 static int declaration_de_scenario(TypeNoeud t);
-static char *titre_scenario = NULL;   /* le titre du scénario compilé en mode scénario */
-static char *mode_echeance = NULL;    /* la clé de l'échéance compilée seule (3.52), NULL hors de ce mode */
-static char *mode_publication = NULL; /* l'écran photographié seul (3.56), NULL hors de ce mode */
+static GRYM_PAR_FIL char *titre_scenario = NULL;   /* le titre du scénario compilé en mode scénario */
+static GRYM_PAR_FIL char *mode_echeance = NULL;    /* la clé de l'échéance compilée seule (3.52), NULL hors de ce mode */
+static GRYM_PAR_FIL char *mode_publication = NULL; /* l'écran photographié seul (3.56), NULL hors de ce mode */
 static const Noeud *phrase_suivante = NULL;   /* la phrase qui suit celle qu'on compile dans son bloc, ou NULL (3.52) */
 
 typedef struct {

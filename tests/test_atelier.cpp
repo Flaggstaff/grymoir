@@ -39,8 +39,12 @@ QString texte_avancement(int fait, int total, qint64 passe_ms);   // src/atelier
 #include "agenda.h"
 extern "C" {
 #include "morse.h"
+#include "texte.h"
 }
+#include <atomic>
+#include <string>
 #include <QSettings>
+#include <QMessageBox>
 #include <QCheckBox>
 #include <QLabel>
 #include <QLineEdit>
@@ -242,6 +246,114 @@ int main(int argc, char **argv) {
         VERIFIER(v.boutons.size() == 2 && v.boutons[0]->property("role").toString() == "principal"
                  && !v.boutons[1]->property("role").isValid());
         delete v.vue;
+    }
+    // 3.64 : le registre des sigles (§ 2.4) est à chaque fil. L'éditeur (fil de l'interface) et une exécution (son fil)
+    // analysent chacun leur programme : avant, ils partageaient une table globale sans verrou, que l'un agrandissait
+    // pendant que l'autre y écrivait (plantage de test_atelier, 30 novembre 2026), et dont l'un effaçait les sigles de
+    // l'autre en commençant son analyse.
+    {
+        sigles_oublier();
+        sigle_retenir("gln");
+        auto lire = [](const char *nom) {
+            char *t = texte_avec_sigles(nom);
+            const QString r = QString::fromUtf8(t);
+            free(t);
+            return r;
+        };
+        VERIFIER(lire("numéro gln") == QString::fromUtf8("numéro GLN"));
+        QString vu_dans_le_fil, tva_dans_le_fil;
+        std::thread fil([&] {
+            vu_dans_le_fil = lire("numéro gln");   // un fil neuf n'a vu aucun programme : aucun sigle
+            sigle_retenir("tva");
+            tva_dans_le_fil = lire("taux tva");
+            sigles_oublier();                      // une analyse qui commence dans ce fil
+        });
+        fil.join();
+        VERIFIER(vu_dans_le_fil == QString::fromUtf8("numéro gln"));
+        VERIFIER(tva_dans_le_fil == QString::fromUtf8("taux TVA"));
+        VERIFIER(lire("numéro gln") == QString::fromUtf8("numéro GLN"));   // l'oubli du fil n'a pas touché celui-ci
+        VERIFIER(lire("taux tva") == QString::fromUtf8("taux tva"));
+        // deux fils qui notent sans relâche, chacun ses mots : avant, la table partagée se corrompait
+        std::atomic<int> justes{0};
+        auto marteler = [&](char lettre) {
+            bool bon = true;
+            for (int tour = 0; tour < 40; tour++) {
+                sigles_oublier();
+                for (int k = 0; k < 600; k++) {
+                    const std::string mot = std::string(1, lettre) + std::to_string(k);
+                    if (k % 2) sigle_retenir(mot.c_str());
+                    else sigle_dementir(mot.c_str());
+                }
+                const std::string nom = std::string(1, lettre) + "7 " + std::string(1, lettre) + "8";
+                char *t = texte_avec_sigles(nom.c_str());
+                bon = bon && std::string(t) == std::string(1, static_cast<char>(lettre - 32)) + "7 " + std::string(1, lettre) + "8";
+                free(t);
+            }
+            sigles_oublier();
+            if (bon) justes++;
+        };
+        std::thread a(marteler, 'a'), b(marteler, 'b');
+        a.join();
+        b.join();
+        VERIFIER(justes == 2);
+        sigles_oublier();
+    }
+
+    // 3.64 (grammaire § 23.9) : un échec d'échéance que la base n'a pas encore montré s'ouvre dans une fenêtre qui n'arrête
+    // rien, à l'ouverture du programme, une fois ; au lancement suivant, plus rien
+    {
+        QTemporaryDir dossier;
+        const QString chemin = dossier.filePath("e.grym");
+        const QByteArray source = QString::fromUtf8("Un rappel, conservé, a : un texte (texte).\nToutes les 15 minutes :\n    Afficher 1 ÷ 0.\n"
+                                                    "L'écran d'accueil, « Accueil », montre :\n    le texte « Bonjour ».\n"
+                                                    "Ouvrir l'écran d'accueil.\n").toUtf8();
+        {
+            QFile f(chemin);
+            VERIFIER(f.open(QIODevice::WriteOnly));
+            f.write(source);
+        }
+        {   // l'échéance échoue sans personne, comme sous le veilleur
+            Portee *portee = portee_creer();
+            Programme p = {};
+            Diagnostic d = {};
+            VERIFIER(analyser(source.constData(), (size_t)source.size(), portee, 0, &p, &d));
+            compilateur_mode_echeance("toutes les 15 minutes");
+            Module *module = compiler(&p, &d);
+            compilateur_mode_echeance(nullptr);
+            VERIFIER(module != nullptr);
+            Machine *m = machine_creer();
+            machine_base(m, dossier.filePath("e.grymd").toUtf8().constData());
+            Chaine sortie = {};
+            VERIFIER(machine_executer_echeance(m, module, "toutes les 15 minutes", "2027-03-15T07:15", &sortie, &d) == -1);
+            free(sortie.d);
+            diagnostic_liberer(&d);
+            machine_detruire(m);
+            module_detruire(module);
+            programme_liberer(&p);
+            portee_detruire(portee);
+        }
+        for (int lancement = 0; lancement < 2; lancement++) {
+            Execution e(chemin);
+            e.show();
+            e.demarrer();
+            auto accueil = [&] {
+                for (QLabel *l : e.findChildren<QLabel *>()) if (l->text() == "Bonjour") return true;
+                return false;
+            };
+            QElapsedTimer z;
+            z.start();
+            while (z.elapsed() < 20000 && !accueil()) QApplication::processEvents(QEventLoop::AllEvents, 20);
+            VERIFIER(accueil());
+            for (int k = 0; k < 10; k++) QApplication::processEvents(QEventLoop::AllEvents, 20);
+            const QList<QMessageBox *> boites = e.findChildren<QMessageBox *>("echec_echeance");
+            if (lancement == 0) {
+                VERIFIER(boites.size() == 1);
+                VERIFIER(!boites.isEmpty() && !boites[0]->isModal()
+                         && boites[0]->text() == QString::fromUtf8("L'échéance « toutes les 15 minutes » du 15.03.2027 à 7:15 a échoué : "
+                                                                   "Division par zéro (ligne 3). Rien n'a été écrit."));
+                for (QMessageBox *b : boites) b->close();
+            } else VERIFIER(boites.isEmpty());   // montré une fois : la base s'en souvient
+        }
     }
     // Un bouton à côté du titre (2.17) : sur la ligne du titre, pas dans la rangée du bas
     {

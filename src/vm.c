@@ -309,6 +309,7 @@ struct Machine {
     /* Les échéances jouées (3.52, grammaire § 23.6) */
     char *echeance_cle;     /* machine_executer_echeance : la clé de l'échéance jouée sur la base ; NULL sinon */
     int echeance_prise;     /* la marque « faite » a été prise dans cette exécution */
+    int echeance_validee;   /* … et déjà validée à mi-chemin, avec ce qui précédait un envoi (3.64) */
     int en_echeance;        /* une occurrence se joue : « la date prévue » la dit, et personne n'est devant l'écran */
     Moment prevue;          /* l'occurrence jouée */
     const char *cle_courante;   /* sa clé */
@@ -700,7 +701,7 @@ static Issue sim_refuser_l(Machine *m, int ligne, char *message) {
 static Issue sim_attendre(void *c, Chaine *sortie, Evenement *e) {
     HoteScenario *h = c;
     Machine *m = h->m;
-    static char texte[1024];
+    static GRYM_PAR_FIL char texte[1024];   /* 3.64 : à chaque fil */
     (void)sortie;
     memset(e, 0, sizeof *e);
     e->sorte = EVENEMENT_FERMETURE;
@@ -1962,6 +1963,7 @@ static char *valider_jusqu_ici(Machine *m, Chaine *sortie) {
     if (m->base) {
         char *erreur = NULL;
         if (!base_valider(m->base, &erreur)) return erreur;
+        if (m->en_echeance && m->echeance_prise) m->echeance_validee = 1;   /* 3.64 : sa marque est écrite pour de bon */
     }
     valider(m);
     m->epoque++;   /* ce qui s'écrit ensuite repasse au journal : une erreur l'annulera */
@@ -2047,6 +2049,10 @@ static void xml_fermer(Machine *m) {
 /* Le calendrier en cours d'écriture. Les instructions sont celles du XML (I_XML_DEBUT … I_XML_FIN) : la « racine » qui
  * commence par \x1f annonce un calendrier, son nom derrière. Un événement se remplit ligne à ligne, puis s'écrit d'un
  * coup à sa fermeture, une fois vérifié. */
+/* Un moment écrit (« 20261128T130000Z ») : 17 octets suffisent pour une vraie date ; 64 couvrent tout ce que les champs
+ * d'un struct tm peuvent valoir, et gcc ne craint plus de troncature (3.64). */
+enum { CAL_MOMENT = 64 };
+
 typedef struct CalEcrit {
     Chaine sortie;
     char *nom;
@@ -2103,7 +2109,7 @@ static void cal_ligne_ecrire(Chaine *c, const char *nom, const char *valeur, int
 
 /* Un jour et une heure de l'ordinateur, en temps universel : « 20261128T130000Z ». *instant reçoit le moment, pour
  * comparer et ajouter. 0 si l'ordinateur ne sait pas le convertir. */
-static int cal_utc(long jours, long minutes, char sortie[20], time_t *instant) {
+static int cal_utc(long jours, long minutes, char sortie[CAL_MOMENT], time_t *instant) {
     int an, mo, jo;
     date_civile(jours, &an, &mo, &jo);
     struct tm l;
@@ -2120,15 +2126,15 @@ static int cal_utc(long jours, long minutes, char sortie[20], time_t *instant) {
     if (sortie) {
         const struct tm *u = gmtime(&t);
         if (!u) return 0;
-        snprintf(sortie, 20, "%04d%02d%02dT%02d%02d%02dZ", (u->tm_year + 1900) % 10000, u->tm_mon + 1, u->tm_mday, u->tm_hour,
+        snprintf(sortie, CAL_MOMENT, "%04d%02d%02dT%02d%02d%02dZ", (u->tm_year + 1900) % 10000, u->tm_mon + 1, u->tm_mday, u->tm_hour,
                  u->tm_min, u->tm_sec);
     }
     return 1;
 }
 
-static void cal_instant(time_t t, char sortie[20]) {
+static void cal_instant(time_t t, char sortie[CAL_MOMENT]) {
     const struct tm *u = gmtime(&t);
-    if (u) snprintf(sortie, 20, "%04d%02d%02dT%02d%02d%02dZ", (u->tm_year + 1900) % 10000, u->tm_mon + 1, u->tm_mday, u->tm_hour,
+    if (u) snprintf(sortie, CAL_MOMENT, "%04d%02d%02dT%02d%02d%02dZ", (u->tm_year + 1900) % 10000, u->tm_mon + 1, u->tm_mday, u->tm_hour,
                     u->tm_min, u->tm_sec);
     else sortie[0] = 0;
 }
@@ -2208,7 +2214,7 @@ static char *cal_fermer(Machine *m, const char *estampille) {
     if (c->a_duree && c->debut == 1)
         return grym_dupliquer("Un événement d'un jour entier n'a pas de durée : donne l'heure de son début (« le début : la date à "
                               "14:00 »), ou sa fin.");
-    char debut[20] = "", fin[20] = "";
+    char debut[CAL_MOMENT] = "", fin[CAL_MOMENT] = "";
     if (c->debut == 1) {
         int an, mo, jo;
         date_civile(c->debut_jours, &an, &mo, &jo);
@@ -7738,7 +7744,7 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
         }
         case I_XML_FERMER:
             if (m->cal) {   /* l'événement se ferme : vérifié, écrit (3.63) */
-                char estampille[20] = "";
+                char estampille[CAL_MOMENT] = "";
                 char *probleme = !m->cal->ouvert ? grym_dupliquer("Événement fermé sans être ouvert.")
                                  : !cal_utc(aujourdhui, maintenant, estampille, NULL) ? grym_dupliquer("L'heure de l'ordinateur ne se convertit pas en temps universel.")
                                  : cal_fermer(m, estampille);
@@ -11080,6 +11086,14 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
 /* Une échéance jouée sur la base (3.52, grammaire § 23.6)          */
 /* ---------------------------------------------------------------- */
 
+/* 3.64 : l'échéance qui échoue avait déjà validé ce qui précédait un envoi (§ 22.18). Son motif reçoit la marque \x1f en
+ * fin : echeance_texte_echec la lit, et dit ce qui est vrai au lieu de « Rien n'a été écrit ». */
+static void marquer_echec_partiel(Diagnostic *diag) {
+    char *x = grym_formater("%s\x1f", diag->message ? diag->message : "raison inconnue");
+    free(diag->message);
+    diag->message = x;
+}
+
 int machine_executer_echeance(Machine *m, Module *module, const char *cle, const char *occurrence, Chaine *sortie,
                               Diagnostic *diag) {
     Moment occ;
@@ -11100,10 +11114,13 @@ int machine_executer_echeance(Machine *m, Module *module, const char *cle, const
     m->cle_courante = m->echeance_cle;
     m->prevue = occ;
     m->echeance_prise = 0;
+    m->echeance_validee = 0;
     m->en_echeance = 1;   /* toute l'exécution est l'occurrence : personne n'est devant l'écran */
     base_annoncer_echeance(m->chemin_base, cle, iso);   /* 3.53 : un poste qui trouve la base prise sait pourquoi */
     const int ok = machine_executer(m, module, sortie, diag);
     const int prise = m->echeance_prise;
+    const int validee = m->echeance_validee;
+    m->echeance_validee = 0;
     m->en_echeance = 0;
     m->echeance_prise = 0;
     m->cle_courante = NULL;
@@ -11116,9 +11133,12 @@ int machine_executer_echeance(Machine *m, Module *module, const char *cle, const
     char *erreur = NULL;
     int ecrit = 0;
     const char *sorte = diag->message ? grym_echec_sorte(diag->message) : NULL;
+    if (validee) marquer_echec_partiel(diag);   /* 3.64 : « Rien n'a été écrit » serait faux */
     if (!base_commencer(m->base, &erreur)
-        || !base_echeance_echec(m->base, cle, iso, diag->message, sorte ? sorte : "autre", diag->fichier, diag->ligne, NULL,
-                                &ecrit, &erreur)
+        || !(validee ? base_echeance_echec_apres_validation(m->base, cle, iso, diag->message, sorte ? sorte : "autre",
+                                                            diag->fichier, diag->ligne, &erreur)
+                     : base_echeance_echec(m->base, cle, iso, diag->message, sorte ? sorte : "autre", diag->fichier,
+                                           diag->ligne, NULL, &ecrit, &erreur))
         || !base_valider(m->base, &erreur)) {
         base_annuler(m->base);
         char *x = grym_formater("%s L'échec n'a pas pu s'écrire dans la base : %s", diag->message ? diag->message : "",
@@ -11150,9 +11170,12 @@ int machine_executer_arrivee(Machine *m, Module *module, const char *cle, const 
     m->arrivee_modifie = grym_dupliquer(modifie);
     m->echeance_prise = 0;
     m->en_echeance = 1;   /* toute l'exécution est l'arrivée : personne n'est devant l'écran */
+    m->echeance_validee = 0;
     base_annoncer_echeance(m->chemin_base, cle, nom);   /* un poste qui trouve la base prise sait pourquoi (3.53) */
     const int ok = machine_executer(m, module, sortie, diag);
     const int prise = m->echeance_prise;
+    const int validee = m->echeance_validee;
+    m->echeance_validee = 0;
     m->en_echeance = 0;
     m->echeance_prise = 0;
     m->cle_courante = NULL;
@@ -11168,9 +11191,12 @@ int machine_executer_arrivee(Machine *m, Module *module, const char *cle, const 
     char *erreur = NULL;
     int ecrit = 0;
     const char *sorte = diag->message ? grym_echec_sorte(diag->message) : NULL;
+    if (validee) marquer_echec_partiel(diag);   /* 3.64 */
     if (!base_commencer(m->base, &erreur)
-        || !base_arrivee_echec(m->base, cle, nom, taille, modifie, diag->message, sorte ? sorte : "autre", diag->fichier,
-                               diag->ligne, &ecrit, &erreur)
+        || !(validee ? base_arrivee_echec_apres_validation(m->base, cle, nom, taille, modifie, diag->message,
+                                                           sorte ? sorte : "autre", diag->fichier, diag->ligne, &erreur)
+                     : base_arrivee_echec(m->base, cle, nom, taille, modifie, diag->message, sorte ? sorte : "autre",
+                                          diag->fichier, diag->ligne, &ecrit, &erreur))
         || !base_valider(m->base, &erreur)) {
         base_annuler(m->base);
         char *x = grym_formater("%s L'échec n'a pas pu s'écrire dans la base : %s", diag->message ? diag->message : "",

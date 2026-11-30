@@ -210,6 +210,13 @@ int base_arrivee_noter(Base *b, const char *cle, const char *nom, long long tail
  * déjà noté (un autre exécutant l'a traité entre-temps), il est noté « échoué » et l'échec s'écrit (*ecrit = 1). */
 int base_arrivee_echec(Base *b, const char *cle, const char *nom, long long taille, const char *modifie, const char *motif,
                        const char *sorte, const char *fichier, long ligne, int *ecrit, char **erreur);
+/* 3.64 : l'échéance ou l'arrivée qui échoue avait déjà validé sa marque à mi-chemin, avec ce qui précédait un envoi
+ * (§ 22.18) : l'échec s'écrit sans condition, la marque devient « échouée » si elle est encore la sienne. Dans la
+ * transaction en cours. */
+int base_echeance_echec_apres_validation(Base *b, const char *cle, const char *occurrence, const char *motif, const char *sorte,
+                                         const char *fichier, long ligne, char **erreur);
+int base_arrivee_echec_apres_validation(Base *b, const char *cle, const char *nom, long long taille, const char *modifie,
+                                        const char *motif, const char *sorte, const char *fichier, long ligne, char **erreur);
 
 /* Le veilleur (3.53, grammaire § 23.7). base_occupee : la dernière base_commencer a échoué parce qu'un autre programme
  * tenait la base (SQLITE_BUSY), ce qui se réessaie plus tard. base_annoncer_echeance, base_retirer_annonce : pendant

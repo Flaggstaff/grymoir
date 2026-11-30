@@ -104,6 +104,48 @@ egal "l'échec se montre sur la sortie d'erreur" "L'échéance « toutes les 15 
 egal "une fois seulement" "rappels : 1" "$(cd "$d" && "$G" lancer app.grym 2>&1)"
 egal "la base le sait" "1" "$("$E" requete "$d/app.grymd" 'SELECT montre FROM grym_echec')"
 
+# ---- « grym servir » montre les échecs une fois, sur la première page (3.64) ----
+if command -v python3 > /dev/null && case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) false;; *) true;; esac; then
+    cat > "$d/page.grym" <<'FIN'
+Un rappel, conservé, a : un texte (texte).
+Toutes les 15 minutes :
+    Afficher 1 ÷ 0.
+L'écran d'accueil, « Accueil », montre :
+    le texte « Bonjour ».
+Ouvrir l'écran d'accueil.
+FIN
+    egal "un échec, pour le navigateur" "échouée : Division par zéro." "$("$E" jouer "$d/page.grym" "$d/page.grymd" "toutes les 15 minutes" 2027-03-15T07:15)"
+    (cd "$d" && "$G" servir page.grym --sans-navigateur > "$d/servi.txt" 2>&1 < /dev/null) &
+    servi=$!
+    n=0
+    while ! grep -q 'jeton=' "$d/servi.txt" 2> /dev/null && [ "$n" -lt 100 ]; do sleep 0.1; n=$((n + 1)); done
+    egal "la première page montre l'échec, la suivante non, et rien ne s'écrit dans le terminal" "200 1 1 0
+200 0 0 1" "$(python3 - "$d/servi.txt" <<'FIN'
+import http.client, re, sys
+port, jeton = re.search(r'127\.0\.0\.1:(\d+)/\?jeton=([0-9a-f]+)', open(sys.argv[1]).read()).groups()
+def req(chemin, cookie=None):
+    c = http.client.HTTPConnection('127.0.0.1', int(port), timeout=20)
+    h = {'Host': f'127.0.0.1:{port}'}
+    if cookie: h['Cookie'] = cookie
+    c.request('GET', chemin, headers=h)
+    r = c.getresponse()
+    return r.status, dict(r.getheaders()), r.read().decode('utf-8', 'replace')
+s, h, b = req('/?jeton=' + jeton)
+ck = h.get('Set-Cookie', '').split(';')[0]
+if s in (302, 303): s, h, b = req('/', ck)
+texte = "L&#39;échéance « toutes les 15 minutes » du 15.03.2027 à 7:15 a échoué : Division par zéro (ligne 3). Rien n&#39;a été écrit."
+print(s, b.count(texte), b.count('<p class="message" role="alert">' + texte + '</p>'), int('Bonjour' in b and 'a échoué' not in b))
+s, h, b = req('/', ck)
+print(s, b.count(texte), b.count('role="alert"'), int('Bonjour' in b))
+FIN
+)"
+    kill $servi 2> /dev/null; wait $servi 2> /dev/null
+    egal "le terminal du service ne répète pas l'échec" "0" "$(grep -c 'a échoué' "$d/servi.txt")"
+    egal "la base le sait" "1" "$("$E" requete "$d/page.grymd" 'SELECT montre FROM grym_echec')"
+else
+    echo "echeances-jouees : l'échec dans le navigateur est sauté (python3 absent, ou Windows)"
+fi
+
 # ---- Le changement d'heure, sous TZ=Europe/Zurich ----
 if [ -f /usr/share/zoneinfo/Europe/Zurich ]; then
     cat > "$d/heures.grym" <<'FIN'
