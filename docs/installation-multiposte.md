@@ -1,6 +1,6 @@
 # Installer Praxis sur plusieurs postes d'un cabinet
 
-Version 1.2, révisée le 8 novembre 2026. Pour un cabinet équipé de Mac, qui veut ouvrir Praxis sur plusieurs postes.
+Version 1.3, révisée le 1er décembre 2026 (§ 8 : depuis un téléphone). Pour un cabinet équipé de Mac, qui veut ouvrir Praxis sur plusieurs postes.
 
 Par défaut, Praxis tourne sur **un seul poste** : on l'ouvre, on travaille, rien d'autre à régler. Ce guide ne sert que si le
 cabinet choisit le **multiposte**. Ce choix active aussi la Direction et l'Équipe (deux mots de passe) et le Personnel
@@ -166,6 +166,31 @@ même adresse. Le choix et le réglage du VPN dépendent du routeur du cabinet :
 
 Ce que le cabinet veut montrer à tous (ses horaires, ses soins) est un site publié, à part : des pages fixes faites par
 `grym publier`, envoyées chez un hébergeur (`docs/deploiement-public.md`).
+
+## 8. Depuis un téléphone *(grammaire 3.66, § 22.29)*
+
+Le téléphone est un poste comme un autre : sur le réseau du cabinet (son Wi-Fi), ou par le VPN du § 7 ; il ouvre la même
+adresse, et les écrans s'adaptent à sa largeur. **Rien de ce qui suit n'a encore été éprouvé sur un vrai téléphone.**
+
+1. **Faire confiance à l'autorité** (une fois par téléphone), comme au § 4 :
+   - **iPhone** : envoyer `autorite.crt` au téléphone (AirDrop, ou un courriel à soi-même), le toucher, puis installer le
+     profil depuis Réglages (le chemin exact, de mémoire, n'est pas vérifié) ; puis Réglages > Général > Informations > Réglages
+     des certificats, et activer la confiance totale pour « Autorité GrymoiR de … ». Source : Apple, « Approuver les
+     profils de certificat installés manuellement sous iOS, iPadOS et visionOS », https://support.apple.com/fr-fr/ht204477
+     (consulté le 1er décembre 2026). Apple n'y cite que des clés RSA ; l'autorité du cabinet a une clé à courbe
+     elliptique (P-256) : qu'un iPhone l'accepte n'est pas vérifié.
+   - **Android** : Paramètres > Sécurité > Chiffrement et identifiants > Installer un certificat > Certificat d'autorité
+     de certification (de mémoire ; les libellés changent d'un fabricant à l'autre). Que Chrome pour Android s'y fie
+     pour une page n'est pas vérifié.
+2. **Ouvrir l'adresse affichée** par le poste principal (`https://praxis.local:8443/?jeton=…`, § 5), dans Safari ou Chrome.
+   Qu'un téléphone Android trouve un nom en `.local` n'est pas vérifié non plus.
+3. **La poser sur l'écran d'accueil** : dans Safari, Partager > Sur l'écran d'accueil ; dans Chrome pour Android, le menu,
+   puis « Ajouter à l'écran d'accueil ». L'icône est le logo de l'application, s'il en a un ; elle rouvre l'application
+   sans barre d'adresse.
+
+Un téléphone perdu porte l'adresse à jeton sur son écran d'accueil : effacer `~/Cabinet/jeton` (§ 5) en donne un neuf au
+prochain démarrage du service, et retire l'accès à tous les marque-pages et à toutes les icônes ; il faut alors redonner la nouvelle adresse à chaque poste. `Les utilisateurs se connectent.` (grammaire,
+§ 16.20) reste la vraie défense.
 
 ## Ce qui n'est pas encore fait
 

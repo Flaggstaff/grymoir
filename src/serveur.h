@@ -24,6 +24,9 @@ typedef struct Serveur Serveur;
 
 /* Serveur de test : port et jeton fixés, requêtes fournies par le transport. */
 Serveur *serveur_creer(int port, const char *jeton, const char *titre, Transport t);
+/* 3.66 : l'adresse d'accueil de la session (« /?jeton=… », ou « / » derrière --public), que l'aiguilleur lui donne par
+ * GRYM_ACCUEIL ; avec elle, chaque page annonce un manifeste (/manifeste), pour l'écran d'accueil d'un téléphone. */
+void serveur_accueil(Serveur *s, const char *adresse);
 
 /* Serveur réel : écoute sur 127.0.0.1 (port 0 : choisi par le système), jeton tiré au hasard.
  * NULL et *erreur en cas d'échec. */

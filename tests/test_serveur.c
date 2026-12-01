@@ -137,9 +137,12 @@ static char *reponse(const char *valeurs) {
 static const char *dossier_des_exemples;
 
 /* Exécute src servi par le transport scripté ; les réponses restent dans *sc. */
+static const char *accueil_essai = NULL;   /* 3.66 : l'adresse d'accueil qu'un aiguilleur donnerait à la session */
+
 static void servir(const char *src, Script *sc) {
     Transport t = { sc, recevoir, envoyer };
     Serveur *s = serveur_creer(PORT, JETON, "essai.grym", t);
+    if (accueil_essai) serveur_accueil(s, accueil_essai);
     Portee *portee = portee_creer();
     Machine *m = machine_creer();
     Interface i = serveur_interface(s);
@@ -171,7 +174,20 @@ static void servir(const char *src, Script *sc) {
     serveur_fermer(s);
 }
 
+static int pages_vues, pages_avec_style;
+static void verifier(int ligne, const char *quoi, const char *reponse, const char *fragment, int present);
+
 static void liberer(Script *sc) {
+    /* 3.66 : aucune page servie n'écrit de style : la politique « style-src 'self' » le ferait ignorer par le navigateur
+     * (vu dans Chrome le 1er décembre 2026 : l'agenda tombait en une colonne) */
+    for (size_t k = 0; k < sc->nr; k++) {
+        if (!sc->reponses[k] || !strstr(sc->reponses[k], "text/html")) continue;
+        pages_vues++;
+        if (strstr(sc->reponses[k], " style=\"") || strstr(sc->reponses[k], "<style")) {
+            pages_avec_style++;
+            verifier(__LINE__, "une page servie", sc->reponses[k], " style=\"", 0);
+        }
+    }
     for (size_t k = 0; k < sc->n; k++) free(sc->requetes[k]);
     free(sc->requetes);
     for (size_t k = 0; k < sc->nr; k++) free(sc->reponses[k]);
@@ -1132,13 +1148,13 @@ int main(void) {
         NE_CONTIENT_PAS(sc.reponses[2], "class=\"accueil\"");
         /* retour à l'écran : la ligne choisie le reste */
         CONTIENT(sc.reponses[4], "<tr class=\"choisie\"><td class=\"selection\"><input type=\"radio\" name=\"s1\" value=\"1\" "
-                                 "aria-label=\"Sélectionner la ligne 2\" checked></td><td><button class=\"ligne\" name=\"choix\" value=\"1.1\">Liszt");
+                                 "aria-label=\"Sélectionner la ligne 2\" checked></td><td data-colonne=\"Nom\"><button class=\"ligne\" name=\"choix\" value=\"1.1\">Liszt");
         NE_CONTIENT_PAS(sc.reponses[4], "class=\"fil\"");
         CONTIENT(sc.reponses[6], "<form class=\"question\"");
         CONTIENT(sc.reponses[8], "value=\"1.1\">Chopin</button>");
         /* Chopin s'insère au-dessus de Liszt : le choix suit Liszt, pas son ancien rang */
         CONTIENT(sc.reponses[8], "<tr class=\"choisie\"><td class=\"selection\"><input type=\"radio\" name=\"s1\" value=\"2\" "
-                                 "aria-label=\"Sélectionner la ligne 3\" checked></td><td><button class=\"ligne\" name=\"choix\" value=\"1.2\">Liszt");
+                                 "aria-label=\"Sélectionner la ligne 3\" checked></td><td data-colonne=\"Nom\"><button class=\"ligne\" name=\"choix\" value=\"1.2\">Liszt");
         /* l'événement raté : le message sous le titre, rien de conservé, l'écran reste ouvert */
         CONTIENT(sc.reponses[10], "<p class=\"message\" role=\"alert\">Division par zéro.</p>");
         NE_CONTIENT_PAS(sc.reponses[10], "Fantôme");
@@ -1370,9 +1386,9 @@ int main(void) {
         memset(&sc, 0, sizeof sc);
         REQUETES(get("/"), get("/style.css"), evenement("q=1&clic=1"), get("/"));
         servir(src, &sc);
-        CONTIENT(sc.reponses[0], "<td><span class=\"etiquette etiquette-v\">payée</span></td>");
-        CONTIENT(sc.reponses[0], "<td><span class=\"etiquette etiquette-r\">en retard</span></td>");
-        CONTIENT(sc.reponses[0], "<td>annulée</td>");
+        CONTIENT(sc.reponses[0], "<td data-colonne=\"État\"><span class=\"etiquette etiquette-v\">payée</span></td>");
+        CONTIENT(sc.reponses[0], "<td data-colonne=\"État\"><span class=\"etiquette etiquette-r\">en retard</span></td>");
+        CONTIENT(sc.reponses[0], "<td data-colonne=\"État\">annulée</td>");
         CONTIENT(sc.reponses[1], ".etiquette-v{background:#d7f0dd;color:#1e5b2e}");
         CONTIENT(sc.reponses[1], ".resume-erreurs{border-left:4px solid #b3261e;");
         CONTIENT(sc.reponses[1], ".zone .erreur-zone{color:#b3261e;");
@@ -1844,17 +1860,84 @@ int main(void) {
         REQUETES(get("/"), evenement("q=1&creneau=0%7C02.11.2026%7C10%3A30"), get("/"), evenement("q=2&deplacer=0.0"), get("/"),
                  evenement("q=2&creneau=0%7C04.11.2026%7C14%3A15"), get("/"));
         servir(src, &sc);
-        CONTIENT(sc.reponses[0], "<div class=\"agenda\"");
+        CONTIENT(sc.reponses[0], "<div class=\"agenda agc-2 agr-");   /* deux jours ; les rangs : des classes de /style.css */
+        CONTIENT(sc.reponses[0], "<div class=\"jour gc-2 gr-1\">lun. 2.11.</div>");
+        CONTIENT(sc.reponses[0], "class=\"creneau gc-2 gr-");
+        CONTIENT(sc.reponses[0], "<div class=\"rdv gc-2 gr-");
         CONTIENT(sc.reponses[0], ">lun. 2.11.</div>");
         CONTIENT(sc.reponses[0], ">mer. 4.11.</div>");
         NE_CONTIENT_PAS(sc.reponses[0], ">mar. 3.11.</div>");   /* sans plage : pas montré */
         CONTIENT(sc.reponses[0], "name=\"creneau\" value=\"0|02.11.2026|08:00\"");
-        CONTIENT(sc.reponses[0], "class=\"creneau hors\" name=\"creneau\" value=\"0|02.11.2026|07:00\"");
+        CONTIENT(sc.reponses[0], "class=\"creneau gc-2 gr-2 hors\" name=\"creneau\" value=\"0|02.11.2026|07:00\"");
         CONTIENT(sc.reponses[0], "name=\"choix\" value=\"0.0\"><span class=\"nom\">09:00 Anne");
         CONTIENT(sc.reponses[2], "<p class=\"signal\" role=\"status\">créneau 02.11.2026 10:30</p>");
         CONTIENT(sc.reponses[4], "Déplacement : choisis un quart d'heure.");
         NE_CONTIENT_PAS(sc.reponses[4], "class=\"signal\"");   /* le message d'avant ne reste pas */
         CONTIENT(sc.reponses[6], "<p class=\"signal\" role=\"status\">déplacée 04.11.2026 14:15</p>");
+        liberer(&sc);
+    }
+
+    {   /* 3.66 : la largeur en caractères et la grille de l'agenda viennent de /style.css, en classes : la page n'écrit aucun
+         * style, que la politique ferait ignorer (une seule colonne dans Chrome, vu le 1er décembre 2026) */
+        const char *src = "L'écran x montre :\n    un code (texte), large de 12 caractères,\n    un bouton « Fermer ».\n"
+                          "Quand on clique sur « Fermer » dans l'écran x :\n    Fermer l'écran.\nOuvrir l'écran x.\n";
+        memset(&sc, 0, sizeof sc);
+        REQUETES(get("/"), get("/style.css"), evenement("q=1&clic=1"), get("/"));
+        servir(src, &sc);
+        CONTIENT(sc.reponses[0], "size=\"12\" class=\"lc-12\"");
+        CONTIENT(sc.reponses[1], ".lc-12{width:calc(12ch + 2em);max-width:100%}");
+        CONTIENT(sc.reponses[1], ".lc-200{width:calc(200ch + 2em);max-width:100%}");
+        CONTIENT(sc.reponses[1], ".agc-42{grid-template-columns:3.5rem repeat(42,minmax(6rem,1fr))}");
+        CONTIENT(sc.reponses[1], ".agr-96{grid-template-rows:auto repeat(96,0.8rem)}");
+        CONTIENT(sc.reponses[1], ".gc-43{grid-column-start:43}");
+        CONTIENT(sc.reponses[1], ".gr-97{grid-row-start:97}");
+        CONTIENT(sc.reponses[1], ".gs-96{grid-row-end:span 96}");
+        /* le petit écran et le doigt (3.66, plan 4, A3) */
+        CONTIENT(sc.reponses[1], "@media (max-width:600px){");
+        CONTIENT(sc.reponses[1], "table.liste td::before{content:attr(data-colonne);");
+        CONTIENT(sc.reponses[1], "@media (pointer:coarse){");
+        CONTIENT(sc.reponses[1], "min-height:44px");
+        liberer(&sc);
+    }
+
+    {   /* 3.66 (plan 4, A4) : sur l'écran d'accueil d'un téléphone. Derrière l'aiguilleur, qui donne à la session son adresse
+         * d'accueil, chaque page annonce un manifeste ; /manifeste le sert, avec l'adresse à jeton pour départ. Sans
+         * aiguilleur, rien : 127.0.0.1 n'est pas sur un téléphone. */
+        const char *src = "Les écrans ont le logo « exemples/pixel.png ».\nL'écran x montre :\n    un bouton « Fermer ».\n"
+                          "Quand on clique sur « Fermer » dans l'écran x :\n    Fermer l'écran.\nOuvrir l'écran x.\n";
+        accueil_essai = "/?jeton=0123456789abcdef0123456789abcdef";
+        memset(&sc, 0, sizeof sc);
+        REQUETES(get("/"), get("/manifeste"), evenement("q=1&clic=0"), get("/"));
+        servir(src, &sc);
+        accueil_essai = NULL;
+        CONTIENT(sc.reponses[0], "<link rel=\"manifest\" href=\"/manifeste\" crossorigin=\"use-credentials\">");
+        CONTIENT(sc.reponses[0], "<link rel=\"apple-touch-icon\" href=\"/logo\">");
+        CONTIENT(sc.reponses[0], "manifest-src 'self'");
+        CONTIENT(sc.reponses[1], "Content-Type: application/manifest+json");
+        CONTIENT(sc.reponses[1], "\"name\":\"essai.grym\"");
+        CONTIENT(sc.reponses[1], "\"start_url\":\"/?jeton=0123456789abcdef0123456789abcdef\"");
+        CONTIENT(sc.reponses[1], "\"display\":\"standalone\"");
+        CONTIENT(sc.reponses[1], "\"icons\":[{\"src\":\"/logo\"");
+        liberer(&sc);
+        memset(&sc, 0, sizeof sc);
+        REQUETES(get("/"), get("/manifeste"), evenement("q=1&clic=0"), get("/"));
+        servir(src, &sc);
+        NE_CONTIENT_PAS(sc.reponses[0], "rel=\"manifest\"");
+        CONTIENT(sc.reponses[1], "404 Not Found");
+        liberer(&sc);
+    }
+
+    {   /* 3.66 : chaque cellule d'une liste porte le titre de sa colonne, échappé : sur un téléphone, la ligne devient une
+         * fiche « Colonne : valeur » */
+        const char *src = "Une note, conservée, a : un titre (texte), une date d'entrée (date).\n"
+                          "La n vaut une nouvelle note :\n    Le titre vaut « <T> ».\n    La date d'entrée vaut 02.11.2026.\nConserver la n.\n"
+                          "L'écran x montre :\n    la liste des notes conservées, avec le titre et la date d'entrée,\n    un bouton « Fermer ».\n"
+                          "Quand on clique sur « Fermer » dans l'écran x :\n    Fermer l'écran.\nOuvrir l'écran x.\n";
+        memset(&sc, 0, sizeof sc);
+        REQUETES(get("/"), evenement("q=1&clic=1"), get("/"));
+        servir(src, &sc);
+        CONTIENT(sc.reponses[0], "<td data-colonne=\"Titre\"><button class=\"ligne\" name=\"choix\" value=\"0.0\">&lt;T&gt;</button>");
+        CONTIENT(sc.reponses[0], "<td data-colonne=\"Date d&#39;entrée\">02.11.2026</td>");
         liberer(&sc);
     }
 
@@ -1917,7 +2000,7 @@ int main(void) {
         CONTIENT(sc.reponses[3], "value=\"1.1\">Écrire les textes</button>");
         NE_CONTIENT_PAS(sc.reponses[3], "class=\"message\"");
         /* sélectionnée par le bouton radio, terminée par le bouton, sans ouvrir sa fiche */
-        CONTIENT(sc.reponses[5], "Écrire les textes</button></td><td>Louis Bapst</td><td>Terminée</td>");
+        CONTIENT(sc.reponses[5], "Écrire les textes</button></td><td data-colonne=\"Nom du responsable\">Louis Bapst</td><td data-colonne=\"Nom de l&#39;état\">Terminée</td>");
         CONTIENT(sc.reponses[5], "<h1>Tâches d&#39;un projet</h1>");
         /* la ligne terminée a changé de contenu : plus rien n'est sélectionné, et « Commencer » le refuse */
         CONTIENT(sc.reponses[7], "<p class=\"message\" role=\"alert\">Choisis d&#39;abord une tâche dans la liste.</p>");
@@ -2035,7 +2118,7 @@ int main(void) {
         CONTIENT(sc.reponses[1], "Comptabilité</span></span><span class=\"description\">Recettes, frais, rappels, journal</span>");
         CONTIENT(sc.reponses[3], "<p class=\"texte\">Frais : CHF 0,00</p>");
         CONTIENT(sc.reponses[6], "Libellé");
-        CONTIENT(sc.reponses[8], "<td>Huiles de massage</td>");
+        CONTIENT(sc.reponses[8], "<td data-colonne=\"Libellé\">Huiles de massage</td>");
         CONTIENT(sc.reponses[10], "<p class=\"texte\">Frais : CHF 80,00</p>");
         {   /* le résultat : les recettes lues avant, moins les 80 du frais */
             const char *r = sc.reponses[3] ? strstr(sc.reponses[3], "Recettes encaissées : CHF ") : NULL;
@@ -2076,16 +2159,16 @@ int main(void) {
                  evenement(ev[4]), get("/"));                                                                  /* 13, 14 */
         servir_projet("_essai_praxis/Praxis.grym", "_essai_cabinet9.grymd", &sc);
         CONTIENT(sc.reponses[5], titre);
-        CONTIENT(sc.reponses[5], "<td>Sophie Clément</td>");   /* payée par virement il y a quatre jours, sans quittance */
-        CONTIENT(sc.reponses[5], "<td>Anne Rochat</td>");
+        CONTIENT(sc.reponses[5], "<td data-colonne=\"Nom du patient\">Sophie Clément</td>");   /* payée par virement il y a quatre jours, sans quittance */
+        CONTIENT(sc.reponses[5], "<td data-colonne=\"Nom du patient\">Anne Rochat</td>");
         /* un patient choisi dans la liste (30 octobre 2026) : toutes les années, ses seules séances ; un nom qui n'est pas
            un patient : refusé ; vide : l'année */
         CONTIENT(sc.reponses[10], "<h1>Quittances, toutes les années</h1>");
-        CONTIENT(sc.reponses[10], "<td>Sophie Clément</td>");
+        CONTIENT(sc.reponses[10], "<td data-colonne=\"Nom du patient\">Sophie Clément</td>");
         NE_CONTIENT_PAS(sc.reponses[10], "<td>Anne Rochat</td>");
         CONTIENT(sc.reponses[12], "Aucun patient conservé n&#39;a « Personne » pour nom.");
         CONTIENT(sc.reponses[14], titre);
-        CONTIENT(sc.reponses[14], "<td>Anne Rochat</td>");
+        CONTIENT(sc.reponses[14], "<td data-colonne=\"Nom du patient\">Anne Rochat</td>");
         CONTIENT(sc.reponses[8], "Un document se fabrique dans l&#39;atelier ou dans une application fabriquée.");
         liberer(&sc);
         remove("_essai_cabinet9.grymd");
@@ -2190,7 +2273,7 @@ int main(void) {
         servir_projet("_essai_praxis/Praxis.grym", "_essai_cabinet12.grymd", &sc);
         CONTIENT(sc.reponses[3], "<h1>Rappels</h1>");
         CONTIENT(sc.reponses[3], "Factures échues");
-        CONTIENT(sc.reponses[3], "<td>Marc Dupraz</td>");          /* ses deux séances faites il y a 45 et 38 jours */
+        CONTIENT(sc.reponses[3], "<td data-colonne=\"Nom du patient\">Marc Dupraz</td>");          /* ses deux séances faites il y a 45 et 38 jours */
         NE_CONTIENT_PAS(sc.reponses[3], "<td>Anne Rochat</td>");   /* sa séance à payer date d'hier */
         NE_CONTIENT_PAS(sc.reponses[3], "<td>Claire Monney</td>"); /* son absence : le cabinet ne facture pas les absences */
         CONTIENT(sc.reponses[5], "Choisis d&#39;abord une facture dans la liste.");
@@ -2329,8 +2412,8 @@ int main(void) {
                "La b vaut une nouvelle séance :\n    La date vaut 02.10.2026.\n    Le soin vaut le t.\nConserver la b.\n"
                "L'écran x montre :\n    la liste des séances conservées, par date, avec la date, le code de la position du soin et le nom du soin.\n"
                "Ouvrir l'écran x.\n", &sc);
-        CONTIENT(sc.reponses[0], "<td>7601</td><td>Ergo</td>");
-        CONTIENT(sc.reponses[0], "<td></td><td>Sans</td>");
+        CONTIENT(sc.reponses[0], "<td data-colonne=\"Code de la position du soin\">7601</td><td data-colonne=\"Nom du soin\">Ergo</td>");
+        CONTIENT(sc.reponses[0], "<td data-colonne=\"Code de la position du soin\"></td><td data-colonne=\"Nom du soin\">Sans</td>");
         liberer(&sc);
     }
 
@@ -2798,7 +2881,7 @@ int main(void) {
         NE_CONTIENT_PAS(sc.reponses[6], ">Anne Rochat</button>");   /* plus dans la liste des patients */
         CONTIENT(sc.reponses[10], "<h1>Corbeille</h1>");
         CONTIENT(sc.reponses[10], ">Anne Rochat</button>");
-        CONTIENT(sc.reponses[10], "<td>Anne Rochat</td>");           /* ses séances, parties avec elle */
+        CONTIENT(sc.reponses[10], "<td data-colonne=\"Nom du patient\">Anne Rochat</td>");           /* ses séances, parties avec elle */
         NE_CONTIENT_PAS(sc.reponses[12], "Anne Rochat");
         CONTIENT(sc.reponses[16], ">Anne Rochat</button>");        /* rétablie, de retour parmi les patients */
         liberer(&sc);
@@ -2986,7 +3069,7 @@ int main(void) {
                  evenement("q=5&z0=EPI&z1=130&z2=70&z3=60&z4=1003&z6=patient&clic=12"), get("/"));
         servir_projet("_essai_praxis/Praxis.grym", "_essai_cabinet6.grymd", &sc);
         CONTIENT(sc.reponses[4], "<h1>Soin</h1>");
-        CONTIENT(sc.reponses[6], "<td>1003</td>");   /* le code tarifaire, dans la liste des soins */
+        CONTIENT(sc.reponses[6], "<td data-colonne=\"Code tarifaire\">1003</td>");   /* le code tarifaire, dans la liste des soins */
         liberer(&sc);
         remove("_essai_cabinet6.grymd");
     }
@@ -3069,8 +3152,8 @@ int main(void) {
            la première au tarif, la suivante au tarif réduit, avec leur durée */
         CONTIENT(sc.reponses[18], "value=\"Route de Riaz\"");
         CONTIENT(sc.reponses[18], ">Anamnèse</label>");
-        CONTIENT(sc.reponses[18], "value=\"29.0\">08.10.2026</button></td><td>14:30</td><td>EPI</td><td>50</td><td>70</td>");
-        CONTIENT(sc.reponses[18], "value=\"29.1\">01.10.2026</button></td><td></td><td>EPI</td><td></td><td>130</td>");
+        CONTIENT(sc.reponses[18], "value=\"29.0\">08.10.2026</button></td><td data-colonne=\"Heure\">14:30</td><td data-colonne=\"Nom du soin\">EPI</td><td data-colonne=\"Durée\">50</td><td data-colonne=\"Prix\">70</td>");
+        CONTIENT(sc.reponses[18], "value=\"29.1\">01.10.2026</button></td><td data-colonne=\"Heure\"></td><td data-colonne=\"Nom du soin\">EPI</td><td data-colonne=\"Durée\"></td><td data-colonne=\"Prix\">130</td>");
         CONTIENT(sc.reponses[18], "<span class=\"etiquette etiquette-o\">à payer</span>");
         NE_CONTIENT_PAS(sc.reponses[18], "value=\"24.2\"");
         CONTIENT(sc.reponses[18], ">Nouvelle séance</button>");
@@ -3148,6 +3231,7 @@ int main(void) {
         liberer(&sc);
     }
     essais_publication();
+    printf("%d pages servies, %d avec un style écrit\n", pages_vues, pages_avec_style);
     printf("%d/%d tests réussis\n", total - echecs, total);
     return echecs ? 1 : 0;
 }

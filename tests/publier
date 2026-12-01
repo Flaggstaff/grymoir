@@ -187,7 +187,7 @@ contient "accueil : le bouton, un lien vers l'écran" "$S/index.html" '<a class=
 contient "accueil : une ligne, un lien vers sa fiche" "$S/index.html" '<a href="oeuvre/4.html">Art de la fugue</a>'
 contient "accueil : le titre échappé" "$S/index.html" '<a href="oeuvre/5.html">&lt;script&gt;alert(1)&lt;/script&gt;</a>'
 contient "accueil : un titre « ../../x » reste du texte" "$S/index.html" '<a href="oeuvre/6.html">../../x</a>'
-contient "accueil : la colonne d'un lien montre la clé" "$S/index.html" "<td>Bach</td>"
+contient "accueil : la colonne d'un lien montre la clé" "$S/index.html" '<td data-colonne="Compositeur">Bach</td>'
 contient "accueil : aujourd'hui, fixé" "$S/index.html" "Aujourd&#39;hui :15.03.2027"
 sans "accueil : « Fermer l'écran. » est omis" "$S/index.html" "Fermer"
 sans "accueil : l'objet à la corbeille n'y est pas" "$S/index.html" "Supprimée"

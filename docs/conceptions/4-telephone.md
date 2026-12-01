@@ -285,6 +285,13 @@ pour que SQLite garde la copie. Rien de cela n'est vérifié sur Safari pour iPh
 
 ### Voie A : quelques patchs, quelques jours
 
+*État au 1er décembre 2026 : A1 livré le 28 novembre 2026 (`tests/sessions-places`) ; A2, A3 et A4 livrés en grammaire 3.66
+(§ 22.29), éprouvés dans Chrome sur 390 pixels de large, pas sur un vrai téléphone. Écarts : la grille de l'agenda et la
+largeur passent par des classes génériques de `/style.css` plutôt que par la feuille de l'écran (plus simple, quelque
+14 Ko de règles en plus) ; l'en-tête d'une liste en fiches est caché, chaque cellule disant sa colonne ;
+`apple-touch-icon` et le manifeste n'existent que derrière l'aiguilleur. Le défaut 3 du § 2.3 est confirmé : dans Chrome,
+l'agenda tombait en une colonne.*
+
 **A1. Les deux défauts de l'aiguilleur.** Essais d'abord (dans `tests/sessions-concurrentes`, client Python) : un
 visiteur avec cookie rouvre `/?jeton=…` et obtient 303 puis 200 ; 40 visiteurs successifs d'un programme qui se
 termine aussitôt : le 33e entre. Correctifs dans `accueillir()` et `veiller()`. Ne fait pas : rien du téléphone.

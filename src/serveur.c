@@ -6,6 +6,7 @@
 #endif
 
 #include "serveur.h"
+#include "json.h"
 #include "date.h"
 #include "teinte.h"
 #include "vm.h"
@@ -111,6 +112,7 @@ struct Serveur {
     char hote[32];        /* « 127.0.0.1:PORT » */
     char origine[40];     /* « http://127.0.0.1:PORT » */
     char adresse[96];
+    char *accueil;          /* 3.66 : l'adresse d'accueil que l'aiguilleur donne à la session ; NULL : pas de manifeste */
     char *titre;
     Transport t;
     Prise ecoute;
@@ -517,6 +519,25 @@ static char *feuille_de_style(const Serveur *s, const char *police) {
         variables(&c, 1, a, s);
         chaine_ajouter(&c, "}");
     }
+    {   /* 3.66 : la grille de l'agenda et la largeur en caractères, en classes : une page n'écrit aucun style, que la
+         * politique « style-src 'self' » ferait ignorer (l'agenda tombait en une colonne dans Chrome). Les bornes sont celles
+         * de agenda() : 42 jours, 96 quarts d'heure ; et de l'analyse : 200 caractères. */
+        char r[96];
+        for (int n = 1; n <= 42; n++) {
+            snprintf(r, sizeof r, ".agc-%d{grid-template-columns:3.5rem repeat(%d,minmax(6rem,1fr))}", n, n);
+            chaine_ajouter(&c, r);
+        }
+        for (int n = 1; n <= 96; n++) {
+            snprintf(r, sizeof r, ".agr-%d{grid-template-rows:auto repeat(%d,0.8rem)}.gs-%d{grid-row-end:span %d}", n, n, n, n);
+            chaine_ajouter(&c, r);
+        }
+        for (int n = 1; n <= 43; n++) { snprintf(r, sizeof r, ".gc-%d{grid-column-start:%d}", n, n); chaine_ajouter(&c, r); }
+        for (int n = 1; n <= 97; n++) { snprintf(r, sizeof r, ".gr-%d{grid-row-start:%d}", n, n); chaine_ajouter(&c, r); }
+        for (int n = 1; n <= 200; n++) {
+            snprintf(r, sizeof r, ".lc-%d{width:calc(%dch + 2em);max-width:100%%}", n, n);
+            chaine_ajouter(&c, r);
+        }
+    }
     chaine_ajouter(&c,   /* l'agenda (2.74), à part : une seule chaîne passerait la longueur que C99 garantit */
     ".agenda{display:grid;gap:0;border:1px solid var(--bordure);border-radius:8px;overflow-x:auto;background:var(--surface)}"
     ".agenda .jour{padding:6px;text-align:center;font-weight:600;border-bottom:1px solid var(--bordure)}"
@@ -658,6 +679,29 @@ static char *feuille_de_style(const Serveur *s, const char *police) {
     "textarea{font:inherit;color:var(--texte);background:var(--surface);width:100%;box-sizing:border-box;"
     "padding:4px 8px;border:1px solid var(--bordure);border-radius:8px}textarea[readonly]{background:var(--fond-desactive)}"
     "p.image{margin:0}p.image img{display:block;max-width:100%;max-height:24rem;border-radius:6px}");
+    /* 3.66 (plan 4, A3) : le petit écran et le doigt, sans une phrase de plus dans le langage. Sous 600 pixels, des marges
+     * plus étroites, les libellés au-dessus des champs, une liste dont chaque ligne devient une fiche « Colonne : valeur »
+     * (data-colonne, écrit par liste()), les barres d'onglets qui défilent, les heures de l'agenda qui restent à gauche.
+     * Au doigt, des cibles de 44 pixels (WCAG 2.2, critère 2.5.5, niveau AAA). Les champs en 16 pixels : Safari sur iPhone
+     * agrandit la page au toucher d'un champ plus petit (connu, non vérifié ici). */
+    chaine_ajouter(&c,
+    "@media (max-width:600px){"
+    "main{padding:12px}form.ecran,div.ecran,form.question{padding:12px;border-radius:8px}"
+    "p.champ>label:first-child{display:block;min-width:0}.refus{margin-left:0}"
+    "input,select,textarea{font-size:16px}input[type=text],input[type=password],input[type=date],select{width:100%;box-sizing:border-box}"
+    ".liste{overflow-x:visible}table.liste,table.liste tbody,table.liste tr,table.liste td{display:block;width:auto;box-sizing:border-box}"
+    "table.liste thead{display:none}"   /* chaque cellule dit sa colonne */
+    "table.liste tr{border:1px solid var(--separateur);border-radius:8px;margin:0 0 8px;padding:6px 8px}"
+    "table.liste td{border:0;padding:2px 0}table.liste td[data-colonne]{display:flex;gap:8px;align-items:baseline}"
+    "table.liste td::before{content:attr(data-colonne);flex:0 0 7rem;color:var(--texte-2);font-weight:600}"
+    "table.liste td.selection{float:right;width:auto;padding:2px;margin:0 0 0 8px}"
+    ".onglets>.barre{overflow-x:auto}.menus,.entete,.boutons{flex-wrap:wrap}"
+    ".agenda .heure{position:sticky;left:0;background:var(--surface);z-index:1}"
+    "}"
+    "@media (pointer:coarse){"
+    "button,select,input[type=text],input[type=password],input[type=date],input[type=file]{min-height:44px}"
+    "input[type=radio],input[type=checkbox]{width:24px;height:24px}"
+    "}");
     if (s->police && police) {   /* la police de l'application (2.13), servie à /police : après la règle de body, qu'elle remplace */
         chaine_ajouter(&c, "@font-face{font-family:\"Police de l'application\";src:url(");
         chaine_ajouter(&c, police);
@@ -675,7 +719,7 @@ static void repondre_octets(Serveur *s, const char *statut, const char *type, co
         "Content-Type: %s\r\n"
         "Content-Length: %lu\r\n"
         "Content-Security-Policy: default-src 'none'; style-src 'self'; img-src 'self'; media-src 'self'; font-src 'self'; "
-        "script-src 'self'; "
+        "script-src 'self'; manifest-src 'self'; "
         "form-action 'self'; "
         "frame-ancestors 'none'; base-uri 'none'\r\n"
         "X-Content-Type-Options: nosniff\r\n"
@@ -707,11 +751,43 @@ static void rediriger(Serveur *s, const char *en_plus) {
 
 static char *balise_media(long id, const char *type, const char *description);
 
+/* 3.66 : derrière l'aiguilleur, le manifeste et l'icône d'un écran d'accueil de téléphone. Le manifeste se charge avec le
+ * cookie (« use-credentials ») : la session l'exige pour toute adresse. */
+static void liens_accueil(const Serveur *s, Chaine *c) {
+    if (!s->accueil) return;
+    chaine_ajouter(c, "<link rel=\"manifest\" href=\"/manifeste\" crossorigin=\"use-credentials\">");
+    if (s->logo) chaine_ajouter(c, "<link rel=\"apple-touch-icon\" href=\"/logo\">");
+}
+
+/* Le manifeste (W3C, « Web Application Manifest ») : le nom de l'application, son départ (l'adresse d'accueil, jeton
+ * compris : il n'est servi qu'à qui a déjà le cookie, donc avait déjà le jeton), une fenêtre sans barre d'adresse. */
+static void repondre_manifeste(Serveur *s) {
+    Chaine c = {0};
+    chaine_ajouter(&c, "{\"name\":");
+    json_ecrire_texte(&c, s->titre ? s->titre : "GrymoiR");
+    chaine_ajouter(&c, ",\"short_name\":");
+    json_ecrire_texte(&c, s->titre ? s->titre : "GrymoiR");
+    chaine_ajouter(&c, ",\"start_url\":");
+    json_ecrire_texte(&c, s->accueil);
+    chaine_ajouter(&c, ",\"scope\":\"/\",\"display\":\"standalone\",\"lang\":\"fr\"");
+    if (s->logo) {
+        chaine_ajouter(&c, ",\"icons\":[{\"src\":\"/logo\",\"type\":");
+        json_ecrire_texte(&c, s->type_logo ? s->type_logo : "image/png");
+        chaine_ajouter(&c, ",\"sizes\":\"any\"}]");
+    }
+    chaine_ajouter(&c, "}");
+    char *t = chaine_rendre(&c);
+    repondre(s, "200 OK", "application/manifest+json; charset=utf-8", t, NULL);
+    free(t);
+}
+
 static void debut_page(const Serveur *s, Chaine *c) {
     chaine_ajouter(c, "<!DOCTYPE html>\n<html lang=\"fr\"><head><meta charset=\"utf-8\">"
                       "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>");
     echapper(c, s->titre);
-    chaine_ajouter(c, "</title><link rel=\"stylesheet\" href=\"/style.css\"></head><body><main>\n");
+    chaine_ajouter(c, "</title><link rel=\"stylesheet\" href=\"/style.css\">");
+    liens_accueil(s, c);
+    chaine_ajouter(c, "</head><body><main>\n");
     if (s->affichage.n || s->nb_images) {
         chaine_ajouter(c, "<pre class=\"sortie\">");
         size_t depuis = 0;
@@ -1207,7 +1283,7 @@ static void zone(Chaine *c, const EcranWeb *e, size_t k) {
             if (el->type && strcmp(el->type, "adresse web") == 0) chaine_ajouter(c, " inputmode=\"url\"");
             if (el->largeur_caracteres > 0) {   /* « large de 12 caractères » (2.34) */
                 char w[96];
-                snprintf(w, sizeof w, " size=\"%d\" style=\"width:calc(%dch + 2em);max-width:100%%\"", el->largeur_caracteres, el->largeur_caracteres);
+                snprintf(w, sizeof w, " size=\"%d\" class=\"lc-%d\"", el->largeur_caracteres, el->largeur_caracteres);   /* 3.66 */
                 chaine_ajouter(c, w);
             }
             if (tel) chaine_ajouter(c, " autocomplete=\"tel\"");
@@ -1379,15 +1455,14 @@ static void agenda(Chaine *c, const EcranWeb *e, size_t k) {
         chaine_ajouter(c, v);
         free(v);
     }
-    char *v = grym_formater("<div class=\"agenda\" style=\"grid-template-columns:3.5rem repeat(%d,minmax(6rem,1fr));"
-                            "grid-template-rows:auto repeat(%d,0.8rem)\">", nj, rangs);
+    char *v = grym_formater("<div class=\"agenda agc-%d agr-%d\">", nj, rangs);   /* 3.66 : des classes, pas de style */
     chaine_ajouter(c, v);
     free(v);
     static const char *const NOMS[] = {"", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam.", "dim."};
     for (int q = 0; q < nj; q++) {
         int a, m, j;
         date_civile(jours[q], &a, &m, &j);
-        v = grym_formater("<div class=\"jour\" style=\"grid-column:%d;grid-row:1\">%s %d.%d.</div>", q + 2,
+        v = grym_formater("<div class=\"jour gc-%d gr-1\">%s %d.%d.</div>", q + 2,
                           NOMS[jour_semaine(jours[q])], j, m);
         chaine_ajouter(c, v);
         free(v);
@@ -1395,7 +1470,7 @@ static void agenda(Chaine *c, const EcranWeb *e, size_t k) {
     for (int t = 0; t < rangs; t++) {
         const int min = h0 + t * 15;
         if (min % 60 == 0) {
-            v = grym_formater("<div class=\"heure\" style=\"grid-column:1;grid-row:%d/span 4\">%02d:00</div>", t + 2, min / 60);
+            v = grym_formater("<div class=\"heure gc-1 gr-%d gs-4\">%02d:00</div>", t + 2, min / 60);
             chaine_ajouter(c, v);
             free(v);
         }
@@ -1404,9 +1479,9 @@ static void agenda(Chaine *c, const EcranWeb *e, size_t k) {
             int dedans = !une_plage;
             for (int p = 0; p < nb[js]; p++) dedans |= min >= plages[js][p][0] && min < plages[js][p][1];
             char *d = date_suisse(jours[q]);
-            v = grym_formater("<button class=\"creneau%s\" name=\"creneau\" value=\"%lu|%s|%02d:%02d\" style=\"grid-column:%d;grid-row:%d\" "
-                              "aria-label=\"%s %02d:%02d\"></button>", dedans ? "" : " hors", (unsigned long)k, d, min / 60, min % 60,
-                              q + 2, t + 2, d, min / 60, min % 60);
+            v = grym_formater("<button class=\"creneau gc-%d gr-%d%s\" name=\"creneau\" value=\"%lu|%s|%02d:%02d\" "
+                              "aria-label=\"%s %02d:%02d\"></button>", q + 2, t + 2, dedans ? "" : " hors", (unsigned long)k, d, min / 60,
+                              min % 60, d, min / 60, min % 60);
             free(d);
             chaine_ajouter(c, v);
             free(v);
@@ -1423,9 +1498,10 @@ static void agenda(Chaine *c, const EcranWeb *e, size_t k) {
         if (q == nj) continue;
         const int d = nc > 2 ? atoi(l[2][0] == '\x1d' ? l[2] + 2 : l[2]) : 0;
         const int debut = (hh * 60 + mm - h0) / 15, duree = ((d > 0 ? d : 60) + 14) / 15;
-        v = grym_formater("<div class=\"rdv%s\" style=\"grid-column:%d;grid-row:%d/span %d\"><button class=\"carte\" name=\"choix\" "
-                          "value=\"%lu.%lu\"><span class=\"nom\">%02d:%02d ", e->deplace[k] == (long)r ? " pris" : "", q + 2, debut + 2,
-                          duree < 1 ? 1 : duree, (unsigned long)k, (unsigned long)r, hh, mm);
+        const int rd = debut + 2 < 1 ? 1 : debut + 2 > 97 ? 97 : debut + 2, sd = duree < 1 ? 1 : duree > 96 ? 96 : duree;
+        v = grym_formater("<div class=\"rdv gc-%d gr-%d gs-%d%s\"><button class=\"carte\" name=\"choix\" "
+                          "value=\"%lu.%lu\"><span class=\"nom\">%02d:%02d ", q + 2, rd, sd, e->deplace[k] == (long)r ? " pris" : "",
+                          (unsigned long)k, (unsigned long)r, hh, mm);
         chaine_ajouter(c, v);
         free(v);
         for (size_t x = 3; x < nc; x++) {
@@ -1443,6 +1519,14 @@ static void agenda(Chaine *c, const EcranWeb *e, size_t k) {
 
 /* Une liste ; o non NULL : sur une page fixe (3.56), sans colonne de sélection, chaque première cellule un lien vers la
  * page de son objet, ou du texte ; un agenda s'y montre en tableau. */
+/* « <td data-colonne="Titre"> » : le titre de sa colonne, échappé ; un petit écran le montre devant la valeur (3.66). */
+static void td_colonne(Chaine *c, const ElementEcran *el, size_t q) {
+    if (q >= el->nb_colonnes || !el->colonnes[q]) { chaine_ajouter(c, "<td>"); return; }
+    chaine_ajouter(c, "<td data-colonne=\"");
+    echapper(c, el->colonnes[q]);
+    chaine_ajouter(c, "\">");
+}
+
 static void liste(Chaine *c, const EcranWeb *e, size_t k, const OptionsPage *o) {
     const ElementEcran *el = &e->el[k];
     const size_t nc = el->nb_colonnes;
@@ -1461,7 +1545,7 @@ static void liste(Chaine *c, const EcranWeb *e, size_t k, const OptionsPage *o) 
         if (nc && e->cellules[k][r * nc][0] == '\x1c') {   /* une ligne de total (§ 22.3) : ni sélection, ni choix */
             chaine_ajouter(c, o ? "<tr class=\"total\">" : "<tr class=\"total\"><td class=\"selection\"></td>");
             for (size_t q = 0; q < nc; q++) {
-                chaine_ajouter(c, "<td>");
+                td_colonne(c, el, q);
                 cellule(c, e->cellules[k][r * nc + q] + (q == 0));
                 chaine_ajouter(c, "</td>");
             }
@@ -1473,7 +1557,7 @@ static void liste(Chaine *c, const EcranWeb *e, size_t k, const OptionsPage *o) 
             char *lien = adresse_de_ligne(o, e, k, r);
             for (size_t q = 0; q < (nc ? nc : 1); q++) {
                 const char *t = nc ? e->cellules[k][r * nc + q] : "";
-                chaine_ajouter(c, "<td>");
+                td_colonne(c, el, q);
                 if (q == 0 && lien) {
                     chaine_ajouter(c, "<a href=\"");
                     echapper(c, lien);
@@ -1495,7 +1579,7 @@ static void liste(Chaine *c, const EcranWeb *e, size_t k, const OptionsPage *o) 
         free(radio);
         for (size_t q = 0; q < (nc ? nc : 1); q++) {
             const char *t = nc ? e->cellules[k][r * nc + q] : "";
-            chaine_ajouter(c, "<td>");
+            td_colonne(c, el, q);
             if (q == 0) {
                 char *v = grym_formater("<button class=\"ligne\" name=\"choix\" value=\"%lu.%lu\">",
                                         (unsigned long)k, (unsigned long)r);
@@ -1561,7 +1645,10 @@ static char *page_html(Serveur *s, const OptionsPage *o) {
     if (pub) {
         chaine_ajouter(&c, "</title>");
         adresse_de_fichier(&c, o, "style.css", 0, NULL, 0, NULL, NULL, "<link rel=\"stylesheet\" href=\"", "\">");
-    } else chaine_ajouter(&c, "</title><link rel=\"stylesheet\" href=\"/style.css\">");
+    } else {
+        chaine_ajouter(&c, "</title><link rel=\"stylesheet\" href=\"/style.css\">");
+        liens_accueil(s, &c);
+    }
     for (size_t k = 0; k < e->n; k++)
         if (e->el[k].sorte == ELEMENT_LIBRE) {   /* les places du bloc en position libre (§ 22.9) */
             if (pub) {   /* 3.58 : la feuille des places, un fichier du site que l'appelant écrit */
@@ -2256,6 +2343,8 @@ static Suite traiter(Serveur *s, const char *donnees, size_t n, Question *q,
         repondre_octets(s, "200 OK", type_police(s), s->police, s->taille_police, NULL);
     } else if (strcmp(r.methode, "GET") == 0 && strcmp(r.cible, "/signature") == 0 && s->signature) {
         repondre_octets(s, "200 OK", s->type_signature, s->signature, s->taille_signature, NULL);
+    } else if (strcmp(r.methode, "GET") == 0 && strcmp(r.cible, "/manifeste") == 0 && s->accueil) {
+        repondre_manifeste(s);   /* 3.66 */
     } else if (strcmp(r.methode, "GET") == 0 && strcmp(r.cible, "/logo") == 0 && s->logo) {
         repondre_octets(s, "200 OK", s->type_logo, s->logo, s->taille_logo, NULL);
     } else if (strcmp(r.methode, "GET") == 0 && strncmp(r.cible, "/ecran-image/", 13) == 0 && ecran_dessus(s)) {
@@ -3123,6 +3212,11 @@ Serveur *serveur_creer(int port, const char *jeton, const char *titre, Transport
     return s;
 }
 
+void serveur_accueil(Serveur *s, const char *adresse) {
+    free(s->accueil);
+    s->accueil = adresse && *adresse ? grym_dupliquer(adresse) : NULL;
+}
+
 void serveur_fermer(Serveur *s) {
     if (!s) return;
     if (s->client != PRISE_INVALIDE) fermer_prise(s->client);
@@ -3145,6 +3239,7 @@ void serveur_fermer(Serveur *s) {
     free(s->police);
     free(s->logo);
     free(s->titre);
+    free(s->accueil);
     free(s->affichage.d);
     free(s->avis);
     free(s->page_publiee);
@@ -3284,5 +3379,6 @@ Serveur *serveur_ouvrir(int port, const char *titre, char **erreur) {
     s->t.contexte = s;
     s->ecoute = p;
     s->reseau = 1;
+    serveur_accueil(s, getenv("GRYM_ACCUEIL"));   /* 3.66 : une session de l'aiguilleur ; seul, rien */
     return s;
 }

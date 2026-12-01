@@ -12,10 +12,10 @@ charte et la grammaire par une révision numérotée ; elle ne vit pas ici.
 
 | # | Fichier | Chantier | Écrit par | État |
 |---|---------|----------|-----------|------|
-| 1 | `1-programme-qui-vit-seul.md` | Les échéances (`Chaque jour à 7:00 :`) et le dossier surveillé | Claude Opus | étape 1 sur 6 faite (grammaire 3.50, § 23) |
-| 2 | `2-recevoir-du-monde.md` | Une requête web entrante, le courriel entrant, l'agenda iCalendar | Claude Opus | plan |
-| 3 | `3-web-public.md` | `grym publier` (jalon W2) et servir derrière un serveur frontal | Claude Sonnet | plan |
-| 4 | `4-telephone.md` | Le navigateur du téléphone, puis la base emportée et rapportée | Claude Opus | plan |
+| 1 | `1-programme-qui-vit-seul.md` | Les échéances (`Chaque jour à 7:00 :`) et le dossier surveillé | Claude Opus | fait (grammaire 3.50 à 3.54 et 3.64, § 23) |
+| 2 | `2-recevoir-du-monde.md` | Une requête web entrante, le courriel entrant, l'agenda iCalendar | Claude Opus | fait sans les portes (décidé) : 3.62, 3.63, 3.65 (§ 25) |
+| 3 | `3-web-public.md` | `grym publier` (jalon W2) et servir derrière un serveur frontal | Claude Sonnet | fait : 3.55 à 3.61 (§ 24) |
+| 4 | `4-telephone.md` | Le navigateur du téléphone, puis la base emportée et rapportée | Claude Opus | voie A faite (3.66, § 22.29) ; voie B en attente |
 | 5 | `5-ecole-blocs.md` | L'éditeur par blocs, vue du texte, et le mode classe | Claude Opus | plan |
 | 6 | `6-donnees-des-autres.md` | Reprendre un ancien système ; l'entité extérieure | Claude Sonnet | plan |
 | 7 | `7-plusieurs-langues.md` | L'interface et les documents d'une application en plusieurs langues | Claude Sonnet | plan |

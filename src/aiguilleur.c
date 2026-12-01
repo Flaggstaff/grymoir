@@ -976,6 +976,16 @@ int aiguilleur_servir(const char *grym, const char *programme, int port, int nav
         }
         free(chemin);
     }
+    {   /* 3.66 : l'adresse d'accueil, héritée par chaque session (son manifeste, pour l'écran d'accueil d'un téléphone) :
+         * l'adresse à jeton, ou « / » derrière --public, où il n'y a pas de jeton */
+        char accueil[48];
+        snprintf(accueil, sizeof accueil, a.pub ? "/" : "/?jeton=%s", a.jeton);
+#ifdef _WIN32
+        SetEnvironmentVariableA("GRYM_ACCUEIL", accueil);
+#else
+        setenv("GRYM_ACCUEIL", accueil, 1);
+#endif
+    }
     a.ecoute = (int)socket(AF_INET, SOCK_STREAM, 0);
 #ifndef _WIN32
     int un = 1;   /* Windows : SO_REUSEADDR laisserait un autre programme prendre le même port */

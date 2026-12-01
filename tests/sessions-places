@@ -41,6 +41,12 @@ s, h, _ = req('/?jeton=' + jeton)
 cookie = h['Set-Cookie'].split(';')[0]
 s2, _, page = req('/', cookie)
 essai('la première visite', (s, s2, 'bonjour' in page), (303, 200, True))
+# 3.66 : la session annonce un manifeste, dont le départ est l'adresse à jeton (l'écran d'accueil d'un téléphone)
+import json
+sm, hm, man = req('/manifeste', cookie)
+essai('la page annonce le manifeste', 'rel="manifest" href="/manifeste"' in page, True)
+essai("le manifeste, avec l'adresse à jeton pour départ", (sm, hm.get('Content-Type', '').split(';')[0], json.loads(man).get('start_url') if sm == 200 else None),
+      (200, 'application/manifest+json', '/?jeton=' + jeton))
 s3, h3, _ = req('/?jeton=' + jeton, cookie)
 essai("un visiteur connu rouvre l'adresse à jeton", (s3, h3.get('Location'), 'Set-Cookie' in h3), (303, '/', False))
 s4, _, page = req('/', cookie)
