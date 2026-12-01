@@ -1,0 +1,15 @@
+Remarque : Montage, le programme principal : convertit un montage de Le Clap de la version 1 à la version 2.
+Remarque : Premier pas du projet de démonstration du chantier 9 (docs/conceptions/9-hyperclap.md) ; les écrans viendront.
+Utiliser « clap ».
+
+Le chemin vaut la réponse à « Montage à convertir (un fichier .clap) : ».
+Le montage vaut le fichier (le chemin).
+Le souci vaut le défaut du montage.
+Si le souci ≠ « » :
+    Afficher le souci.
+Sinon :
+    La destination vaut le chemin suivi de « .v2.clap ».
+    Si le chemin finit par « .clap », la destination devient (le chemin en remplaçant « .clap » par « ») suivi de « .v2.clap ».
+    Le résultat vaut (le JSON de (le montage converti du montage)) en fichier.
+    Enregistrer le résultat dans (la destination).
+    Afficher « Converti : » puis la destination.

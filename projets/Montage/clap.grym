@@ -1,0 +1,281 @@
+Remarque : Le montage d'un fichier « .clap » de Le Clap, de la version 1 à la version 2 (docs/clap-2.md).
+Remarque : Un « .clap » est un JSON. La version 1 compte en secondes ; la version 2 compte en images, à la cadence du projet,
+Remarque : range les pistes dans une liste et nomme ses propriétés en toutes lettres. Chaque propriété connue de Le Clap 1.0
+Remarque : est reprise ici une à une : une propriété qui n'est pas dans ce fichier n'est pas convertie.
+
+Remarque : un nombre écrit en JSON porte un point ; absent ou écrit en puissance de dix (« 1e-7 », presque zéro) : 0
+Le nombre lu d'un écrit :
+    Si l'écrit est absent, rendre 0.
+    Si l'écrit contient « e », rendre 0.
+    Rendre (l'écrit en remplaçant « . » par « , ») en nombre.
+
+Remarque : des secondes aux images, à l'image la plus proche
+La mesure d'un écrit et d'une cadence vaut l'arrondi de (le nombre lu de l'écrit) × la cadence à 1.
+
+Remarque : ce qu'un plan porte en groupes : les retouches de l'image, le placement, le zoom sur un point,
+Remarque : l'incrustation sur fond vert, les effets du son, le carton, le lien à un plan de la piste principale
+La retouche d'un brut :
+    Les données valent une table vide.
+    Si le champ « filtre » du brut n'est pas absent, dans les données, « filtre » vaut le champ « filtre » du brut.
+    Si le champ « lum » du brut n'est pas absent, dans les données, « lum » vaut le nombre lu du champ « lum » du brut.
+    Si le champ « con » du brut n'est pas absent, dans les données, « con » vaut le nombre lu du champ « con » du brut.
+    Si le champ « sat » du brut n'est pas absent, dans les données, « sat » vaut le nombre lu du champ « sat » du brut.
+    Si le champ « temp » du brut n'est pas absent, dans les données, « temp » vaut le nombre lu du champ « temp » du brut.
+    Si le champ « flou » du brut n'est pas absent, dans les données, « flou » vaut le nombre lu du champ « flou » du brut.
+    Si le champ « mosaique » du brut n'est pas absent, dans les données, « mosaique » vaut le nombre lu du champ « mosaique » du brut.
+    Si le champ « vignette » du brut n'est pas absent, dans les données, « vignette » vaut le nombre lu du champ « vignette » du brut.
+    Rendre les données.
+
+Le placement d'un brut :
+    Les données valent une table vide.
+    Si le champ « zoom » du brut n'est pas absent, dans les données, « zoom » vaut le nombre lu du champ « zoom » du brut.
+    Si le champ « x » du brut n'est pas absent, dans les données, « x » vaut le nombre lu du champ « x » du brut.
+    Si le champ « y » du brut n'est pas absent, dans les données, « y » vaut le nombre lu du champ « y » du brut.
+    Si le champ « rot » du brut n'est pas absent, dans les données, « rot » vaut le nombre lu du champ « rot » du brut.
+    Rendre les données.
+
+Le zoom converti d'un brut et d'une cadence :
+    Les données valent une table vide.
+    Si le champ « on » du brut n'est pas absent, dans les données, « actif » vaut le champ « on » du brut en vrai ou faux.
+    Si le champ « x » du brut n'est pas absent, dans les données, « x » vaut le nombre lu du champ « x » du brut.
+    Si le champ « y » du brut n'est pas absent, dans les données, « y » vaut le nombre lu du champ « y » du brut.
+    Si le champ « z » du brut n'est pas absent, dans les données, « z » vaut le nombre lu du champ « z » du brut.
+    Si le champ « debut » du brut n'est pas absent, dans les données, « debut » vaut la mesure du champ « debut » du brut et de la cadence.
+    Si le champ « monte » du brut n'est pas absent, dans les données, « montee » vaut la mesure du champ « monte » du brut et de la cadence.
+    Si le champ « tient » du brut n'est pas absent, dans les données, « tenue » vaut la mesure du champ « tient » du brut et de la cadence.
+    Si le champ « retour » du brut n'est pas absent, dans les données, « retour » vaut le champ « retour » du brut en vrai ou faux.
+    Rendre les données.
+
+L'incrustation d'un brut :
+    Les données valent une table vide.
+    Si le champ « on » du brut n'est pas absent, dans les données, « actif » vaut le champ « on » du brut en vrai ou faux.
+    Si le champ « couleur » du brut n'est pas absent, dans les données, « couleur » vaut le champ « couleur » du brut.
+    Si le champ « tol » du brut n'est pas absent, dans les données, « tolerance » vaut le nombre lu du champ « tol » du brut.
+    Si le champ « doux » du brut n'est pas absent, dans les données, « douceur » vaut le nombre lu du champ « doux » du brut.
+    Si le champ « debord » du brut n'est pas absent, dans les données, « debordement » vaut le nombre lu du champ « debord » du brut.
+    Rendre les données.
+
+Le traitement sonore d'un brut :
+    Les données valent une table vide.
+    Si le champ « gain » du brut n'est pas absent, dans les données, « gain » vaut le nombre lu du champ « gain » du brut.
+    Si le champ « hauteur » du brut n'est pas absent, dans les données, « hauteur » vaut le nombre lu du champ « hauteur » du brut.
+    Si le champ « sat » du brut n'est pas absent, dans les données, « sat » vaut le nombre lu du champ « sat » du brut.
+    Si le champ « echo » du brut n'est pas absent, dans les données, « echo » vaut le nombre lu du champ « echo » du brut.
+    Si le champ « echoT » du brut n'est pas absent, dans les données, « echo_secondes » vaut le nombre lu du champ « echoT » du brut.
+    Si le champ « radio » du brut n'est pas absent, dans les données, « radio » vaut le champ « radio » du brut en vrai ou faux.
+    Rendre les données.
+
+Le carton converti d'un brut :
+    Les données valent une table vide.
+    Si le champ « texte » du brut n'est pas absent, dans les données, « texte » vaut le champ « texte » du brut.
+    Si le champ « sous » du brut n'est pas absent, dans les données, « sous » vaut le champ « sous » du brut.
+    Si le champ « fond » du brut n'est pas absent, dans les données, « fond » vaut le champ « fond » du brut.
+    Si le champ « encre » du brut n'est pas absent, dans les données, « encre » vaut le champ « encre » du brut.
+    Si le champ « police » du brut n'est pas absent, dans les données, « police » vaut le champ « police » du brut.
+    Si le champ « taille » du brut n'est pas absent, dans les données, « taille » vaut le nombre lu du champ « taille » du brut.
+    Si le champ « motif » du brut n'est pas absent, dans les données, « motif » vaut le champ « motif » du brut.
+    Rendre les données.
+
+Le lien converti d'un brut et d'une cadence :
+    Les données valent une table vide.
+    Si le champ « id » du brut n'est pas absent, dans les données, « plan » vaut le champ « id » du brut.
+    Si le champ « dec » du brut n'est pas absent, dans les données, « decalage » vaut la mesure du champ « dec » du brut et de la cadence.
+    Rendre les données.
+
+Remarque : un média : le fichier, pas ses images. La version 1 ne garde que son nom ; « chemin » viendra de la version 2.
+Le média converti d'un brut et d'une cadence :
+    Les données valent une table vide.
+    Si le champ « id » du brut n'est pas absent, dans les données, « id » vaut le champ « id » du brut.
+    Si le champ « nom » du brut n'est pas absent, dans les données, « nom » vaut le champ « nom » du brut.
+    Si le champ « taille » du brut n'est pas absent, dans les données, « taille » vaut le nombre lu du champ « taille » du brut.
+    Si le champ « type » du brut n'est pas absent, dans les données, « type_mime » vaut le champ « type » du brut.
+    Si le champ « dur » du brut n'est pas absent, dans les données, « duree » vaut la mesure du champ « dur » du brut et de la cadence.
+    Si le champ « w » du brut n'est pas absent, dans les données, « largeur » vaut le nombre lu du champ « w » du brut.
+    Si le champ « h » du brut n'est pas absent, dans les données, « hauteur » vaut le nombre lu du champ « h » du brut.
+    Si le champ « son » du brut n'est pas absent, dans les données, « son » vaut le champ « son » du brut en vrai ou faux.
+    Si le champ « long » du brut n'est pas absent, dans les données, « long » vaut le champ « long » du brut en vrai ou faux.
+    Si le champ « selIn » du brut n'est pas absent, dans les données, « extrait_entree » vaut la mesure du champ « selIn » du brut et de la cadence.
+    Si le champ « selOut » du brut n'est pas absent, dans les données, « extrait_sortie » vaut la mesure du champ « selOut » du brut et de la cadence.
+    Si le champ « kind » du brut = « video », dans les données, « genre » vaut « vidéo ».
+    Si le champ « kind » du brut = « image », dans les données, « genre » vaut « image ».
+    Si le champ « kind » du brut = « audio », dans les données, « genre » vaut « son ».
+    Rendre les données.
+
+Remarque : un plan d'une piste d'images ou de sons
+Le plan converti d'un brut et d'une cadence :
+    Les données valent une table vide.
+    Si le champ « id » du brut n'est pas absent, dans les données, « id » vaut le champ « id » du brut.
+    Si le champ « type » du brut n'est pas absent, dans les données, « type » vaut le champ « type » du brut.
+    Si le champ « mid » du brut n'est pas absent, dans les données, « media » vaut le champ « mid » du brut.
+    Si le champ « debut » du brut n'est pas absent, dans les données, « debut » vaut la mesure du champ « debut » du brut et de la cadence.
+    Si le champ « in » du brut n'est pas absent, dans les données, « entree » vaut la mesure du champ « in » du brut et de la cadence.
+    Si le champ « out » du brut n'est pas absent, dans les données, « sortie » vaut la mesure du champ « out » du brut et de la cadence.
+    Si le champ « dur » du brut n'est pas absent, dans les données, « duree » vaut la mesure du champ « dur » du brut et de la cadence.
+    Si le champ « vitesse » du brut n'est pas absent, dans les données, « vitesse » vaut le nombre lu du champ « vitesse » du brut.
+    Si le champ « vol » du brut n'est pas absent, dans les données, « volume » vaut le nombre lu du champ « vol » du brut.
+    Si le champ « muet » du brut n'est pas absent, dans les données, « muet » vaut le champ « muet » du brut en vrai ou faux.
+    Si le champ « fIn » du brut n'est pas absent, dans les données, « fondu_son_entree » vaut la mesure du champ « fIn » du brut et de la cadence.
+    Si le champ « fOut » du brut n'est pas absent, dans les données, « fondu_son_sortie » vaut la mesure du champ « fOut » du brut et de la cadence.
+    Si le champ « nIn » du brut n'est pas absent, dans les données, « fondu_noir_entree » vaut la mesure du champ « nIn » du brut et de la cadence.
+    Si le champ « nOut » du brut n'est pas absent, dans les données, « fondu_noir_sortie » vaut la mesure du champ « nOut » du brut et de la cadence.
+    Si le champ « trans » du brut n'est pas absent, dans les données, « transition » vaut la mesure du champ « trans » du brut et de la cadence.
+    Si le champ « transType » du brut n'est pas absent, dans les données, « genre_transition » vaut le champ « transType » du brut.
+    Si le champ « decal » du brut n'est pas absent, dans les données, « decalage » vaut la mesure du champ « decal » du brut et de la cadence.
+    Si le champ « cadre » du brut n'est pas absent, dans les données, « cadre » vaut le champ « cadre » du brut.
+    Si le champ « zoom » du brut n'est pas absent, dans les données, « zoom » vaut le champ « zoom » du brut en vrai ou faux.
+    Si le champ « echelle » du brut n'est pas absent, dans les données, « echelle » vaut le nombre lu du champ « echelle » du brut.
+    Si le champ « px » du brut n'est pas absent, dans les données, « px » vaut le nombre lu du champ « px » du brut.
+    Si le champ « py » du brut n'est pas absent, dans les données, « py » vaut le nombre lu du champ « py » du brut.
+    Si le champ « fx » du brut n'est pas absent, dans les données, « retouche » vaut la retouche du champ « fx » du brut.
+    Si le champ « tf » du brut n'est pas absent, dans les données, « placement » vaut le placement du champ « tf » du brut.
+    Si le champ « zp » du brut n'est pas absent, dans les données, « zoom_point » vaut le zoom converti du champ « zp » du brut et de la cadence.
+    Si le champ « ck » du brut n'est pas absent, dans les données, « incrustation » vaut l'incrustation du champ « ck » du brut.
+    Si le champ « afx » du brut n'est pas absent, dans les données, « effets_son » vaut le traitement sonore du champ « afx » du brut.
+    Si le champ « carton » du brut n'est pas absent, dans les données, « carton » vaut le carton converti du champ « carton » du brut.
+    Si le champ « lien » du brut n'est pas absent, dans les données, « lien » vaut le lien converti du champ « lien » du brut et de la cadence.
+    Rendre les données.
+
+Remarque : un titre posé sur l'image
+Le titre converti d'un brut et d'une cadence :
+    Les données valent une table vide.
+    Si le champ « id » du brut n'est pas absent, dans les données, « id » vaut le champ « id » du brut.
+    Si le champ « debut » du brut n'est pas absent, dans les données, « debut » vaut la mesure du champ « debut » du brut et de la cadence.
+    Si le champ « dur » du brut n'est pas absent, dans les données, « duree » vaut la mesure du champ « dur » du brut et de la cadence.
+    Si le champ « texte » du brut n'est pas absent, dans les données, « texte » vaut le champ « texte » du brut.
+    Si le champ « sous » du brut n'est pas absent, dans les données, « sous » vaut le champ « sous » du brut.
+    Si le champ « pos » du brut n'est pas absent, dans les données, « position » vaut le champ « pos » du brut.
+    Si le champ « taille » du brut n'est pas absent, dans les données, « taille » vaut le nombre lu du champ « taille » du brut.
+    Si le champ « encre » du brut n'est pas absent, dans les données, « encre » vaut le champ « encre » du brut.
+    Si le champ « bandeau » du brut n'est pas absent, dans les données, « bandeau » vaut le champ « bandeau » du brut en vrai ou faux.
+    Si le champ « fondBandeau » du brut n'est pas absent, dans les données, « fond_bandeau » vaut le champ « fondBandeau » du brut.
+    Si le champ « fondu » du brut n'est pas absent, dans les données, « fondu » vaut la mesure du champ « fondu » du brut et de la cadence.
+    Si le champ « police » du brut n'est pas absent, dans les données, « police » vaut le champ « police » du brut.
+    Si le champ « animE » du brut n'est pas absent, dans les données, « animation_entree » vaut le champ « animE » du brut.
+    Si le champ « animS » du brut n'est pas absent, dans les données, « animation_sortie » vaut le champ « animS » du brut.
+    Si le champ « lien » du brut n'est pas absent, dans les données, « lien » vaut le lien converti du champ « lien » du brut et de la cadence.
+    Rendre les données.
+
+Le marqueur converti d'un brut et d'une cadence :
+    Les données valent une table vide.
+    Si le champ « id » du brut n'est pas absent, dans les données, « id » vaut le champ « id » du brut.
+    Si le champ « t » du brut n'est pas absent, dans les données, « image » vaut la mesure du champ « t » du brut et de la cadence.
+    Si le champ « nom » du brut n'est pas absent, dans les données, « nom » vaut le champ « nom » du brut.
+    Rendre les données.
+
+La police convertie d'un brut :
+    Les données valent une table vide.
+    Si le champ « id » du brut n'est pas absent, dans les données, « id » vaut le champ « id » du brut.
+    Si le champ « nom » du brut n'est pas absent, dans les données, « nom » vaut le champ « nom » du brut.
+    Si le champ « taille » du brut n'est pas absent, dans les données, « taille » vaut le nombre lu du champ « taille » du brut.
+    Rendre les données.
+
+Remarque : ce qui empêche de convertir, en une phrase ; un texte vide : rien ne l'empêche
+Le défaut d'un montage :
+    Si le champ « app » du montage est absent ou le champ « app » du montage ≠ « le-clap », rendre « Ce fichier n'est pas un montage de Le Clap. ».
+    Si le champ « projet » du montage est absent, rendre « Ce montage est vide : il n'a pas de projet. ».
+    Si le champ « version » du montage n'est pas absent et le champ « version » du montage = « 2 », rendre « Ce montage est déjà en version 2. ».
+    Si le champ « version » du montage est absent ou le champ « version » du montage ≠ « 1 », rendre « Ce montage vient d'une version que ce programme ne connaît pas : seule la version 1 se convertit. ».
+    Rendre « ».
+
+Remarque : le montage entier, en version 2 : une table, qui s'écrit par « le JSON de »
+Le montage converti d'un montage :
+    Le brut vaut le champ « projet » du montage.
+    Remarque : la cadence : celle du projet, 30 images par seconde si le fichier n'en dit rien (le réglage de Le Clap)
+    Le rythme vaut « 30 ».
+    Si le champ « fps » du brut n'est pas absent, le rythme devient le champ « fps » du brut.
+    La cadence vaut le nombre lu du rythme.
+    Les données valent une table vide.
+    Si le champ « nom » du brut n'est pas absent, dans les données, « nom » vaut le champ « nom » du brut.
+    Si le champ « format » du brut n'est pas absent, dans les données, « format » vaut le champ « format » du brut.
+    Dans les données, « cadence » vaut le rythme.
+    Les médias valent une liste vide.
+    Si le champ « medias » du brut n'est pas absent :
+        Pour chaque élément du champ « medias » du brut :
+            Les médias gagnent le média converti de l'élément et de la cadence.
+    Dans les données, « medias » vaut les médias.
+    Remarque : les pistes, dans une liste. Sur la principale, l'ordre des plans est le montage : ils s'y suivent, aimantés,
+    Remarque : et n'ont pas de début.
+    Les pistes valent une liste vide.
+    Remarque : la piste « v » (principale)
+    Les réglages principaux valent une table vide.
+    Dans les réglages principaux, « id » vaut « v ».
+    Dans les réglages principaux, « genre » vaut « principale ».
+    Si le champ « pistes.v.muet » du brut n'est pas absent, dans les réglages principaux, « muet » vaut le champ « pistes.v.muet » du brut en vrai ou faux.
+    Si le champ « pistes.v.vol » du brut n'est pas absent, dans les réglages principaux, « volume » vaut le nombre lu du champ « pistes.v.vol » du brut.
+    Si le champ « pistes.v.cache » du brut n'est pas absent, dans les réglages principaux, « cache » vaut le champ « pistes.v.cache » du brut en vrai ou faux.
+    Les plans principaux valent une liste vide.
+    Si le champ « v » du brut n'est pas absent :
+        Pour chaque élément du champ « v » du brut :
+            Les plans principaux gagnent le plan converti de l'élément et de la cadence.
+    Dans les réglages principaux, « plans » vaut les plans principaux.
+    Les pistes gagnent les réglages principaux.
+    Remarque : la piste « w » (images)
+    Les réglages incrustés valent une table vide.
+    Dans les réglages incrustés, « id » vaut « w ».
+    Dans les réglages incrustés, « genre » vaut « images ».
+    Si le champ « pistes.w.muet » du brut n'est pas absent, dans les réglages incrustés, « muet » vaut le champ « pistes.w.muet » du brut en vrai ou faux.
+    Si le champ « pistes.w.vol » du brut n'est pas absent, dans les réglages incrustés, « volume » vaut le nombre lu du champ « pistes.w.vol » du brut.
+    Si le champ « pistes.w.cache » du brut n'est pas absent, dans les réglages incrustés, « cache » vaut le champ « pistes.w.cache » du brut en vrai ou faux.
+    Les plans incrustés valent une liste vide.
+    Si le champ « w » du brut n'est pas absent :
+        Pour chaque élément du champ « w » du brut :
+            Les plans incrustés gagnent le plan converti de l'élément et de la cadence.
+    Dans les réglages incrustés, « plans » vaut les plans incrustés.
+    Les pistes gagnent les réglages incrustés.
+    Remarque : la piste « t » (titres)
+    Les réglages titrés valent une table vide.
+    Dans les réglages titrés, « id » vaut « t ».
+    Dans les réglages titrés, « genre » vaut « titres ».
+    Si le champ « pistes.t.muet » du brut n'est pas absent, dans les réglages titrés, « muet » vaut le champ « pistes.t.muet » du brut en vrai ou faux.
+    Si le champ « pistes.t.vol » du brut n'est pas absent, dans les réglages titrés, « volume » vaut le nombre lu du champ « pistes.t.vol » du brut.
+    Si le champ « pistes.t.cache » du brut n'est pas absent, dans les réglages titrés, « cache » vaut le champ « pistes.t.cache » du brut en vrai ou faux.
+    Les plans titrés valent une liste vide.
+    Si le champ « t » du brut n'est pas absent :
+        Pour chaque élément du champ « t » du brut :
+            Les plans titrés gagnent le titre converti de l'élément et de la cadence.
+    Dans les réglages titrés, « plans » vaut les plans titrés.
+    Les pistes gagnent les réglages titrés.
+    Remarque : la piste « m » (sons)
+    Les réglages musicaux valent une table vide.
+    Dans les réglages musicaux, « id » vaut « m ».
+    Dans les réglages musicaux, « genre » vaut « sons ».
+    Si le champ « pistes.m.muet » du brut n'est pas absent, dans les réglages musicaux, « muet » vaut le champ « pistes.m.muet » du brut en vrai ou faux.
+    Si le champ « pistes.m.vol » du brut n'est pas absent, dans les réglages musicaux, « volume » vaut le nombre lu du champ « pistes.m.vol » du brut.
+    Si le champ « pistes.m.cache » du brut n'est pas absent, dans les réglages musicaux, « cache » vaut le champ « pistes.m.cache » du brut en vrai ou faux.
+    Les plans musicaux valent une liste vide.
+    Si le champ « m » du brut n'est pas absent :
+        Pour chaque élément du champ « m » du brut :
+            Les plans musicaux gagnent le plan converti de l'élément et de la cadence.
+    Dans les réglages musicaux, « plans » vaut les plans musicaux.
+    Les pistes gagnent les réglages musicaux.
+    Remarque : la piste « x » (sons)
+    Les réglages sonores valent une table vide.
+    Dans les réglages sonores, « id » vaut « x ».
+    Dans les réglages sonores, « genre » vaut « sons ».
+    Si le champ « pistes.x.muet » du brut n'est pas absent, dans les réglages sonores, « muet » vaut le champ « pistes.x.muet » du brut en vrai ou faux.
+    Si le champ « pistes.x.vol » du brut n'est pas absent, dans les réglages sonores, « volume » vaut le nombre lu du champ « pistes.x.vol » du brut.
+    Si le champ « pistes.x.cache » du brut n'est pas absent, dans les réglages sonores, « cache » vaut le champ « pistes.x.cache » du brut en vrai ou faux.
+    Les plans sonores valent une liste vide.
+    Si le champ « x » du brut n'est pas absent :
+        Pour chaque élément du champ « x » du brut :
+            Les plans sonores gagnent le plan converti de l'élément et de la cadence.
+    Dans les réglages sonores, « plans » vaut les plans sonores.
+    Les pistes gagnent les réglages sonores.
+    Dans les données, « pistes » vaut les pistes.
+    Les polices valent une liste vide.
+    Si le champ « polices » du brut n'est pas absent :
+        Pour chaque élément du champ « polices » du brut :
+            Les polices gagnent la police convertie de l'élément.
+    Dans les données, « polices » vaut les polices.
+    Les marqueurs valent une liste vide.
+    Si le champ « marqueurs » du brut n'est pas absent :
+        Pour chaque élément du champ « marqueurs » du brut :
+            Les marqueurs gagnent le marqueur converti de l'élément et de la cadence.
+    Dans les données, « marqueurs » vaut les marqueurs.
+    Les sorties valent une table vide.
+    Dans les sorties, « app » vaut « le-clap ».
+    Dans les sorties, « version » vaut 2.
+    Si le champ « enregistre » du montage n'est pas absent, dans les sorties, « enregistre » vaut le champ « enregistre » du montage.
+    Dans les sorties, « avertissement » vaut « Ce fichier contient le montage, pas les vidéos. Garde tes fichiers d'origine. ».
+    Dans les sorties, « projet » vaut les données.
+    Rendre les sorties.

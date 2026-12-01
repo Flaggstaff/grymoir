@@ -1,6 +1,6 @@
 # GrymoiR : manuel du mainteneur
 
-Version 1.19, révisée le 1er décembre 2026 (rédigée le 24 septembre 2026).
+Version 1.20, révisée le 1er décembre 2026 (rédigée le 24 septembre 2026).
 Référence : Charte de GrymoiR v1.38, art. 14 ; grammaire 1.38 ; `docs/vm.md` 1.33.
 Toute modification passe par une révision numérotée. Ce manuel se révise à chaque changement d'architecture : un fichier qui naît, disparaît ou change de rôle.
 
@@ -322,3 +322,4 @@ Le reste du vocabulaire (mots de construction, synonymes) est encore dans le cod
 | 1.17 | 2026-11-28 | § des outils d'essai : `grym verifier` ; les essais par mutation dans l'intégration continue (`GRYM_MUTATIONS_STRICTES`) |
 | 1.18 | 2026-12-01 | SQLite se compile avec `SQLITE_ENABLE_SESSION` et `SQLITE_ENABLE_PREUPDATE_HOOK` (Makefile, CMakeLists.txt, README) : l'annulation d'un geste (grammaire 3.67) s'appuie sur son relevé des changements. `vendor/sqlite/sqlite3.o` dépend désormais du Makefile : un réglage qui change refait l'objet. `vendor/sqlite/PROVENANCE.md` ne cite pas encore ces deux réglages. La page pour apprendre (`apprendre/construire`) garde SQLite sans eux : `src/base.c` s'en passe sous WebAssembly. Essais : `tests/annulation` |
 | 1.19 | 2026-12-01 | `src/video.c` (grammaire 3.68) entre dans le cœur : Makefile, CMakeLists.txt, `apprendre/construire`. Il va au-delà de 2 Go dans un fichier par `fseeko` (macOS, Linux) et `_fseeki64` (Windows) ; la variante Windows n'a été ni compilée ni jouée avant la publication, l'intégration continue le dira. Les vidéos des essais (`tests/videos/`, 20 Ko en tout) sont des fichiers binaires : `tests/videos/LISEZMOI.md` donne la commande ffmpeg de chacun |
+| 1.20 | 2026-12-01 | `docs/clap-2.md` : le format « .clap » version 2. `projets/Montage` (un programme de console pour l'instant) le produit à partir de la version 1 ; `tests/clap-conversion` l'éprouve, `tests/clap/` porte l'exemple et le résultat attendu. Aucun changement du langage ni du cœur |

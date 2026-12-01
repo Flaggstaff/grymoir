@@ -1,0 +1,36 @@
+{
+ "app": "le-clap",
+ "version": 1,
+ "enregistre": "2026-12-01T16:00:00.000Z",
+ "avertissement": "Ce fichier contient le montage, pas les vidéos. Garde tes fichiers d'origine.",
+ "projet": {
+  "nom": "Bobine \"stream\" de décembre",
+  "format": "16:9",
+  "fps": 30,
+  "medias": [
+   { "id": "m1", "kind": "video", "nom": "capture-ecran.mp4", "taille": 734003200, "type": "video/mp4", "dur": 754.5666667, "w": 1920, "h": 1080, "son": true, "long": true, "selIn": 12.5, "selOut": 40 },
+   { "id": "m2", "kind": "image", "nom": "logo.png", "taille": 48213, "type": "image/png", "dur": 0, "w": 800, "h": 600, "son": false },
+   { "id": "m3", "kind": "audio", "nom": "musique.mp3", "taille": 4200000, "type": "audio/mpeg", "dur": 183.04, "w": 0, "h": 0, "son": true }
+  ],
+  "v": [
+   { "id": "c1", "type": "carton", "dur": 3, "vol": 1, "fIn": 0, "fOut": 0, "nIn": 0.5, "nOut": 0, "trans": 0, "cadre": "ajuster", "carton": { "texte": "Bobine", "sous": "décembre 2026", "fond": "#231C3A", "encre": "#FFFFFF", "police": "titre", "taille": 1.2, "motif": "degrade" } },
+   { "id": "c2", "type": "media", "mid": "m1", "in": 12.5, "out": 40, "dur": 0, "vol": 0.8, "muet": false, "fIn": 0.25, "fOut": 0.75, "nIn": 0, "nOut": 0, "trans": 0.5, "transType": "glisse", "cadre": "remplir", "zoom": false, "vitesse": 1.5, "fx": { "filtre": "aucun", "lum": 0.1, "con": -0.05, "sat": 0, "temp": 0, "flou": 0, "mosaique": 0, "vignette": 0.3 }, "tf": { "zoom": 1.1, "x": 0.02, "y": 0, "rot": -2 }, "zp": { "on": true, "x": 0.4, "y": 0.6, "z": 2, "debut": 3.2, "monte": 0.8, "tient": 2, "retour": true }, "afx": { "gain": 3, "hauteur": 0, "sat": 0, "echo": 0, "echoT": 0.3, "radio": false } },
+   { "id": "c3", "type": "media", "mid": "m2", "in": 0, "out": 0, "dur": 4, "vol": 1, "muet": false, "fIn": 0, "fOut": 0, "nIn": 0, "nOut": 1, "trans": 0, "decal": -0.3, "cadre": "ajuster", "zoom": true }
+  ],
+  "w": [
+   { "id": "c4", "type": "media", "mid": "m1", "debut": 5.0333333, "in": 100, "out": 110.5, "dur": 0, "vol": 1, "muet": true, "fIn": 0, "fOut": 0, "nIn": 0, "nOut": 0, "cadre": "ajuster", "zoom": false, "echelle": 0.35, "px": 0.82, "py": 0.2, "lien": { "id": "c2", "dec": 2.033 }, "ck": { "on": true, "couleur": "#00b140", "tol": 0.35, "doux": 0.3, "debord": 0.6 } }
+  ],
+  "t": [
+   { "id": "t1", "debut": 3.5, "dur": 3, "texte": "En direct", "sous": "", "pos": "tiers", "taille": 1, "encre": "#ffffff", "bandeau": true, "fondBandeau": "rgba(0,0,0,.55)", "fondu": 0.4, "police": "titre", "animE": "glisse", "animS": "fondu" }
+  ],
+  "m": [
+   { "id": "s1", "mid": "m3", "debut": 0, "in": 10, "out": 35.25, "vol": 0.4, "fIn": 1, "fOut": 2 }
+  ],
+  "x": [
+   { "id": "s2", "mid": "m1", "debut": 3, "in": 12.5, "out": 20, "vol": 1, "fIn": 0, "fOut": 0, "lien": { "id": "c2", "dec": 0 }, "afx": { "gain": 0, "hauteur": -5, "sat": 0, "echo": 0, "echoT": 0.3, "radio": false } }
+  ],
+  "pistes": { "v": { "muet": false, "vol": 1 }, "w": { "muet": false, "vol": 1 }, "t": { "cache": false }, "m": { "muet": false, "vol": 0.6 }, "x": { "muet": true, "vol": 1 } },
+  "polices": [ { "id": "p1", "nom": "Bangers", "taille": 91234 } ],
+  "marqueurs": [ { "id": "k1", "t": 7.4666667, "nom": "Repère 1" } ]
+ }
+}

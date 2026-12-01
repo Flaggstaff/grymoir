@@ -139,6 +139,7 @@ test: grym grym-arbre test_lexeur test_analyseur test_machine test_imprimeur tes
 	sh tests/ecran-objet
 	sh tests/annulation
 	sh tests/video
+	sh tests/clap-conversion
 	sh tests/avertissements-types
 	sh tests/recherche-par-cle
 	sh tests/conflits

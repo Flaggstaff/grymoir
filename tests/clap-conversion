@@ -1,0 +1,74 @@
+#!/bin/sh
+# Le « .clap » de la version 1 à la version 2 (1er décembre 2026 ; docs/clap-2.md ; chantier 9, étape H2) : le programme
+# GrymoiR projets/Montage lit un montage de Le Clap et l'écrit en version 2 : des images au lieu des secondes, les pistes
+# dans une liste, les propriétés en toutes lettres. tests/clap/exemple-1.clap est écrit à la main d'après le code de
+# Le Clap 1.0 (aucun montage exporté par Le Clap n'a encore été lu) ; tests/clap/attendu-2.clap est ce que le programme
+# en tire, comparé le jour de son écriture à une conversion de référence écrite dans un autre langage.
+racine=$(cd "$(dirname "$0")/.." && pwd)
+grym="$racine/grym"
+d=$(cd "$(mktemp -d)" && pwd -P)
+trap 'rm -rf "$d"' EXIT
+cd "$d" || exit 1
+cp "$racine/projets/Montage/"*.grym "$racine/tests/clap/exemple-1.clap" .
+total=0; echecs=0
+verifier() { total=$((total + 1)); if [ "$1" != "$2" ]; then echecs=$((echecs + 1)); echo "ÉCHEC : $3 (attendu « $2 », obtenu « $1 »)"; fi; }
+contient() { total=$((total + 1)); case "$1" in *"$2"*) ;; *) echecs=$((echecs + 1)); echo "ÉCHEC : $3 (« $2 » attendu dans « $1 »)";; esac; }
+convertir() { printf '%s\n' "$1" | "$grym" lancer Montage.grym 2>&1; }
+
+# 1. le programme s'analyse sans avertissement
+verifier "$("$grym" verifier Montage.grym 2>&1)" "« Montage.grym » : rien à signaler." "le programme principal"
+verifier "$("$grym" verifier clap.grym 2>&1)" "« clap.grym » : rien à signaler." "la conversion"
+
+# 2. l'exemple : le résultat attendu, octet pour octet
+contient "$(convertir exemple-1.clap)" "Converti : exemple-1.v2.clap" "l'exemple se convertit"
+total=$((total + 1))
+if ! cmp -s exemple-1.v2.clap "$racine/tests/clap/attendu-2.clap"; then echecs=$((echecs + 1)); echo "ÉCHEC : le résultat n'est pas celui attendu (tests/clap/attendu-2.clap)"; fi
+r=$(cat exemple-1.v2.clap 2>/dev/null)
+contient "$r" '"version": 2' "la version"
+contient "$r" '"cadence": "30"' "la cadence du projet"
+contient "$r" '"duree": 22637' "754,5666667 secondes : 22 637 images"
+contient "$r" '"decalage": -9' "un décalage négatif : −0,3 seconde, −9 images"
+contient "$r" '"entree": 375, "sortie": 1200' "12,5 et 40 secondes"
+contient "$r" '"image": 224' "le marqueur à 7,4666667 secondes"
+contient "$r" '"nom": "Bobine \"stream\" de décembre"' "les guillemets du nom restent échappés"
+contient "$r" '"id": "t", "genre": "titres", "cache": false' "la piste des titres"
+contient "$r" '"lien": {"plan": "c2", "decalage": 61}' "un plan lié : 2,033 secondes"
+contient "$r" '"echo_secondes": 0.3' "un réglage d effet reste en secondes"
+
+# 3. une seconde conversion n'écrase rien
+contient "$(convertir exemple-1.clap)" "existe déjà" "le fichier converti n'est jamais écrasé"
+
+# 4. les refus, chacun par sa phrase
+printf '{"app": "autre", "version": 1, "projet": {}}\n' > autre.clap
+contient "$(convertir autre.clap)" "Ce fichier n'est pas un montage de Le Clap." "une autre application"
+printf '{"version": 1, "projet": {}}\n' > sans.clap
+contient "$(convertir sans.clap)" "Ce fichier n'est pas un montage de Le Clap." "sans application"
+printf '{"app": "le-clap", "version": 1}\n' > vide.clap
+contient "$(convertir vide.clap)" "Ce montage est vide : il n'a pas de projet." "sans projet"
+contient "$(convertir exemple-1.v2.clap)" "Ce montage est déjà en version 2." "déjà converti"
+printf '{"app": "le-clap", "version": 3, "projet": {}}\n' > futur.clap
+contient "$(convertir futur.clap)" "seule la version 1 se convertit" "une version inconnue"
+printf '{"app": "le-clap", "projet": {}}\n' > ancien.clap
+contient "$(convertir ancien.clap)" "seule la version 1 se convertit" "sans version"
+printf 'Bonjour.\n' > lettre.clap
+contient "$(convertir lettre.clap)" "JSON" "un fichier qui n'est pas du JSON"
+contient "$(convertir nulle-part.clap)" "introuvable" "un fichier absent"
+for f in autre sans vide futur ancien lettre; do
+    total=$((total + 1)); if [ -e "$f.v2.clap" ]; then echecs=$((echecs + 1)); echo "ÉCHEC : $f.clap refusé a tout de même écrit un fichier"; fi
+done
+
+# 5. le plus petit montage : un projet vide, sans cadence (30 par défaut, comme Le Clap), ses cinq pistes vides
+printf '{"app": "le-clap", "version": 1, "projet": {"nom": "Vide"}}\n' > petit.clap
+contient "$(convertir petit.clap)" "Converti : petit.v2.clap" "un projet vide se convertit"
+verifier "$(cat petit.v2.clap)" '{"app": "le-clap", "version": 2, "avertissement": "Ce fichier contient le montage, pas les vidéos. Garde tes fichiers d'"'"'origine.", "projet": {"nom": "Vide", "cadence": "30", "medias": [], "pistes": [{"id": "v", "genre": "principale", "plans": []}, {"id": "w", "genre": "images", "plans": []}, {"id": "t", "genre": "titres", "plans": []}, {"id": "m", "genre": "sons", "plans": []}, {"id": "x", "genre": "sons", "plans": []}], "polices": [], "marqueurs": []}}' "le projet vide"
+
+# 6. 25 images par seconde ; un nombre en puissance de dix compte pour zéro ; un nom sans « .clap »
+printf '{"app": "le-clap", "version": 1, "projet": {"fps": 25, "v": [{"id": "a", "type": "media", "mid": "m", "in": 1.02, "out": 2.5, "decal": 5e-7}]}}\n' > vingt-cinq
+contient "$(convertir vingt-cinq)" "Converti : vingt-cinq.v2.clap" "un nom sans extension"
+r=$(cat vingt-cinq.v2.clap 2>/dev/null)
+contient "$r" '"cadence": "25"' "25 images par seconde"
+contient "$r" '"entree": 26, "sortie": 63' "1,02 s : 25,5 images, arrondi à 26 ; 2,5 s : 62,5, arrondi à 63"
+contient "$r" '"decalage": 0' "5e-7 seconde : zéro image"
+
+echo "$((total - echecs))/$total tests réussis"
+[ "$echecs" -eq 0 ]

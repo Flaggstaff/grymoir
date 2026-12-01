@@ -169,7 +169,7 @@ elle, rien ne change : aucun programme accepté ne change de sens (charte, art. 
 |-------|---------|------------|
 | H0 | Dans Le Clap du site : refuser un `.clap` d'une version inconnue. Hors de ce dépôt. | Dans le navigateur |
 | H1 | **L'éprouvette** : `outils/eprouvette-montage/`, un programme C seul. Il lit un `.clap` version 1, le rend par GES, l'exporte en MP4. | Sur la machine du monteur (Windows 11, RTX 5060 Ti) |
-| H2 | Le `.clap` version 2, écrit dans `docs/` ; un programme GrymoiR qui lit la version 1 et écrit la version 2. | Ici, par des essais |
+| H2 | Le `.clap` version 2, écrit dans `docs/` ; un programme GrymoiR qui lit la version 1 et écrit la version 2. **Fait le 1er décembre 2026, sans rien changer au langage : `docs/clap-2.md`, `projets/Montage`, `tests/clap-conversion`.** Reste : le convertir sur de vrais montages (l'exemple est écrit à la main d'après le code de Le Clap 1.0), et H0 avant qu'une version 2 circule. | Ici, par des essais |
 | H3 | Le type `(vidéo)` et ses parties. **Fait : grammaire 3.68, § 15.11.** Le champ garde le chemin, pas le contenu (décision du 1er décembre 2026 : un rush dépasse la limite de 1 Go d'un fichier en base). Reste : `le nombre de pistes son`, avec H8 ; le bouton qui parcourt le disque, avec H5. | Ici |
 | H4 | L'annulation. **Fait : grammaire 3.67, § 22.30.** | Ici (cœur et atelier sans écran) |
 | H5 | L'aperçu ; le moteur derrière son interface. | Atelier ; à l'œil sur une vraie machine |
