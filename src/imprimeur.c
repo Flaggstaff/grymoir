@@ -162,7 +162,8 @@ static int voyelle(const char *s) {
 static Article article_du_champ(const Impression *im, const Noeud *n) {
     if (n->article != ART_AUCUN || im->compact || !n->article_a_deviner) return n->article;
     /* les propriétés du langage (§ 4.5, § 14, § 15) : leur genre ne vient d'aucune déclaration (2.33) */
-    static const char *const FEMININES[] = { "longueur", "taille", "partie entière", "année", "valeur absolue", "heure", "durée" };
+    static const char *const FEMININES[] = { "longueur", "taille", "partie entière", "année", "valeur absolue", "heure", "durée",
+                                             "largeur", "hauteur", "cadence" };   /* d'une vidéo (§ 15.11, 3.68) */
     static const char *const MASCULINES[] = { "jour", "mois", "format", "nom", "nombre de jours", "nombre de mois", "nom de fichier" };
     for (size_t k = 0; k < sizeof FEMININES / sizeof *FEMININES; k++)
         if (strcmp(n->texte, FEMININES[k]) == 0 && genre_de_nom(im, n->texte) == G_LIBRE) return voyelle(n->texte) ? ART_L : ART_LA;

@@ -80,9 +80,13 @@ Un média, conservé, a :
     un fichier (vidéo).
 ```
 
-Un fichier reconnu par sa signature, comme `(son)` et `(image)` : MP4, MOV, MKV, WebM. Ses parties se lisent : `la
-durée du fichier` (en images, § 3.2), `la largeur`, `la hauteur`, `la cadence`, `le nombre de pistes son`. Un autre
-fichier est refusé à l'enregistrement, par une phrase.
+**Fait (grammaire 3.68, § 15.11), avec un écart sur la proposition.** Un `(son)` range son contenu dans la base,
+1 Go au plus ; un rush de stream pèse 10 à 50 Go. Décision du 1er décembre 2026 : un champ `(vidéo)` garde le
+**chemin**, le fichier reste sur le disque. Ses parties (`durée` en images, `largeur`, `hauteur`, `cadence`, `taille`,
+`format`, `nom de fichier`) se lisent dans l'en-tête à chaque demande et ne sont pas rangées dans la base : le
+programme qui veut les garder après le départ du fichier les copie dans ses propres champs. Un fichier présent qui
+n'est pas une vidéo est refusé ; un fichier absent se garde, ses parties sont absentes (un média à relier).
+`le nombre de pistes son` attend H8.
 
 ### 3.2 Le temps : des images, pas des secondes
 
@@ -166,7 +170,7 @@ elle, rien ne change : aucun programme accepté ne change de sens (charte, art. 
 | H0 | Dans Le Clap du site : refuser un `.clap` d'une version inconnue. Hors de ce dépôt. | Dans le navigateur |
 | H1 | **L'éprouvette** : `outils/eprouvette-montage/`, un programme C seul. Il lit un `.clap` version 1, le rend par GES, l'exporte en MP4. | Sur la machine du monteur (Windows 11, RTX 5060 Ti) |
 | H2 | Le `.clap` version 2, écrit dans `docs/` ; un programme GrymoiR qui lit la version 1 et écrit la version 2. | Ici, par des essais |
-| H3 | Le type `(vidéo)` et ses parties. | Ici |
+| H3 | Le type `(vidéo)` et ses parties. **Fait : grammaire 3.68, § 15.11.** Le champ garde le chemin, pas le contenu (décision du 1er décembre 2026 : un rush dépasse la limite de 1 Go d'un fichier en base). Reste : `le nombre de pistes son`, avec H8 ; le bouton qui parcourt le disque, avec H5. | Ici |
 | H4 | L'annulation. **Fait : grammaire 3.67, § 22.30.** | Ici (cœur et atelier sans écran) |
 | H5 | L'aperçu ; le moteur derrière son interface. | Atelier ; à l'œil sur une vraie machine |
 | H6 | `, en ligne de temps` et ses événements. | Atelier ; à l'œil |

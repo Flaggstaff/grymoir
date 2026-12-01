@@ -238,6 +238,39 @@ static void essais_echeances(void) {
 }
 
 /* Le dossier surveillé (3.54, § 23.8) : la tournure, « le fichier arrivé », leurs refus, et ce qui garde son sens. */
+/* Le type (vidéo) (3.68, § 15.11) : un texte, le chemin ; ses parties sont typées, il n'a pas de longueur ; « durée »,
+ * « largeur », « hauteur », « cadence » ne réservent rien. */
+static void accepte(int l, const char *src) {
+    total++;
+    Portee *p = portee_creer();
+    char *r = arbre(p, src, 0);
+    if (strncmp(r, "ERREUR", 6) == 0) signaler(l, src, "(accepté)", r);
+    free(r);
+    portee_detruire(p);
+}
+
+static void essais_video(void) {
+    const char *media = "Un média, conservé, a : un nom (texte), un fichier (vidéo), une durée (nombre entier).\nLe m vaut un nouveau média.\n";
+    char *src;
+    src = grym_formater("%sLe fichier du m devient « a.mp4 ».\nLe fichier du m devient le nom du m.\nLe nom du m devient le fichier du m.\n", media);
+    accepte(__LINE__, src);
+    free(src);
+    src = grym_formater("%sLa durée du m devient la durée du fichier du m + la largeur du fichier du m.\n", media);   /* des nombres entiers */
+    accepte(__LINE__, src);
+    free(src);
+    src = grym_formater("%sLe nom du m devient la cadence du fichier du m.\nLe nom du m devient le format du fichier du m.\n", media);   /* des textes */
+    accepte(__LINE__, src);
+    free(src);
+    src = grym_formater("%sLe fichier du m devient 3.\n", media);
+    VE(src, 3, 25, "Le champ « fichier » attend une vidéo, pas un nombre.");
+    free(src);
+    /* le champ déclaré « durée » l'emporte sur la partie : c'est celui du média */
+    V("Un plan, conservé, a : une durée (nombre entier), une largeur (nombre).\nLe p vaut un nouveau plan.\nAfficher la durée du p + la largeur du p.\n",
+      "(entité [plan] [durée : nombre entier] [largeur : nombre])\n(créer [p] (nouveau [plan]))\n(afficher (+ (champ [durée] [p]) (champ [largeur] [p])))");
+    /* des variables de ces noms gardent leur sens */
+    V("La durée vaut 3.\nLa cadence vaut « 25 ».\nAfficher la durée.\n", "(créer [durée] 3)\n(créer [cadence] «25»)\n(afficher [durée])");
+}
+
 /* « L'écran du montage permet d'annuler. » (3.67, § 22.30) : une déclaration de premier niveau, après l'écran, une fois ;
  * les gestes « On annule », « On refait » d'un scénario ; aucun mot réservé. */
 static void essais_annulation(void) {
@@ -1536,6 +1569,7 @@ int main(void) {
     essais_releve();              /* 3.65 */
     essais_site();                /* 3.55 */
     essais_annulation();          /* 3.67 */
+    essais_video();               /* 3.68 */
 
     /* plusieurs erreurs (1er novembre 2026) : trois déclarations fautives, une saine entre elles */
     VP("Le a vaut 1 +.\nLe b vaut 2.\nPour doubler un nombre :\n    Rendre nombre ×.\nAfficher b.\nAfficher (3.\n",

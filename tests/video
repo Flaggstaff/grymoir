@@ -1,0 +1,146 @@
+#!/bin/sh
+# Le type (vidéo) (grammaire 3.68, 1er décembre 2026, § 15.11) : un champ ou une zone qui garde le CHEMIN d'une vidéo, le
+# fichier restant sur le disque. Ses parties se lisent dans l'en-tête : la durée (en images), la largeur, la hauteur, la
+# cadence, la taille, le format, le nom de fichier. Un fichier qui est là sans être une vidéo est refusé ; un fichier
+# absent se garde (un média à relier) et ses parties sont absentes. Les vidéos : tests/videos (LISEZMOI.md).
+racine=$(cd "$(dirname "$0")/.." && pwd)
+grym="$racine/grym"
+d=$(cd "$(mktemp -d)" && pwd -P)
+trap 'rm -rf "$d"' EXIT
+cd "$d" || exit 1
+mkdir videos && cp "$racine"/tests/videos/*.m* "$racine"/tests/videos/*.webm videos/
+total=0; echecs=0
+verifier() { total=$((total + 1)); if [ "$1" != "$2" ]; then echecs=$((echecs + 1)); echo "ÉCHEC : $3 (attendu « $2 », obtenu « $1 »)"; fi; }
+contient() { total=$((total + 1)); case "$1" in *"$2"*) ;; *) echecs=$((echecs + 1)); echo "ÉCHEC : $3 (« $2 » attendu dans « $1 »)";; esac; }
+
+# 1. les parties d'une vidéo rangée dans un champ, relues après la base
+cat > p.grym <<'FIN'
+Un média, conservé, a :
+    un nom (texte), unique,
+    un fichier (vidéo).
+Pour montrer un média :
+    Le f vaut le fichier du média.
+    Afficher le nom du média suivi de « | » suivi du format du f suivi de « | » suivi de la durée du f suivi de « | » suivi de la largeur du f suivi de « × » suivi de la hauteur du f suivi de « | » suivi de la cadence du f suivi de « | » suivi du nom de fichier du f.
+Si le nombre de médias conservés = 0 :
+    Les chemins valent la liste « videos/a25.mp4 », « videos/b2997.mov », « videos/c60.mkv », « videos/d24.webm » et « videos/e50-fragments.mp4 ».
+    Pour chaque chemin parmi les chemins :
+        Le m vaut un nouveau média :
+            Le nom vaut le chemin.
+            Le fichier vaut le chemin.
+        Conserver le m.
+Pour chaque média conservé, par nom :
+    montrer le média.
+Afficher la taille du fichier du média conservé dont le nom est « videos/a25.mp4 ».
+FIN
+attendu='videos/a25.mp4|MP4|50|32×18|25|a25.mp4
+videos/b2997.mov|MOV|30|32×18|30000/1001|b2997.mov
+videos/c60.mkv|MKV|60|32×18|60|c60.mkv
+videos/d24.webm|WebM|12|48×32|24|d24.webm
+videos/e50-fragments.mp4|MP4|25|32×18|50|e50-fragments.mp4
+2965'
+verifier "$("$grym" lancer p.grym 2>&1)" "$attendu" "les parties de cinq vidéos"
+verifier "$("$grym" lancer p.grym 2>&1)" "$attendu" "les mêmes, relues de la base"
+
+# 2. le fichier parti : le chemin reste, les parties deviennent absentes, le nom de fichier se lit toujours
+mv videos/a25.mp4 videos/ailleurs.mp4
+cat > q.grym <<'FIN'
+Un média, conservé, a :
+    un nom (texte), unique,
+    un fichier (vidéo).
+Le m vaut le média conservé dont le nom est « videos/a25.mp4 ».
+Afficher le fichier du m.
+Afficher le nom de fichier du fichier du m.
+Si la durée du fichier du m est absente, afficher « à relier ».
+Si la taille du fichier du m est absente, afficher « sans taille ».
+Le fichier du m devient « videos/ailleurs.mp4 ».
+Afficher la durée du fichier du m.
+FIN
+cp p.grymd q.grymd
+verifier "$("$grym" lancer q.grym 2>&1)" 'videos/a25.mp4
+a25.mp4
+à relier
+sans taille
+50' "un média parti se relie"
+
+# 3. un fichier absent se garde ; un fichier qui n'est pas une vidéo est refusé, par une phrase
+cat > r.grym <<'FIN'
+Un média, conservé, a :
+    un nom (texte), unique,
+    un fichier (vidéo).
+Le m vaut un nouveau média :
+    Le nom vaut « absent ».
+    Le fichier vaut « videos/jamais-vu.mkv ».
+Conserver le m.
+Si la largeur du fichier du m est absente, afficher « gardé, à relier ».
+Le fichier du m devient « videos/g-son-seul.m4a ».
+FIN
+r=$("$grym" lancer r.grym 2>&1)
+contient "$r" "gardé, à relier" "un fichier absent se garde"
+contient "$r" "« videos/g-son-seul.m4a » n'est pas une vidéo (MP4, MOV, MKV ou WebM)." "un son seul est refusé"
+printf 'Bonjour.\n' > videos/lettre.txt
+cat > s.grym <<'FIN'
+Un média, conservé, a :
+    un nom (texte), unique,
+    un fichier (vidéo).
+Le m vaut un nouveau média :
+    Le nom vaut « lettre ».
+    Le fichier vaut « videos/lettre.txt ».
+FIN
+contient "$("$grym" lancer s.grym 2>&1)" "« videos/lettre.txt » n'est pas une vidéo (MP4, MOV, MKV ou WebM)." "un texte est refusé"
+
+# 4. l'analyse prévient : la partie d'une vidéo lue sur un autre texte, une partie écrite dans un champ d'un autre type ;
+#    la longueur d'une vidéo est celle de son chemin
+cat > t.grym <<'FIN'
+Un média, conservé, a :
+    un nom (texte), unique,
+    un fichier (vidéo),
+    une durée (nombre entier).
+Le m vaut le média conservé dont le nom est « a ».
+Afficher la hauteur du nom du m.
+La durée du m devient la cadence du fichier du m.
+Afficher la longueur du fichier du m.
+La durée du m devient la durée du fichier du m.
+FIN
+r=$("$grym" verifier t.grym 2>&1)
+contient "$r" "t.grym:6:10 : avertissement : « hauteur » est la partie d'une vidéo, et se lit ici sur un texte" "la hauteur d'un texte"
+contient "$r" "t.grym:7:23 : avertissement : Ici, le champ « durée » reçoit un texte, alors qu'il attend un nombre entier" "la cadence est un texte"
+printf 'Le fichier du m devient 3.\n' | cat t.grym - > t2.grym
+contient "$("$grym" verifier t2.grym 2>&1)" "t2.grym:10:25 : erreur : Le champ « fichier » attend une vidéo, pas un nombre." "une vidéo n'est pas un nombre"
+verifier "$(printf '%s\n' "$r" | grep -c ' : avertissement : ')" "2" "ni la longueur ni la durée ne font prévenir"
+
+# 5. une zone (vidéo) d'un écran : un chemin tapé, vérifié comme le champ
+cat > e.grym <<'FIN'
+Un média, conservé, a :
+    un nom (texte), unique,
+    un fichier (vidéo).
+L'écran des médias montre :
+    la liste des médias conservés, par nom,
+    un fichier (vidéo),
+    un bouton « Ajouter ».
+Quand on clique sur « Ajouter » dans l'écran des médias :
+    Le m vaut un nouveau média :
+        Le nom vaut le nom de fichier du fichier de l'écran.
+        Le fichier vaut le fichier de l'écran.
+    Conserver le m.
+Scénario « une vidéo s'ajoute » :
+    On écrit « videos/c60.mkv » dans le fichier de l'écran des médias.
+    On clique sur « Ajouter » dans l'écran des médias.
+    Ouvrir l'écran des médias.
+    Vérifier que le nombre de médias conservés = 1.
+    Vérifier que la durée du fichier du média conservé = 60.
+FIN
+contient "$("$grym" scenarios e.grym 2>&1)" "1 scénario, 1 réussi" "la zone (vidéo) d'un écran"
+sed 's/c60.mkv/g-son-seul.m4a/' e.grym > e2.grym
+contient "$("$grym" scenarios e2.grym 2>&1)" "a montré une erreur : « videos/g-son-seul.m4a » n'est pas une vidéo (MP4, MOV, MKV ou WebM)." "la zone refuse un son seul"
+
+# 6. la forme canonique est stable, l'aller-retour par la forme compacte rend le même programme
+"$grym" formater p.grym > p2.grym 2>&1
+"$grym" formater p2.grym > p3.grym 2>&1
+verifier "$(cat p3.grym)" "$(cat p2.grym)" "forme canonique stable"
+"$grym" traduire p2.grym > /dev/null 2>&1
+mkdir retour && cp p2.grymc retour/p.grymc
+(cd retour && "$grym" traduire p.grymc > /dev/null 2>&1)
+verifier "$(cat retour/p.grym 2>/dev/null)" "$(cat p2.grym)" "aller-retour par la forme compacte"
+
+echo "$((total - echecs))/$total tests réussis"
+[ "$echecs" -eq 0 ]

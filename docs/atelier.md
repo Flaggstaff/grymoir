@@ -516,3 +516,4 @@ La fenêtre du mot de passe de la base, à chaque lancement d'une application ch
 | 1.23 | 2026-11-30 | § 8 : `veiller`, le veilleur de l'application, sans écran ; l'application fabriquée le lance et l'arrête (grammaire 3.64, § 23.9). |
 | 1.24 | 2026-12-01 | § 8 : le veilleur de l'application relève les messageries, en IMAP (grammaire 3.65, § 25.3). |
 | 1.25 | 2026-12-01 | Fenêtre d'exécution : dans un écran qui « permet d'annuler » (grammaire 3.67, § 22.30), Ctrl+Z défait le dernier geste et la touche de « Refaire » du système le refait ; les deux raccourcis dorment tant qu'il n'y a rien, et une zone de texte qui a le curseur garde son propre Ctrl+Z. Capture : `--clics "Ajouter;annuler-geste;refaire-geste"`. |
+| 1.26 | 2026-12-01 | Le type `vidéo` (grammaire 3.68, § 15.11) parmi les types proposés pour un champ et pour une zone ; une zone `(vidéo)` est une zone de texte, où l'on écrit le chemin. Non compilé ni joué avant la publication |

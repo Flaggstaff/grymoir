@@ -520,6 +520,8 @@ static int champ_integre(const char *nom, Genre *g) {
     if (strcmp(nom, "taille") == 0 || strcmp(nom, "année") == 0     /* année : d'une date */
         || strcmp(nom, "transcription") == 0                          /* transcription : d'un son, sur demande (2.78) */
         || strcmp(nom, "longueur") == 0                               /* longueur : d'un texte (§ 4.5) */
+        || strcmp(nom, "durée") == 0 || strcmp(nom, "largeur") == 0   /* d'une vidéo (§ 15.11, 3.68) */
+        || strcmp(nom, "hauteur") == 0 || strcmp(nom, "cadence") == 0
         || strcmp(nom, "valeur absolue") == 0 || strcmp(nom, "partie entière") == 0) {   /* d'un nombre (§ 3.5) */
         if (g) *g = GENRE_FEMININ;
         return 1;
@@ -946,7 +948,7 @@ static void *erreur_a(Analyse *a, int ligne, int colonne, char *message) {
 
 static const char *const TYPES[] = { "texte", "nombre", "nombre entier", "vrai ou faux", "date", "fichier", "image", "son",
                                      "année", "heure", "courriel", "téléphone", "adresse web", "mot de passe",
-                                     "secret" };   /* types.h */
+                                     "secret", "vidéo" };   /* types.h */
 
 /* ---------------------------------------------------------------- */
 /* Typage strict des entités, à l'analyse (§ 16.2)                  */
@@ -1015,7 +1017,8 @@ static int type_de_base(const char *t) {
 
 static char *nommer_type(Portee *p, const char *t) {
     if (strcmp(t, "vrai ou faux") == 0) return grym_dupliquer("vrai ou faux");
-    if (strcmp(t, "date") == 0 || strcmp(t, "image") == 0 || strcmp(t, "année") == 0 || strcmp(t, "heure") == 0)
+    if (strcmp(t, "date") == 0 || strcmp(t, "image") == 0 || strcmp(t, "année") == 0 || strcmp(t, "heure") == 0
+        || type_video(t))
         return grym_formater("une %s", t);
     if (type_de_base(t)) return grym_formater("un %s", t);
     const Classe *c = classe_de(p, t);
@@ -1695,6 +1698,10 @@ static int indices_egaux(Indices *t1, Indices *t2) {
 /* 3.35 : le type d'un champ intégré d'une valeur, tel que l'exécution le rend (vm.c, I_LIRE_CHAMP) ; NULL si la valeur n'a
  * pas ce champ, ou si l'analyse ne le dit pas. */
 static const char *type_integre(const char *t, const char *champ) {
+    if (type_video(t)) {   /* 3.68, § 15.11 : les parties d'une vidéo, pas la longueur de son chemin */
+        const char p = partie_video(champ);
+        return p == 'n' || strcmp(champ, "longueur") == 0 ? "nombre entier" : p == 't' ? "texte" : NULL;   /* la longueur : celle du chemin */
+    }
     if (type_textuel(t)) return strcmp(champ, "longueur") == 0 ? "nombre entier" : NULL;
     if (strcmp(t, "nombre") == 0 || strcmp(t, "nombre entier") == 0)
         return strcmp(champ, "valeur absolue") == 0 || strcmp(champ, "partie entière") == 0 ? "nombre" : NULL;
@@ -1710,6 +1717,7 @@ static const char *type_integre(const char *t, const char *champ) {
 
 /* 3.36 : les champs intégrés qu'une valeur de ce type a vraiment (vm.c, I_LIRE_CHAMP), pour le dire. */
 static const char *champs_integres_de(const char *t) {
+    if (type_video(t)) return "« durée », « largeur », « hauteur », « cadence », « taille », « format » ou « nom de fichier »";
     if (type_textuel(t)) return "seulement « longueur »";
     if (strcmp(t, "nombre") == 0 || strcmp(t, "nombre entier") == 0) return "seulement « valeur absolue » et « partie entière »";
     if (strcmp(t, "date") == 0) return "« année », « mois », « jour » ou « jour de la semaine »";
@@ -1820,7 +1828,13 @@ static void verifier_acces_champ(Analyse *a, const Noeud *n) {
             if (!type_integre(ts, n->texte)) {   /* 3.36 : … mais pas la longueur d'un nombre */
                 char *qui = nommer_type(a->portee, ts);
                 const char *liste = champs_integres_de(ts);
-                avertir(a, n->ligne, n->colonne, liste
+                /* 3.68 : la partie d'une vidéo lue sur un autre texte n'échoue pas, elle est absente (§ 15.11) */
+                if (type_textuel(ts) && partie_video(n->texte))
+                    avertir(a, n->ligne, n->colonne, grym_formater(
+                        "« %s » est la partie d'une vidéo, et se lit ici sur %s : son texte sera pris pour le chemin d'une "
+                        "vidéo, et la lecture rendra absent s'il n'en désigne pas une. Un champ (vidéo) était-il voulu ?",
+                        n->texte, qui));
+                else avertir(a, n->ligne, n->colonne, liste
                     ? grym_formater("« %s » se lit ici sur %s, qui n'a pas ce champ (%s) : à l'exécution, cette lecture "
                                     "échouera.", n->texte, qui, liste)
                     : grym_formater("« %s » se lit ici sur %s, qui n'a aucun champ : à l'exécution, cette lecture échouera.",

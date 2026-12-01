@@ -4,6 +4,7 @@
 #include "chemins.h"
 #include "vm.h"
 #include "morse.h"
+#include "video.h"
 #include "serie.h"
 #include "json.h"
 #include "qr.h"
@@ -2978,6 +2979,18 @@ static char *verifier_type_champ(const Machine *m, const char *champ, const char
         ok = v->type == V_TEXTE;
         const char *attendu = ok ? forme_refusee(type, v->texte) : NULL;
         if (attendu) return grym_formater("« %s » n'est pas %s.", v->texte, attendu);
+        if (ok && type_video(type)) {
+            /* 3.68, § 15.11 : le chemin d'une vidéo. Un fichier qui est là sans en être une est refusé ; un fichier
+             * absent se garde (un média à relier : ses parties seront absentes). */
+            if (!v->texte || !*v->texte) return grym_formater("Le champ « %s » attend le chemin d'une vidéo, pas un texte vide.", champ);
+            MesuresVideo mv;
+            int introuvable = 0;
+            char *chemin = chemin_effectif(m, v->texte);
+            const int est_video = video_mesurer_fichier(chemin, &mv, &introuvable);
+            free(chemin);
+            if (!est_video && !introuvable)
+                return grym_formater("« %s » n'est pas une vidéo (MP4, MOV, MKV ou WebM).", v->texte);
+        }
     }
     else if (strcmp(type, "nombre") == 0) ok = v->type == V_NOMBRE;
     else if (strcmp(type, "nombre entier") == 0) ok = v->type == V_NOMBRE && dec_est_entier(&v->nombre);
@@ -3015,7 +3028,7 @@ static char *verifier_type_champ(const Machine *m, const char *champ, const char
     const ClasseVM *e = classe_vm(m, type);
     char *attendu = strcmp(type, "vrai ou faux") == 0 ? grym_dupliquer("vrai ou faux")
                   : strcmp(type, "date") == 0 || strcmp(type, "image") == 0 || strcmp(type, "année") == 0
-                    || strcmp(type, "heure") == 0 ? grym_formater("une %s", type)
+                    || strcmp(type, "heure") == 0 || type_video(type) ? grym_formater("une %s", type)
                   : e ? grym_formater("%s %s", e->feminin ? "une" : "un", type)
                   : grym_formater("un %s", type);
     char *vu = decrire_valeur_pour_type(v);
@@ -11000,6 +11013,39 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
                 }
                 valeur_liberer(vo);
                 *vo = valeur_nombre(r);
+                break;
+            }
+            if (vo->type == V_TEXTE && code == I_LIRE_CHAMP && partie_video(champ)) {
+                /* 3.68, § 15.11 : les parties d'une vidéo, dont le texte est le chemin. Lues dans l'en-tête du fichier, à
+                 * chaque demande ; absentes si le fichier n'est pas là, ou n'est pas une vidéo. Le nom de fichier se
+                 * tire du chemin : il se lit toujours. */
+                const char *ecrit = vo->texte ? vo->texte : "";
+                Valeur r;
+                if (strcmp(champ, "nom de fichier") == 0) {
+                    const char *nom = ecrit;
+                    for (const char *q = ecrit; *q; q++) if (*q == '/' || *q == '\\') nom = q + 1;
+                    r = vi_texte(nom);
+                } else {
+                    MesuresVideo mv;
+                    char *chemin = chemin_effectif(m, ecrit);
+                    const int est_video = *ecrit && video_mesurer_fichier(chemin, &mv, NULL);
+                    free(chemin);
+                    char t[48];
+                    t[0] = 0;
+                    if (!est_video) {}
+                    else if (strcmp(champ, "format") == 0) snprintf(t, sizeof t, "%s", mv.format);
+                    else if (strcmp(champ, "taille") == 0) snprintf(t, sizeof t, "%lld", mv.taille);
+                    else if (strcmp(champ, "durée") == 0) { if (mv.images > 0) snprintf(t, sizeof t, "%lld", mv.images); }
+                    else if (strcmp(champ, "largeur") == 0) { if (mv.largeur > 0) snprintf(t, sizeof t, "%d", mv.largeur); }
+                    else if (strcmp(champ, "hauteur") == 0) { if (mv.hauteur > 0) snprintf(t, sizeof t, "%d", mv.hauteur); }
+                    else if (mv.cadence_num > 0 && mv.cadence_den == 1) snprintf(t, sizeof t, "%ld", mv.cadence_num);
+                    else if (mv.cadence_num > 0) snprintf(t, sizeof t, "%ld/%ld", mv.cadence_num, mv.cadence_den);
+                    if (!t[0]) r = vi_absent(NULL);
+                    else if (partie_video(champ) == 'n') r = valeur_nombre(dec_depuis_canonique(t));
+                    else r = vi_texte(t);
+                }
+                valeur_liberer(vo);
+                *vo = r;
                 break;
             }
             if (vo->type == V_TEXTE && code == I_LIRE_CHAMP && strcmp(champ, "longueur") == 0) {

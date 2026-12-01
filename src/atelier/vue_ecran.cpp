@@ -668,7 +668,8 @@ VueEcran dessiner_ecran(const QString &titre, const QVector<ElementVue> &element
             else if (!e.place && !e.plusieurs_lignes && e.largeur == 0) {
                 // sans largeur écrite, une zone ne prend plus toute la colonne : une largeur selon son type (24 octobre 2026)
                 int car = 0;
-                if (e.type == "texte" || e.type == "courriel" || e.type == "adresse web" || e.type == "mot de passe") car = 40;
+                if (e.type == "texte" || e.type == "courriel" || e.type == "adresse web" || e.type == "mot de passe"
+                    || e.type == QString::fromUtf8("vidéo")) car = 40;   // vidéo (3.68) : un chemin
                 else if (e.type == "téléphone") car = 18;
                 else if (e.type == "nombre" || e.type == "nombre entier" || e.type == "montant") car = 14;
                 else if (e.type == "date") car = 16;

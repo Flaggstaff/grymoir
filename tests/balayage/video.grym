@@ -1,0 +1,19 @@
+Un média, conservé, a :
+    un nom (texte), unique,
+    un fichier (vidéo),
+    une durée (nombre entier), facultative.
+
+L'écran des médias montre :
+    la liste des médias conservés, par nom,
+    un fichier (vidéo),
+    un bouton « Ajouter ».
+
+Quand on clique sur « Ajouter » dans l'écran des médias :
+    Le m vaut un nouveau média :
+        Le nom vaut le nom de fichier du fichier de l'écran.
+        Le fichier vaut le fichier de l'écran.
+    Si la taille du fichier du m est absente :
+        Refuser « Ce fichier n'est pas là. ».
+    La durée du m devient la durée du fichier du m.
+    Conserver le m.
+    Afficher la largeur du fichier du m suivi de « × » suivi de la hauteur du fichier du m suivi de « , » suivi de la cadence du fichier du m suivi de « , » suivi du format du fichier du m.

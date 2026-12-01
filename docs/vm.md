@@ -1,6 +1,6 @@
 # Machine virtuelle et bytecode de GrymoiR
 
-Version 2.21 de la spécification, révisée le 1er décembre 2026.
+Version 2.22 de la spécification, révisée le 1er décembre 2026.
 Référence : Charte de GrymoiR v1.28, art. 2, 3, 7, 8, 10, 12 et 13 ; grammaire 1.36, § 3.3, § 4, § 5, § 9, § 10, § 13 à 19.
 Toute modification passe par une révision numérotée.
 
@@ -530,3 +530,4 @@ Tout ce qui touche l'utilisateur passe par une interface (`src/interface.h`), qu
 | 2.19 | 2026-11-28 | La publication (grammaire 3.56) : la base en lecture seule (§ 8), `compilateur_mode_publication`, `machine_mode_publication` et ses refus, `machine_identifiants` (§ 13). Aucune instruction nouvelle, `src/interface.h` inchangé |
 | 2.20 | 2026-12-01 | Instructions `COURRIEL_REÇU` (154) et `MESSAGERIE` (155) ; `ECHEANCE` 5 prend la marque d'un courriel reçu ; le mode messagerie du compilateur ; `src/interface.h` : `relever` et `relever_message` (grammaire 3.65). Un bytecode qui les emploie est refusé par un grym plus ancien (instruction inconnue) ; le format du `.grymb` ne change pas. `COURRIEL` lit les champs d'une messagerie tout juste retrouvée dans la base (correctif) |
 | 2.21 | 2026-12-01 | Annuler un geste (grammaire 3.67, § 22.30). Aucune instruction nouvelle ni format nouveau : la description d'un écran (`ÉCRAN_OUVRIR`) porte « ␝a » après son titre quand il permet d'annuler ; une machine plus ancienne l'ignore. `ÉCRAN_ATTENDRE` clôt le geste de l'écran après la validation, puis ouvre le suivant à l'événement reçu (une minuterie n'en est pas un). `src/interface.h` : `EVENEMENT_ANNULER`, `EVENEMENT_REFAIRE`, et `ecran_annulation(annuler, refaire)` avant chaque attente (-1 : l'écran ne le permet pas). `src/base.h` : `base_geste_commencer`, `_clore`, `_abandonner`, `_appliquer`, sur l'extension « session » de SQLite ; un geste se rejoue table par table, de la plus dépendante à la moins dépendante, et rien n'est fait si la base a changé d'une ligne de plus que le relevé. Un objet déjà lu se relit après un geste défait, sans conflit (§ 8) |
+| 2.22 | 2026-12-01 | Le type `(vidéo)` (grammaire 3.68, § 15.11). Aucune valeur nouvelle, aucune instruction nouvelle : une vidéo est un texte, son chemin (`type_textuel`, `src/types.h`). `LIRE_CHAMP` sur un texte rend les parties d'une vidéo (`durée`, `largeur`, `hauteur`, `cadence`, `taille`, `format`, `nom de fichier`), lues dans l'en-tête du fichier par `src/video.c`, ou absent ; l'écriture d'un champ ou d'une zone `(vidéo)` refuse un fichier présent qui n'est pas une vidéo |

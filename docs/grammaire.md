@@ -1,6 +1,6 @@
 # Grammaire littéraire de GrymoiR
 
-Version 3.67 de la spécification, révisée le 1er décembre 2026. Tout ce qui suit est implémenté ; l'application ouverte joue ses échéances (§ 23.9) ; le site se publie (`grym publier`, § 24.5), avec ses images et ses fichiers (§ 24.9), et se republie dans le dossier qu'il occupe déjà (§ 24.10). `grym servir --public` prépare le service derrière un frontal, sans ouvrir de port (§ 24.11) ; ses écrans se lisent sur un téléphone, et se posent sur son écran d'accueil (§ 22.29) ; rien n'est exposé à internet, et rien ne le sera : le site public est le site publié (§ 24.12). Recevoir du monde (§ 25) commence : un calendrier se lit (§ 25.1) et s'écrit (§ 25.2), un courriel se relève (§ 25.3).
+Version 3.68 de la spécification, révisée le 1er décembre 2026. Tout ce qui suit est implémenté ; l'application ouverte joue ses échéances (§ 23.9) ; le site se publie (`grym publier`, § 24.5), avec ses images et ses fichiers (§ 24.9), et se republie dans le dossier qu'il occupe déjà (§ 24.10). `grym servir --public` prépare le service derrière un frontal, sans ouvrir de port (§ 24.11) ; ses écrans se lisent sur un téléphone, et se posent sur son écran d'accueil (§ 22.29) ; rien n'est exposé à internet, et rien ne le sera : le site public est le site publié (§ 24.12). Recevoir du monde (§ 25) commence : un calendrier se lit (§ 25.1) et s'écrit (§ 25.2), un courriel se relève (§ 25.3).
 Référence : Charte de GrymoiR v1.36, art. 4, 5, 7, 8, 9 et 12.
 Toute modification passe par une révision numérotée.
 
@@ -1632,6 +1632,46 @@ En cas d'échec de commande :
 - **Où.** Dans la console (`grym lancer`), sous Mac et Linux ; dans l'atelier et l'application fabriquée, sous Mac, Windows et Linux. La console sous Windows refuse pour l'instant ; le navigateur refuse (« Une commande se lance dans la console, l'atelier ou une application fabriquée, pas dans le navigateur. »).
 - Un calcul ne lance pas de commande (« Un calcul ne lance pas de commande : lance-la dans une action. ») : elle a des effets hors du programme, comme un envoi. Pour la même raison, une transaction annulée n'annule pas ce qu'une commande a fait.
 - En forme compacte : `_commande(« rigctl » ; arguments)`.
+
+### 15.11 Une vidéo *(3.68)*
+
+```
+Un média, conservé, a :
+    un nom (texte),
+    un fichier (vidéo).
+
+Le fichier du média devient « rushes/partie-1.mkv ».
+Afficher la durée du fichier du média.
+```
+
+- `(vidéo)` est un type, pour un champ d'entité ou une zone d'écran. Contrairement à `(son)` et `(image)` (§ 15.1), **le fichier reste sur le disque** : la base garde son chemin, un texte. Un rush de plusieurs dizaines de gigaoctets se déclare ainsi sans rien copier ; la limite de 1 000 000 000 octets (§ 15.1) ne le concerne pas. En contrepartie, la sauvegarde de la base (§ 15.6 bis) ne contient pas les vidéos, et un fichier déplacé est à relier.
+- Le chemin s'écrit comme celui de `le fichier « … »` (§ 15.2) : relatif, il part du dossier du programme ; `~/Vidéos/x.mp4` et un chemin absolu restent tels quels.
+- Conteneurs reconnus : MP4, MOV, MKV et WebM, à leur contenu, pas à leur extension. Il faut au moins une piste d'images : un son seul dans un MP4 ou un WebM n'est pas une vidéo.
+- **À l'écriture du champ ou de la zone** : un fichier qui est là sans être une vidéo est refusé, « « contrat.pdf » n'est pas une vidéo (MP4, MOV, MKV ou WebM). ». Un fichier **absent se garde** : c'est un média à relier (un montage ouvert sur un autre ordinateur, un disque débranché). Un texte vide est refusé.
+- **Ses parties** se lisent dans l'en-tête du fichier, à chaque demande, sans décoder une image :
+
+| Tournure | Valeur |
+|---|---|
+| `la durée du fichier` | nombre entier : la durée **en images**, à la cadence du fichier |
+| `la largeur du fichier`, `la hauteur du fichier` | nombres entiers : les pixels de l'image codée |
+| `la cadence du fichier` | texte : les images par seconde, en fraction réduite, `« 25 »`, `« 30000/1001 »` |
+| `la taille du fichier` | nombre d'octets |
+| `le format du fichier` | texte : `« MP4 »`, `« MOV »`, `« MKV »` ou `« WebM »` |
+| `le nom de fichier du fichier` | texte : le nom sans son dossier, tiré du chemin |
+
+- **Le fichier n'est pas là, ou n'est plus une vidéo : ses parties sont absentes** (§ 16.9), sauf le nom de fichier, qui se lit toujours. `Si la taille du fichier du média est absente, …` reconnaît un média à relier ; `Le fichier du média devient « autre/chemin.mkv ».` le relie.
+- Une partie que l'en-tête ne dit pas est absente elle aussi : la durée d'un MKV dont l'enregistrement a été coupé net, par exemple.
+- **Une cadence variable** (une capture d'écran qui saute des images) : la cadence est la plus fréquente du fichier, et la durée est le temps du film compté à cette cadence, pas le nombre d'images qu'il contient. À 2 % près, la cadence est tenue pour constante et la durée est le nombre d'images.
+- **Un enregistrement en fragments** (MP4 et MOV fragmentés) : la durée se compte de fragment en fragment ; coupé net par une panne, il donne la durée de ses fragments entiers.
+- **MKV et WebM** : la durée est celle que l'en-tête annonce, multipliée par la cadence ; la cadence annoncée est ramenée à la cadence courante la plus proche (`« 60000/1001 »` pour 59,94). Quand l'en-tête ne la donne pas, elle est estimée sur les premières images, à 3 % près.
+- La rotation d'une vidéo de téléphone n'est pas lue : la largeur et la hauteur sont celles de l'image codée.
+- Ces noms (`durée`, `largeur`, `hauteur`, `cadence`) ne réservent rien, comme `taille` et `format` (§ 15.3) : un champ déclaré du même nom l'emporte. `la longueur du fichier` reste celle du texte, le chemin. Une de ces parties demandée à un autre texte fait prévenir l'analyse (« « hauteur » est la partie d'une vidéo, et se lit ici sur un texte… ») ; à l'exécution, ce texte est pris pour un chemin, et la partie est absente s'il ne désigne pas une vidéo.
+- Pour le reste, une vidéo se comporte comme un texte, son chemin : elle s'affiche, se compare, se cherche et s'exporte comme lui. Dans le navigateur, l'atelier et les applications, une zone `(vidéo)` est une zone de texte où l'on écrit le chemin ; le bouton qui parcourt le disque et l'image de la vidéo viennent avec l'aperçu (`conceptions/9-hyperclap.md`).
+- **Dans une application servie** (`grym servir`), le chemin est celui d'un fichier de l'ordinateur qui sert : une zone `(vidéo)` laisse donc qui la remplit apprendre si un fichier y existe et s'il est une vidéo. À réserver aux écrans de personnes de confiance ; rien ne l'interdit encore sur une page publique.
+- Le nombre de pistes son est mesuré mais pas encore lisible : il attend l'étape des streams du même plan.
+- Lire le disque n'est pas un calcul pur : comme `le fichier « … »`, les parties d'une vidéo changent si le fichier change.
+- Forme compacte : `_un fichier (vidéo)`, comme tout type.
+- Éprouvé sur neuf fichiers fabriqués par ffmpeg 6.1.1 (`tests/videos/`), les mesures comparées à celles de ffprobe ; aucun enregistrement réel d'OBS ni d'un téléphone n'a encore été lu.
 
 ## 16. Entités *(v0.3)*
 
@@ -3887,3 +3927,4 @@ Quand un courriel arrive dans la messagerie du cabinet conservé :
 | 3.65 | 2026-12-01 | § 25.3 : recevoir du monde, troisième étape, relever un courriel. `Quand un courriel arrive dans la messagerie du cabinet conservé :` (forme compacte `_quand_courriel (…)`), une échéance de la sorte 9 ; la messagerie, l'objet du § 22.27, relue à chaque relève, avec un champ facultatif `serveur de réception` ; `le courriel reçu` par ses parties : `l'expéditeur annoncé`, `l'objet`, `le texte`, `la date`, `l'heure`, `l'identifiant`, `les pièces jointes` (`(_courriel_reçu).objet`), et `le nombre de pièces jointes du courriel reçu`. Le veilleur de l'application relève toutes les 5 minutes, en IMAP sur TLS, la boîte de réception ouverte en lecture seule : rien n'y est marqué, déplacé ni effacé. La naissance note connus les courriels présents ; un courriel traité une fois ; un échec noté, pas repris ; une boîte refaite (UIDVALIDITY) naît de nouveau. `grym veiller` laisse la relève à l'application, `grym echeances` la liste. Table `grym_courriel` ; instructions `COURRIEL_REÇU` et `MESSAGERIE` ; `BASE_FORMAT` inchangé ; aucun programme accepté ne change de sens. Correctif du § 22.27 : l'envoi depuis une messagerie tout juste retrouvée dans la base la disait vide |
 | 3.66 | 2026-12-01 | § 22.29 : le téléphone, voie A du plan, sans phrase nouvelle. Sous 600 pixels, une liste devient des fiches (« Colonne : valeur ») ; au doigt, des cibles de 44 pixels ; derrière l'aiguilleur, un manifeste (`/manifeste`, départ à l'adresse à jeton, logo pour icône) pour l'écran d'accueil d'un téléphone. Correctif : l'agenda (2.74) et `large de N caractères` (2.34) écrivaient des styles que la politique des pages faisait ignorer ; vu dans Chrome, l'agenda tombait en une colonne. Des classes de la feuille de style les remplacent ; aucune page n'écrit plus de style. Aucun programme ne change de sens ; aucune instruction, aucune base |
 | 3.67 | 2026-12-01 | § 22.30 : annuler un geste, premier pas du chantier 9 (`conceptions/9-hyperclap.md`). `L'écran du montage permet d'annuler.` (`_annulable du_montage`), déclaration du premier niveau : chaque événement validé de l'écran devient un geste qu'on défait et qu'on refait, toutes ses écritures dans la base et rien d'autre ; un geste qui a écrit un fichier, envoyé, lancé une commande ou restauré ne s'annule pas et arrête la remontée ; la pile (100 gestes) vit le temps de l'écran ; un autre poste qui a changé ce que le geste avait écrit empêche de le défaire. Ctrl+Z et « Refaire » dans l'atelier et les applications, deux boutons dans le navigateur. § 9.7 : `On annule dans l'écran X.`, `On refait dans l'écran X.` (`_on_annule`, `_on_refait`). SQLite compilé avec son extension « session ». Correctif, trouvé par les essais par mutation : une action de plusieurs écrans (`, dans l'écran a ou l'écran b`) refusée après ses écrans laissait une fuite de mémoire dans l'analyse ; aucun effet sur un programme juste. Sans la phrase, rien ne change |
+| 3.68 | 2026-12-01 | § 15.11 : le type `(vidéo)`, deuxième pas du chantier 9. Un champ ou une zone garde le chemin d'une vidéo, le fichier restant sur le disque (aucune limite de taille ; la sauvegarde ne le contient pas). MP4, MOV, MKV et WebM, reconnus à leur contenu ; un fichier présent qui n'en est pas une est refusé, un fichier absent se garde. Ses parties, lues dans l'en-tête : `durée` (en images), `largeur`, `hauteur`, `cadence` (« 30000/1001 »), `taille`, `format`, `nom de fichier` ; absentes si le fichier n'est pas là. Pour le reste, un texte. Aucune instruction nouvelle, aucun format nouveau ; aucun programme accepté ne change de sens |

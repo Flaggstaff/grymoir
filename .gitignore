@@ -15,6 +15,7 @@ test_guide
 test_serie
 test_echeances
 test_mime
+test_video
 *.exe
 *.o
 *.obj

@@ -1927,7 +1927,7 @@ void OngletEcrans::ajouter(int sorte) {
         n.texte = QInputDialog::getText(this, "Nouvelle zone", "Nom (« pays », « date de début ») :", QLineEdit::Normal, "", &ok);
         if (ok) {
             QStringList types = {"texte", "nombre", "nombre entier", "vrai ou faux", "date", "année", "heure", "fichier", "image",
-                                 "son", "courriel", "téléphone", "adresse web", "mot de passe", "secret"};
+                                 "son", "courriel", "téléphone", "adresse web", "mot de passe", "secret", "vidéo"};
             for (const auto &en : lire_schema(dossier)) types << en.nom;
             n.type = QInputDialog::getItem(this, "Nouvelle zone", "Type :", types, 0, false, &ok);
         }
