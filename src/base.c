@@ -9,6 +9,20 @@
 #include "echeances.h"
 #include "texte.h"
 
+/* Les gestes qu'on défait (3.67, § 22.30) s'appuient sur l'extension « session » de SQLite, compilée avec SQLite par
+ * SQLITE_ENABLE_SESSION et SQLITE_ENABLE_PREUPDATE_HOOK (Makefile, CMakeLists.txt). La page pour apprendre (WebAssembly)
+ * s'en passe : rien ne s'y annule. */
+#if defined(__wasi__) && !defined(GRYM_SANS_GESTES)
+#define GRYM_SANS_GESTES 1
+#endif
+#ifndef GRYM_SANS_GESTES
+#ifndef SQLITE_ENABLE_SESSION
+#define SQLITE_ENABLE_SESSION 1
+#endif
+#ifndef SQLITE_ENABLE_PREUPDATE_HOOK
+#define SQLITE_ENABLE_PREUPDATE_HOOK 1
+#endif
+#endif
 #include "sqlite3.h"
 #include "types.h"
 
@@ -1483,6 +1497,176 @@ static int point_sql(Base *b, char *sql, char **erreur) {
     return 0;
 }
 
+/* ---------- Les gestes qu'on défait (3.67, § 22.30) ---------- */
+
+#ifdef GRYM_SANS_GESTES
+void *base_geste_commencer(Base *b) { (void)b; return NULL; }
+int base_geste_clore(Base *b, void *geste, unsigned char **octets, int *taille) {
+    (void)b; (void)geste; *octets = NULL; *taille = 0; return 1;
+}
+void base_geste_abandonner(void *geste) { (void)geste; }
+void base_geste_liberer(unsigned char *octets) { (void)octets; }
+int base_geste_appliquer(Base *b, const unsigned char *octets, int taille, int a_l_envers, char **erreur) {
+    (void)b; (void)octets; (void)taille; (void)a_l_envers;
+    *erreur = grym_dupliquer("Ici, rien ne s'annule.");
+    return 0;
+}
+#else
+/* Ce qu'un geste ne suit pas : le schéma et les tables de service (elles ne se défont pas : une table créée reste, une
+ * échéance jouée l'a été, un courriel relevé aussi). Tout le reste, entités, liaisons, objets, fichiers de la base et
+ * journal des modifications, se défait avec le geste. */
+static int geste_suit_la_table(void *contexte, const char *table) {
+    (void)contexte;
+    static const char *const HORS[] = { "grym_schema", "grym_echeance", "grym_echec", "grym_arrivee", "grym_courriel", NULL };
+    if (!table || strncmp(table, "sqlite_", 7) == 0) return 0;
+    for (size_t k = 0; HORS[k]; k++)
+        if (strcmp(table, HORS[k]) == 0) return 0;
+    return 1;
+}
+
+void *base_geste_commencer(Base *b) {
+    sqlite3_session *s = NULL;
+    if (!b || b->lecture_seule || sqlite3session_create(b->db, "main", &s) != SQLITE_OK) return NULL;
+    sqlite3session_table_filter(s, geste_suit_la_table, NULL);
+    if (sqlite3session_attach(s, NULL) != SQLITE_OK) { sqlite3session_delete(s); return NULL; }
+    return s;
+}
+
+int base_geste_clore(Base *b, void *geste, unsigned char **octets, int *taille) {
+    (void)b;
+    *octets = NULL;
+    *taille = 0;
+    if (!geste) return 1;
+    void *o = NULL;
+    int n = 0;
+    const int rc = sqlite3session_changeset(geste, &n, &o);
+    sqlite3session_delete(geste);
+    if (rc != SQLITE_OK) { sqlite3_free(o); return 0; }
+    if (!n) { sqlite3_free(o); return 1; }   /* rien n'est resté écrit : un geste refusé, ou qui n'a fait que lire */
+    *octets = o;
+    *taille = n;
+    return 1;
+}
+
+void base_geste_abandonner(void *geste) { if (geste) sqlite3session_delete(geste); }
+void base_geste_liberer(unsigned char *octets) { sqlite3_free(octets); }
+
+/* Défaire ou refaire, c'est rejouer un relevé. Trois précautions le rendent sûr.
+ *  - Tout écart entre ce que le geste avait laissé et ce que la base contient arrête tout (geste_conflit).
+ *  - Effacer un objet efface avec lui la ligne de son entité et ses liaisons (ON DELETE CASCADE) : si l'objet partait le
+ *    premier, la cascade emporterait une ligne qu'un autre poste a changée, sans que rien ne le voie. Les tables se
+ *    rejouent donc une à une, de la plus dépendante à la moins dépendante (les liaisons, les entités filles, les entités,
+ *    puis grym_objet) : chaque ligne s'efface elle-même, comparée à ce que le geste avait laissé.
+ *  - À la fin, la base doit avoir changé d'autant de lignes que le relevé en porte, pas une de plus (une cascade qui
+ *    aurait emporté ce qu'un autre a ajouté depuis), et aucun lien ne doit rester en l'air. Sinon, rien n'est fait. */
+typedef struct { const char *table; } PasseDeGeste;
+
+static int geste_cette_table(void *contexte, const char *table) {
+    return strcmp(((PasseDeGeste *)contexte)->table, table) == 0;
+}
+
+static int geste_conflit(void *contexte, int sorte, sqlite3_changeset_iter *it) {
+    (void)contexte; (void)it;
+    /* un lien en l'air au milieu des passes se juge à la fin : l'objet et la ligne de son entité reviennent l'un après l'autre */
+    return sorte == SQLITE_CHANGESET_FOREIGN_KEY ? SQLITE_CHANGESET_OMIT : SQLITE_CHANGESET_ABORT;
+}
+
+/* À combien de cascades la table est-elle de grym_objet ? 0 : elle ne dépend de personne par une cascade. */
+static int geste_profondeur(sqlite3 *db, const char *table, int garde) {
+    if (garde > 16) return garde;
+    char *sql = sqlite3_mprintf("PRAGMA foreign_key_list(%Q)", table);
+    sqlite3_stmt *st = NULL;
+    int p = 0;
+    char *parents[16];
+    size_t np = 0;
+    if (sql && sqlite3_prepare_v2(db, sql, -1, &st, NULL) == SQLITE_OK)
+        while (sqlite3_step(st) == SQLITE_ROW) {
+            const char *parent = (const char *)sqlite3_column_text(st, 2), *action = (const char *)sqlite3_column_text(st, 6);
+            if (parent && action && sqlite3_stricmp(action, "CASCADE") == 0 && strcmp(parent, table) != 0 && np < 16)
+                parents[np++] = grym_dupliquer(parent);
+        }
+    sqlite3_finalize(st);
+    sqlite3_free(sql);
+    for (size_t k = 0; k < np; k++) {
+        const int q = 1 + geste_profondeur(db, parents[k], garde + 1);
+        if (q > p) p = q;
+        free(parents[k]);
+    }
+    return p;
+}
+
+int base_geste_appliquer(Base *b, const unsigned char *octets, int taille, int a_l_envers, char **erreur) {
+    void *envers = NULL;
+    int n = taille;
+    void *quoi = (void *)octets;
+    const char *refus = a_l_envers ? "Ce geste ne s'annule plus : ce qu'il avait écrit a changé depuis."
+                                   : "Ce geste ne se refait plus : la base a changé depuis.";
+    if (a_l_envers) {
+        if (sqlite3changeset_invert(taille, octets, &n, &envers) != SQLITE_OK) {
+            sqlite3_free(envers);
+            *erreur = grym_formater("Base « %s » : le geste ne se lit plus.", b->chemin);
+            return 0;
+        }
+        quoi = envers;
+    }
+    /* les tables du relevé, et le nombre de ses lignes */
+    char **tables = NULL;
+    int *profondeurs = NULL;
+    size_t nt = 0;
+    long lignes = 0;
+    sqlite3_changeset_iter *it = NULL;
+    int ok = sqlite3changeset_start(&it, n, quoi) == SQLITE_OK;
+    while (ok && sqlite3changeset_next(it) == SQLITE_ROW) {
+        const char *table = NULL;
+        int colonnes = 0, operation = 0, indirect = 0;
+        if (sqlite3changeset_op(it, &table, &colonnes, &operation, &indirect) != SQLITE_OK || !table) { ok = 0; break; }
+        lignes++;
+        size_t k = 0;
+        while (k < nt && strcmp(tables[k], table) != 0) k++;
+        if (k < nt) continue;
+        char **t2 = grym_allouer((nt + 1) * sizeof *t2);
+        int *p2 = grym_allouer((nt + 1) * sizeof *p2);
+        if (nt) { memcpy(t2, tables, nt * sizeof *t2); memcpy(p2, profondeurs, nt * sizeof *p2); }
+        free(tables);
+        free(profondeurs);
+        tables = t2;
+        profondeurs = p2;
+        tables[nt] = grym_dupliquer(table);
+        profondeurs[nt] = 0;
+        nt++;
+    }
+    if (it && sqlite3changeset_finalize(it) != SQLITE_OK) ok = 0;
+    for (size_t k = 0; ok && k < nt; k++) profondeurs[k] = geste_profondeur(b->db, tables[k], 0);
+    b->journal_pret = 0;   /* la table du journal a pu naître dans le geste qu'on défait */
+    regles_valider(b, 0);  /* ce qu'une règle avait lu ne vaut plus */
+    ok = ok && sqlite3_exec(b->db, "SAVEPOINT grym_geste;", NULL, NULL, NULL) == SQLITE_OK;
+    if (ok) {
+        const int avant = sqlite3_total_changes(b->db);
+        int fait = 1;
+        for (int p = 17; fait && p >= 0; p--)   /* de la plus dépendante à la moins dépendante */
+            for (size_t k = 0; fait && k < nt; k++) {
+                if (profondeurs[k] != p) continue;
+                PasseDeGeste passe = { tables[k] };
+                fait = sqlite3changeset_apply(b->db, n, quoi, geste_cette_table, geste_conflit, &passe) == SQLITE_OK;
+            }
+        int en_l_air = 0, pic = 0;
+        if (fait) sqlite3_db_status(b->db, SQLITE_DBSTATUS_DEFERRED_FKS, &en_l_air, &pic, 0);
+        if (fait && !en_l_air && (long)(sqlite3_total_changes(b->db) - avant) == lignes)
+            sqlite3_exec(b->db, "RELEASE grym_geste;", NULL, NULL, NULL);
+        else {
+            sqlite3_exec(b->db, "ROLLBACK TO grym_geste; RELEASE grym_geste;", NULL, NULL, NULL);
+            ok = 0;
+        }
+    }
+    sqlite3_free(envers);
+    for (size_t k = 0; k < nt; k++) free(tables[k]);
+    free(tables);
+    free(profondeurs);
+    if (!ok) *erreur = grym_dupliquer(refus);
+    return ok;
+}
+#endif
+
 int base_point(Base *b, size_t n, char **erreur) {
     return point_sql(b, grym_formater("SAVEPOINT grym_essai_%lu;", (unsigned long)n), erreur);
 }
@@ -2501,6 +2685,15 @@ long base_nombre_conserves(Base *b, const char *entite) {
     sqlite3_finalize(st);
     free(requete);
     return n;
+}
+
+int base_objet_existe(Base *b, long id) {
+    sqlite3_stmt *st = NULL;
+    preparer(b, "SELECT 1 FROM grym_objet WHERE id = ?", &st);
+    sqlite3_bind_int64(st, 1, (sqlite3_int64)id);
+    int r = sqlite3_step(st) == SQLITE_ROW;
+    rendre(b, st);
+    return r;
 }
 
 int base_est_supprime(Base *b, long id) {

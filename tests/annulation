@@ -1,0 +1,368 @@
+#!/bin/sh
+# L'annulation (grammaire 3.67, 1er décembre 2026) : « L'écran du montage permet d'annuler. » Chaque événement validé de
+# l'écran devient un geste qu'on défait et qu'on refait : toutes ses écritures dans la base, rien d'autre. Un geste qui a
+# écrit un fichier ne s'annule pas, et l'on ne remonte pas au-delà. La pile vit le temps de l'écran. Sans la phrase, rien
+# ne change. Les parcours se jouent en scénarios ; puis la forme canonique et l'aller-retour par la forme compacte.
+racine=$(cd "$(dirname "$0")/.." && pwd)
+grym="$racine/grym"
+d=$(cd "$(mktemp -d)" && pwd -P)
+trap 'rm -rf "$d"' EXIT
+cd "$d" || exit 1
+total=0; echecs=0
+verifier() { total=$((total + 1)); if [ "$1" != "$2" ]; then echecs=$((echecs + 1)); echo "ÉCHEC : $3 (attendu « $2 », obtenu « $1 »)"; fi; }
+contient() { total=$((total + 1)); case "$1" in *"$2"*) ;; *) echecs=$((echecs + 1)); echo "ÉCHEC : $3 (« $2 » attendu dans « $1 »)";; esac; }
+cat > m.grym <<'FIN'
+Un plan, conservé, a :
+    un nom (texte), unique,
+    un début (nombre entier).
+L'écran du détail montre :
+    un bouton « Pousser ».
+Quand on clique sur « Pousser » dans l'écran du détail :
+    Pour chaque plan conservé :
+        Le début du plan devient le début du plan + 100.
+    Fermer l'écran.
+L'écran du montage montre :
+    la liste des plans conservés, par nom,
+    un nom (texte), facultatif,
+    un bouton « Ajouter »,
+    un bouton « Décaler »,
+    un bouton « Rater »,
+    un bouton « Exporter »,
+    un bouton « Détail »,
+    un bouton « Vider ».
+L'écran du montage permet d'annuler.
+Quand on clique sur « Ajouter » dans l'écran du montage :
+    Le p vaut un nouveau plan :
+        Le nom vaut le nom de l'écran.
+        Le début vaut 0.
+    Conserver le p.
+Quand on clique sur « Décaler » dans l'écran du montage :
+    Pour chaque plan conservé :
+        Le début du plan devient le début du plan + 10.
+Quand on clique sur « Rater » dans l'écran du montage :
+    Pour chaque plan conservé :
+        Le début du plan devient le début du plan + 1000.
+    Refuser « Trop loin ».
+Quand on clique sur « Exporter » dans l'écran du montage :
+    Pour chaque plan conservé :
+        Le début du plan devient le début du plan + 1.
+    Le f vaut « liste » en fichier.
+    Enregistrer le f dans « sortie.txt ».
+Quand on clique sur « Vider » dans l'écran du montage :
+    Pour chaque plan conservé :
+        Supprimer le plan.
+Quand on clique sur « Détail » dans l'écran du montage :
+    Ouvrir l'écran du détail.
+L'écran sans retour montre :
+    un nom (texte), facultatif,
+    un bouton « Ajouter ».
+Quand on clique sur « Ajouter » dans l'écran sans retour :
+    Le p vaut un nouveau plan :
+        Le nom vaut le nom de l'écran.
+        Le début vaut 0.
+    Conserver le p.
+FIN
+cat > s.grym <<'FIN'
+Ces scénarios éprouvent « m ».
+Scénario « un geste se défait » :
+    On écrit « A » dans le nom de l'écran du montage.
+    On clique sur « Ajouter » dans l'écran du montage.
+    On annule dans l'écran du montage.
+    Ouvrir l'écran du montage.
+    Vérifier que le nombre de plans conservés = 0.
+Scénario « un geste défait se refait » :
+    On écrit « A » dans le nom de l'écran du montage.
+    On clique sur « Ajouter » dans l'écran du montage.
+    On clique sur « Décaler » dans l'écran du montage.
+    On annule dans l'écran du montage.
+    On annule dans l'écran du montage.
+    On refait dans l'écran du montage.
+    Ouvrir l'écran du montage.
+    Vérifier que le nombre de plans conservés = 1.
+    Le p vaut le plan conservé dont le nom est « A ».
+    Vérifier que le début du p = 0.
+Scénario « les gestes se défont du dernier au premier » :
+    On écrit « A » dans le nom de l'écran du montage.
+    On clique sur « Ajouter » dans l'écran du montage.
+    On clique sur « Décaler » dans l'écran du montage.
+    On clique sur « Décaler » dans l'écran du montage.
+    On annule dans l'écran du montage.
+    Ouvrir l'écran du montage.
+    Le p vaut le plan conservé dont le nom est « A ».
+    Vérifier que le début du p = 10.
+Scénario « un geste nouveau vide ce qui se refaisait » :
+    On écrit « A » dans le nom de l'écran du montage.
+    On clique sur « Ajouter » dans l'écran du montage.
+    On clique sur « Décaler » dans l'écran du montage.
+    On annule dans l'écran du montage.
+    On écrit « B » dans le nom de l'écran du montage.
+    On clique sur « Ajouter » dans l'écran du montage.
+    On refait dans l'écran du montage.
+    On voit l'erreur « Rien à refaire » dans l'écran du montage.
+    Ouvrir l'écran du montage.
+    Le p vaut le plan conservé dont le nom est « A ».
+    Vérifier que le début du p = 0.
+    Vérifier que le nombre de plans conservés = 2.
+Scénario « rien à annuler se dit » :
+    On annule dans l'écran du montage.
+    On voit l'erreur « Rien à annuler » dans l'écran du montage.
+    Ouvrir l'écran du montage.
+Scénario « un geste refusé ne compte pas » :
+    On écrit « A » dans le nom de l'écran du montage.
+    On clique sur « Ajouter » dans l'écran du montage.
+    On clique sur « Rater » dans l'écran du montage.
+    On voit l'erreur « Trop loin » dans l'écran du montage.
+    On annule dans l'écran du montage.
+    Ouvrir l'écran du montage.
+    Vérifier que le nombre de plans conservés = 0.
+Scénario « un geste qui écrit un fichier ne s'annule pas, et arrête la remontée » :
+    On écrit « A » dans le nom de l'écran du montage.
+    On clique sur « Ajouter » dans l'écran du montage.
+    On clique sur « Exporter » dans l'écran du montage.
+    On annule dans l'écran du montage.
+    On voit l'erreur « Rien à annuler » dans l'écran du montage.
+    Ouvrir l'écran du montage.
+    Le p vaut le plan conservé dont le nom est « A ».
+    Vérifier que le début du p = 1.
+Scénario « un geste comprend ce que font les écrans qu'il ouvre » :
+    On écrit « A » dans le nom de l'écran du montage.
+    On clique sur « Ajouter » dans l'écran du montage.
+    On clique sur « Détail » dans l'écran du montage.
+    On clique sur « Pousser » dans l'écran du détail.
+    On annule dans l'écran du montage.
+    Ouvrir l'écran du montage.
+    Le p vaut le plan conservé dont le nom est « A ».
+    Vérifier que le début du p = 0.
+    Vérifier que le nombre de plans conservés = 1.
+Scénario « une suppression se défait » :
+    On écrit « A » dans le nom de l'écran du montage.
+    On clique sur « Ajouter » dans l'écran du montage.
+    On clique sur « Décaler » dans l'écran du montage.
+    On clique sur « Vider » dans l'écran du montage.
+    On annule dans l'écran du montage.
+    Ouvrir l'écran du montage.
+    Vérifier que le nombre de plans conservés = 1.
+    Le p vaut le plan conservé dont le nom est « A ».
+    Vérifier que le début du p = 10.
+Scénario « la pile ne survit pas à l'écran » :
+    On écrit « A » dans le nom de l'écran du montage.
+    On clique sur « Ajouter » dans l'écran du montage.
+    On ferme l'écran du montage.
+    Ouvrir l'écran du montage.
+    On annule dans l'écran du montage.
+    On voit l'erreur « Rien à annuler » dans l'écran du montage.
+    Ouvrir l'écran du montage.
+    Vérifier que le nombre de plans conservés = 1.
+Scénario « sans la phrase, l'écran n'annule pas » :
+    On écrit « A » dans le nom de l'écran sans retour.
+    On clique sur « Ajouter » dans l'écran sans retour.
+    On annule dans l'écran sans retour.
+    On voit l'erreur « ne permet pas d'annuler » dans l'écran sans retour.
+    Ouvrir l'écran sans retour.
+    Vérifier que le nombre de plans conservés = 1.
+FIN
+sortie=$("$grym" scenarios s.grym 2>&1)
+verifier "$(printf '%s\n' "$sortie" | tail -1)" "11 scénarios, 11 réussis : tout est juste." "les onze scénarios de l'annulation"
+[ "$(printf '%s\n' "$sortie" | tail -1)" = "11 scénarios, 11 réussis : tout est juste." ] || printf '%s\n' "$sortie" | head -30
+verifier "$(cat sortie.txt 2>/dev/null)" "liste" "le fichier du geste sans retour est écrit"
+
+# Les liaisons, le journal, les suppressions, et l'écran d'un objet (3.25) : « l'œuvre de l'écran » suit le geste
+mkdir objets && cd objets
+cat > l.grym <<'FIN'
+Un genre, conservé, a :
+    un nom (texte), unique.
+Une œuvre, conservée, journalisée, a :
+    un titre (texte), unique,
+    une année (nombre entier),
+    des genres (genre).
+L'écran de l'œuvre, « Œuvre », pour une œuvre, montre :
+    un titre (texte),
+    une année (nombre entier),
+    un bouton « Garder ».
+L'écran de l'œuvre permet d'annuler.
+Quand on clique sur « Garder » dans l'écran de l'œuvre :
+    Enregistrer l'œuvre de l'écran.
+L'écran des œuvres montre :
+    la liste des œuvres conservées, par titre,
+    un bouton « Classer »,
+    un bouton « Déclasser »,
+    un bouton « Vieillir »,
+    un bouton « Vider »,
+    un bouton « Nouvelle ».
+L'écran des œuvres permet d'annuler.
+Quand on clique sur « Nouvelle » dans l'écran des œuvres :
+    Ouvrir l'écran de l'œuvre.
+Quand on clique sur « Classer » dans l'écran des œuvres :
+    Le g vaut le genre conservé dont le nom est « baroque ».
+    Pour chaque œuvre conservée :
+        Les genres de l'œuvre gagnent le g.
+Quand on clique sur « Déclasser » dans l'écran des œuvres :
+    Le g vaut le genre conservé dont le nom est « baroque ».
+    Pour chaque œuvre conservée :
+        Les genres de l'œuvre perdent le g.
+Quand on clique sur « Vieillir » dans l'écran des œuvres :
+    Pour chaque œuvre conservée :
+        L'année de l'œuvre devient l'année de l'œuvre − 100.
+Quand on clique sur « Vider » dans l'écran des œuvres :
+    Pour chaque œuvre conservée :
+        Supprimer l'œuvre.
+FIN
+cat > s.grym <<'FIN'
+Ces scénarios éprouvent « l ».
+Scénario « une liaison gagnée se défait » :
+    Le g vaut un nouveau genre :
+        Le nom vaut « baroque ».
+    Conserver le g.
+    L'o vaut une nouvelle œuvre :
+        Le titre vaut « Messe ».
+        L'année vaut 1749.
+    Conserver l'o.
+    On clique sur « Classer » dans l'écran des œuvres.
+    On annule dans l'écran des œuvres.
+    Ouvrir l'écran des œuvres.
+    Vérifier que le nombre de genres de l'o = 0.
+Scénario « une liaison défaite se refait, une liaison perdue revient » :
+    Le g vaut un nouveau genre :
+        Le nom vaut « baroque ».
+    Conserver le g.
+    L'o vaut une nouvelle œuvre :
+        Le titre vaut « Messe ».
+        L'année vaut 1749.
+    Conserver l'o.
+    On clique sur « Classer » dans l'écran des œuvres.
+    On annule dans l'écran des œuvres.
+    On refait dans l'écran des œuvres.
+    On clique sur « Déclasser » dans l'écran des œuvres.
+    On annule dans l'écran des œuvres.
+    Ouvrir l'écran des œuvres.
+    Vérifier que le nombre de genres de l'o = 1.
+Scénario « un objet déjà lu se relit après le geste défait, et son journal aussi » :
+    L'o vaut une nouvelle œuvre :
+        Le titre vaut « Messe ».
+        L'année vaut 1749.
+    Conserver l'o.
+    Vérifier que l'année de l'o = 1749.
+    On clique sur « Vieillir » dans l'écran des œuvres.
+    On annule dans l'écran des œuvres.
+    Ouvrir l'écran des œuvres.
+    Vérifier que l'année de l'o = 1749.
+    Vérifier que l'historique de l'o ne contient pas « 1649 ».
+Scénario « une suppression défaite se refait » :
+    L'o vaut une nouvelle œuvre :
+        Le titre vaut « Messe ».
+        L'année vaut 1749.
+    Conserver l'o.
+    On clique sur « Vider » dans l'écran des œuvres.
+    On annule dans l'écran des œuvres.
+    On refait dans l'écran des œuvres.
+    Ouvrir l'écran des œuvres.
+    Vérifier que le nombre d'œuvres conservées = 0.
+Scénario « l'objet né dans l'écran s'annule, puis renaît » :
+    On clique sur « Nouvelle » dans l'écran des œuvres.
+    On écrit « Requiem » dans le titre de l'écran de l'œuvre.
+    On écrit « 1791 » dans l'année de l'écran de l'œuvre.
+    On clique sur « Garder » dans l'écran de l'œuvre.
+    On annule dans l'écran de l'œuvre.
+    On clique sur « Garder » dans l'écran de l'œuvre.
+    On ferme l'écran de l'œuvre.
+    Ouvrir l'écran des œuvres.
+    Vérifier que le nombre d'œuvres conservées = 1.
+Scénario « l'objet défait puis refait reste celui de l'écran » :
+    On clique sur « Nouvelle » dans l'écran des œuvres.
+    On écrit « Requiem » dans le titre de l'écran de l'œuvre.
+    On écrit « 1791 » dans l'année de l'écran de l'œuvre.
+    On clique sur « Garder » dans l'écran de l'œuvre.
+    On annule dans l'écran de l'œuvre.
+    On refait dans l'écran de l'œuvre.
+    On écrit « 1792 » dans l'année de l'écran de l'œuvre.
+    On clique sur « Garder » dans l'écran de l'œuvre.
+    On ferme l'écran de l'œuvre.
+    Ouvrir l'écran des œuvres.
+    Vérifier que le nombre d'œuvres conservées = 1.
+    L'o vaut l'œuvre conservée dont le titre est « Requiem ».
+    Vérifier que l'année de l'o = 1792.
+Scénario « le geste de l'écran du dessous comprend ceux de l'écran ouvert » :
+    On clique sur « Nouvelle » dans l'écran des œuvres.
+    On écrit « Requiem » dans le titre de l'écran de l'œuvre.
+    On écrit « 1791 » dans l'année de l'écran de l'œuvre.
+    On clique sur « Garder » dans l'écran de l'œuvre.
+    On ferme l'écran de l'œuvre.
+    On annule dans l'écran des œuvres.
+    Ouvrir l'écran des œuvres.
+    Vérifier que le nombre d'œuvres conservées = 0.
+FIN
+sortie=$("$grym" scenarios s.grym 2>&1)
+verifier "$(printf '%s\n' "$sortie" | tail -1)" "7 scénarios, 7 réussis : tout est juste." "liaisons, journal, suppressions, écran d'un objet"
+[ "$(printf '%s\n' "$sortie" | tail -1)" = "7 scénarios, 7 réussis : tout est juste." ] || printf '%s\n' "$sortie" | head -20
+cd ..
+
+# Un fichier rangé dans la base suit le geste
+mkdir fichiers && cd fichiers
+cat > f.grym <<'FIN'
+Une note, conservée, a :
+    un titre (texte), unique,
+    une pièce (fichier), facultative.
+L'écran des notes montre :
+    la liste des notes conservées, par titre,
+    un bouton « Joindre »,
+    un bouton « Ôter ».
+L'écran des notes permet d'annuler.
+Quand on clique sur « Joindre » dans l'écran des notes :
+    Pour chaque note conservée :
+        La pièce de la note devient « contenu » en fichier.
+Quand on clique sur « Ôter » dans l'écran des notes :
+    Pour chaque note conservée :
+        La pièce de la note devient absente.
+FIN
+cat > s.grym <<'FIN'
+Ces scénarios éprouvent « f ».
+Scénario « un fichier rangé dans la base s'en va avec le geste défait » :
+    La n vaut une nouvelle note :
+        Le titre vaut « A ».
+    Conserver la n.
+    On clique sur « Joindre » dans l'écran des notes.
+    On annule dans l'écran des notes.
+    Ouvrir l'écran des notes.
+    Vérifier que la pièce de la n est absente.
+Scénario « un fichier ôté revient » :
+    La n vaut une nouvelle note :
+        Le titre vaut « A ».
+    Conserver la n.
+    On clique sur « Joindre » dans l'écran des notes.
+    On clique sur « Ôter » dans l'écran des notes.
+    On annule dans l'écran des notes.
+    Ouvrir l'écran des notes.
+    Vérifier que la pièce de la n est présente.
+FIN
+sortie=$("$grym" scenarios s.grym 2>&1)
+verifier "$(printf '%s\n' "$sortie" | tail -1)" "2 scénarios, 2 réussis : tout est juste." "un fichier de la base suit le geste"
+cd ..
+
+# Les refus de l'analyse
+refus() { printf '%s\n' "$1" > r.grym; "$grym" verifier r.grym 2>&1 | head -3; }
+contient "$(refus 'L'"'"'écran du néant permet d'"'"'annuler.')" "n'est pas un écran" "un écran inconnu"
+contient "$(refus 'Un plan, conservé, a :
+    un nom (texte).
+L'"'"'écran du montage montre :
+    la liste des plans conservés.
+L'"'"'écran du montage permet d'"'"'annuler.
+L'"'"'écran du montage permet d'"'"'annuler.')" "une seule fois" "la phrase écrite deux fois"
+contient "$(refus 'Un plan, conservé, a :
+    un nom (texte).
+L'"'"'écran du montage montre :
+    la liste des plans conservés.
+On annule dans l'"'"'écran du montage.')" "dans un scénario" "un geste hors d'un scénario"
+
+# La forme canonique et l'aller-retour par la forme compacte
+"$grym" formater m.grym > canon.grym 2>&1
+verifier "$(grep -c "permet d'annuler" canon.grym)" "1" "la phrase reste dans la forme canonique"
+mkdir aller && cp m.grym s.grym aller/ && cd aller && "$grym" traduire s.grym > /dev/null 2>&1 && "$grym" traduire m.grym > /dev/null 2>&1
+contient "$(cat m.grymc 2>/dev/null)" "_annulable du_montage" "la forme compacte de la phrase"
+contient "$(cat s.grymc 2>/dev/null)" "_on_annule _écran du_montage" "la forme compacte du geste « On annule »"
+contient "$(cat s.grymc 2>/dev/null)" "_on_refait _écran du_montage" "la forme compacte du geste « On refait »"
+rm m.grym s.grym && "$grym" traduire m.grymc > /dev/null 2>&1 && rm m.grymc && "$grym" traduire s.grymc > /dev/null 2>&1
+verifier "$(cat m.grym 2>/dev/null)" "$(cat ../m.grym)" "aller-retour du programme par la forme compacte"
+verifier "$(cat s.grym 2>/dev/null)" "$(cat ../s.grym)" "aller-retour des scénarios par la forme compacte"
+cd ..
+echo "$((total - echecs))/$total tests réussis"
+[ "$echecs" -eq 0 ]

@@ -2794,6 +2794,11 @@ static void phrase(Impression *im, const Noeud *n, int niveau) {
             else { aj(im, " dans l'écran "); aj_sigles(im, n->texte3); aj(im, ".\n"); }
             return;
         }
+        if (n->forme == 16 || n->forme == 17) {   /* « On annule dans l'écran E. » ; « _on_annule _écran E » (3.67) */
+            if (c) { aj(im, n->forme == 16 ? "_on_annule _écran " : "_on_refait _écran "); ecrire_nom(im, n->texte3, 0); aj(im, "\n"); }
+            else { aj(im, n->forme == 16 ? "On annule dans l'écran " : "On refait dans l'écran "); aj_sigles(im, n->texte3); aj(im, ".\n"); }
+            return;
+        }
         if (n->forme >= 5) { aj(im, c ? COMP[n->forme] : LIT[n->forme]); aj(im, c ? "\n" : ".\n"); return; }   /* 3.09 */
         aj(im, c ? COMP[n->forme] : LIT[n->forme]);
         if (n->nb_enfants) { expression(im, n->enfants[0]); aj(im, " "); }
@@ -3630,6 +3635,10 @@ static void phrase(Impression *im, const Noeud *n, int niveau) {
         return;
     case P_CONNEXION:   /* 3.17 */
         aj(im, c ? "_connexion\n" : "Les utilisateurs se connectent.\n");
+        return;
+    case P_ANNULABLE:   /* 3.67 : « L'écran du montage permet d'annuler. » ; « _annulable du_montage » */
+        if (c) { aj(im, "_annulable "); ecrire_nom(im, n->texte, 0); aj(im, "\n"); }
+        else { aj(im, "L'écran "); aj_sigles(im, n->texte); aj(im, " permet d'annuler.\n"); }
         return;
     case P_SITE:   /* 3.55 : « Le site montre l'écran des œuvres. » ; « _site_montre des_œuvres » */
         if (n->forme == 1 || n->forme == 2) {   /* 3.57 : « Le site ne montre pas le courriel du membre. » ; « _site_cache membre.courriel » */

@@ -105,6 +105,8 @@ struct Serveur {
     char **echecs;       /* les échecs d'échéances à montrer sur la prochaine page, une fois (3.64, § 23.9) */
     size_t nb_echecs;
     long minuterie_ms;   /* la minuterie de l'écran attendu (3.03, § 22.2), 0 sans ; la page la dit à grym.js */
+    int annuler, refaire;   /* 3.67, § 22.30 : l'écran attendu permet d'annuler (0 : rien à défaire, 1 : un geste) ; -1 : il
+                               ne le permet pas, la page n'en montre rien */
     unsigned long ouvertures;   /* écrans ouverts depuis le début : la série de chacun */
     int port;
     char jeton[33];
@@ -1720,6 +1722,12 @@ static char *page_html(Serveur *s, const OptionsPage *o) {
         echapper(&c, b->texte);
         chaine_ajouter(&c, "</button>");
     }
+    if (!pub && s->annuler >= 0 && e == ecran_dessus(s)) {   /* 3.67 : « Annuler », « Refaire », sur la ligne du titre */
+        chaine_ajouter(&c, s->annuler ? "<button name=\"defaire\" value=\"1\" title=\"Annuler le dernier geste\">Annuler</button>"
+                                      : "<button name=\"defaire\" value=\"1\" title=\"Rien à annuler\" disabled>Annuler</button>");
+        chaine_ajouter(&c, s->refaire > 0 ? "<button name=\"refaire\" value=\"1\" title=\"Refaire le geste annulé\">Refaire</button>"
+                                          : "<button name=\"refaire\" value=\"1\" title=\"Rien à refaire\" disabled>Refaire</button>");
+    }
     chaine_ajouter(&c, pub ? "</div>\n" : "<button name=\"fermer\" value=\"1\" title=\"Fermer l'écran\" aria-label=\"Fermer l'écran\">×</button></div>\n");
     if (pub) {}   /* une page fixe n'a ni message, ni signal, ni confirmation */
     else if (e->erreur && e->erreurs_zones) {   /* le résumé : ce qui ne va pas, chaque faute un lien vers sa zone (§ 22.6) */
@@ -2207,8 +2215,12 @@ static int evenements_de(Serveur *s, Envoi *env) {
     const size_t attendue = e->a_confirmer;
     if (pc || px || pf || envoi_partie(env, "annuler_confirmation")) { e->a_confirmer = 0; e->mot_faux = 0; }
     Partie *pm = envoi_partie(env, "minuterie");
+    Partie *pd = envoi_partie(env, "defaire"), *pr = envoi_partie(env, "refaire");   /* 3.67 */
     if (pf && !pf->fichier) {
         Evenement ev = { EVENEMENT_FERMETURE, 0, 0, NULL, choisies(e), e->n, NULL, 0 };
+        file_ajouter(s, ev);
+    } else if (((pd && !pd->fichier) || (pr && !pr->fichier)) && !pc && !px) {   /* 3.67 : défaire, refaire le dernier geste */
+        Evenement ev = { pd ? EVENEMENT_ANNULER : EVENEMENT_REFAIRE, 0, 0, NULL, choisies(e), e->n, NULL, 0 };
         file_ajouter(s, ev);
     } else if (pm && !pm->fichier && !pc && !px) {   /* l'échéance de la minuterie (3.03) ; un geste l'emporte sur elle */
         Evenement ev = { EVENEMENT_MINUTERIE, 0, 0, NULL, choisies(e), e->n, NULL, 0 };
@@ -2742,6 +2754,7 @@ static void serveur_ecran_ouvrir(void *contexte, Chaine *sortie, const char *tit
     Serveur *s = contexte;
     absorber(s, sortie);
     file_vider(s);   /* un écran s'ouvre par-dessus : ce qui visait l'ancien ne s'exécute pas */
+    s->annuler = s->refaire = -1;   /* 3.67 : la machine le dira avant l'attente, si l'écran permet d'annuler */
     EcranWeb *e = grym_allouer(sizeof *e);
     memset(e, 0, sizeof *e);
     e->taille_titre = s->taille_titre;   /* annoncée juste avant (§ 22.5) */
@@ -3066,6 +3079,11 @@ static void serveur_ecran_signature(void *contexte, const unsigned char *octets,
  * affichage. */
 /* La minuterie de l'écran attendu (3.03) : la page la portera ; 0 l'arrête. */
 static void serveur_ecran_minuterie(void *contexte, long ms) { ((Serveur *)contexte)->minuterie_ms = ms; }
+/* L'écran attendu permet-il d'annuler, et y a-t-il de quoi (3.67) ? La page le montrera. */
+static void serveur_ecran_annulation(void *contexte, int annuler, int refaire) {
+    ((Serveur *)contexte)->annuler = annuler;
+    ((Serveur *)contexte)->refaire = refaire;
+}
 
 static void serveur_ecran_choix(void *contexte, size_t k, const char *const *choix, size_t n) {
     EcranWeb *e = ecran_dessus(contexte);
@@ -3176,7 +3194,8 @@ Interface serveur_interface(Serveur *s) {
                     serveur_ecran_signaler, NULL, serveur_ecran_choix, NULL,   /* NULL : pas de courriel (§ 22.27) */
                     serveur_ecran_minuterie, NULL,   /* NULL : pas de commande dans le navigateur (§ 15.10) */
                     NULL, NULL, NULL, NULL,   /* NULL : ni segments, ni voix, ni écoute, ni MP3 dans le navigateur (3.39 à 3.43) */
-                    NULL, NULL };   /* NULL : pas de relève dans le navigateur (3.65) */
+                    NULL, NULL,   /* NULL : pas de relève dans le navigateur (3.65) */
+                    serveur_ecran_annulation };   /* 3.67 */
     return i;
 }
 
@@ -3200,6 +3219,7 @@ const char *serveur_adresse(const Serveur *s) { return s->adresse; }
 Serveur *serveur_creer(int port, const char *jeton, const char *titre, Transport t) {
     Serveur *s = grym_allouer(sizeof *s);
     memset(s, 0, sizeof *s);
+    s->annuler = s->refaire = -1;   /* 3.67 */
     s->port = port;
     snprintf(s->jeton, sizeof s->jeton, "%s", jeton);
     snprintf(s->cookie, sizeof s->cookie, "grym_%d", port);

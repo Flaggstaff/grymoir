@@ -22,6 +22,7 @@ extern "C" {
 class QTextBrowser;
 class QWidget;
 class QPushButton;
+class QShortcut;
 class QLabel;
 class QTimer;
 class QResizeEvent;
@@ -79,6 +80,7 @@ signals:
     void ecran_attente();
     void ecran_erreur(const QString &message);
     void ecran_signal(const QString &message);   // « Signaler » (2.71)
+    void ecran_annulation(int annuler, int refaire);   // 3.67 : un geste à défaire, à refaire (1, 0) ; -1 : l'écran ne le permet pas
     void ecran_valeurs(const QStringList &valeurs);   // une par élément ; vide pour un élément qui n'est pas une zone
     void ecran_choix(int element, const QStringList &choix);   // les clés d'une zone liée, changées depuis l'ouverture
     void ecran_etats(const QVector<int> &etats);      // un par élément : bit 1 inactif, bit 2 caché (§ 22.6)
@@ -192,6 +194,8 @@ private:
     QVector<int> etats_recus;              // les derniers états de chaque élément (§ 22.6), bit ETAT_MODIFIE compris (2.67)
     bool saisie_en_suspens() const;        // une zone tapée que la machine n'a pas encore reçue (2.67)
     void fermer_par_echap();               // Échap : le bouton « Fermer » de l'écran, comme un clic (2.67)
+    void annuler_geste();                  // 3.67 : défaire, refaire le dernier geste de l'écran qui attend
+    void refaire_geste();
     QString texte_zone(int k) const;
     QVector<long> lignes_choisies;         // envoyées avec chaque événement (§ 22.2)
     QByteArray texte_envoye;
@@ -218,6 +222,7 @@ private:
     QVector<class QTableWidget *> tables;
     QVector<QPushButton *> boutons_ecran;
     bool attente_ecran = false;
+    QShortcut *raccourci_annuler = nullptr, *raccourci_refaire = nullptr;   // 3.67, § 22.30
     // Un clic arrivé pendant qu'une zone envoyait sa valeur (le bouton prend le focus, la zone le perd et part la
     // première) : gardé, et envoyé dès que l'écran attend de nouveau, s'il est toujours le même (21 octobre 2026)
     int clic_en_attente = -1;

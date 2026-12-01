@@ -529,7 +529,7 @@ static void decrire_noeud(const Noeud *n, Chaine *c) {
         return;
     case P_GESTE: {   /* (geste clic «OK» de saisie), (geste écrit [nom] de saisie «Ana») (3.08) */
         static const char *const S[] = { "", "écrit", "choisit", "clic", "ferme", "confirme", "renonce", "créneau", "déplace", "voit", "jour",
-                                         "attend", "rallume", "échec", "dépose" };   /* 11 à 13 : le temps qui passe (3.52) ; 14 (3.54) */
+                                         "attend", "rallume", "échec", "dépose", "", "annule", "refait" };   /* 11 à 13 : le temps qui passe (3.52) ; 14 (3.54) */
         if (n->forme == 14) {   /* (geste dépose «essais/a.wav» «à traiter») (3.54) */
             chaine_ajouter(c, "(geste dépose «");
             chaine_ajouter(c, n->texte ? n->texte : "");
@@ -938,6 +938,11 @@ static void decrire_noeud(const Noeud *n, Chaine *c) {
         return;
     case P_CONNEXION:
         chaine_ajouter(c, "(connexion)");
+        return;
+    case P_ANNULABLE:   /* (annulable [du montage]) (3.67) */
+        chaine_ajouter(c, "(annulable [");
+        chaine_ajouter(c, n->texte ? n->texte : "");
+        chaine_ajouter(c, "])");
         return;
     case P_CHANGER_MDP:
         chaine_ajouter(c, "(changer le mot de passe ");

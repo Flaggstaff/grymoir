@@ -4164,6 +4164,31 @@ static void instruction(Reecriture *r, size_t d, size_t f) {
             mot(r, "se", t);
             mot(r, "connectent", t);
             point(r, f);
+        } else if (!strcmp(c, "annulable")) {   /* _annulable du_montage → L'écran du montage permet d'annuler. (3.67) */
+            if (d + 2 != f || r->e[d + 1].type != J_CROCHETS) {
+                echouer(r, t, grym_dupliquer("Forme attendue : « _annulable du_montage »."));
+                return;
+            }
+            emettre(r, J_ELISION, "l", t, 1);
+            mot(r, "écran", t);
+            copier(r, &r->e[d + 1]);
+            mot(r, "permet", t);
+            emettre(r, J_ELISION, "d", t, 1);
+            mot(r, "annuler", t);
+            point(r, f);
+        } else if (!strcmp(c, "on_annule") || !strcmp(c, "on_refait")) {   /* _on_annule _écran du_montage (3.67) */
+            const size_t ke = chercher(r, d + 1, f, "écran");
+            if (ke != d + 1 || ke + 2 != f || r->e[ke + 1].type != J_CROCHETS) {
+                echouer(r, t, grym_dupliquer("Forme attendue : « _on_annule _écran du_montage »."));
+                return;
+            }
+            mot(r, "on", t);
+            mot(r, !strcmp(c, "on_annule") ? "annule" : "refait", t);
+            mot(r, "dans", t);
+            emettre(r, J_ELISION, "l", &r->e[ke], 1);
+            mot(r, "écran", &r->e[ke]);
+            copier(r, &r->e[ke + 1]);
+            point(r, f);
         } else if (!strcmp(c, "site_montre")) {   /* _site_montre des_œuvres → Le site montre l'écran des œuvres. (3.55) */
             if (d + 1 >= f) {
                 echouer(r, t, grym_dupliquer("Forme attendue : « _site_montre des_œuvres »."));

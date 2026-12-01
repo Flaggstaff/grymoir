@@ -109,7 +109,9 @@ typedef struct {
 typedef enum { EVENEMENT_FERMETURE, EVENEMENT_CLIC, EVENEMENT_CHOIX, EVENEMENT_CHANGEMENT, EVENEMENT_CAPTURE,
                EVENEMENT_DEPLACEMENT,
                EVENEMENT_CRENEAU,
-               EVENEMENT_MINUTERIE } SorteEvenement;   /* 3.03 : l'échéance d'une minuterie (§ 22.2) ; rien d'autre ne compte */   /* 2.75 : un clic dans un agenda, hors des objets ; element : l'agenda ;
+               EVENEMENT_MINUTERIE,
+               EVENEMENT_ANNULER,     /* 3.67, § 22.30 : défaire le dernier geste de l'écran ; rien d'autre ne compte */
+               EVENEMENT_REFAIRE } SorteEvenement;   /* 3.03 : l'échéance d'une minuterie (§ 22.2) ; rien d'autre ne compte */   /* 2.75 : un clic dans un agenda, hors des objets ; element : l'agenda ;
                                                         texte : « JJ.MM.AAAA|HH:MM », au quart d'heure */
 typedef struct {
     SorteEvenement sorte;
@@ -301,6 +303,10 @@ typedef struct {
                    long long **uids, size_t *n, char **erreur);
     int (*relever_message)(void *contexte, const char *serveur, const char *compte, const char *cle, long long uidvalidite,
                            long long uid, char **octets, size_t *taille, char **erreur);
+    /* « L'écran X permet d'annuler. » (3.67, § 22.30) : avant chaque attente d'un écran, y a-t-il un geste à défaire, un
+     * geste à refaire (1 ou 0) ? -1 et -1 : l'écran ne permet pas d'annuler. L'interface offre alors « Annuler » et
+     * « Refaire », et rend EVENEMENT_ANNULER ou EVENEMENT_REFAIRE. NULL : l'interface n'offre rien. */
+    void (*ecran_annulation)(void *contexte, int annuler, int refaire);
 } Interface;
 
 /* Forme console d'un champ : « Titre [L'Offrande musicale] (- pour vider) ? », ou la question telle quelle.

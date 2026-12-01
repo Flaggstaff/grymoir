@@ -1,6 +1,6 @@
 # GrymoiR : manuel du mainteneur
 
-Version 1.17, révisée le 28 novembre 2026 (rédigée le 24 septembre 2026).
+Version 1.18, révisée le 1er décembre 2026 (rédigée le 24 septembre 2026).
 Référence : Charte de GrymoiR v1.38, art. 14 ; grammaire 1.38 ; `docs/vm.md` 1.33.
 Toute modification passe par une révision numérotée. Ce manuel se révise à chaque changement d'architecture : un fichier qui naît, disparaît ou change de rôle.
 
@@ -320,3 +320,4 @@ Le reste du vocabulaire (mots de construction, synonymes) est encore dans le cod
 | 1.15 | 2026-11-15 | § 4.3 : l'analyse lit jusqu'à trois fois ; seuls les avertissements dépendent des types déduits (grammaire 3.35) |
 | 1.16 | 2026-11-18 | § 2 : publier une version ; la republier sous le même numéro |
 | 1.17 | 2026-11-28 | § des outils d'essai : `grym verifier` ; les essais par mutation dans l'intégration continue (`GRYM_MUTATIONS_STRICTES`) |
+| 1.18 | 2026-12-01 | SQLite se compile avec `SQLITE_ENABLE_SESSION` et `SQLITE_ENABLE_PREUPDATE_HOOK` (Makefile, CMakeLists.txt, README) : l'annulation d'un geste (grammaire 3.67) s'appuie sur son relevé des changements. `vendor/sqlite/sqlite3.o` dépend désormais du Makefile : un réglage qui change refait l'objet. `vendor/sqlite/PROVENANCE.md` ne cite pas encore ces deux réglages. La page pour apprendre (`apprendre/construire`) garde SQLite sans eux : `src/base.c` s'en passe sous WebAssembly. Essais : `tests/annulation` |

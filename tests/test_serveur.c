@@ -1188,6 +1188,84 @@ int main(void) {
         if (!z) { echecs++; printf("ÉCHEC (test ligne %d) : par date%s puis heure\n", __LINE__, sens ? " décroissant" : ""); }
         liberer(&sc);
     }
+    {   /* 3.67, § 22.30 : « L'écran … permet d'annuler. » : « Annuler » et « Refaire » sur la ligne du titre, éteints
+           tant qu'il n'y a rien ; un geste se défait, se refait ; un écran qui ne le permet pas n'en montre rien */
+        const char *src =
+            "Un plan, conservé, a : un nom (texte), unique.\n"
+            "L'écran du montage montre :\n    la liste des plans conservés, par nom,\n    un bouton « Ajouter »,\n"
+            "    un bouton « Autre ».\n"
+            "L'écran du montage permet d'annuler.\n"
+            "Quand on clique sur « Ajouter » dans l'écran du montage :\n    Le p vaut un nouveau plan :\n"
+            "        Le nom vaut « Ouverture ».\n    Conserver le p.\n"
+            "L'écran sans retour montre :\n    le texte « Ici, rien ne se défait ».\n"
+            "Quand on clique sur « Autre » dans l'écran du montage :\n    Ouvrir l'écran sans retour.\n"
+            "Ouvrir l'écran du montage.\n";
+        memset(&sc, 0, sizeof sc);
+        REQUETES(get("/"),                              /* 0 : rien à défaire */
+                 evenement("q=1&clic=1"),               /* 1 : « Ajouter » */
+                 get("/"),                              /* 2 : un geste à défaire */
+                 evenement("q=2&defaire=1"),            /* 3 */
+                 get("/"),                              /* 4 : défait ; à refaire */
+                 evenement("q=3&refaire=1"),            /* 5 */
+                 get("/"),                              /* 6 : refait */
+                 evenement("q=4&refaire=1"),            /* 7 : rien à refaire : l'écran le dit */
+                 get("/"),                              /* 8 */
+                 evenement("q=5&clic=2"),               /* 9 : l'écran sans retour, par-dessus */
+                 get("/"),                              /* 10 */
+                 evenement("q=6&fermer=1"),             /* 11 */
+                 get("/"),                              /* 12 : de retour : le geste est toujours à défaire */
+                 evenement("q=7&fermer=1"),
+                 get("/"));
+        servir(src, &sc);
+        CONTIENT(sc.reponses[0], "<button name=\"defaire\" value=\"1\" title=\"Rien à annuler\" disabled>Annuler</button>"
+                                 "<button name=\"refaire\" value=\"1\" title=\"Rien à refaire\" disabled>Refaire</button>");
+        NE_CONTIENT_PAS(sc.reponses[0], "Ouverture");
+        CONTIENT(sc.reponses[2], "Ouverture");
+        CONTIENT(sc.reponses[2], "<button name=\"defaire\" value=\"1\" title=\"Annuler le dernier geste\">Annuler</button>");
+        CONTIENT(sc.reponses[2], "title=\"Rien à refaire\" disabled>Refaire</button>");
+        NE_CONTIENT_PAS(sc.reponses[4], "Ouverture");
+        CONTIENT(sc.reponses[4], "title=\"Rien à annuler\" disabled>Annuler</button>");
+        CONTIENT(sc.reponses[4], "<button name=\"refaire\" value=\"1\" title=\"Refaire le geste annulé\">Refaire</button>");
+        CONTIENT(sc.reponses[6], "Ouverture");
+        CONTIENT(sc.reponses[8], "Rien à refaire.");
+        CONTIENT(sc.reponses[8], "Ouverture");
+        NE_CONTIENT_PAS(sc.reponses[10], "name=\"defaire\"");
+        NE_CONTIENT_PAS(sc.reponses[10], "name=\"refaire\"");
+        CONTIENT(sc.reponses[12], "<button name=\"defaire\" value=\"1\" title=\"Annuler le dernier geste\">Annuler</button>");
+        liberer(&sc);
+    }
+    {   /* 3.67 : ce qu'un geste avait écrit a changé depuis (ici par une minuterie, qui n'est pas un geste ; ailleurs par un
+           autre poste) : il ne se défait plus, rien n'est défait à moitié, et la pile se vide */
+        const char *src =
+            "Un plan, conservé, a : un nom (texte), unique, un début (nombre entier).\n"
+            "L'écran du montage montre :\n    la liste des plans conservés, par nom, avec le nom et le début,\n"
+            "    un bouton « Ajouter ».\n"
+            "L'écran du montage permet d'annuler.\n"
+            "Quand on clique sur « Ajouter » dans l'écran du montage :\n    Le p vaut un nouveau plan :\n"
+            "        Le nom vaut « Ouverture ».\n        Le début vaut 7.\n    Conserver le p.\n"
+            "    Le q vaut un nouveau plan :\n        Le nom vaut « Final ».\n        Le début vaut 9.\n    Conserver le q.\n"
+            "Toutes les 10 secondes dans l'écran du montage :\n"
+            "    Le p vaut le plan conservé dont le nom est « Final ».\n    Le début du p devient 4321.\n"
+            "Ouvrir l'écran du montage.\n";
+        memset(&sc, 0, sizeof sc);
+        REQUETES(get("/"),
+                 evenement("q=1&clic=1"),               /* 1 : « Ajouter » : deux plans */
+                 get("/"),
+                 evenement("q=2&minuterie=1"),          /* 3 : la minuterie change « Final » */
+                 get("/"),                              /* 4 */
+                 evenement("q=3&defaire=1"),            /* 5 : le geste ne se défait plus */
+                 get("/"),                              /* 6 */
+                 evenement("q=4&fermer=1"),
+                 get("/"));
+        servir(src, &sc);
+        CONTIENT(sc.reponses[4], "4321");
+        CONTIENT(sc.reponses[4], "title=\"Annuler le dernier geste\">Annuler</button>");   /* la minuterie n'a rien empilé ni vidé */
+        CONTIENT(sc.reponses[6], "Ce geste ne s&#39;annule plus : ce qu&#39;il avait écrit a changé depuis.");
+        CONTIENT(sc.reponses[6], "Ouverture");   /* rien n'est défait à moitié : les deux plans sont là */
+        CONTIENT(sc.reponses[6], "4321");
+        CONTIENT(sc.reponses[6], "title=\"Rien à annuler\" disabled>Annuler</button>");
+        liberer(&sc);
+    }
     {   /* Zones : un envoi porte chaque zone modifiée, puis le bouton ; un changement refusé retient le bouton */
         const char *src =
             "Un compositeur, conservé, a : un nom (texte), unique, un pays (texte).\n"

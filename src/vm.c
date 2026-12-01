@@ -268,6 +268,8 @@ struct Machine {
     int fermer_ecran;          /* « Fermer l'écran. » a été demandé par l'événement en cours */
     char *signal;              /* « Signaler « … ». » (2.71) : dit à la prochaine attente d'un écran, oublié si l'événement échoue */
     long ecrans_ouverts;       /* 2.67 : le numéro du dernier écran ouvert */
+    long irreversibles;        /* 3.67 : ce qui ne se défait pas (un fichier à écrire, un envoi, un courriel, une commande, un
+                                  port, une sauvegarde, une restauration), compté ; un geste qui en a fait ne s'annule pas */
     long ecran_evenement;      /* 2.67 : le numéro de l'écran dont l'événement s'exécute, 0 sinon */
     int imbrique;              /* > 0 : une exécution dans l'exécution (les règles d'une fiche, § 16.14) ; elle ne
                                   touche ni à la transaction, ni aux écrans, ni aux essais, ni au ramasse-miettes */
@@ -637,7 +639,53 @@ typedef struct EcranVM {
     int modifie;           /* 2.67 : une zone a reçu une saisie depuis l'ouverture, ou depuis le dernier événement de cet
                               écran qui a écrit dans la base (« Enregistrer ») ; relu par « … si l'écran est modifié » */
     long numero;           /* 2.67 : un numéro propre à cet écran, pour le retrouver dans la pile sans garder son adresse */
+    /* 3.67, § 22.30 : « L'écran X permet d'annuler. » */
+    int annulable;
+    void *geste;           /* le relevé du geste en cours (base_geste_commencer), de l'événement reçu jusqu'à l'attente suivante */
+    long geste_irreversibles;   /* m->irreversibles quand le geste a commencé */
+    int geste_rate;        /* l'événement du geste a été refusé (ÉCRAN_ERREUR) */
+    struct GesteFait *defaire, *refaire;   /* les gestes qu'on défait, du plus ancien au plus récent ; ceux qu'on refait */
+    size_t nb_defaire, nb_refaire;
+    struct Eclipse *eclipses;   /* les objets que l'écran désignait et qu'un geste défait a retirés de la base */
+    size_t nb_eclipses;
 } EcranVM;
+
+/* Un champ de l'écran (« l'œuvre de l'écran ») dont l'objet a quitté la base avec le geste défait : le champ est devenu
+ * absent, et retrouvera l'objet si le geste se refait. */
+typedef struct Eclipse { size_t champ; long id; char *classe; } Eclipse;
+
+static void eclipses_vider(EcranVM *e) {
+    for (size_t k = 0; k < e->nb_eclipses; k++) free(e->eclipses[k].classe);
+    free(e->eclipses);
+    e->eclipses = NULL;
+    e->nb_eclipses = 0;
+}
+
+/* Ce qu'un geste a laissé dans la base, tel que SQLite le relève (base_geste_clore). */
+typedef struct GesteFait { unsigned char *octets; int taille; } GesteFait;
+#define GESTES_GARDES 100   /* au-delà, le plus ancien s'oublie */
+
+static void gestes_vider(GesteFait **t, size_t *n) {
+    for (size_t k = 0; k < *n; k++) base_geste_liberer((*t)[k].octets);
+    free(*t);
+    *t = NULL;
+    *n = 0;
+}
+
+static void gestes_empiler(GesteFait **t, size_t *n, unsigned char *octets, int taille) {
+    if (*n == GESTES_GARDES) {
+        base_geste_liberer((*t)[0].octets);
+        memmove(*t, *t + 1, (*n - 1) * sizeof **t);
+        (*n)--;
+    }
+    GesteFait *u = grym_allouer((*n + 1) * sizeof *u);
+    if (*n) memcpy(u, *t, *n * sizeof *u);
+    free(*t);
+    *t = u;
+    u[*n].octets = octets;
+    u[*n].taille = taille;
+    (*n)++;
+}
 
 static char *texte_valeur(const Machine *m, const Valeur *v);
 static void xml_oublier(Machine *m);
@@ -754,6 +802,10 @@ static Issue sim_attendre(void *c, Chaine *sortie, Evenement *e) {
                                             g->ligne, g->ecran, ec->nom ? ec->nom : ""));
     m->geste_prochain++;
     if (g->sorte == 4) return ISSUE_REPONDU;   /* fermer */
+    if (g->sorte == 16 || g->sorte == 17) {   /* « On annule dans l'écran E. », « On refait dans l'écran E. » (3.67) */
+        e->sorte = g->sorte == 16 ? EVENEMENT_ANNULER : EVENEMENT_REFAIRE;
+        return ISSUE_REPONDU;
+    }
     size_t k = 0;
     if (g->sorte == 3) {   /* cliquer sur « B » */
         while (k < ec->n && !(ec->elements[k].sorte == ELEMENT_BOUTON && strcmp(ec->elements[k].texte, g->element) == 0)) k++;
@@ -3154,6 +3206,100 @@ static int objet_change_depuis_les_vues(Machine *m, Objet *o) {
     return 0;
 }
 
+/* Un geste vient d'être défait ou refait dans la base (3.67) : les objets déjà lus se relisent au prochain accès. Ce
+ * n'est pas un conflit : rien de ce qu'on avait « vu » ne reste, la base fait foi. */
+static void relire_apres_un_geste(Machine *m) {
+    for (Objet *o = m->tas; o; o = o->suivant) {
+        if (o->id <= 0 || o->a_charger) continue;
+        oublier_vus(o);
+        for (size_t k = 0; k < o->classe->nb_champs; k++) {
+            if (!o->definis[k]) continue;
+            valeur_liberer(&o->champs[k]);
+            memset(&o->champs[k], 0, sizeof o->champs[k]);   /* plus rien à libérer : le champ n'est plus défini */
+            o->definis[k] = 0;
+        }
+        o->a_charger = 1;
+    }
+    /* ce que les écrans ouverts désignent : un objet que le geste défait a retiré de la base n'est plus là (« l'œuvre
+     * de l'écran » redevient absente : l'écran est de nouveau celui d'une œuvre à naître) ; refait, il revient */
+    for (EcranVM *e = m->ecran; e; e = e->dessous) {
+        if (!e->objet) continue;
+        size_t garde = 0;
+        for (size_t q = 0; q < e->nb_eclipses; q++) {
+            Eclipse *x = &e->eclipses[q];
+            char *err = NULL;
+            Objet *o = base_objet_existe(m->base, x->id)
+                           && (!e->objet->definis[x->champ] || e->objet->champs[x->champ].type == V_ABSENT)
+                           ? machine_objet_en_base(m, x->id, x->classe, &err) : NULL;
+            free(err);
+            if (o) { ecrire_champ(m, e->objet, x->champ, vi_objet(o)); free(x->classe); }
+            else e->eclipses[garde++] = *x;
+        }
+        e->nb_eclipses = garde;
+        for (size_t k = 0; k < e->objet->classe->nb_champs; k++) {
+            if (!e->objet->definis[k] || e->objet->champs[k].type != V_OBJET || !e->objet->champs[k].objet) continue;
+            const Objet *o = e->objet->champs[k].objet;
+            if (o->id <= 0 || base_objet_existe(m->base, o->id)) continue;
+            Eclipse *t = grym_allouer((e->nb_eclipses + 1) * sizeof *t);
+            if (e->nb_eclipses) memcpy(t, e->eclipses, e->nb_eclipses * sizeof *t);
+            free(e->eclipses);
+            e->eclipses = t;
+            t[e->nb_eclipses].champ = k;
+            t[e->nb_eclipses].id = o->id;
+            t[e->nb_eclipses].classe = grym_dupliquer(o->classe->nom);
+            e->nb_eclipses++;
+            ecrire_champ(m, e->objet, k, vi_absent(NULL));
+        }
+    }
+}
+
+/* Le geste en cours de l'écran se clôt (3.67, § 22.30), une fois validé ce qu'il a écrit : ce qui est resté dans la base
+ * s'empile, et ce qui se refaisait s'oublie. Un geste réussi qui a fait ce qui ne se défait pas (m->irreversibles) ne
+ * s'empile pas, et vide la pile : on ne remonte pas au-delà. Un geste refusé qui n'a rien laissé ne compte pas. */
+static void clore_le_geste(Machine *m, EcranVM *e) {
+    if (!e->geste) return;
+    unsigned char *octets = NULL;
+    int taille = 0;
+    const int lu = base_geste_clore(m->base, e->geste, &octets, &taille);
+    e->geste = NULL;
+    const int sans_retour = m->irreversibles != e->geste_irreversibles && (taille || !e->geste_rate);
+    e->geste_rate = 0;
+    if (!lu || sans_retour) {
+        base_geste_liberer(octets);
+        gestes_vider(&e->defaire, &e->nb_defaire);
+        gestes_vider(&e->refaire, &e->nb_refaire);
+        return;
+    }
+    if (!taille) return;
+    gestes_empiler(&e->defaire, &e->nb_defaire, octets, taille);
+    gestes_vider(&e->refaire, &e->nb_refaire);
+    eclipses_vider(e);   /* plus rien ne se refait : ce qui avait quitté la base ne reviendra pas */
+}
+
+/* « Annuler » ou « Refaire » dans l'écran ouvert (3.67), dans la transaction que l'attente vient de rouvrir. Le message
+ * à montrer, à libérer, ou NULL : c'est fait. */
+static char *defaire_ou_refaire(Machine *m, EcranVM *e, int refaire) {
+    if (!e->annulable) return grym_formater("L'écran %s ne permet pas d'annuler : « L'écran %s permet d'annuler. » le lui permet.",
+                                            e->nom ? e->nom : "", e->nom ? e->nom : "");
+    GesteFait **d = refaire ? &e->refaire : &e->defaire, **vers = refaire ? &e->defaire : &e->refaire;
+    size_t *nd = refaire ? &e->nb_refaire : &e->nb_defaire, *nv = refaire ? &e->nb_defaire : &e->nb_refaire;
+    if (!*nd || !m->base) return grym_dupliquer(refaire ? "Rien à refaire." : "Rien à annuler.");
+    GesteFait g = (*d)[*nd - 1];
+    char *erreur = NULL;
+    if (!base_geste_appliquer(m->base, g.octets, g.taille, !refaire, &erreur)) {
+        /* la base ne contient plus ce que le geste avait laissé (un autre poste a écrit) : rien n'est fait, et ni ce
+         * geste ni ceux d'avant ne se défont plus */
+        gestes_vider(&e->defaire, &e->nb_defaire);
+        gestes_vider(&e->refaire, &e->nb_refaire);
+        return erreur;
+    }
+    (*nd)--;
+    if (!*nd) { free(*d); *d = NULL; }
+    gestes_empiler(vers, nv, g.octets, g.taille);
+    relire_apres_un_geste(m);
+    return NULL;
+}
+
 /* Après la ligne lue : le verrou de la base reprend, avec les points de reprise des essais. */
 static char *fermer_attente(Machine *m) {
     char *probleme = NULL;
@@ -4080,6 +4226,10 @@ static char *document_html(const EcranVM *e) {
 
 static void ecran_detruire(EcranVM *e) {
     if (!e) return;
+    base_geste_abandonner(e->geste);   /* 3.67 : la pile ne survit pas à l'écran */
+    gestes_vider(&e->defaire, &e->nb_defaire);
+    gestes_vider(&e->refaire, &e->nb_refaire);
+    eclipses_vider(e);
     for (size_t k = 0; k < e->n; k++) {
         if (e->images) valeur_liberer(&e->images[k]);
         free(e->textes[k]);
@@ -4208,6 +4358,8 @@ static EcranVM *ecran_lire(const Machine *m, const char *desc, char **erreur) {
     if (np > 1 && strchr(parts[1], '\x1d')) {   /* « Recherche␝g » : la taille du titre (§ 22.5) */
         char *t = strchr(parts[1], '\x1d');
         e->taille_titre = t[1] == 'g' ? 1 : t[1] == 'p' ? -1 : 0;
+        for (const char *q = t; q; q = strchr(q + 1, '\x1d'))   /* « ␝a » : l'écran permet d'annuler (3.67) */
+            if (q[1] == 'a') e->annulable = 1;
         *t = 0;
     }
     e->titre = np > 1 && parts[1][0] ? grym_dupliquer(parts[1]) : titre_d_ecran(parts[0]);
@@ -4586,6 +4738,7 @@ static char *planifier_ecriture(Machine *m, const char *ecrit, Fichier *f) {
     t[m->nb_a_ecrire].ecrit = grym_dupliquer(ecrit);
     t[m->nb_a_ecrire].fichier = f;
     m->nb_a_ecrire++;
+    m->irreversibles++;   /* 3.67 : un fichier écrit ne se défait pas */
     return NULL;
 }
 
@@ -7025,6 +7178,7 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
         case I_SAUVEGARDER_JOUR:
         case I_SAUVEGARDER_COFFRE: {   /* « Sauvegarder la base dans « Cabinet.grymd » [avec le mot de passe m]. » (2.29, 2.30) */
             Valeur mdp = code == I_SAUVEGARDER_COFFRE ? depiler(&pile) : vi_absent(NULL);   /* une absente écrasée fuyait */
+            m->irreversibles++;   /* 3.67 */
             Valeur c = depiler(&pile);
             char *probleme = NULL;
             if (code == I_SAUVEGARDER_COFFRE && (mdp.type != V_TEXTE || !mdp.texte || !*mdp.texte))
@@ -7120,6 +7274,7 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
         case I_RESTAURER: {   /* « Restaurer la base depuis f [avec le mot de passe m]. » (2.30) ; « Vérifier la sauvegarde f » (2.85) */
             const int verifier = (op & 2) != 0;
             op &= 1;
+            if (!verifier) m->irreversibles++;   /* 3.67 : une base restaurée ne se « défait » pas geste par geste */
             Valeur mdp = op ? depiler(&pile) : vi_absent(NULL);   /* une absente écrasée fuyait */
             Valeur src = depiler(&pile);
             char *probleme = NULL;
@@ -7813,6 +7968,7 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
             break;
         case I_ENVOI: {   /* « l'envoi à … avec : … et de : / du tableau : », « la lecture de … avec : » (2.42, 2.43) */
             const int lecture = (int)(op & 1), corps_t = (int)((op >> 1) & 3);
+            if (!lecture) m->irreversibles++;   /* 3.67 : un envoi ne se défait pas ; une lecture ne change rien */
             const size_t nq = (op >> 3) & 63, nb = op >> 9;
             const size_t nc = corps_t == 1 ? 2 * nb : corps_t == 2 ? nb : 0;
             Valeur *qv = grym_allouer((nq ? 2 * nq : 1) * sizeof *qv);
@@ -8099,6 +8255,12 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
         case I_ECRAN_ATTENDRE: {
             /* Attendre valide ce qui précède : chaque événement sera sa propre transaction (charte, art. 7). */
             char *probleme = ouvrir_attente(m, sortie, cadres);
+            if (!probleme && m->ecran) {   /* 3.67 : ce que l'événement d'avant a écrit est validé ; son geste se clôt */
+                clore_le_geste(m, m->ecran);
+                if (m->iface.ecran_annulation)   /* -1 : cet écran ne le permet pas */
+                    m->iface.ecran_annulation(m->iface.contexte, m->ecran->annulable ? m->ecran->nb_defaire > 0 : -1,
+                                              m->ecran->annulable ? m->ecran->nb_refaire > 0 : -1);
+            }
             if (!probleme && m->ecran && m->ecran->objet && m->iface.ecran_valeurs) {   /* les zones, telles qu'elles sont */
                 EcranVM *e = m->ecran;
                 char **v = grym_allouer((e->n ? e->n : 1) * sizeof *v);
@@ -8195,7 +8357,7 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
                 for (;;) {   /* un geste sur un élément inactif, caché ou en lecture seule ne compte pas (§ 22.6) */
                     issue = m->iface.ecran_attendre(m->iface.contexte, sortie, &ev);
                     if (issue != ISSUE_REPONDU || ev.sorte == EVENEMENT_FERMETURE || ev.sorte == EVENEMENT_MINUTERIE || !m->ecran
-                        || ev.element >= m->ecran->n)
+                        || ev.sorte == EVENEMENT_ANNULER || ev.sorte == EVENEMENT_REFAIRE || ev.element >= m->ecran->n)
                         break;
                     const int refuse = (m->ecran->etats[ev.element] & 3)
                                     || (ev.sorte == EVENEMENT_CHANGEMENT && m->ecran->elements[ev.element].lecture_seule);
@@ -8226,6 +8388,14 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
             }
             Valeur objet = vi_absent(NULL);
             long code_ev = 0;
+            if (!probleme && m->ecran && (ev.sorte == EVENEMENT_ANNULER || ev.sorte == EVENEMENT_REFAIRE)) {
+                /* 3.67 : le dernier geste se défait, ou se refait ; aucun événement du programme ne s'exécute, et le tour
+                 * suivant relit l'écran sur la base telle qu'elle est */
+                char *dit = defaire_ou_refaire(m, m->ecran, ev.sorte == EVENEMENT_REFAIRE);
+                if (dit && m->iface.ecran_erreur) m->iface.ecran_erreur(m->iface.contexte, sortie, dit);
+                free(dit);
+                code_ev = -1;
+            } else
             if (!probleme && ev.sorte == EVENEMENT_CHANGEMENT && ev.element < m->ecran->n
                 && m->ecran->elements[ev.element].sorte == ELEMENT_ZONE && m->ecran->champ[ev.element] >= 0 && m->ecran->objet) {
                 /* une zone validée : sa valeur, lue selon son type ; refusée, l'écran le dit et rien ne s'exécute */
@@ -8401,6 +8571,13 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
             }
             if (probleme) { valeur_liberer(&objet); ok = echouer(diag, b, debut, probleme); break; }
             m->ecran_evenement = code_ev > 0 && m->ecran ? m->ecran->numero : 0;   /* 2.67 : à qui revient ce qu'il écrira */
+            if (code_ev > 0 && ev.sorte != EVENEMENT_MINUTERIE && m->ecran && m->ecran->annulable && m->base && !m->ecran->geste) {
+                /* 3.67 : un geste commence ; il comprend tout ce qui s'écrit jusqu'à la prochaine attente de cet écran. Une
+                 * minuterie n'est pas un geste : personne ne l'a fait, personne ne le défait */
+                m->ecran->geste = base_geste_commencer(m->base);
+                m->ecran->geste_irreversibles = m->irreversibles;
+                m->ecran->geste_rate = 0;
+            }
             char num[24];
             snprintf(num, sizeof num, "%ld", code_ev);
             if (code_ev == -1) snprintf(num, sizeof num, "-1");
@@ -8412,6 +8589,7 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
             /* un événement raté : rien de ce qu'il a fait n'est écrit ; l'écran reste ouvert, avec le motif,
              * même si l'événement avait demandé « Fermer l'écran. » avant d'échouer (une règle violée, § 16.14) */
             m->fermer_ecran = 0;
+            if (m->ecran) m->ecran->geste_rate = 1;   /* 3.67 */
             free(m->signal);   /* « Signaler » (2.71) : rien de ce que l'événement raté a fait n'est vrai */
             m->signal = NULL;
             Valeur motif = depiler(&pile);
@@ -9006,6 +9184,7 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
         }
         case I_COMMANDE: {   /* « la sortie de la commande « p » [avec les a] » : sans shell, 30 s au plus (§ 15.10) */
             Valeur l = op ? depiler(&pile) : vi_absent(NULL), pr = depiler(&pile);
+            m->irreversibles++;   /* 3.67 */
             char *mp = NULL;
             const char **args = NULL;
             char **a_liberer = NULL;
@@ -9503,6 +9682,7 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
         }
         case I_COURRIEL: {   /* « Envoyer un courriel à a, avec l'objet o, depuis m, et le texte t. » (§ 22.27) */
             Valeur t = depiler(&pile), mess = depiler(&pile), o = depiler(&pile), a = depiler(&pile);
+            m->irreversibles++;   /* 3.67 */
             char *mp = NULL;
             static const char *const CHAMPS[] = { "adresse de courriel", "serveur de courriel", "compte de courriel", "clé de courriel" };
             const char *v[4] = { NULL, NULL, NULL, NULL };
@@ -9958,6 +10138,7 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
         case I_PORT_SERIE: {   /* « la réponse du port CAT du poste à « FA; », à 38400 bauds » (2.82) : une erreur
                                 * rattrapable si le port ne s'ouvre pas ; une réponse vide si le poste se tait */
             Valeur v = depiler(&pile), q = depiler(&pile), port = depiler(&pile);
+            m->irreversibles++;   /* 3.67 : ce qu'on a dit à un appareil est dit */
             char *mp = NULL;
             long bauds = 0;
             if (port.type == V_ABSENT) mp = grym_dupliquer("Le port est absent : choisis d'abord le port du poste.");

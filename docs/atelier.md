@@ -515,3 +515,4 @@ La fenêtre du mot de passe de la base, à chaque lancement d'une application ch
 | 1.22 | 2026-11-15 | Capture : le geste `confirmer` clique le bouton de la question ouverte par un bouton « à confirmer » (`--clics "ligne:FT-991A;Remettre l'accord;confirmer"`) ; `tests/ecoutille-veille` s'en sert |
 | 1.23 | 2026-11-30 | § 8 : `veiller`, le veilleur de l'application, sans écran ; l'application fabriquée le lance et l'arrête (grammaire 3.64, § 23.9). |
 | 1.24 | 2026-12-01 | § 8 : le veilleur de l'application relève les messageries, en IMAP (grammaire 3.65, § 25.3). |
+| 1.25 | 2026-12-01 | Fenêtre d'exécution : dans un écran qui « permet d'annuler » (grammaire 3.67, § 22.30), Ctrl+Z défait le dernier geste et la touche de « Refaire » du système le refait ; les deux raccourcis dorment tant qu'il n'y a rien, et une zone de texte qui a le curseur garde son propre Ctrl+Z. Capture : `--clics "Ajouter;annuler-geste;refaire-geste"`. |

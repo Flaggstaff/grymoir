@@ -167,7 +167,7 @@ elle, rien ne change : aucun programme accepté ne change de sens (charte, art. 
 | H1 | **L'éprouvette** : `outils/eprouvette-montage/`, un programme C seul. Il lit un `.clap` version 1, le rend par GES, l'exporte en MP4. | Sur la machine du monteur (Windows 11, RTX 5060 Ti) |
 | H2 | Le `.clap` version 2, écrit dans `docs/` ; un programme GrymoiR qui lit la version 1 et écrit la version 2. | Ici, par des essais |
 | H3 | Le type `(vidéo)` et ses parties. | Ici |
-| H4 | L'annulation. | Ici (cœur et atelier sans écran) |
+| H4 | L'annulation. **Fait : grammaire 3.67, § 22.30.** | Ici (cœur et atelier sans écran) |
 | H5 | L'aperçu ; le moteur derrière son interface. | Atelier ; à l'œil sur une vraie machine |
 | H6 | `, en ligne de temps` et ses événements. | Atelier ; à l'œil |
 | H7 | `projets/Montage`, puis l'application, dans son dépôt. | Avec le monteur |

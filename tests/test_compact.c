@@ -362,6 +362,14 @@ int main(void) {
     ERR("_scénario « a »\n    _on_rallume 15.03.2027\n_fin\n", 2, 5, "Forme attendue : « _on_rallume 19.03.2027 ; 9:00 »");
     ERR("_scénario « a »\n    _on_voit_échec\n_fin\n", 2, 5, "Forme attendue : « _on_voit_échec « Calendly ne répond pas » »");
     /* le dossier surveillé (3.54, § 23.8) */
+    /* annuler un geste (3.67, § 22.30) : _annulable du_montage → L'écran du montage permet d'annuler. */
+    ALLER_RETOUR("_écran du_montage\n    _texte « a »\n_fin\n_annulable du_montage\n",
+                 "L'écran du montage montre :\n    le texte « a ».\nL'écran du montage permet d'annuler.\n");
+    EXEC("_écran du_montage\n    _texte « a »\n_fin\n_annulable du_montage\n_afficher 1\n", "1\n");   /* rien ne s'exécute */
+    ERR("_annulable\n", 1, 1, "Forme attendue : « _annulable du_montage »");
+    ERR("_annulable du_néant\n", 1, 12, "n'est pas un écran");
+    ERR("_on_annule\n", 1, 1, "Forme attendue : « _on_annule _écran du_montage »");
+    ERR("_on_refait du_montage\n", 1, 1, "Forme attendue : « _on_annule _écran du_montage »");
     /* le site (3.55, § 24) : _site_montre des_œuvres → Le site montre l'écran des œuvres. */
     ALLER_RETOUR("_écran des_œuvres\n    _texte « a »\n_fin\n_site_montre des_œuvres\n",
                  "L'écran des œuvres montre :\n    le texte « a ».\nLe site montre l'écran des œuvres.\n");

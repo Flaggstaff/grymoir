@@ -1071,6 +1071,56 @@ int main(int argc, char **argv) {
         while (z.elapsed() < 500) QApplication::processEvents(QEventLoop::AllEvents, 20);
     }
 
+    // 3.67, § 22.30 : « L'écran … permet d'annuler. » dans la fenêtre d'exécution : Ctrl+Z défait le dernier geste, la
+    // touche de « Refaire » le refait ; les deux raccourcis dorment tant qu'il n'y a rien
+    {
+        QTemporaryDir dossier;
+        const QString prog = dossier.filePath("p.grym");
+        {
+            QFile f(prog);
+            VERIFIER(f.open(QIODevice::WriteOnly));
+            f.write("Un plan, conservé, a : un nom (texte), unique.\n"
+                    "L'écran du montage montre :\n    la liste des plans conservés, par nom,\n    un bouton « Ajouter ».\n"
+                    "L'écran du montage permet d'annuler.\n"
+                    "Quand on clique sur « Ajouter » dans l'écran du montage :\n    Le p vaut un nouveau plan :\n"
+                    "        Le nom vaut « Ouverture ».\n    Conserver le p.\n"
+                    "Ouvrir l'écran du montage.\n");
+        }
+        Execution e(prog);
+        e.show();
+        e.demarrer();
+        auto attendre = [&](const std::function<bool()> &cond) {
+            QElapsedTimer z;
+            z.start();
+            while (z.elapsed() < 15000 && !cond()) QApplication::processEvents(QEventLoop::AllEvents, 20);
+            return cond();
+        };
+        auto lignes = [&]() -> int {
+            for (QTableWidget *x : e.findChildren<QTableWidget *>()) if (x->isVisible()) return x->rowCount();
+            return -1;
+        };
+        auto *annuler = e.findChild<QShortcut *>("annuler-geste");
+        auto *refaire = e.findChild<QShortcut *>("refaire-geste");
+        VERIFIER(annuler && refaire);
+        VERIFIER(attendre([&] { return lignes() == 0; }));
+        if (annuler && refaire) {
+            VERIFIER(!annuler->isEnabled() && !refaire->isEnabled());
+            for (QPushButton *b : e.findChildren<QPushButton *>())
+                if (b->text() == "Ajouter" && b->isVisible() && b->isEnabled()) { b->click(); break; }
+            VERIFIER(attendre([&] { return lignes() == 1 && annuler->isEnabled(); }));
+            VERIFIER(!refaire->isEnabled());
+            emit annuler->activated();
+            VERIFIER(attendre([&] { return lignes() == 0 && refaire->isEnabled(); }));
+            VERIFIER(!annuler->isEnabled());
+            emit refaire->activated();
+            VERIFIER(attendre([&] { return lignes() == 1 && annuler->isEnabled(); }));
+        }
+        e.close();   // sans bouton « Fermer » ni question : la fenêtre arrête la machine en se fermant
+        QElapsedTimer z;
+        z.start();
+        while (z.elapsed() < 500) QApplication::processEvents(QEventLoop::AllEvents, 20);
+    }
+
     // Le thème libre (§ 22.5, 2.13) dans la fenêtre d'exécution : les jetons dérivés, le clair imposé par le fond, la
     // police installée, le logo SVG en icône ; puis le thème de GrymoiR rétabli pour la suite des essais
     {

@@ -933,6 +933,15 @@ static const Noeud *trouver_ecran(Noeud *const *ph, size_t nb, const char *nom) 
     return NULL;
 }
 
+/* « L'écran X permet d'annuler. » (3.67) est-elle écrite pour cet écran ? */
+static int ecran_annulable(Noeud *const *ph, size_t nb, const char *nom) {
+    for (size_t k = 0; k < nb; k++) {
+        if (ph[k]->type == P_UTILISER && ecran_annulable(ph[k]->enfants, ph[k]->nb_enfants, nom)) return 1;
+        if (ph[k]->type == P_ANNULABLE && strcmp(ph[k]->texte, nom) == 0) return 1;
+    }
+    return 0;
+}
+
 static const Noeud *trouver_quand(Noeud *const *ph, size_t nb, const char *ecran, int forme, const char *objet) {
     for (size_t k = 0; k < nb; k++) {
         if (ph[k]->type == P_UTILISER) {
@@ -1008,6 +1017,7 @@ static long description_ecran(Compilation *c, const Noeud *e, const Noeud *ph) {
     chaine_ajouter(&d, "\x1f");
     if (e->texte2) chaine_ajouter(&d, e->texte2);
     if (e->taille_titre) chaine_ajouter(&d, e->taille_titre > 0 ? "\x1dg" : "\x1dp");   /* la taille du titre (§ 22.5) */
+    if (ecran_annulable(c->programme->phrases, c->programme->nb, e->texte)) chaine_ajouter(&d, "\x1d" "a");   /* 3.67 */
     for (size_t k = 0; k < e->nb_enfants; k++) {
         const Noeud *el = e->enfants[k];
         if (el->type == N_DISPOSITION) {   /* « côte à côte » : H, « l'un sous l'autre » : V, fin du bloc : F */
@@ -1977,6 +1987,8 @@ static void phrase(Compilation *c, const Noeud *ph) {
         return;
     case P_ADJECTIF:   /* « Une facture est impayée si … » (3.28) : une définition, lue là où l'adjectif s'emploie */
         return;
+    case P_ANNULABLE:   /* « L'écran X permet d'annuler. » (3.67) : la description de l'écran porte la marque ; rien à exécuter */
+        return;
     case P_SITE:   /* « Le site montre l'écran des œuvres. » (3.55, § 24) : une déclaration pour la publication ; rien à exécuter */
         return;
     case P_BASE_CHIFFREE:   /* « La base est chiffrée. » (2.37) : une marque du module, lue avant d'ouvrir la base */
@@ -2407,7 +2419,7 @@ void compilateur_mode_exemples(int actif) { mode_exemples = actif; }
 static int declaration_de_scenario(TypeNoeud t) {
     return t == P_CREATION || t == P_CLASSE || t == P_APTITUDE || t == P_CALCUL || t == P_ACTION || t == P_REGLE || t == P_UTILISER || t == P_STYLE
         || t == P_TYPE || t == P_CONTRAT || t == P_ECRAN || t == P_QUAND || t == P_XML || t == P_BIBLIOTHEQUE || t == P_INTERNE
-        || t == P_ECHEANCE;
+        || t == P_ECHEANCE || t == P_ANNULABLE;
 }
 void compilateur_mode_messagerie(int actif) { mode_messagerie = actif; }
 
@@ -2627,7 +2639,7 @@ Module *compiler(const Programme *p, Diagnostic *diag) {
     /* la fin du programme est celle de sa dernière phrase qui s'exécute ou se vérifie : « Le site montre l'écran … » (3.55)
      * ne compile rien, et n'ajoute pas sa ligne au module */
     size_t derniere = p->nb;
-    while (derniere > 0 && p->phrases[derniere - 1]->type == P_SITE) derniere--;
+    while (derniere > 0 && (p->phrases[derniere - 1]->type == P_SITE || p->phrases[derniere - 1]->type == P_ANNULABLE)) derniere--;
     int ligne = derniere ? p->phrases[derniere - 1]->ligne : 0;
     c.b = m->blocs[0];
     /* la fin du programme valide tout (§ 16.14) ; un scénario aussi ; une publication n'écrit rien, n'a rien à valider */

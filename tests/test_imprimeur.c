@@ -147,6 +147,16 @@ static void essais_echeances(void) {
     COMP("La date prévue vaut 01.01.2027.\nAfficher la date prévue.\n", "_la date_prévue << 01.01.2027\n_afficher date_prévue\n");
 }
 
+/* « L'écran du montage permet d'annuler. » (3.67, § 22.30) : la forme canonique, son point fixe et la forme compacte. */
+static void essais_annulation(void) {
+    const char *a = "L'écran du montage montre :\n    le texte « a ».\n\nL'écran du montage permet d'annuler.\n";
+    LITT(a, a);
+    FIXE(a);
+    COMP(a, "_écran du_montage\n    _texte « a »\n_fin\n\n_annulable du_montage\n");
+    LITT("L'écran du montage montre :\n    le texte « a ».\nl'  ÉCRAN du montage PERMET d'annuler.\n",
+         "L'écran du montage montre :\n    le texte « a ».\nL'écran du montage permet d'annuler.\n");
+}
+
 /* « Le site montre l'écran des œuvres. » (3.55, § 24) : la forme canonique, son point fixe et la forme compacte. */
 static void essais_site(void) {
     const char *site = "Le site montre l'écran des œuvres.\n\nL'écran des œuvres montre :\n    le texte « a ».\n";
@@ -188,6 +198,7 @@ int main(void) {
     essai_marques_atelier();
     essais_echeances();
     essais_site();   /* 3.55 */
+    essais_annulation();   /* 3.67 */
     /* --- Forme littéraire canonique (§ 12) : présentation normalisée, programme conservé --- */
     LITT("le  TOTAL   vaut 1\u00a0000.   Afficher \"x\" puis TOTAL.\n\n\n\nsi total > 3 :\n      afficher \" a \".\n"
          "SINON, afficher “b”.",

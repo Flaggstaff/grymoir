@@ -431,6 +431,11 @@ static void iface_ecran_erreur(void *contexte, Chaine *sortie, const char *messa
     emit t->ecran_erreur(QString::fromUtf8(message));
 }
 
+// « L'écran X permet d'annuler. » (3.67) : avant chaque attente, ce qui se défait et ce qui se refait
+static void iface_ecran_annulation(void *contexte, int annuler, int refaire) {
+    emit static_cast<Travail *>(contexte)->ecran_annulation(annuler, refaire);
+}
+
 static void iface_amorcer(void *contexte, const char *texte) {   // 2.80
     static_cast<Travail *>(contexte)->amorce = texte ? QString::fromUtf8(texte) : QString();
 }
@@ -897,7 +902,8 @@ void Travail::run() {
                    iface_separer_voix,          // « les voix de x » (3.40)
                    iface_jouer,                 // « Écouter x » (3.41)
                    iface_compresser,            // « x en MP3 » (3.43)
-                   nullptr, nullptr};           // 3.65 : la relève se fait dans le veilleur de l'application, pas ici
+                   nullptr, nullptr,            // 3.65 : la relève se fait dans le veilleur de l'application, pas ici
+                   iface_ecran_annulation};     // 3.67
     machine_interface(m, &i);
     machine_demande_mot_de_passe(m, atelier_demander_mot_de_passe, nullptr);   // « La base est chiffrée. » (2.37)
     // 3.64 : les échecs d'échéances que la base n'a pas encore montrés, chacun dans une fenêtre, à l'ouverture
@@ -959,6 +965,22 @@ Execution::Execution(const QString &chemin) : travail(chemin) {
     auto *echap = new QShortcut(QKeySequence(Qt::Key_Escape), this);
     echap->setContext(Qt::WindowShortcut);
     connect(echap, &QShortcut::activated, this, &Execution::fermer_par_echap);
+    // 3.67, § 22.30 : Ctrl+Z défait le dernier geste d'un écran qui « permet d'annuler », la touche de « Refaire » du système
+    // le refait. Dans une zone de texte qui a le curseur, Ctrl+Z reste celui de la frappe : la zone le prend d'abord.
+    raccourci_annuler = new QShortcut(QKeySequence::Undo, this);
+    raccourci_annuler->setObjectName("annuler-geste");
+    raccourci_annuler->setContext(Qt::WindowShortcut);
+    raccourci_annuler->setEnabled(false);
+    connect(raccourci_annuler, &QShortcut::activated, this, &Execution::annuler_geste);
+    raccourci_refaire = new QShortcut(QKeySequence::Redo, this);
+    raccourci_refaire->setObjectName("refaire-geste");
+    raccourci_refaire->setContext(Qt::WindowShortcut);
+    raccourci_refaire->setEnabled(false);
+    connect(raccourci_refaire, &QShortcut::activated, this, &Execution::refaire_geste);
+    connect(&travail, &Travail::ecran_annulation, this, [this](int annuler, int refaire) {
+        raccourci_annuler->setEnabled(annuler > 0);
+        raccourci_refaire->setEnabled(refaire > 0);
+    });
     bouton_envoyer->setEnabled(false);
     bouton_annuler->setEnabled(false);
     bouton_envoyer->setDefault(true);
@@ -2239,6 +2261,9 @@ void Execution::cliquer(int k) {
     }
     envoyer_evenement(EVENEMENT_CLIC, k, 0);
 }
+
+void Execution::annuler_geste() { if (attente_ecran) envoyer_evenement(EVENEMENT_ANNULER, 0, 0); }
+void Execution::refaire_geste() { if (attente_ecran) envoyer_evenement(EVENEMENT_REFAIRE, 0, 0); }
 
 void Execution::envoyer_evenement(SorteEvenement sorte, int element, int ligne) {
     effacer_erreurs_zones();   // les messages tiennent jusqu'au prochain geste (§ 22.6)

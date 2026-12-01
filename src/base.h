@@ -72,6 +72,17 @@ void base_annuler(Base *b);
  * ouverte, rien à faire. */
 int base_point(Base *b, size_t n, char **erreur);
 
+/* Les gestes qu'on défait (3.67, § 22.30). base_geste_commencer ouvre le relevé de tout ce que cette connexion écrira
+ * dans les entités, d'une transaction à l'autre ; NULL si la base ne s'y prête pas. base_geste_clore le ferme et rend ce
+ * qui est resté écrit (*taille 0 : rien, un geste refusé ne laisse rien) ; base_geste_abandonner le ferme sans rien
+ * rendre. base_geste_appliquer rejoue un geste dans la transaction en cours, ou le défait (a_l_envers) ; si la base ne
+ * contient plus ce que le geste avait laissé, rien n'est écrit : 0 et *erreur. */
+void *base_geste_commencer(Base *b);
+int base_geste_clore(Base *b, void *geste, unsigned char **octets, int *taille);
+void base_geste_abandonner(void *geste);
+void base_geste_liberer(unsigned char *octets);
+int base_geste_appliquer(Base *b, const unsigned char *octets, int taille, int a_l_envers, char **erreur);
+
 /* Valeurs d'un champ texte des objets conservés d'une entité (hors corbeille), dans l'ordre du dictionnaire,
  * au plus max : les suggestions d'un lien (docs/v2.md, § 10). table : l'entité qui porte le champ (elle-même
  * ou un parent). *valeurs, à libérer avec ses éléments ; 0 et *erreur en cas d'échec. */
@@ -153,6 +164,8 @@ unsigned char *base_copie(Base *b, size_t *taille, char **erreur);
 int base_verifier_copie(const unsigned char *o, size_t n, char **erreur);
 
 /* L'objet d'identifiant id est-il dans la corbeille ? */
+/* L'objet est-il dans la base, corbeille comprise ? Un geste défait a pu l'en retirer (3.67). */
+int base_objet_existe(Base *b, long id);
 int base_est_supprime(Base *b, long id);
 /* Combien d'objets de l'entité sont conservés, hors corbeille (3.60) ; 0 si sa table n'existe pas encore. Une lecture
  * seule : « grym servir --public » s'en sert pour refuser de démarrer sans utilisateur. */

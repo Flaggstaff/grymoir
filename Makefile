@@ -10,7 +10,8 @@ EXECUTION = src/echeances.c src/mime.c src/natif.c src/json.c src/morse.c src/se
 # SQLite embarqué, avec SQLite3MC (vendor/sqlite, voir PROVENANCE.md) : compilé une fois, sans les avertissements
 # de GrymoiR (ce code n'est pas le nôtre), avec les réglages de la charte.
 SQLITE_FLAGS = -std=c99 -O2 -DSQLITE_THREADSAFE=0 -DSQLITE_OMIT_LOAD_EXTENSION -DSQLITE_DQS=0 \
-               -DSQLITE_DEFAULT_FOREIGN_KEYS=1 -DSQLITE_OMIT_DEPRECATED -DSQLITE_DEFAULT_MEMSTATUS=0
+               -DSQLITE_DEFAULT_FOREIGN_KEYS=1 -DSQLITE_OMIT_DEPRECATED -DSQLITE_DEFAULT_MEMSTATUS=0 \
+               -DSQLITE_ENABLE_SESSION -DSQLITE_ENABLE_PREUPDATE_HOOK
 SQLITE_O     = vendor/sqlite/sqlite3.o
 
 # Mbed TLS 3.6 LTS (vendor/mbedtls/PROVENANCE.md) : le chiffrement de l'aiguilleur sur le réseau (docs/v2.md, § 12)
@@ -40,7 +41,8 @@ vendor/mbedtls/library/%.o: vendor/mbedtls/library/%.c
 $(MBEDTLS_A): $(MBEDTLS_OBJ)
 	$(AR) rcs $@ $(MBEDTLS_OBJ)
 
-$(SQLITE_O): vendor/sqlite/sqlite3.c vendor/sqlite/sqlite3.h
+# Makefile en dépendance : un réglage de SQLite qui change (3.67 : les gestes qu'on défait) refait l'objet.
+$(SQLITE_O): vendor/sqlite/sqlite3.c vendor/sqlite/sqlite3.h Makefile
 	$(CC) $(SQLITE_FLAGS) -c -o $@ vendor/sqlite/sqlite3.c
 
 grym: src/grym.c src/lsp.c src/serveur.c src/aiguilleur.c src/veilleur.c src/publier.c $(TLS) $(EXECUTION) $(ENTETES) src/lsp.h src/json.h src/serveur.h src/aiguilleur.h src/veilleur.h src/tls.h src/publier.h
@@ -131,6 +133,7 @@ test: grym grym-arbre test_lexeur test_analyseur test_machine test_imprimeur tes
 	sh tests/courriel-recu
 	sh tests/veilleur-application
 	sh tests/ecran-objet
+	sh tests/annulation
 	sh tests/avertissements-types
 	sh tests/recherche-par-cle
 	sh tests/conflits

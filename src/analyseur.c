@@ -142,6 +142,7 @@ typedef struct EcranConnu {
     char **postes;     /* les entités de « les écoutes des … conservés » (2.70) */
     size_t nb_postes;
     char *objet;       /* « , pour un salarié, » (3.25) : l'entité de l'objet que l'écran montre, ou NULL */
+    int annulable;     /* « L'écran X permet d'annuler. » (3.67) : la ligne de la phrase, ou 0 */
 } EcranConnu;
 
 static void ecran_liberer(EcranConnu *e) {
@@ -359,7 +360,7 @@ static void portee_copier(Portee *dst, const Portee *src) {
                                        copier_noms(e->zones, e->nb_zones), e->nb_zones,
                                        copier_noms(e->ecoutes, e->nb_ecoutes), e->nb_ecoutes,
                                        copier_noms(e->postes, e->nb_postes), e->nb_postes,
-                                       e->objet ? grym_dupliquer(e->objet) : NULL };
+                                       e->objet ? grym_dupliquer(e->objet) : NULL, e->annulable };
     }
     dst->nb_types = src->nb_types;   /* § 16.16 */
     dst->types = src->nb_types ? grym_allouer(src->nb_types * sizeof *dst->types) : NULL;
@@ -6955,6 +6956,8 @@ static Noeud *definition_action(Analyse *a, int colonne) {
     }
     if (a->j[fin].type != J_DEUX_POINTS) {
         free(dans_ecran);
+        for (int q = 0; q < nb_autres; q++) free(autres_ecrans[q]);   /* 3.67 : les écrans suivants et les facultatifs se libèrent aussi */
+        noeud_liberer(facultatifs);
         return erreur(a, &a->j[fin], grym_dupliquer(
             "« : » attendu : une action s'écrit en bloc (« Pour relancer un client : »)."));
     }
@@ -6968,7 +6971,7 @@ static Noeud *definition_action(Analyse *a, int colonne) {
         free(debut);
     }
     Noeud *params = parametres(a, k, fin_params, 0);
-    if (!params) { free(nom); free(dans_ecran); noeud_liberer(facultatifs); return NULL; }
+    if (!params) { free(nom); free(dans_ecran); for (int q = 0; q < nb_autres; q++) free(autres_ecrans[q]); noeud_liberer(facultatifs); return NULL; }
     for (size_t q = 0; facultatifs && q < facultatifs->nb_enfants; q++) {   /* un nom pour deux paramètres : refusé */
         const Noeud *f = facultatifs->enfants[q];
         for (size_t r = 0; r < params->nb_enfants; r++)
@@ -6978,6 +6981,7 @@ static Noeud *definition_action(Analyse *a, int colonne) {
                 noeud_liberer(facultatifs);
                 free(nom);
                 free(dans_ecran);
+                for (int q = 0; q < nb_autres; q++) free(autres_ecrans[q]);
                 return x;
             }
     }
@@ -6985,7 +6989,7 @@ static Noeud *definition_action(Analyse *a, int colonne) {
     for (size_t q = 0; facultatifs && q < facultatifs->nb_enfants; q++) noeud_ajouter(params, noeud_copier(facultatifs->enfants[q]));
     int refus;
     char *classe = version_de_formule(a, nom, S_ACTION, params, &a->j[d], &refus);
-    if (refus) { noeud_liberer(params); free(nom); free(dans_ecran); return NULL; }
+    if (refus) { noeud_liberer(params); free(nom); free(dans_ecran); for (int q = 0; q < nb_autres; q++) free(autres_ecrans[q]); return NULL; }
 
     portee_declarer(a->portee, nom, GENRE_LIBRE, tpour->ligne);
     Symbole *s = &a->portee->s[a->portee->n - 1];
@@ -10269,7 +10273,7 @@ static Noeud *declaration_ecran(Analyse *a, const Jeton *t) {
     n->op = document ? 'D' : partie ? 'P' : 0;
     a->document = document || partie;   /* une partie se vérifie là où elle sert ; seule, elle a les libertés d'un document */
     n->taille_titre = taille_titre;
-    EcranConnu e = { grym_dupliquer(nom), NULL, 0, NULL, 0, t->ligne, NULL, 0, NULL, 0, NULL, 0, NULL };
+    EcranConnu e = { grym_dupliquer(nom), NULL, 0, NULL, 0, t->ligne, NULL, 0, NULL, 0, NULL, 0, NULL, 0 };
     /* Un écran est un objet : sa classe porte ses zones de saisie et la ligne choisie de chaque liste (§ 22.1) */
     char *classe = grym_formater("écran %s", nom);
     ajouter_classe(a->portee, classe, GENRE_MASCULIN, NULL);
@@ -13184,6 +13188,7 @@ static Noeud *geste(Analyse *a, const Jeton *t) {
     const int echec = est_mot(verbe, "voit") && est_mot(voir(a, 3), "échec");
     const int forme = creneau ? 7 : est_mot(verbe, "est") ? 10 : est_mot(verbe, "déplace") ? 8 : echec ? 13 : est_mot(verbe, "voit") ? 9
                     : est_mot(verbe, "attend") ? 11 : est_mot(verbe, "rallume") ? 12 : est_mot(verbe, "dépose") ? 14
+                    : est_mot(verbe, "annule") ? 16 : est_mot(verbe, "refait") ? 17   /* 3.67 ; 15 est pris par la machine */
                     : est_mot(verbe, "écrit") ? 1
                     : est_mot(verbe, "choisit") ? 2 : est_mot(verbe, "clique") ? 3 : est_mot(verbe, "ferme") ? 4
                     : est_mot(verbe, "confirme") ? 5 : 6;
@@ -13314,6 +13319,18 @@ static Noeud *geste(Analyse *a, const Jeton *t) {
         }
         n->texte = grym_dupliquer(voir(a, 2)->valeur);
         a->i += 4;
+        size_t fe;
+        char *ne = NULL;
+        EcranConnu *ec = ecran_nomme(a, a->i, &fe, &ne);
+        if (!ec) { free(ne); noeud_liberer(n); return NULL; }
+        n->texte3 = ne;
+        a->i = fe;
+        if (!fin_phrase(a, 0)) { noeud_liberer(n); return NULL; }
+        n->fin = fin_jeton(&a->j[a->i - 1]);
+        return n;
+    }
+    if (forme == 16 || forme == 17) {   /* « On annule dans l'écran E. », « On refait dans l'écran E. » (3.67) */
+        avancer(a);   /* « dans » */
         size_t fe;
         char *ne = NULL;
         EcranConnu *ec = ecran_nomme(a, a->i, &fe, &ne);
@@ -13610,6 +13627,49 @@ static Noeud *element_calendrier(Analyse *a, int colonne) {
     return erreur(a, cour(a), grym_dupliquer("« , » ou « . » attendu après une ligne d'un événement."));
 }
 
+/* « L'écran du montage permet d'annuler. » (3.67, § 22.30) : sur la ligne, après le nom, « permet d'annuler » puis le
+ * point. Rend l'index de « permet », ou 0 : toute autre phrase garde son sens. */
+static size_t permet_d_annuler(Analyse *a) {
+    for (size_t k = a->i + 2; k + 3 < a->n && a->j[k].type != J_FIN && a->j[k].type != J_POINT; k++) {
+        if (a->j[k].ligne != a->j[a->i].ligne) return 0;
+        if (k > a->i + 2 && est_mot(&a->j[k], "permet") && a->j[k + 1].type == J_ELISION && a->j[k + 1].valeur
+            && strcmp(a->j[k + 1].valeur, "d") == 0 && est_mot(&a->j[k + 2], "annuler") && a->j[k + 3].type == J_POINT)
+            return k;
+    }
+    return 0;
+}
+
+/* Une déclaration du premier niveau, après l'écran : chacun de ses événements validés devient un geste qu'on défait et
+ * qu'on refait. Rien ne s'exécute à sa place : la description de l'écran porte la marque (compilateur). */
+static Noeud *declaration_annulable(Analyse *a, const Jeton *t, size_t permet) {
+    if (a->formule || a->niveau)
+        return erreur(a, t, grym_dupliquer("« L'écran … permet d'annuler. » se déclare au premier niveau, après l'écran."));
+    const size_t d = a->i + 2;
+    for (size_t q = d; q < permet; q++)
+        if (a->j[q].type == J_MOINS) return erreur(a, &a->j[q], grym_dupliquer("Un nom d'écran ne prend pas de trait d'union."));
+    char *nom = a->j[d].type == J_CROCHETS && permet == d + 1 ? grym_dupliquer(a->j[d].valeur) : nom_ecran(a, d, permet);
+    EcranConnu *e = ecran_connu(a->portee, nom);
+    if (!e || strncmp(nom, "document ", 9) == 0) {
+        Noeud *r = erreur(a, &a->j[d], grym_formater("« %s » n'est pas un écran : déclare-le avant, avec « L'écran %s montre : ».",
+                                                     nom, nom));
+        free(nom);
+        return r;
+    }
+    if (e->annulable) {
+        Noeud *r = erreur(a, t, grym_formater("« L'écran %s permet d'annuler. » se déclare une seule fois : c'est déjà dit, ligne %d.",
+                                              nom, e->annulable));
+        free(nom);
+        return r;
+    }
+    e->annulable = t->ligne;
+    a->i = permet + 3;
+    if (!fin_phrase(a, 0)) { free(nom); return NULL; }
+    Noeud *n = noeud_creer(P_ANNULABLE, t->ligne, t->colonne, t->debut);
+    n->texte = nom;
+    n->fin = fin_jeton(&a->j[a->i - 1]);
+    return n;
+}
+
 /* « Le calendrier des séances, « Praxis », montre : » : la phrase est-elle cette déclaration ? Sur la ligne, après le nom
  * (et ses paramètres) : une virgule, un texte, une virgule, « montre », « : ». Sinon la phrase garde son sens d'avant. */
 static size_t virgule_de_calendrier(Analyse *a) {
@@ -13733,6 +13793,10 @@ static Noeud *phrase(Analyse *a, int colonne) {
     }
     if (est_mot(t, "le") && est_mot(voir(a, 1), "xml") && de_ou_d(voir(a, 2)) && !a->formule) return declaration_xml(a, colonne, t);
     if (t->type == J_ELISION && est_mot(voir(a, 1), "écran") && ecran_suit(a)) return declaration_ecran(a, t);
+    if (t->type == J_ELISION && est_mot(voir(a, 1), "écran")) {   /* 3.67 */
+        const size_t permet = permet_d_annuler(a);
+        if (permet) return declaration_annulable(a, t, permet);
+    }
     if (est_mot(t, "le") && est_mot(voir(a, 1), "document") && ecran_suit(a)) return declaration_ecran(a, t);   /* 2.25 */
     if (est_mot(t, "la") && est_mot(voir(a, 1), "partie") && voir(a, 2)->type == J_TEXTE && est_mot(voir(a, 3), "montre")
         && voir(a, 4)->type == J_DEUX_POINTS) return declaration_ecran(a, t);   /* 2.56 */
@@ -13830,7 +13894,11 @@ static Noeud *phrase(Analyse *a, int colonne) {
                              || (est_mot(voir(a, 1), "voit") && voir(a, 2)->type == J_ELISION && est_mot(voir(a, 3), "échec"))
                              || (est_mot(voir(a, 1), "attend") && !action_commence_par(a, "on attend"))
                              || (est_mot(voir(a, 1), "rallume") && !action_commence_par(a, "on rallume"))
-                             || (est_mot(voir(a, 1), "dépose") && !action_commence_par(a, "on dépose"))))
+                             || (est_mot(voir(a, 1), "dépose") && !action_commence_par(a, "on dépose"))
+                             /* 3.67 : « On annule dans l'écran X. », « On refait dans l'écran X. » */
+                             || ((est_mot(voir(a, 1), "annule") || est_mot(voir(a, 1), "refait")) && est_mot(voir(a, 2), "dans")
+                                 && voir(a, 3)->type == J_ELISION && est_mot(voir(a, 4), "écran")
+                                 && !action_commence_par(a, "on annule") && !action_commence_par(a, "on refait"))))
         return geste(a, t);   /* 3.08 ; « On voit l'erreur « … » » (3.19) ; le temps qui passe (3.52) ; le dépôt (3.54) */
     if (est_mot(t, "vérifier") && est_mot(voir(a, 1), "que") && !visible(a, "vérifier que")) {   /* § 9.7 */
         if (!a->scenario) return erreur(a, t, grym_dupliquer("« Vérifier que … » s'écrit dans un scénario (§ 9.7)."));

@@ -1,0 +1,24 @@
+Un plan, conservé, a :
+    un nom (texte), unique,
+    un début (nombre entier).
+
+L'écran du montage montre :
+    la liste des plans conservés, par nom,
+    un nom (texte), facultatif,
+    un bouton « Ajouter ».
+
+L'écran du montage permet d'annuler.
+
+Quand on clique sur « Ajouter » dans l'écran du montage :
+    Le p vaut un nouveau plan :
+        Le nom vaut le nom de l'écran.
+        Le début vaut 0.
+    Conserver le p.
+
+Scénario « un plan ajouté, défait, refait » :
+    On écrit « Ouverture » dans le nom de l'écran du montage.
+    On clique sur « Ajouter » dans l'écran du montage.
+    On annule dans l'écran du montage.
+    On refait dans l'écran du montage.
+    Ouvrir l'écran du montage.
+    Vérifier que le nombre de plans conservés = 1.

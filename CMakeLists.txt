@@ -90,7 +90,8 @@ set_target_properties(grym_shine PROPERTIES POSITION_INDEPENDENT_CODE ON)
 add_library(grym_sqlite STATIC vendor/sqlite/sqlite3.c)
 target_include_directories(grym_sqlite SYSTEM PUBLIC vendor/sqlite)
 target_compile_definitions(grym_sqlite PRIVATE SQLITE_THREADSAFE=0 SQLITE_OMIT_LOAD_EXTENSION SQLITE_DQS=0
-    SQLITE_DEFAULT_FOREIGN_KEYS=1 SQLITE_OMIT_DEPRECATED SQLITE_DEFAULT_MEMSTATUS=0)
+    SQLITE_DEFAULT_FOREIGN_KEYS=1 SQLITE_OMIT_DEPRECATED SQLITE_DEFAULT_MEMSTATUS=0
+    SQLITE_ENABLE_SESSION SQLITE_ENABLE_PREUPDATE_HOOK)
 if(UNIX AND NOT APPLE)
     target_link_libraries(grym_sqlite PUBLIC m)
 endif()

@@ -276,6 +276,8 @@ typedef enum {
                         une déclaration du premier niveau, que rien n'exécute ni ne compile ; src/site.c lit ce qu'elle désigne.
                         3.57, § 24.5 : forme 1 « Le site ne montre pas le courriel du membre. », forme 2 « Le site montre le
                         courriel du membre. » : texte : l'entité, texte2 : le champ, texte3 : « le courriel du membre », accordé */
+    P_ANNULABLE,     /* « L'écran du montage permet d'annuler. » (3.67, § 22.30) : texte : l'écran, tel que P_ECRAN le nomme ;
+                        une déclaration du premier niveau : rien ne s'exécute, la description de l'écran porte la marque */
     N_COURRIEL_RECU  /* « l'objet du courriel reçu » (3.65, § 25.3), seulement dans « Quand un courriel arrive dans … » : forme, la
                         partie (COURRIEL_EXPEDITEUR … COURRIEL_PIECES) ; texte : son nom (« expéditeur annoncé ») */
 } TypeNoeud;

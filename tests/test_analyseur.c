@@ -238,6 +238,40 @@ static void essais_echeances(void) {
 }
 
 /* Le dossier surveillé (3.54, § 23.8) : la tournure, « le fichier arrivé », leurs refus, et ce qui garde son sens. */
+/* « L'écran du montage permet d'annuler. » (3.67, § 22.30) : une déclaration de premier niveau, après l'écran, une fois ;
+ * les gestes « On annule », « On refait » d'un scénario ; aucun mot réservé. */
+static void essais_annulation(void) {
+    const char *ecran = "L'écran du montage montre :\n    le texte « a ».\n";
+    char *src;
+    V("L'écran du montage montre :\n    le texte « a ».\nL'écran du montage permet d'annuler.\n",
+      "(écran [du montage] (texte « a »))\n(annulable [du montage])");
+    V("L'écran d'accueil montre :\n    le texte « a ».\nL'écran d'accueil permet d'annuler.\nAfficher 1.\n",
+      "(écran [d'accueil] (texte « a »))\n(annulable [d'accueil])\n(afficher 1)");
+    VE("L'écran du néant permet d'annuler.\n", 1, 9, "« du néant » n'est pas un écran : déclare-le avant, avec « L'écran du néant montre : ».");
+    src = grym_formater("L'écran du montage permet d'annuler.\n%s", ecran);   /* avant l'écran : il n'est pas encore connu */
+    VE(src, 1, 9, "« du montage » n'est pas un écran");
+    free(src);
+    src = grym_formater("%sL'écran du montage permet d'annuler.\nL'écran du montage permet d'annuler.\n", ecran);
+    VE(src, 4, 1, "se déclare une seule fois : c'est déjà dit, ligne 3.");
+    free(src);
+    src = grym_formater("%sPour ranger :\n    L'écran du montage permet d'annuler.\n", ecran);
+    VE(src, 4, 5, "se déclare au premier niveau, après l'écran.");
+    free(src);
+    /* les mots ne comptent qu'ainsi placés : une variable « permet », une action « annuler » gardent leur sens */
+    V("Le permet vaut 3.\nAfficher le permet.\n", "(créer [permet] 3)\n(afficher [permet])");
+    V("Pour annuler :\n    Afficher 1.\nannuler.\n", "(action [annuler] () (bloc (afficher 1)))\n(action-appel [annuler])");
+    /* trouvé par les essais par mutation du 1er décembre 2026 : une action de deux écrans sans « : » laissait une fuite */
+    VE("L'écran a montre :\n    un bouton « x ».\nL'écran b montre :\n    un bouton « y ».\nPour e, dans l'écran a ou l'écran b\n",
+       6, 1, "« : » attendu : une action s'écrit en bloc");
+    /* un geste hors d'un scénario : refusé comme tout geste */
+    src = grym_formater("%sOn annule dans l'écran du montage.\n", ecran);
+    VE(src, 3, 1, "s'écrit dans un scénario");
+    free(src);
+    src = grym_formater("%sOn refait dans l'écran du montage.\n", ecran);
+    VE(src, 3, 1, "s'écrit dans un scénario");
+    free(src);
+}
+
 /* « Le site montre l'écran des œuvres. » (3.55, § 24) : une déclaration de premier niveau, que rien n'exécute ; ses refus ;
  * le mot « site » ne compte qu'ainsi placé. */
 static void essais_site(void) {
@@ -1501,6 +1535,7 @@ int main(void) {
     essais_dossier_surveille();   /* 3.54 */
     essais_releve();              /* 3.65 */
     essais_site();                /* 3.55 */
+    essais_annulation();          /* 3.67 */
 
     /* plusieurs erreurs (1er novembre 2026) : trois déclarations fautives, une saine entre elles */
     VP("Le a vaut 1 +.\nLe b vaut 2.\nPour doubler un nombre :\n    Rendre nombre ×.\nAfficher b.\nAfficher (3.\n",
