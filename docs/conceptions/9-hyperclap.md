@@ -1,0 +1,214 @@
+# Chantier 9 : L'HyperClap, le montage vidéo
+
+Conception du 1er décembre 2026. Rien n'est modifié dans le dépôt, hors ce fichier et l'index. Référence : charte 1.73,
+grammaire 3.66. Tout ce qui est marqué « vérifié » a été lu dans le code ou dans la grammaire ; « non vérifié » veut
+dire ce que le mot dit. Écrit par Claude Fable, après une réflexion menée le même jour avec le mainteneur.
+
+---
+
+## 1. Thèse
+
+Le Clap est le logiciel de montage vidéo du mainteneur : un seul fichier HTML, dans le navigateur, fait pour la classe.
+Un monteur indépendant s'en sert pour son métier (montages de streams : captation d'écran, vidéo externe incrustée) et
+en a atteint les bords : une seule piste son lue par fichier, des rushes de plusieurs heures qui ne tiennent pas dans
+la page, un export qui exige l'onglet ouvert. L'HyperClap est la version native et professionnelle : la logique de
+montage du Clap, gardée telle quelle parce qu'elle plaît (une piste principale aimantée, des plans liés à elle), sur un
+moteur de rendu libre, avec le plus possible écrit en GrymoiR.
+
+Le chantier donne trois choses au langage, qui servent à toute application : un type `(vidéo)`, deux présentations
+d'écran (`, en ligne de temps` et l'aperçu), et l'annulation par l'utilisateur d'une application. Le moteur de rendu
+reste sous le langage, en C++, comme la transcription et la séparation des voix.
+
+Recommandation : commencer par l'éprouvette (§ 6, H1), qui dit en quelques jours si le moteur choisi tient. Rien du
+langage ne bouge avant qu'elle ait répondu.
+
+## 2. Ce qui existe déjà
+
+### 2.1 Dans GrymoiR (vérifié)
+
+- Le type `(son)` (grammaire, § 15.7) : un fichier reconnu par sa signature. Il n'existe pas de type `(vidéo)`.
+- `, en agenda selon …` (§ 22.24) : une liste montrée autrement qu'en lignes, où l'on glisse un objet à la souris, avec
+  son événement (`Quand on déplace une séance dans l'écran de l'agenda :`) et ses valeurs d'arrivée (`la date
+  d'arrivée de l'écran`). C'est le précédent exact de la ligne de temps : une présentation de liste, un geste, un
+  événement, des valeurs d'arrivée.
+- Une transaction par événement d'écran (`docs/ecrans.md`, A3-a ; grammaire, § 16.6 et § 22.3) : le journal de la
+  machine restaure la mémoire, SQLite restaure la base. L'annulation s'appuiera dessus.
+- « Annuler le dernier geste » n'existe que dans l'atelier (`docs/atelier.md`), pas dans une application.
+- Les nombres sont des décimaux exacts (charte, art. 7, révision 1.9) : un compte d'images en nombre entier ne dérive
+  jamais.
+- Les bibliothèques natives en C (§ 21.10, `src/grym_natif.h`) : des calculs purs, valeurs passées en texte, sans état,
+  sans fichier ni réseau. **Un moteur de rendu ne peut pas en être une** : il garde un état, lit des fichiers, tient
+  une fenêtre. Il vit donc dans l'atelier, comme Whisper et sherpa-onnx.
+- L'atelier se construit avec Qt 6 (6.4 au moins), composants Widgets, Svg, Multimedia, Network (`CMakeLists.txt`).
+- Sous Windows, les trois chaînes de fabrication (`.github/workflows/`) passent par MSYS2, environnement UCRT64, gcc.
+- Le JSON se lit dans le langage (§ 15.9) : un `.clap`, qui est du JSON, se lit donc en GrymoiR.
+
+### 2.2 Dans Le Clap 1.0 (vérifié, fichier lu en entier le 1er décembre 2026)
+
+- Le modèle : un projet `P`, cinq pistes fixes `v`, `w`, `t`, `m`, `x` ; `disposer()` calcule les positions (la piste
+  V1 est aimantée, un plan peut porter un décalage, un élément des autres pistes peut être lié à un plan de V1).
+- Le rendu d'une image : `dessinerImage(g, W, H, t, src)`, fonction du temps seul. 9 transitions, 11 filtres (des
+  filtres CSS), fond vert, écran partagé, 9 animations de titre.
+- Le son : un graphe Web Audio ; au-delà de 20 minutes, décodage par blocs de 30 secondes.
+- L'export : WebCodecs et un multiplexeur MP4 écrit à la main ; les sources jouent en vrais éléments `<video>`.
+- Le fichier `.clap` : `{ app: 'le-clap', version: 1, projet, medias }`. **À l'ouverture, seuls `app` et `projet` sont
+  vérifiés, jamais `version`.** Un `.clap` d'une version 2 s'ouvrirait et casserait sans rien dire.
+- `demuxMp4()` s'arrête à la première piste son. Un enregistrement à plusieurs pistes n'en donne qu'une.
+- Le temps est en secondes à virgule flottante ; les cadences proposées sont 25 et 30 images par seconde.
+
+### 2.3 Le moteur de rendu (lu dans la documentation, rien d'essayé)
+
+- GES (GStreamer Editing Services), licence LGPL. MSYS2 le fournit pour UCRT64
+  (`mingw-w64-ucrt-x86_64-gst-editing-services`, LGPL-2.1-or-later) : une ligne de plus dans les chaînes existantes.
+- GES range des plans dans des couches où ils ne se chevauchent pas ; ses modes d'édition (ripple, roll, trim, slide)
+  ne font pas le magnétisme du Clap : ripple décale tout ce qui suit, sur toutes les couches.
+- Faiblesse connue : Pitivi, l'éditeur bâti sur GES, n'a rien publié depuis 2023.03. Le repli est MLT (LGPL 2.1), que
+  Kdenlive et Shotcut éprouvent chaque jour.
+- Non vérifié : la présence du greffon nvcodec (NVIDIA) dans le GStreamer de MSYS2 ; l'affichage d'une image de GES
+  dans une fenêtre Qt Widgets ; la vitesse.
+
+## 3. Le langage
+
+Tout ce paragraphe est une proposition. Rien n'est écrit dans la grammaire avant les réponses du § 7.
+
+### 3.1 Le type `(vidéo)`
+
+```
+Un média, conservé, a :
+    un nom (texte),
+    un fichier (vidéo).
+```
+
+Un fichier reconnu par sa signature, comme `(son)` et `(image)` : MP4, MOV, MKV, WebM. Ses parties se lisent : `la
+durée du fichier` (en images, § 3.2), `la largeur`, `la hauteur`, `la cadence`, `le nombre de pistes son`. Un autre
+fichier est refusé à l'enregistrement, par une phrase.
+
+### 3.2 Le temps : des images, pas des secondes
+
+Un moment d'un montage est un nombre entier d'images ; la cadence est un champ du projet, écrite en fraction
+(« 30000/1001 »). Aucun type nouveau : un nombre entier. Les secondes ne servent qu'à l'affichage (`12 images en
+durée` donnerait « 00:00:00:12 »). Un `.clap` version 1 se convertit à la lecture, à l'image la plus proche.
+
+### 3.3 La ligne de temps : une présentation de liste
+
+```
+L'écran du montage montre :
+    la liste des plans du projet, par début, avec la piste, le début, la durée et le nom, en ligne de temps.
+
+Quand on déplace un plan dans l'écran du montage :
+    …
+Quand on raccourcit un plan dans l'écran du montage :
+    …
+```
+
+Comme l'agenda : les trois premières colonnes placent l'objet (la piste, le début, la durée, en images) ; le geste
+donne un événement et des valeurs d'arrivée (`la piste d'arrivée`, `le début d'arrivée`, `la durée d'arrivée`). **La
+règle de montage s'écrit dans l'événement, en GrymoiR**, et s'exécute au lâcher, dans une transaction. Pendant le
+geste, l'élément montre seul le fantôme du plan et l'aimant ; la machine n'est pas appelée à chaque mouvement de
+souris.
+
+### 3.4 L'aperçu
+
+```
+    l'aperçu du projet, à la tête de l'écran.
+```
+
+Un élément qui montre l'image du montage à un moment (`la tête de l'écran`, une zone en images) et la joue. Ce que
+l'aperçu rend se déduit des plans conservés : le programme ne décrit pas le rendu, il décrit le montage.
+
+### 3.5 L'annulation
+
+```
+L'écran du montage permet d'annuler.
+```
+
+Avec cette phrase, chaque événement validé de l'écran devient un geste qu'on défait (Ctrl+Z) et qu'on refait. Sans
+elle, rien ne change : aucun programme accepté ne change de sens (charte, art. 13).
+
+## 4. L'architecture
+
+- **Le modèle, dans la base.** Projet, médias, pistes, plans, titres, marqueurs : des entités conservées. La base
+  remplace IndexedDB ; la sauvegarde chiffrée, l'historique et la recherche viennent avec.
+- **Les règles, dans le programme.** L'aimant de V1, le décalage, les liens, couper, dupliquer, détacher le son : des
+  événements et des actions GrymoiR.
+- **Le moteur, dans l'atelier.** Un dossier `src/atelier/montage/` : une interface à nous (charger un montage, rendre
+  l'image N, jouer, exporter), et derrière elle GES. Changer de moteur ne touche que ce dossier. Le moteur reçoit des
+  positions absolues, déjà calculées par les règles : il ne décide de rien.
+- **Le choix du matériel, par système**, derrière la même interface : Direct3D et nvcodec sous Windows, VideoToolbox
+  sous macOS, VA-API et nvcodec sous Linux ; partout un chemin par le processeur.
+- **Le cœur `grym` (C99) ne reçoit rien du rendu** : le type, la présentation et l'annulation seulement. En console et
+  dans le navigateur, une ligne de temps s'affiche comme une liste, un aperçu comme une phrase (« aperçu : atelier
+  seulement »), à la façon de l'agenda.
+- **Le `.clap` version 2** : un JSON, lu et écrit par le programme GrymoiR (§ 15.9). Pistes en liste, temps en images,
+  plusieurs pistes son par média, chemin du média à côté de son nom, images clés.
+
+## 5. Sécurité et compatibilité
+
+- **Charte, art. 13.** Trois ajouts, aucune tournure existante changée. `en ligne de temps` rejoint « en cartes ou en
+  agenda, pas les deux ».
+- **Licences.** GES et GStreamer : LGPL, liés dynamiquement, mention et texte joints au dossier « Licences » des
+  applications fabriquées, comme Shine. À trancher avant la première publication : l'encodeur H.264 par le processeur
+  (x264 est sous GPL, de mémoire ; OpenH264 ne l'est pas) et les brevets H.264, dont aucune licence libre ne couvre
+  les redevances.
+- **L'application n'est pas dans ce dépôt.** Le dépôt est public, sous EUPL. Le moteur et les ajouts au langage y sont,
+  libres. L'application « L'HyperClap » (ses écrans, ses activités, ses fiches) reste au mainteneur : elle vit dans un
+  dépôt à part, privé. Un petit projet de démonstration, `projets/Montage`, sert d'essai.
+- **Un `.clap` vient d'ailleurs** : tailles bornées, chemins de médias jamais suivis hors du dossier choisi par
+  l'utilisateur.
+- **Le poids.** GStreamer et ses greffons s'ajoutent à chaque application fabriquée. Proposition : seulement à celles
+  dont le programme emploie `(vidéo)`, `en ligne de temps` ou l'aperçu (non mesuré).
+
+## 6. Les étapes
+
+| Étape | Contenu | Se vérifie |
+|-------|---------|------------|
+| H0 | Dans Le Clap du site : refuser un `.clap` d'une version inconnue. Hors de ce dépôt. | Dans le navigateur |
+| H1 | **L'éprouvette** : `outils/eprouvette-montage/`, un programme C seul. Il lit un `.clap` version 1, le rend par GES, l'exporte en MP4. | Sur la machine du monteur (Windows 11, RTX 5060 Ti) |
+| H2 | Le `.clap` version 2, écrit dans `docs/` ; un programme GrymoiR qui lit la version 1 et écrit la version 2. | Ici, par des essais |
+| H3 | Le type `(vidéo)` et ses parties. | Ici |
+| H4 | L'annulation. | Ici (cœur et atelier sans écran) |
+| H5 | L'aperçu ; le moteur derrière son interface. | Atelier ; à l'œil sur une vraie machine |
+| H6 | `, en ligne de temps` et ses événements. | Atelier ; à l'œil |
+| H7 | `projets/Montage`, puis l'application, dans son dépôt. | Avec le monteur |
+| H8 | Les streams : pistes son multiples, longs rushes, calage par le son, correction de dérive. | Avec ses rushes |
+| H9 | macOS et Linux. | Sur chaque système |
+
+**Critères de l'éprouvette (H1), fixés avant de la lancer.** Un `.clap` réel du monteur rendu sans plan manquant ;
+deux pistes vidéo en 1080p à 60 images par seconde lues sans image sautée ; un export plus rapide que la durée du
+film ; l'encodeur NVIDIA employé (ou la preuve qu'il est absent de MSYS2) ; l'image montrée dans une fenêtre Qt. Un
+critère manqué sans remède : on refait l'éprouvette avec MLT avant toute autre étape.
+
+**Ce que l'environnement de Claude ne peut pas éprouver** : une carte graphique, Windows, un vrai rush. H1, H5, H6 et
+H8 demandent chaque fois un essai sur une vraie machine, et le plan ne les dira faits qu'après.
+
+H3, H4, H5 et H6 touchent `src/atelier/` ; H7 touche `projets/`. La règle « ne touche à rien sous `projets/`,
+`vendor/` ni `src/atelier/` » doit être levée pour ce chantier.
+
+## 7. Les questions qui changent la logique du langage
+
+- **Q1. L'annulation se déclare-t-elle ?** Proposition : oui, par écran (`L'écran X permet d'annuler.`). Autre voie :
+  toute application annule, sans phrase ; mais un bouton « Envoyer la facture » défait par Ctrl+Z surprendrait, et un
+  envoi ne se défait pas.
+- **Q2. Qu'est-ce qu'un geste annulé défait ?** Proposition : toutes les écritures d'un événement dans la base, et
+  rien d'autre. Un événement qui a envoyé, imprimé ou écrit un fichier ne s'annule pas, et vide la pile (on ne
+  remonte pas au-delà).
+- **Q3. La pile d'annulation survit-elle à la fermeture ?** Proposition : non. Elle vit le temps de l'écran ouvert.
+- **Q4. Le temps en images** (§ 3.2) plutôt qu'un type « durée » : c'est la décision du 29 septembre 2026 (« 3 mois »
+  est une tournure, pas une valeur), appliquée au montage. À confirmer.
+- **Q5. La règle au lâcher** (§ 3.3) : pendant le geste, l'élément montre un aimant simple (bords des plans, tête de
+  lecture) sans consulter le programme. L'aimant montré peut donc différer d'un cheveu de la règle appliquée. Autre
+  voie : la règle déclarée dans l'écran, que l'élément applique lui-même ; plus exact, plus de langage.
+- **Q6. L'aperçu se déduit des plans** (§ 3.4) : il faut que GrymoiR sache quelles entités sont « le montage ».
+  Proposition : la liste de la ligne de temps du même écran le dit ; l'aperçu sans ligne de temps est refusé.
+
+## 8. Hors du chantier, et pourquoi
+
+- **L'étalonnage, les oscilloscopes, le multicam, les sous-titres** : après la première version, qui fait ce que Le
+  Clap fait, plus les streams (H8).
+- **La passerelle vers d'autres logiciels de montage** (OpenTimelineIO) : une sortie de plus du lecteur de H2, à
+  décider quand il existera.
+- **Le montage dans le navigateur** (`grym servir`) : Le Clap existe déjà pour cela.
+- **La capture en direct et la diffusion** : GStreamer les permet ; aucun besoin dit.
+- **Le nom** : « L'HyperClap » reste à vérifier auprès de l'IPI (Swissreg) et de l'EUIPO avant publication.
+- **Le mode classe** (activités, fiches enseignant) : il est dans Le Clap et y reste ; l'application le reprendra dans
+  son dépôt.

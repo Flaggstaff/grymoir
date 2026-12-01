@@ -20,6 +20,11 @@ charte et la grammaire par une révision numérotée ; elle ne vit pas ici.
 | 6 | `6-donnees-des-autres.md` | Reprendre un ancien système ; l'entité extérieure | Claude Sonnet | plan |
 | 7 | `7-plusieurs-langues.md` | L'interface et les documents d'une application en plusieurs langues | Claude Sonnet | plan |
 | 8 | `8-catalogue.md` | Partager des bibliothèques et des modèles d'application | Claude Sonnet | plan |
+| 9 | `9-hyperclap.md` | Le montage vidéo : `(vidéo)`, la ligne de temps, l'aperçu, l'annulation | Claude Fable | plan (1er décembre 2026) ; commence par une éprouvette |
+
+Le neuvième plan s'est ajouté le 1er décembre 2026. Ses décisions de départ (Flaggstaff, le même jour) : moteur de
+rendu libre, dans ce dépôt ; GES d'abord, derrière une interface, MLT en repli ; la logique de montage du Clap gardée ;
+le format `.clap` gardé ; le plus possible en GrymoiR ; Windows d'abord, puis macOS et Linux.
 
 ## Décisions prises pour le chantier 1 (Flaggstaff, 28 novembre 2026)
 
