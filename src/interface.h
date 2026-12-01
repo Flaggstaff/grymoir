@@ -291,6 +291,16 @@ typedef struct {
      * NULL : l'interface ne compresse pas (console, navigateur) ; le son reste tel quel. */
     int (*compresser)(void *contexte, const unsigned char *octets, size_t taille, unsigned char **sortie,
                       size_t *taille_sortie, char **erreur);
+    /* « Quand un courriel arrive dans la messagerie … : » (3.65, § 25.3) : la relève, en IMAP sur TLS implicite (port 993 ;
+     * serveur : « hôte » ou « hôte:port »). La boîte de réception (INBOX) s'ouvre en lecture seule (EXAMINE) : rien n'y est
+     * marqué lu, déplacé ni effacé. relever rend son UIDVALIDITY et les UID présents (*uids, malloc, *n) ; relever_message,
+     * les octets d'un courriel (*octets, malloc, *taille), s'il est encore là et que l'UIDVALIDITY n'a pas changé. 1, ou 0 et
+     * *erreur (allouée). NULL : l'interface ne relève pas (console, navigateur) ; le veilleur laisse alors la relève à
+     * l'application. */
+    int (*relever)(void *contexte, const char *serveur, const char *compte, const char *cle, long long *uidvalidite,
+                   long long **uids, size_t *n, char **erreur);
+    int (*relever_message)(void *contexte, const char *serveur, const char *compte, const char *cle, long long uidvalidite,
+                           long long uid, char **octets, size_t *taille, char **erreur);
 } Interface;
 
 /* Forme console d'un champ : « Titre [L'Offrande musicale] (- pour vider) ? », ou la question telle quelle.

@@ -25,6 +25,7 @@
 #include "chemins.h"
 #include "compilateur.h"
 #include "echeances.h"
+#include "mime.h"
 #include "texte.h"
 #include "vm.h"
 
@@ -50,7 +51,8 @@
 
 enum { SOMMEIL_MAX = 30, RELAIS = 5, PREMIER_ESSAI = 5, UNE_HEURE = 3600, EN_RETARD = 5,
        CADENCE_DOSSIER = 5,   /* un dossier surveillé se regarde toutes les 5 s au plus (3.54) */
-       STABILITE = 5 };       /* un fichier dont la taille et la date n'ont pas bougé depuis 5 s est entier (3.54) */
+       STABILITE = 5,         /* un fichier dont la taille et la date n'ont pas bougé depuis 5 s est entier (3.54) */
+       CADENCE_RELEVE = 300 }; /* une messagerie se relève toutes les 5 minutes (3.65) */
 
 static const char PREFIXE[] = "\x01" "échéance ";
 
@@ -219,6 +221,11 @@ typedef struct {
     size_t nb_vus;
     int absent_dit;     /* « n'existe pas » déjà dit */
     double attente;     /* secondes avant qu'un fichier vu devienne stable ; 0 : aucun n'attend */
+    /* une relève (3.65) */
+    char *messagerie;   /* ce qui suit « la messagerie » dans la clé, NULL pour une autre échéance */
+    unsigned char *octets_mess;   /* le module qui lit la messagerie (compilateur_mode_messagerie), sérialisé */
+    size_t taille_mess;
+    time_t prochaine_releve;      /* pas avant ce moment ; 0 : tout de suite */
 } Veillee;
 
 typedef struct {
@@ -245,6 +252,8 @@ static void version_liberer(Version *x) {
     for (size_t k = 0; k < x->n; k++) {
         oublier_vus(&x->v[k]);
         free(x->v[k].dossier);
+        free(x->v[k].messagerie);
+        free(x->v[k].octets_mess);
         free(x->v[k].cle);
         free(x->v[k].phrase);
         free(x->v[k].erreur_dite);
@@ -271,6 +280,8 @@ static char *texte_erreur(const char *chemin, const Diagnostic *d) {
 }
 
 /* Analyse puis compile la source ; cle : NULL (le programme) ou l'échéance. NULL et *erreur sinon. */
+static int mode_messagerie_veilleur = 0;   /* 3.65 : compiler_source compile la messagerie d'une relève */
+
 static Module *compiler_source(const char *chemin, const char *source, size_t taille, const char *cle, Programme *garde,
                                char **erreur) {
     Portee *portee = portee_creer();
@@ -283,7 +294,9 @@ static Module *compiler_source(const char *chemin, const char *source, size_t ta
                                        : analyser(source, taille, portee, 0, &p, &d);
     if (lu) {
         compilateur_mode_echeance(cle);
+        compilateur_mode_messagerie(mode_messagerie_veilleur);
         m = compiler(&p, &d);
+        compilateur_mode_messagerie(0);
         compilateur_mode_echeance(NULL);
         if (garde && m) *garde = p;
         else programme_liberer(&p);
@@ -345,9 +358,20 @@ static int charger_version(const char *chemin, Version *x, char **erreur) {
         v->cle = grym_dupliquer(cle);
         v->phrase = echeance_phrase_de_cle(cle);
         v->dossier = echeance_dossier_de_cle(cle);   /* 3.54 : NULL pour une échéance au temps */
+        v->messagerie = echeance_messagerie_de_cle(cle);   /* 3.65 : NULL hors d'une relève */
         v->manque = machine_echeance_manque(console, mod, 0);
+        if (v->messagerie && !(interface_hote && interface_hote->relever && interface_hote->relever_message))
+            v->manque = "elle relève une messagerie";
         v->octets = module_serialiser(mod, &v->taille);
         module_detruire(mod);
+        if (v->messagerie) {   /* la messagerie se relit à chaque relève, par un module à elle */
+            mode_messagerie_veilleur = 1;
+            Module *mm = compiler_source(chemin, source, taille, cle, NULL, erreur);
+            mode_messagerie_veilleur = 0;
+            if (!mm) { ok = 0; x->n++; break; }
+            v->octets_mess = module_serialiser(mm, &v->taille_mess);
+            module_detruire(mm);
+        }
         v->delai = PREMIER_ESSAI;
         x->n++;
     }
@@ -548,7 +572,7 @@ static void jouer(const Veilleur *w, Veillee *v, const char *occurrence) {
 static void tour(Veilleur *w, Version *x) {
     for (size_t k = 0; k < x->n && !arret_demande; k++) {
         Veillee *v = &x->v[k];
-        if (v->manque || v->dossier) continue;   /* un dossier surveillé a son propre passage (3.54) */
+        if (v->manque || v->dossier || v->messagerie) continue;   /* un dossier surveillé, une relève : leur passage (3.54, 3.65) */
         const time_t t = maintenant();
         if (v->reessai && t < v->reessai) continue;
         Machine *m = machine_pour(w);
@@ -799,6 +823,186 @@ static int passages_dossiers(const Veilleur *w, Version *x) {
     return attend;
 }
 
+/* ---------------------------------------------------------------- */
+/* La relève d'une messagerie (3.65, grammaire § 25.3)               */
+/* ---------------------------------------------------------------- */
+
+/* La cadence des relèves : CADENCE_RELEVE, ou GRYM_CADENCE_RELEVE (secondes, de 1 à 3600), pour les essais. */
+static int cadence_releve(void) {
+    const char *t = getenv("GRYM_CADENCE_RELEVE");
+    char *fin = NULL;
+    const long n = t && *t ? strtol(t, &fin, 10) : -1;
+    return n >= 1 && n <= 3600 && fin && !*fin ? (int)n : CADENCE_RELEVE;
+}
+
+static Module *module_messagerie_de(const Veillee *v) {
+    char *erreur = NULL;
+    Module *m = module_lire(v->octets_mess, v->taille_mess, &erreur);
+    free(erreur);
+    return m;
+}
+
+static void effacer_champs(char *champs[3]) {
+    for (int k = 0; k < 3; k++) {
+        if (champs[k]) { memset(champs[k], 0, strlen(champs[k])); free(champs[k]); }
+        champs[k] = NULL;
+    }
+}
+
+static int ordre_des_uid(const void *x, const void *y) {
+    const long long a = *(const long long *)x, b = *(const long long *)y;
+    return a < b ? -1 : a > b;
+}
+
+/* Un courriel joué : une ligne au journal, et ce que le bloc affiche, en retrait. 1 s'il faut s'arrêter (la base
+ * occupée). */
+static int jouer_courriel(const Veilleur *w, Veillee *v, long long uidvalidite, long long uid, const char *octets, size_t taille) {
+    MimeCourriel c;
+    char *pb = NULL;
+    const int lu = mime_lire(octets, taille, &c, &pb);
+    free(pb);
+    char *qui = mime_designation(lu ? &c : NULL, uid);
+    if (lu) mime_liberer(&c);
+    Machine *m = machine_pour(w);
+    Chaine sortie = {0};
+    Diagnostic d;
+    Module *mod = module_de(v);
+    const double debut = horloge_fine();
+    int r = -2;
+    if (mod) r = machine_executer_courriel(m, mod, v->cle, uidvalidite, uid, octets, taille, &sortie, &d);
+    else { memset(&d, 0, sizeof d); d.message = grym_dupliquer("Le module de l'échéance ne se relit pas."); }
+    const double duree = horloge_fine() - debut;
+    const int prise = machine_base_occupee(m);
+    machine_detruire(m);
+    module_detruire(mod);
+    const time_t t = maintenant();
+    char duree_texte[32];
+    duree_en_clair(duree, duree_texte);
+    if (r == 1) journal(t, "Le courriel %s, dans la messagerie %s : traité en %s.", qui, v->messagerie, duree_texte);
+    else if (r == 0) journal(t, "Le courriel %s, dans la messagerie %s : déjà traité ailleurs, rien à faire.", qui, v->messagerie);
+    else if (r == -1) {
+        char *texte = echeance_texte_echec(v->cle, qui, d.message, d.fichier, d.ligne);
+        journal(t, "%s L'échec est écrit dans la base (en %s) ; le courriel reste dans la boîte et ne sera pas repris.", texte,
+                duree_texte);
+        free(texte);
+    } else {
+        char *occ = grym_formater("le courriel %s", qui);
+        occupee(w, v, t, occ, d.message ? d.message : "raison inconnue.", prise);
+        free(occ);
+    }
+    if (r != -2) libre(v);
+    if (sortie.d && *sortie.d) {
+        for (char *l = sortie.d; *l;) {
+            char *fin = strchr(l, '\n');
+            if (fin) *fin = 0;
+            printf("    %s\n", l);
+            if (!fin) break;
+            l = fin + 1;
+        }
+        fflush(stdout);
+    }
+    free(sortie.d);
+    if (r != 1 && r != 0) diagnostic_liberer(&d);
+    free(qui);
+    return r == -2;
+}
+
+/* La relève d'une messagerie : relire la messagerie ; lister la boîte ; la naissance ; chaque courriel que la base ne
+ * connaît pas, du plus ancien au plus récent, joué une fois. La boîte n'est que lue : rien n'y est marqué lu, déplacé ni
+ * effacé. */
+static void passage_messagerie(const Veilleur *w, Veillee *v) {
+    const time_t t = maintenant();
+    if (v->reessai && t < v->reessai) return;
+    if (v->prochaine_releve && t < v->prochaine_releve) return;
+    v->prochaine_releve = t + cadence_releve();
+    char *champs[3] = { NULL, NULL, NULL };
+    Diagnostic d;
+    memset(&d, 0, sizeof d);
+    Machine *m = machine_pour(w);
+    Module *mm = module_messagerie_de(v);
+    int ok = mm ? machine_messagerie(m, mm, champs, &d) : 0;
+    if (!mm) d.message = grym_dupliquer("Le module de la messagerie ne se relit pas.");
+    const int prise = machine_base_occupee(m);
+    machine_detruire(m);
+    module_detruire(mm);
+    if (!ok) {
+        char *x = grym_formater("la messagerie ne se lit pas : %s", d.message ? d.message : "raison inconnue.");
+        if (prise) occupee(w, v, t, "la relève", d.message ? d.message : "raison inconnue.", 1);
+        else dire_erreur(v, t, x);
+        free(x);
+        diagnostic_liberer(&d);
+        return;
+    }
+    long long uidvalidite = 0, *uids = NULL;
+    size_t n = 0;
+    char *erreur = NULL;
+    if (!interface_hote->relever(interface_hote->contexte, champs[0], champs[1], champs[2], &uidvalidite, &uids, &n, &erreur)) {
+        char *x = grym_formater("la relève de la messagerie %s a échoué : %s", v->messagerie, erreur ? erreur : "raison inconnue.");
+        dire_erreur(v, t, x);
+        free(x);
+        free(erreur);
+        effacer_champs(champs);
+        return;
+    }
+    free(v->erreur_dite);   /* la relève a réussi : une erreur suivante se redira */
+    v->erreur_dite = NULL;
+    if (n > 1) qsort(uids, n, sizeof *uids, ordre_des_uid);
+    unsigned char *connus = grym_allouer(n ? n : 1);
+    memset(connus, 0, n ? n : 1);
+    m = machine_pour(w);
+    Module *mod = module_de(v);
+    const int r = mod ? machine_courriels_connus(m, mod, v->cle, uidvalidite, n, uids, connus, &erreur) : -1;
+    if (!mod) erreur = grym_dupliquer("Le module de l'échéance ne se relit pas.");
+    machine_detruire(m);
+    module_detruire(mod);
+    if (r == ECHEANCE_NAISSANCE || r == ECHEANCE_FAUSSEE) {
+        const char *pourquoi = r == ECHEANCE_NAISSANCE ? "est neuve" : "trouve une boîte refaite (son UIDVALIDITY a changé)";
+        if (!n)
+            journal(t, "« %s » %s : la boîte de réception est vide ; chaque courriel qui y arrivera sera traité.", v->phrase,
+                    pourquoi);
+        else if (n == 1)
+            journal(t, "« %s » %s : 1 courriel déjà dans la boîte de réception est noté connu, sans être traité.", v->phrase,
+                    pourquoi);
+        else
+            journal(t, "« %s » %s : %lu courriels déjà dans la boîte de réception sont notés connus, sans être traités.",
+                    v->phrase, pourquoi, (unsigned long)n);
+        libre(v);
+    } else if (r == -2) {
+        occupee(w, v, t, "la relève", erreur ? erreur : "raison inconnue.", 1);
+    } else if (r < 0) {
+        dire_erreur(v, t, erreur ? erreur : "raison inconnue.");
+    } else {
+        libre(v);
+        for (size_t k = 0; k < n && !arret_demande; k++) {
+            if (connus[k]) continue;
+            char *octets = NULL, *pb = NULL;
+            size_t taille = 0;
+            if (!interface_hote->relever_message(interface_hote->contexte, champs[0], champs[1], champs[2], uidvalidite, uids[k],
+                                                 &octets, &taille, &pb)) {
+                char *x = grym_formater("le courriel n° %lld de la messagerie %s ne se lit pas : %s Il sera repris à la relève "
+                                        "suivante.", uids[k], v->messagerie, pb ? pb : "raison inconnue.");
+                journal(maintenant(), "« %s » : %s", v->phrase, x);
+                free(x);
+                free(pb);
+                break;
+            }
+            const int arret = jouer_courriel(w, v, uidvalidite, uids[k], octets, taille);
+            free(octets);
+            if (arret || v->reessai) break;   /* la base occupée : la relève suivante reprendra */
+        }
+    }
+    free(erreur);
+    free(connus);
+    free(uids);
+    effacer_champs(champs);
+}
+
+/* Toutes les relèves dues. */
+static void passages_messageries(const Veilleur *w, Version *x) {
+    for (size_t k = 0; k < x->n && !arret_demande; k++)
+        if (x->v[k].messagerie && !x->v[k].manque) passage_messagerie(w, &x->v[k]);
+}
+
 /* Combien dormir : jusqu'à la prochaine occurrence d'une échéance que le veilleur joue, ou au prochain essai d'une base
  * occupée ; une seconde au moins, SOMMEIL_MAX au plus ; CADENCE_DOSSIER au plus s'il surveille un dossier, et jusqu'à ce
  * qu'un fichier vu devienne stable (3.54). */
@@ -812,7 +1016,11 @@ static int sommeil(const Version *x) {
             if (v->attente > 0 && (long)(v->attente + 0.999) < s) s = (long)(v->attente + 0.999);
         }
         if (v->reessai && (long)(v->reessai - t) < s) s = (long)(v->reessai - t);
-        if (v->manque || v->dossier) continue;
+        if (v->messagerie && !v->manque) {   /* 3.65 */
+            const long r = v->prochaine_releve > t ? (long)(v->prochaine_releve - t) : 1;
+            if (r < s) s = r;
+        }
+        if (v->manque || v->dossier || v->messagerie) continue;
         Moment o;
         time_t joue;
         if (echeance_prochaine(&v->e, t, &o, &joue) && (long)(joue - t) < s) s = (long)(joue - t);
@@ -822,7 +1030,10 @@ static int sommeil(const Version *x) {
 
 static void dire_laissees(const Version *x, time_t t) {
     for (size_t k = 0; k < x->n; k++)
-        if (x->v[k].manque && x->v[k].dossier)   /* 3.54 */
+        if (x->v[k].manque && x->v[k].messagerie)   /* 3.65 */
+            journal(t, "« %s » attend l'application : %s. Le veilleur ne relève pas ; les courriels restent dans la boîte, et "
+                       "l'application les prendra à son ouverture.", x->v[k].phrase, x->v[k].manque);
+        else if (x->v[k].manque && x->v[k].dossier)   /* 3.54 */
             journal(t, "« %s » attend l'application : %s. Le veilleur ne traite pas ses fichiers ; ils restent à traiter, et "
                        "l'application les prendra à son ouverture.", x->v[k].phrase, x->v[k].manque);
         else if (x->v[k].manque)
@@ -924,6 +1135,7 @@ int veilleur_veiller(const char *programme, const char *base, const char *ecritu
                 }
             }
             tour(&w, &x);
+            passages_messageries(&w, &x);   /* 3.65 */
             /* les dossiers surveillés (3.54) ; un seul tour (--un-tour) attend, s'il le faut, qu'un fichier vu devienne
              * stable, puis regarde encore une fois */
             if (passages_dossiers(&w, &x) && un_tour && !arret_demande) {

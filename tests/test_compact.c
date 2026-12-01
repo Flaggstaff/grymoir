@@ -405,6 +405,28 @@ int main(void) {
     ALLER_RETOUR("_quand_arrive « a »\n    _afficher 1\n_fin\n_scénario « s »\n    _on_dépose « essais/a.wav » _dans « a »\n_fin\n",
                  "Quand un fichier arrive dans « a » :\n    Afficher 1.\nScénario « s » :\n"
                  "    On dépose le fichier « essais/a.wav » dans « a ».\n");
+    /* la relève (3.65, § 25.3) */
+    {
+        const char *decl_c = "_base_chiffrée\n_classe _un cabinet _conservé\n    _un nom (texte)\n    _un serveur_de_courriel (texte)\n"
+                             "    _un compte_de_courriel (texte)\n    _une clé_de_courriel (secret)\n_fin\n";
+        const char *decl_l = "La base est chiffrée.\nUn cabinet, conservé, a :\n    un nom (texte),\n    un serveur de courriel (texte),\n"
+                             "    un compte de courriel (texte),\n    une clé de courriel (secret).\n";
+        char *c = grym_formater("%s_quand_courriel (_le cabinet _conservé)\n    _afficher (_courriel_reçu).objet\n"
+                                "    _afficher (_courriel_reçu).date ; (_courriel_reçu).heure\n    _afficher _nombre_de (_courriel_reçu).pièces_jointes\n"
+                                "_fin\n", decl_c);
+        char *l = grym_formater("%sQuand un courriel arrive dans la messagerie du cabinet conservé :\n    Afficher l'objet du courriel reçu.\n"
+                                "    Afficher la date du courriel reçu puis l'heure du courriel reçu.\n"
+                                "    Afficher le nombre de pièces jointes du courriel reçu.\n", decl_l);
+        ALLER_RETOUR(c, l);
+        free(c);
+        free(l);
+        ERR("_quand_courriel\n    _afficher 1\n_fin\n", 1, 1, "Forme attendue : « _quand_courriel (_le cabinet _conservé) »");
+        /* une entité au féminin : la forme compacte n'accorde pas, la clé si */
+        ALLER_RETOUR("_base_chiffrée\n_classe _une clinique _conservé\n    _un serveur_de_courriel (texte)\n    _un compte_de_courriel (texte)\n"
+                     "    _une clé_de_courriel (secret)\n_fin\n_quand_courriel (_la clinique _conservé)\n    _afficher 1\n_fin\n",
+                     "La base est chiffrée.\nUne clinique, conservée, a :\n    un serveur de courriel (texte),\n    un compte de courriel (texte),\n"
+                     "    une clé de courriel (secret).\nQuand un courriel arrive dans la messagerie de la clinique conservée :\n    Afficher 1.\n");
+    }
     ERR("_scénario « s »\n    _on_dépose « a.wav »\n_fin\n", 2, 5,
         "Forme attendue : « _on_dépose « essais/court.wav » _dans « à traiter » »");
     /* un nom déclaré « fichier arrivé » reste un nom */

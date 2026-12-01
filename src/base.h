@@ -50,6 +50,9 @@ void base_fermer(Base *b);
  * que ce grym, une base chiffrée sans son mot de passe ou avec un faux. Ses transactions sont des lectures (BEGIN sans
  * IMMEDIATE : rien n'est réservé en écriture) ; chaque écriture demandée échoue, avec un message en français. */
 Base *base_ouvrir_lecture(const char *chemin, const char *mdp, char **erreur);
+/* Pour les outils d'essai (tests/essai_echeance, 3.65) : chaque ligne d'une requête, ses colonnes séparées par « | », une
+ * valeur absente « ∅ », chaque ligne finie par « \n » ; dans *texte (à libérer). 1, ou 0 et *erreur. */
+int base_lignes(Base *b, const char *sql, char **texte, char **erreur);
 int base_lecture_seule(const Base *b);
 /* Le message d'une base qui n'est pas à jour pour le programme (à libérer) : la publication le donne quand la préparation
  * des tables voudrait écrire. */
@@ -210,6 +213,28 @@ int base_arrivee_noter(Base *b, const char *cle, const char *nom, long long tail
  * déjà noté (un autre exécutant l'a traité entre-temps), il est noté « échoué » et l'échec s'écrit (*ecrit = 1). */
 int base_arrivee_echec(Base *b, const char *cle, const char *nom, long long taille, const char *modifie, const char *motif,
                        const char *sorte, const char *fichier, long ligne, int *ecrit, char **erreur);
+/* La relève d'une messagerie (3.65, grammaire § 25.3). Une table interne de plus, née au premier besoin :
+ *   grym_courriel (cle TEXT NOT NULL, uidvalidite INTEGER NOT NULL, uid INTEGER NOT NULL, moment TEXT NOT NULL, issue TEXT
+ *     NOT NULL, PRIMARY KEY (cle, uidvalidite, uid)) : chaque courriel qu'une relève (la clé de son échéance) a vu dans la
+ *     boîte, identifié par l'UIDVALIDITY de la boîte et son UID (IMAP, RFC 9051) ; quand la base l'a noté (moment, UTC) ;
+ *     et comment : « traité », « échoué », « connu » (présent à la naissance, jamais traité). L'UID 0, qu'IMAP n'attribue
+ *     jamais, est la naissance de la relève pour cette UIDVALIDITY (« née »). Un courriel noté ne se traite plus.
+ * Un échec de courriel s'écrit dans grym_echec, sa désignation (« « Rendez-vous », de a@b.ch ») dans la colonne prevue. */
+/* La relève est-elle née pour cette UIDVALIDITY ? *nee ; *autre : née pour une autre (la boîte a changé). Sans rien créer. */
+int base_courriel_nee(Base *b, const char *cle, long long uidvalidite, int *nee, int *autre, char **erreur);
+/* Le courriel est-il déjà noté ? *connu ; sans rien créer. */
+int base_courriel_connu(Base *b, const char *cle, long long uidvalidite, long long uid, int *connu, char **erreur);
+/* Dans la transaction en cours : le courriel noté, s'il ne l'était pas déjà (*note = 1) ; sinon rien (*note = 0). */
+int base_courriel_noter(Base *b, const char *cle, long long uidvalidite, long long uid, const char *issue, int *note,
+                        char **erreur);
+/* Dans la transaction en cours, la seconde : seulement si le courriel n'est pas déjà noté, il est noté « échoué » et l'échec
+ * s'écrit (*ecrit = 1), avec sa désignation. */
+int base_courriel_echec(Base *b, const char *cle, long long uidvalidite, long long uid, const char *designation,
+                        const char *motif, const char *sorte, const char *fichier, long ligne, int *ecrit, char **erreur);
+/* Comme base_arrivee_echec_apres_validation (3.64), pour un courriel. */
+int base_courriel_echec_apres_validation(Base *b, const char *cle, long long uidvalidite, long long uid, const char *designation,
+                                         const char *motif, const char *sorte, const char *fichier, long ligne, char **erreur);
+
 /* 3.64 : l'échéance ou l'arrivée qui échoue avait déjà validé sa marque à mi-chemin, avec ce qui précédait un envoi
  * (§ 22.18) : l'échec s'écrit sans condition, la marque devient « échouée » si elle est encore la sienne. Dans la
  * transaction en cours. */

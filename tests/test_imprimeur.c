@@ -121,6 +121,28 @@ static void essais_echeances(void) {
                   "_scénario « s »\n    _on_dépose « essais/court.wav » _dans « à traiter »\n_fin\n");
     LITT("quand un fichier arrive dans « ./à traiter/ » :\n    afficher 1.\n",
          "Quand un fichier arrive dans « à traiter » :\n    Afficher 1.\n");
+    /* la relève (3.65, § 25.3) : la messagerie telle qu'écrite, le courriel reçu par ses parties */
+    const char *releve =
+        "La base est chiffrée.\n\nUn cabinet, conservé, a :\n    un nom (texte),\n    un serveur de courriel (texte),\n"
+        "    un compte de courriel (texte),\n    une clé de courriel (secret).\n\n"
+        "Quand un courriel arrive dans la messagerie du cabinet conservé :\n    Afficher l'objet du courriel reçu.\n"
+        "    Afficher l'expéditeur annoncé du courriel reçu puis les pièces jointes du courriel reçu.\n"
+        "    Afficher le nombre de pièces jointes du courriel reçu.\n";
+    LITT(releve, releve);
+    FIXE(releve);
+    const char *releve_c = "_base_chiffrée\n\n_classe _un cabinet _conservé\n    _un nom (texte)\n    _un serveur_de_courriel (texte)\n"
+        "    _un compte_de_courriel (texte)\n    _une clé_de_courriel (secret)\n_fin\n\n"
+        "_quand_courriel (_le cabinet _conservé)\n    _afficher (_courriel_reçu).objet\n"
+        "    _afficher (_courriel_reçu).expéditeur_annoncé ; (_courriel_reçu).pièces_jointes\n"
+        "    _afficher _nombre_de (_courriel_reçu).pièces_jointes\n_fin\n";
+    COMP(releve, releve_c);
+    LITT("La base est chiffrée.\nUne clinique, conservée, a : un nom (texte), un serveur de courriel (texte), un compte de courriel (texte), "
+         "une clé de courriel (secret).\nquand un courriel arrive dans la messagerie de la clinique conservée dont le nom = «B» :\n"
+         "    afficher le texte du courriel reçu.\n",
+         "La base est chiffrée.\nUne clinique, conservée, a :\n    un nom (texte),\n    un serveur de courriel (texte),\n"
+         "    un compte de courriel (texte),\n    une clé de courriel (secret).\n"
+         "Quand un courriel arrive dans la messagerie de la clinique conservée dont le nom = « B » :\n"
+         "    Afficher le texte du courriel reçu.\n");
     /* un nom déclaré « date prévue » reste un nom */
     COMP("La date prévue vaut 01.01.2027.\nAfficher la date prévue.\n", "_la date_prévue << 01.01.2027\n_afficher date_prévue\n");
 }

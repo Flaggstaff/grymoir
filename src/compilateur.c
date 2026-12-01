@@ -14,6 +14,7 @@ static GRYM_PAR_FIL int mode_scenario = 0;   /* grym scenarios (§ 9.7) : le ran
 static GRYM_PAR_FIL int nb_scenarios_vus = 0;
 static int declaration_de_scenario(TypeNoeud t);
 static GRYM_PAR_FIL char *titre_scenario = NULL;   /* le titre du scénario compilé en mode scénario */
+static GRYM_PAR_FIL int mode_messagerie = 0;       /* 3.65 : avec mode_echeance, la messagerie d'une relève, sans le bloc */
 static GRYM_PAR_FIL char *mode_echeance = NULL;    /* la clé de l'échéance compilée seule (3.52), NULL hors de ce mode */
 static GRYM_PAR_FIL char *mode_publication = NULL; /* l'écran photographié seul (3.56), NULL hors de ce mode */
 static const Noeud *phrase_suivante = NULL;   /* la phrase qui suit celle qu'on compile dans son bloc, ou NULL (3.52) */
@@ -473,6 +474,9 @@ static void expression(Compilation *c, const Noeud *n) {
         return;
     case N_POSTES:   /* 3.18 */
         emettre(c, I_POSTES, 0, n->ligne, n->colonne);
+        return;
+    case N_COURRIEL_RECU:   /* « l'objet du courriel reçu » (3.65) */
+        emettre(c, I_COURRIEL_RECU, n->forme, n->ligne, n->colonne);
         return;
     case N_PREVUE:   /* « la date prévue », « l'heure prévue » (3.50) : l'occurrence de l'échéance jouée */
         if (n->forme == 2) emettre(c, I_ARRIVE, 0, n->ligne, n->colonne);   /* « le fichier arrivé » (3.54) */
@@ -2350,6 +2354,7 @@ static void phrase(Compilation *c, const Noeud *ph) {
         action.texte2 = NULL;
         action.texte3 = NULL;
         action.forme = 1;
+        if (action.nb_enfants > 2) action.nb_enfants = 2;   /* la messagerie (3.65) se compile à part */
         phrase(c, &action);
         free(action.texte);
         return;
@@ -2404,6 +2409,8 @@ static int declaration_de_scenario(TypeNoeud t) {
         || t == P_TYPE || t == P_CONTRAT || t == P_ECRAN || t == P_QUAND || t == P_XML || t == P_BIBLIOTHEQUE || t == P_INTERNE
         || t == P_ECHEANCE;
 }
+void compilateur_mode_messagerie(int actif) { mode_messagerie = actif; }
+
 void compilateur_mode_echeance(const char *cle) {
     free(mode_echeance);
     mode_echeance = cle ? grym_dupliquer(cle) : NULL;
@@ -2500,6 +2507,45 @@ Module *compiler(const Programme *p, Diagnostic *diag) {
             long nom = bloc_nom(c.b, action.texte);
             if (nom >= 0) bloc_emettre_appel(c.b, (uint16_t)nom, 0, 0, sc->ligne, sc->colonne);
             free(action.texte);
+        }
+    } else if (mode_echeance && mode_messagerie) {
+        /* la messagerie d'une relève (3.65) : les déclarations et l'état de départ, puis son expression, sous un calcul
+         * réservé, avec les cases locales de l'échéance, où l'analyseur l'a lue */
+        const Noeud **liste = NULL;
+        size_t nb = 0;
+        echeances_de(p->phrases, p->nb, &liste, &nb);
+        const Noeud *e = NULL;
+        for (size_t k = 0; k < nb && !e; k++)
+            if (strcmp(liste[k]->texte, mode_echeance) == 0) e = liste[k];
+        free(liste);
+        if (!e || e->forme != 9 || e->nb_enfants < 3) {
+            c.echec = 1;
+            diag->message = grym_formater("« %s » n'est pas la relève d'une messagerie du programme.", mode_echeance);
+        } else {
+            for (size_t k = 0; k < p->nb; k++)
+                if (p->phrases[k]->type == P_BASE_CHIFFREE) m->base_chiffree = 1;
+            Noeud **garde = grym_allouer((p->nb ? p->nb : 1) * sizeof *garde);
+            size_t n = 0;
+            for (size_t k = 0; k < p->nb; k++)
+                if (declaration_de_scenario(p->phrases[k]->type)) garde[n++] = p->phrases[k];
+            phrases(&c, garde, n);
+            free(garde);
+            Noeud *enf[2] = { e->enfants[0], e->enfants[2] };
+            Noeud calcul = *e;
+            calcul.type = P_CALCUL;
+            calcul.texte = grym_formater("\x01messagerie %s", e->texte);
+            calcul.texte2 = NULL;
+            calcul.texte3 = NULL;
+            calcul.enfants = enf;
+            calcul.nb_enfants = 2;
+            calcul.forme = 0;
+            phrase(&c, &calcul);
+            long kn = bloc_nom(c.b, calcul.texte);
+            free(calcul.texte);
+            if (kn >= 0) {
+                bloc_emettre_appel(c.b, (uint16_t)kn, 0, 1, e->ligne, e->colonne);
+                emettre(&c, I_MESSAGERIE, 0, e->ligne, e->colonne);
+            } else trop_grand(&c, e);
         }
     } else if (mode_echeance) {
         /* une échéance seule (3.52) : la marque d'abord ; prise, les déclarations et l'état de départ, puis son bloc */

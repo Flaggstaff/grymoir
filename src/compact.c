@@ -238,6 +238,29 @@ static void expression(Reecriture *r, size_t d, size_t f) {
     }
     for (size_t k = d; k < f && !r->echec; k++) {
         const Jeton *t = &r->e[k];
+        if (t->type == J_PAR_OUV && k + 4 < f && est_cle(&r->e[k + 1], "courriel_reçu") && r->e[k + 2].type == J_PAR_FERM
+            && r->e[k + 3].type == J_POINT && r->e[k + 4].type == J_CROCHETS && r->e[k + 4].valeur) {
+            /* « (_courriel_reçu).objet » → « l'objet du courriel reçu » (3.65) : l'article de chaque partie */
+            const char *p = r->e[k + 4].valeur;
+            if (!strcmp(p, "texte")) mot(r, "le", t);
+            else if (!strcmp(p, "date")) mot(r, "la", t);
+            else if (!strcmp(p, "pièces jointes")) mot(r, "les", t);
+            else emettre(r, J_ELISION, "l", t, 1);
+            {   /* des mots, pas un nom : « l'expéditeur annoncé » */
+                char *x = grym_dupliquer(p);
+                for (char *m = x, *e; m && *m; m = e) {
+                    e = strchr(m, ' ');
+                    if (e) *e++ = '\0';
+                    mot(r, m, &r->e[k + 4]);
+                }
+                free(x);
+            }
+            mot(r, "du", t);
+            mot(r, "courriel", t);
+            mot(r, "reçu", t);
+            k += 4;
+            continue;
+        }
         if (est_cle(t, "les") && k + 1 < f && r->e[k + 1].type == J_CROCHETS) {   /* _les genres _de o : « les genres de o » (3.19) */
             mot(r, "les", t);
             copier(r, &r->e[k + 1]);
@@ -353,6 +376,15 @@ static void expression(Reecriture *r, size_t d, size_t f) {
             if (est_cle(&r->e[k + 4], "de")) mot(r, "de", &r->e[k + 4]);
             else mot(r, est_cle(&r->e[k + 4], "supprimé") ? "supprimés" : "conservés", &r->e[k + 4]);
             k += 4;
+            continue;
+        }
+        if (est_cle(t, "nombre_de") && k + 5 < f && r->e[k + 1].type == J_PAR_OUV && est_cle(&r->e[k + 2], "courriel_reçu")
+            && r->e[k + 3].type == J_PAR_FERM && r->e[k + 4].type == J_POINT && r->e[k + 5].type == J_CROCHETS
+            && r->e[k + 5].valeur && !strcmp(r->e[k + 5].valeur, "pièces jointes")) {
+            /* _nombre_de (_courriel_reçu).pièces_jointes → le nombre de pièces jointes du courriel reçu (3.65) */
+            static const char *const M[] = { "le", "nombre", "de", "pièces", "jointes", "du", "courriel", "reçu" };
+            for (size_t q = 0; q < sizeof M / sizeof *M; q++) mot(r, M[q], t);
+            k += 5;
             continue;
         }
         if (est_cle(t, "nombre_de") && k + 2 < f && r->e[k + 1].type == J_CROCHETS && est_cle(&r->e[k + 2], "de")) {
@@ -480,6 +512,12 @@ static void expression(Reecriture *r, size_t d, size_t f) {
             if (!(k > 0 && est_cle(&r->e[k - 1], "parmi"))) mot(r, "les", t);
             mot(r, "documents", t);
             mot(r, "sortis", t);
+            continue;
+        }
+        if (est_cle(t, "courriel_reçu")) {   /* _courriel_reçu → le courriel reçu (3.65) */
+            mot(r, "le", t);
+            mot(r, "courriel", t);
+            mot(r, "reçu", t);
             continue;
         }
         if (est_cle(t, "fichier_arrivé")) {   /* _fichier_arrivé → le fichier arrivé (3.54) */
@@ -2473,6 +2511,45 @@ static void instruction(Reecriture *r, size_t d, size_t f) {
         if (!heure) {
             mot(r, "à", &r->e[f - 1]);
             copier(r, &r->e[f - 1]);
+        }
+        emettre(r, J_DEUX_POINTS, NULL, &r->e[f - 1], 1);
+        fixer_retrait(r, premier, prof);
+        ouvrir(r, O_FORMULE, prof, t);
+        return;
+    }
+    if (t->type == J_MOT_CLE && !strcmp(t->valeur, "quand_courriel")) {
+        /* _quand_courriel (_le cabinet _conservé) → Quand un courriel arrive dans la messagerie du cabinet conservé : (3.65) */
+        if (f < d + 2) {
+            echouer(r, t, grym_dupliquer("Forme attendue : « _quand_courriel (_le cabinet _conservé) »."));
+            return;
+        }
+        size_t g = d + 1, h = f;
+        if (r->e[g].type == J_PAR_OUV && r->e[h - 1].type == J_PAR_FERM) {   /* les parenthèses de la forme compacte */
+            int prof_p = 0, englobe = 1;
+            for (size_t q = g; q < h; q++) {
+                if (r->e[q].type == J_PAR_OUV) prof_p++;
+                else if (r->e[q].type == J_PAR_FERM && --prof_p == 0 && q + 1 < h) englobe = 0;
+            }
+            if (englobe) { g++; h--; }
+        }
+        mot(r, "quand", t);
+        mot(r, "un", t);
+        mot(r, "courriel", t);
+        mot(r, "arrive", t);
+        mot(r, "dans", t);
+        mot(r, "la", t);
+        mot(r, "messagerie", t);
+        mot(r, "de", t);
+        const size_t ici = r->ns;
+        expression(r, g, h);
+        if (r->ns > ici && r->s[ici].type == J_MOT && (!strcmp(r->s[ici].valeur, "le") || !strcmp(r->s[ici].valeur, "les"))) {
+            /* « de le cabinet » → « du cabinet », « de les » → « des » */
+            const int les = !strcmp(r->s[ici].valeur, "les");
+            free(r->s[ici - 1].valeur);
+            r->s[ici - 1].valeur = grym_dupliquer(les ? "des" : "du");
+            free(r->s[ici].valeur);
+            memmove(&r->s[ici], &r->s[ici + 1], (r->ns - ici - 1) * sizeof *r->s);
+            r->ns--;
         }
         emettre(r, J_DEUX_POINTS, NULL, &r->e[f - 1], 1);
         fixer_retrait(r, premier, prof);

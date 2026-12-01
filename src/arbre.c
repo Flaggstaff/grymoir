@@ -256,6 +256,11 @@ static void decrire_noeud(const Noeud *n, Chaine *c) {
     case N_POSTES:
         chaine_ajouter(c, "(plusieurs-postes)");
         return;
+    case N_COURRIEL_RECU:   /* (courriel-reçu objet) (3.65) */
+        chaine_ajouter(c, "(courriel-reçu ");
+        chaine_ajouter(c, n->texte ? n->texte : "");
+        chaine_ajouter(c, ")");
+        return;
     case N_PREVUE:   /* (date-prévue), (heure-prévue) (3.50) */
         chaine_ajouter(c, n->forme == 2 ? "(fichier-arrivé)" : n->forme ? "(heure-prévue)" : "(date-prévue)");   /* 3.54 */
         return;
@@ -508,6 +513,10 @@ static void decrire_noeud(const Noeud *n, Chaine *c) {
         chaine_ajouter(c, "(échéance «");
         chaine_ajouter(c, n->texte ? n->texte : "");
         chaine_ajouter(c, "» ");
+        if (n->forme == 9 && n->nb_enfants > 2) {   /* la messagerie (3.65) */
+            decrire(n->enfants[2], c);
+            chaine_ajouter(c, " ");
+        }
         decrire(n->enfants[1], c);
         chaine_ajouter(c, ")");
         return;
@@ -1171,6 +1180,10 @@ char *echeance_dossier_normal(const char *ecrit) {
 
 char *echeance_phrase_arrivee(const char *dossier, int cle) {
     return grym_formater("%cuand un fichier arrive dans « %s »", cle ? 'q' : 'Q', dossier);
+}
+
+char *echeance_phrase_courriel(const char *messagerie, int cle) {
+    return grym_formater("%cuand un courriel arrive dans la messagerie %s", cle ? 'q' : 'Q', messagerie);
 }
 
 char *noeud_decrire(const Noeud *n) {

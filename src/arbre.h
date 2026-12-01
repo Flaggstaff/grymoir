@@ -269,12 +269,20 @@ typedef enum {
                         les n heures », 7 « Le 1er de chaque mois à », 8 « Quand un fichier arrive dans « … » » (3.54 : texte3,
                         le dossier, normalisé) ; temps[0] : la minute du jour, −1 sans heure (4, 5, 6, 8) ;
                         temps[1] : le jour de la semaine (3 : 1 lundi … 7 dimanche), l'intervalle (5, 6) ou le jour du mois (7) ;
-                        entier : cases locales ; enfants[0] : paramètres (N_BLOC vide), enfants[1] : corps */
-    P_SITE           /* « Le site montre l'écran des œuvres. » (3.55, § 24) : texte : l'écran, tel que P_ECRAN le nomme (« des œuvres ») ;
+                        entier : cases locales ; enfants[0] : paramètres (N_BLOC vide), enfants[1] : corps ;
+                        9 « Quand un courriel arrive dans la messagerie du cabinet conservé » (3.65, § 25.3 : texte3, ce qui
+                        suit « la messagerie », tel qu'écrit ; enfants[2] : l'expression de la messagerie, relue à chaque relève) */
+    P_SITE,                     /* « Le site montre l'écran des œuvres. » (3.55, § 24) : texte : l'écran, tel que P_ECRAN le nomme (« des œuvres ») ;
                         une déclaration du premier niveau, que rien n'exécute ni ne compile ; src/site.c lit ce qu'elle désigne.
                         3.57, § 24.5 : forme 1 « Le site ne montre pas le courriel du membre. », forme 2 « Le site montre le
                         courriel du membre. » : texte : l'entité, texte2 : le champ, texte3 : « le courriel du membre », accordé */
+    N_COURRIEL_RECU  /* « l'objet du courriel reçu » (3.65, § 25.3), seulement dans « Quand un courriel arrive dans … » : forme, la
+                        partie (COURRIEL_EXPEDITEUR … COURRIEL_PIECES) ; texte : son nom (« expéditeur annoncé ») */
 } TypeNoeud;
+
+/* Les parties du courriel reçu (N_COURRIEL_RECU, I_COURRIEL_RECU), dans cet ordre (3.65). */
+enum { COURRIEL_EXPEDITEUR = 0, COURRIEL_OBJET, COURRIEL_TEXTE, COURRIEL_DATE, COURRIEL_HEURE, COURRIEL_IDENTIFIANT,
+       COURRIEL_PIECES, COURRIEL_PARTIES };
 
 typedef enum { ART_AUCUN, ART_LE, ART_LA, ART_L, ART_IMPLICITE, ART_LES } Article;   /* ART_LES : un ensemble (§ 13.9) */
 
@@ -348,6 +356,9 @@ char *echeance_dossier_normal(const char *ecrit);
 /* « Quand un fichier arrive dans « à traiter » » ; ou, si cle, sa clé « quand un fichier arrive dans « à traiter » ». Le
  * dossier, normalisé, y reste tel quel (sa casse aussi : un dossier n'est pas un mot). À libérer. */
 char *echeance_phrase_arrivee(const char *dossier, int cle);
+/* « quand un courriel arrive dans la messagerie du cabinet conservé » (cle 1) ou avec « Q » (3.65) : messagerie, ce qui suit
+ * « la messagerie », tel qu'écrit. */
+char *echeance_phrase_courriel(const char *messagerie, int cle);
 
 /* Forme parenthésée, pour les tests et l'outil grym-arbre :
  * (créer [total] (× [prix] [quantité])) */

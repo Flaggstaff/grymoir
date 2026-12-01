@@ -14,6 +14,7 @@
 #include "lexeur.h"
 #include "date.h"
 #include "echeances.h"
+#include "mime.h"
 #include "decimal.h"
 #include "types.h"
 #include "empreinte.h"
@@ -330,6 +331,12 @@ struct Machine {
     long long arrivee_taille;
     char *arrivee_modifie;
     Fichier *arrivee_fichier;   /* lu au premier ARRIVE, ou par « On dépose » ; la machine en garde une référence */
+    /* La relève d'une messagerie (3.65, grammaire § 25.3) */
+    char *courriel_cle;     /* l'échéance dont un courriel se joue ; NULL sinon */
+    long long courriel_uidvalidite, courriel_uid;   /* ce qui l'identifie dans la boîte */
+    char *courriel_designation;   /* « « Rendez-vous », de a@b.ch » : ce que l'échec en dit */
+    MimeCourriel *courriel; /* décodé avant de jouer */
+    char *messagerie[3];    /* MESSAGERIE : le serveur, le compte et la clé de courriel lus ; NULL avant */
 };
 
 /* Une occurrence qu'un geste du temps va jouer (3.52) : son échéance (rang, à partir de 1), son moment écrit, et
@@ -929,6 +936,22 @@ static void ecran_detruire(EcranVM *e);
 static void valeur_liberer(Valeur *v);
 
 /* L'arrivée jouée (3.54) : tout ce qui la désigne, et la référence de la machine sur le fichier lu. */
+/* Le courriel reçu et ce qui l'identifie : oubliés (3.65). */
+static void oublier_courriel(Machine *m) {
+    free(m->courriel_cle);
+    free(m->courriel_designation);
+    m->courriel_cle = m->courriel_designation = NULL;
+    m->courriel_uidvalidite = m->courriel_uid = 0;
+    if (m->courriel) { mime_liberer(m->courriel); free(m->courriel); m->courriel = NULL; }
+}
+
+static void oublier_messagerie(Machine *m) {
+    for (int k = 0; k < 3; k++) {
+        if (m->messagerie[k]) { memset(m->messagerie[k], 0, strlen(m->messagerie[k])); free(m->messagerie[k]); }
+        m->messagerie[k] = NULL;
+    }
+}
+
 static void oublier_arrivee(Machine *m) {
     free(m->arrivee_cle);
     free(m->arrivee_chemin);
@@ -989,6 +1012,8 @@ void machine_detruire(Machine *m) {
     oublier_echeances_scenario(m, 1);   /* 3.52 */
     free(m->echeance_cle);
     oublier_arrivee(m);   /* 3.54 */
+    oublier_courriel(m);   /* 3.65 */
+    oublier_messagerie(m);
     if (m->hote) free(m->hote->erreur_ecran);
     free(m->hote);
     if (!m) return;
@@ -9487,7 +9512,8 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
                 else if (tous[q]->type != V_TEXTE)
                     mp = grym_echec(ABSENCE(tous[q]->type), "%s d'un courriel est un texte, pas %s.", q == 0 ? "L'adresse" : q == 1 ? "L'objet" : "Le texte",
                                        nom_type(tous[q]->type));
-            if (!mp && mess.type != V_OBJET)
+            if (!mp && mess.type == V_OBJET && !charger(m, mess.objet, &mp)) {   /* un objet retrouvé : ses champs (3.65) */ }
+            else if (!mp && mess.type != V_OBJET)
                 mp = grym_echec(ABSENCE(mess.type), "La messagerie d'un courriel est un objet, avec ses champs « adresse de courriel », « serveur de "
                                    "courriel », « compte de courriel » et « clé de courriel », pas %s.", nom_type(mess.type));
             size_t rang[4] = { 0, 0, 0, 0 };
@@ -10599,7 +10625,9 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
                 char iso[17];
                 moment_iso(m->prevue, iso);
                 if (!m->base) probleme = grym_dupliquer("Une échéance se joue sur une base : aucune n'est ouverte.");
-                else if (m->arrivee_cle ? base_arrivee_noter(m->base, m->arrivee_cle, m->arrivee_nom, m->arrivee_taille,
+                else if (m->courriel_cle ? base_courriel_noter(m->base, m->courriel_cle, m->courriel_uidvalidite, m->courriel_uid,
+                                                               "traité", &prise, &probleme)   /* 3.65 */
+                         : m->arrivee_cle ? base_arrivee_noter(m->base, m->arrivee_cle, m->arrivee_nom, m->arrivee_taille,
                                                              m->arrivee_modifie, "traité", &prise, &probleme)   /* 3.54 */
                                         : base_echeance_prendre(m->base, m->cle_courante ? m->cle_courante : "", iso, NULL, &prise,
                                                                 &probleme)) {
@@ -10609,6 +10637,88 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
                 }
             }
             if (probleme) { ok = echouer(diag, b, debut, probleme); fatal = 1; }
+            break;
+        }
+        case I_MESSAGERIE: {   /* la messagerie d'une relève (3.65, docs/vm.md) : ses trois champs, pour l'hôte */
+            Valeur mess = depiler(&pile);
+            static const char *const CHAMPS[] = { "serveur de courriel", "compte de courriel", "clé de courriel" };
+            char *mp = NULL;
+            if (mess.type == V_OBJET && !charger(m, mess.objet, &mp)) { /* un objet retrouvé : ses champs, au premier accès */ }
+            else if (mess.type != V_OBJET)
+                mp = grym_echec(ABSENCE(mess.type), "La messagerie d'une relève est un objet, avec ses champs « serveur de courriel », "
+                                "« compte de courriel » et « clé de courriel », pas %s.", nom_type(mess.type));
+            for (int q = 0; q < 3 && !mp; q++) {
+                const struct ClasseVM *cl = mess.objet->classe;
+                size_t k = 0;
+                while (k < cl->nb_champs && strcmp(cl->champs[k], CHAMPS[q]) != 0) k++;
+                if (k == cl->nb_champs) mp = grym_formater("La messagerie n'a pas de champ « %s ».", CHAMPS[q]);
+                else if (q == 2 && !type_secret(cl->types[k]))
+                    mp = grym_dupliquer("« clé de courriel » est un secret : écris « une clé de courriel (secret) ».");
+                else if (!mess.objet->definis[k] || mess.objet->champs[k].type != V_TEXTE || !mess.objet->champs[k].texte
+                         || !*mess.objet->champs[k].texte)
+                    mp = grym_formater("Le champ « %s » de la messagerie est vide.", CHAMPS[q]);
+            }
+            if (!mp) {
+                oublier_messagerie(m);
+                const struct ClasseVM *cl = mess.objet->classe;
+                for (int q = 0; q < 3; q++) {
+                    size_t k = 0;
+                    while (strcmp(cl->champs[k], CHAMPS[q]) != 0) k++;
+                    m->messagerie[q] = grym_dupliquer(mess.objet->champs[k].texte);
+                }
+                /* le serveur de réception, s'il est donné ; sinon l'hôte du serveur de courriel, sans son port (celui de
+                 * l'envoi) : la relève prend le sien, 993 */
+                size_t k = 0;
+                while (k < cl->nb_champs && strcmp(cl->champs[k], "serveur de réception") != 0) k++;
+                if (k < cl->nb_champs && mess.objet->definis[k] && mess.objet->champs[k].type == V_TEXTE
+                    && mess.objet->champs[k].texte && *mess.objet->champs[k].texte) {
+                    free(m->messagerie[0]);
+                    m->messagerie[0] = grym_dupliquer(mess.objet->champs[k].texte);
+                } else {
+                    char *deux = strrchr(m->messagerie[0], ':');
+                    if (deux && deux != m->messagerie[0]) *deux = '\0';
+                }
+            }
+            valeur_liberer(&mess);
+            if (mp) { ok = echouer(diag, b, debut, mp); break; }
+            break;
+        }
+        case I_COURRIEL_RECU: {   /* « l'objet du courriel reçu » (3.65, docs/vm.md) */
+            if (!m->courriel || !m->en_echeance) {
+                ok = echouer(diag, b, debut, grym_dupliquer("« le courriel reçu » ne vaut que dans « Quand un courriel arrive dans … : »."));
+                break;
+            }
+            const MimeCourriel *c = m->courriel;
+            Valeur v;
+            Moment ici = { 0, 0 };
+            const int date = c->a_date && moment_local((time_t)c->instant, &ici);
+            switch (op) {
+            case COURRIEL_EXPEDITEUR: v = c->expediteur && *c->expediteur ? vi_texte(c->expediteur) : vi_absent(NULL); break;
+            case COURRIEL_OBJET: v = vi_texte(c->objet ? c->objet : ""); break;
+            case COURRIEL_TEXTE: v = vi_texte(c->texte ? c->texte : ""); break;
+            case COURRIEL_DATE: v = date ? valeur_date(ici.jour) : vi_absent(NULL); break;
+            case COURRIEL_HEURE: v = date ? valeur_heure(ici.minute) : vi_absent(NULL); break;
+            case COURRIEL_IDENTIFIANT: v = c->identifiant && *c->identifiant ? vi_texte(c->identifiant) : vi_absent(NULL); break;
+            default: {   /* les pièces jointes : une liste de fichiers, dans l'ordre du message */
+                v = liste_vide();
+                for (size_t k = 0; k < c->nb_pieces; k++) {
+                    Fichier *f = grym_allouer(sizeof *f);
+                    f->base = NULL;
+                    f->cle = 0;
+                    f->taille = c->pieces[k].taille;
+                    f->octets = grym_allouer(f->taille ? f->taille : 1);
+                    if (f->taille) memcpy(f->octets, c->pieces[k].octets, f->taille);
+                    f->nom = grym_dupliquer(c->pieces[k].nom ? c->pieces[k].nom : "pièce");
+                    f->format = format_image(f->octets, f->taille);
+                    f->references = 1;
+                    Valeur x = valeur_nombre(dec_zero());
+                    x.type = V_FICHIER;
+                    x.fichier = f;
+                    ensemble_gagner(&v, x);
+                }
+            }
+            }
+            empiler(&pile, v);
             break;
         }
         case I_ARRIVE: {   /* « le fichier arrivé » (3.54, docs/vm.md) : lu au premier usage, une fois par arrivée */
@@ -11250,6 +11360,157 @@ int machine_arrivees_connues(Machine *m, const Module *module, const char *cle, 
         m->base = NULL;
     }
     return r;
+}
+
+/* ---- La relève d'une messagerie (3.65, grammaire § 25.3) ---- */
+
+int machine_messagerie(Machine *m, Module *module, char *champs[3], Diagnostic *diag) {
+    memset(diag, 0, sizeof *diag);
+    for (int k = 0; k < 3; k++) champs[k] = NULL;
+    oublier_messagerie(m);
+    m->en_echeance = 1;   /* personne n'est devant l'écran */
+    Chaine sortie = {0};
+    const int ok = machine_executer(m, module, &sortie, diag);
+    m->en_echeance = 0;
+    free(sortie.d);
+    if (!ok) { oublier_messagerie(m); return 0; }
+    if (!m->messagerie[0]) {
+        diag->message = grym_dupliquer("Le module ne lit aucune messagerie : il n'a pas été compilé pour une relève.");
+        return 0;
+    }
+    for (int k = 0; k < 3; k++) { champs[k] = m->messagerie[k]; m->messagerie[k] = NULL; }
+    return 1;
+}
+
+int machine_courriels_connus(Machine *m, const Module *module, const char *cle, long long uidvalidite, size_t n,
+                             const long long *uids, unsigned char *connus, char **erreur) {
+    *erreur = NULL;
+    char *mess = echeance_messagerie_de_cle(cle);
+    if (!mess) { *erreur = grym_formater("« %s » n'est pas la clé d'une messagerie.", cle); return -1; }
+    free(mess);
+    const int deja = m->base != NULL;
+    if (!m->base) m->base = ouvrir_la_base(m, module, erreur);
+    if (!m->base) return -1;
+    int r = -1, nee = 0, autre = 0;
+    if (base_commencer(m->base, erreur) && base_courriel_nee(m->base, cle, uidvalidite, &nee, &autre, erreur)) {
+        if (!nee) {   /* la naissance, ou une boîte refaite (UIDVALIDITY changée) : ce qui est là est connu, sans être traité */
+            int note = 0;
+            int ok = base_courriel_noter(m->base, cle, uidvalidite, 0, "née", &note, erreur);
+            for (size_t k = 0; ok && k < n; k++) {
+                ok = base_courriel_noter(m->base, cle, uidvalidite, uids[k], "connu", &note, erreur);
+                connus[k] = 1;
+            }
+            r = ok && base_valider(m->base, erreur) ? (autre ? ECHEANCE_FAUSSEE : ECHEANCE_NAISSANCE) : -1;
+        } else {
+            int ok = 1;
+            for (size_t k = 0; ok && k < n; k++) {
+                int connu = 0;
+                ok = base_courriel_connu(m->base, cle, uidvalidite, uids[k], &connu, erreur);
+                connus[k] = (unsigned char)connu;
+            }
+            r = ok ? ECHEANCE_RIEN : -1;
+        }
+    } else if (base_occupee(m->base)) r = -2;
+    base_annuler(m->base);   /* sans effet après une validation */
+    if (!deja) {
+        base_fermer(m->base);
+        m->base = NULL;
+    }
+    return r;
+}
+
+/* L'échec d'un courriel, dans une transaction à lui (celle du bloc annulée, ou jamais commencée) ; validee : le bloc avait
+ * déjà validé sa marque (3.64). */
+static void ecrire_echec_courriel(Machine *m, const char *cle, int validee, Diagnostic *diag) {
+    char *erreur = NULL;
+    int ecrit = 0;
+    const char *sorte = diag->message ? grym_echec_sorte(diag->message) : NULL;
+    if (validee) marquer_echec_partiel(diag);
+    if (!base_commencer(m->base, &erreur)
+        || !(validee ? base_courriel_echec_apres_validation(m->base, cle, m->courriel_uidvalidite, m->courriel_uid,
+                                                            m->courriel_designation, diag->message, sorte ? sorte : "autre",
+                                                            diag->fichier, diag->ligne, &erreur)
+                     : base_courriel_echec(m->base, cle, m->courriel_uidvalidite, m->courriel_uid, m->courriel_designation,
+                                           diag->message, sorte ? sorte : "autre", diag->fichier, diag->ligne, &ecrit, &erreur))
+        || !base_valider(m->base, &erreur)) {
+        base_annuler(m->base);
+        char *x = grym_formater("%s L'échec n'a pas pu s'écrire dans la base : %s", diag->message ? diag->message : "",
+                                erreur ? erreur : "raison inconnue.");
+        free(diag->message);
+        diag->message = x;
+    }
+    free(erreur);
+}
+
+int machine_executer_courriel(Machine *m, Module *module, const char *cle, long long uidvalidite, long long uid,
+                              const char *octets, size_t taille, Chaine *sortie, Diagnostic *diag) {
+    memset(diag, 0, sizeof *diag);
+    char *mess = echeance_messagerie_de_cle(cle);
+    if (!mess) {
+        diag->message = grym_formater("« %s » n'est pas la clé d'une messagerie.", cle);
+        return -2;
+    }
+    free(mess);
+    oublier_courriel(m);
+    m->courriel_cle = grym_dupliquer(cle);
+    m->courriel_uidvalidite = uidvalidite;
+    m->courriel_uid = uid;
+    MimeCourriel *c = grym_allouer(sizeof *c);
+    char *illisible = NULL;
+    if (mime_lire(octets ? octets : "", taille, c, &illisible)) {
+        m->courriel = c;
+        m->courriel_designation = mime_designation(c, uid);
+    } else {
+        free(c);
+        m->courriel_designation = mime_designation(NULL, uid);
+    }
+    if (illisible) {   /* un courriel qui ne se lit pas : noté échoué, sans jouer le bloc, s'il ne l'est pas déjà */
+        diag->message = illisible;
+        const int deja = m->base != NULL;
+        char *erreur = NULL;
+        if (!m->base) m->base = ouvrir_la_base(m, module, &erreur);
+        int r = -1;
+        if (!m->base) {
+            char *x = grym_formater("%s L'échec n'a pas pu s'écrire dans la base : %s", diag->message, erreur ? erreur : "?");
+            free(diag->message);
+            diag->message = x;
+            r = -2;
+        } else {
+            int connu = 0;
+            if (base_courriel_connu(m->base, cle, uidvalidite, uid, &connu, &erreur) && connu) r = 0;
+            else ecrire_echec_courriel(m, cle, 0, diag);
+            if (base_occupee(m->base)) r = -2;
+            if (!deja) { base_fermer(m->base); m->base = NULL; }
+        }
+        free(erreur);
+        oublier_courriel(m);
+        if (r == 0) { free(diag->message); diag->message = NULL; }
+        return r;
+    }
+    free(m->echeance_cle);
+    m->echeance_cle = grym_dupliquer(cle);
+    m->cle_courante = m->echeance_cle;
+    m->echeance_prise = 0;
+    m->en_echeance = 1;   /* toute l'exécution est le courriel : personne n'est devant l'écran */
+    m->echeance_validee = 0;
+    base_annoncer_echeance(m->chemin_base, cle, m->courriel_designation);
+    const int ok = machine_executer(m, module, sortie, diag);
+    const int prise = m->echeance_prise;
+    const int validee = m->echeance_validee;
+    m->echeance_validee = 0;
+    m->en_echeance = 0;
+    m->echeance_prise = 0;
+    m->cle_courante = NULL;
+    free(m->echeance_cle);
+    m->echeance_cle = NULL;
+    base_retirer_annonce(m->chemin_base);
+    if (ok || !prise || !m->base) {
+        oublier_courriel(m);
+        return ok ? (prise ? 1 : 0) : -2;
+    }
+    ecrire_echec_courriel(m, cle, validee, diag);
+    oublier_courriel(m);
+    return -1;
 }
 
 int machine_echeance_a_faire(Machine *m, const Module *module, const char *cle, time_t maintenant, char occurrence[17],

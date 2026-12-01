@@ -46,9 +46,11 @@ static int cle_confirmee(const char *cle, Echeance *e, int sorte, int minute, in
 
 int echeance_lire_cle(const char *cle, Echeance *e) {
     char *dossier = echeance_dossier_de_cle(cle);   /* 3.54 : un dossier surveillé */
-    if (dossier) {
+    char *messagerie = dossier ? NULL : echeance_messagerie_de_cle(cle);   /* 3.65 : une relève */
+    if (dossier || messagerie) {
         free(dossier);
-        e->sorte = ECHEANCE_ARRIVEE;
+        free(messagerie);
+        e->sorte = dossier ? ECHEANCE_ARRIVEE : ECHEANCE_COURRIEL;
         e->minute = -1;
         e->valeur = 0;
         return 1;
@@ -351,7 +353,7 @@ char *moment_en_clair(Moment m) {
 
 char *echeance_phrase_de_cle(const char *cle) {
     Echeance e;
-    if (!echeance_lire_cle(cle, &e) || e.sorte == ECHEANCE_ARRIVEE) return grym_dupliquer(cle);
+    if (!echeance_lire_cle(cle, &e) || e.sorte == ECHEANCE_ARRIVEE || e.sorte == ECHEANCE_COURRIEL) return grym_dupliquer(cle);
     char *p = echeance_phrase(e.sorte, e.minute, e.valeur, 0);
     if (p[0] >= 'A' && p[0] <= 'Z') p[0] = (char)(p[0] - 'A' + 'a');   /* « Chaque », « Toutes », « Le » : en ASCII */
     return p;
@@ -359,6 +361,7 @@ char *echeance_phrase_de_cle(const char *cle) {
 
 char *echeance_texte_echec(const char *cle, const char *prevue, const char *motif, const char *fichier, long ligne) {
     char *dossier = echeance_dossier_de_cle(cle);
+    char *messagerie = dossier ? NULL : echeance_messagerie_de_cle(cle);
     char *phrase = dossier ? NULL : echeance_phrase_de_cle(cle);
     Moment m;
     char *quand = prevue && moment_lire(prevue, &m) ? moment_en_clair(m) : grym_dupliquer(prevue ? prevue : "?");
@@ -373,10 +376,14 @@ char *echeance_texte_echec(const char *cle, const char *prevue, const char *moti
     char *ou = ligne > 0 ? (fichier ? grym_formater(" (%s, ligne %ld)", fichier, ligne) : grym_formater(" (ligne %ld)", ligne))
                          : grym_dupliquer("");
     /* une arrivée (3.54) : « prevue » est le nom du fichier arrivé (grym_echec range une arrivée ainsi) */
-    char *r = dossier ? grym_formater("L'arrivée de « %s » dans « %s » a échoué : %.*s%s. %s", prevue ? prevue : "?",
+    /* un courriel reçu (3.65) : « prevue » le désigne (« « Rendez-vous », de a@b.ch », ou « n° 12 ») */
+    char *r = messagerie ? grym_formater("Le courriel %s, reçu dans la messagerie %s, a échoué : %.*s%s. %s", prevue ? prevue : "?",
+                                         messagerie, (int)l, t, ou, suite)
+            : dossier ? grym_formater("L'arrivée de « %s » dans « %s » a échoué : %.*s%s. %s", prevue ? prevue : "?",
                                       dossier, (int)l, t, ou, suite)
                       : grym_formater("L'échéance « %s » du %s a échoué : %.*s%s. %s", phrase, quand, (int)l, t, ou, suite);
     free(dossier);
+    free(messagerie);
     free(ou);
     free(quand);
     free(phrase);
@@ -392,6 +399,14 @@ char *echeance_dossier_de_cle(const char *cle) {
     const size_t ld = sizeof DEBUT_ARRIVEE - 1, lf = sizeof FIN_ARRIVEE - 1, l = strlen(cle);
     if (l <= ld + lf || strncmp(cle, DEBUT_ARRIVEE, ld) != 0 || strcmp(cle + l - lf, FIN_ARRIVEE) != 0) return NULL;
     return grym_formater("%.*s", (int)(l - ld - lf), cle + ld);
+}
+
+static const char DEBUT_COURRIEL[] = "quand un courriel arrive dans la messagerie ";
+
+char *echeance_messagerie_de_cle(const char *cle) {
+    const size_t ld = sizeof DEBUT_COURRIEL - 1;
+    if (strlen(cle) <= ld || strncmp(cle, DEBUT_COURRIEL, ld) != 0) return NULL;
+    return grym_dupliquer(cle + ld);
 }
 
 static int finit_par(const char *nom, const char *fin) {

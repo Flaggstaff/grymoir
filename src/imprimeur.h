@@ -21,5 +21,8 @@ char *imprimer_compact(const Programme *p);
  * et pluriels des classes et entités qu'il déclare (fichiers utilisés compris) servent aux accords
  * (« et disparaît avec elle »). Sert à la réécriture chirurgicale de l'atelier (docs/atelier.md, § 3). */
 char *imprimer_phrase(const Programme *contexte, const Noeud *n, int compact);
+/* « du cabinet conservé », « de la clinique conservée dont le nom = « B » » : une expression précédée de « de », contracté,
+ * en forme littéraire canonique, comme dans `contexte`. La clé d'une relève (3.65) : la même quelle que soit la forme écrite. */
+char *imprimer_complement(const Programme *contexte, const Noeud *n);
 
 #endif

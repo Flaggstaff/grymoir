@@ -412,6 +412,13 @@ static int echeances(const char *chemin) {
             printf("« %s » : une sorte d'échéance que cette version ne sait pas compter.\n", bloc->nom + sizeof PREFIXE - 1);
             continue;
         }
+        if (e.sorte == ECHEANCE_COURRIEL) {   /* une relève (3.65) : pas de calendrier ; la console ne relève pas */
+            char *mess = echeance_messagerie_de_cle(bloc->nom + sizeof PREFIXE - 1);
+            printf("Quand un courriel arrive dans la messagerie %s : relève la boîte de réception de la messagerie. Elle attend "
+                   "l'application : elle relève une messagerie.\n", mess ? mess : "");
+            free(mess);
+            continue;
+        }
         if (e.sorte == ECHEANCE_ARRIVEE) {   /* un dossier surveillé (3.54) : pas de calendrier, le dossier et s'il existe */
             char *dossier = echeance_dossier_de_cle(bloc->nom + sizeof PREFIXE - 1);
             const char *barre = strrchr(chemin, '/');

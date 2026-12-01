@@ -235,6 +235,25 @@ int main(void) {
                                    && arrivee_nom_ignore("Thumbs.db") && arrivee_nom_ignore("desktop.ini"));
         vrai(__LINE__, "ordinaire", !arrivee_nom_ignore("entretien.wav") && !arrivee_nom_ignore("a.partition") && !arrivee_nom_ignore("~a.txt"));
     }
+    {   /* la relève d'une messagerie (3.65) : sa clé se lit, sorte 9, sans calendrier ; son échec se dit */
+        Echeance e;
+        Moment o;
+        const char *k = "quand un courriel arrive dans la messagerie du cabinet conservé";
+        vrai(__LINE__, "clé de relève lue", echeance_lire_cle(k, &e) && e.sorte == ECHEANCE_COURRIEL);
+        vrai(__LINE__, "aucune occurrence au calendrier", !echeance_valide(&e) && !echeance_derniere(&e, 0, &o, NULL));
+        char *m = echeance_messagerie_de_cle(k);
+        vrai(__LINE__, "la messagerie de la clé", m && !strcmp(m, "du cabinet conservé"));
+        free(m);
+        vrai(__LINE__, "une clé au temps n'a pas de messagerie", echeance_messagerie_de_cle("chaque jour à 07:00") == NULL);
+        cle_refusee(__LINE__, "quand un courriel arrive dans la messagerie ");
+        char *p = echeance_phrase_de_cle(k);
+        vrai(__LINE__, "sa phrase est sa clé", !strcmp(p, k));
+        free(p);
+        char *t = echeance_texte_echec(k, "« rate », de a@b.ch", "Division par zéro.", NULL, 32);
+        vrai(__LINE__, "son échec", !strcmp(t, "Le courriel « rate », de a@b.ch, reçu dans la messagerie du cabinet conservé, a "
+                                               "échoué : Division par zéro (ligne 32). Rien n'a été écrit."));
+        free(t);
+    }
     {   /* chaque échéance que l'analyseur accepte : sa clé se relit, et redonne les mêmes paramètres */
         int rates = 0, n = 0;
         for (int sorte = 1; sorte <= 7; sorte++)

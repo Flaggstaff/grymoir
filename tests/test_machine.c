@@ -302,7 +302,7 @@ static void page_effacer(void *contexte, Chaine *sortie) { (void)sortie; ((Page 
 /* Exécute src avec l'interface page ; rend la sortie suivie du journal (à libérer). */
 static char *avec_page(const char *src, const char *const *reponses, size_t n, int *effacements) {
     Page pg = { reponses, n, 0, {0}, 0 };
-    Interface i = { &pg, page_disponible, page_formulaire, page_effacer, 0, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL };
+    Interface i = { &pg, page_disponible, page_formulaire, page_effacer, 0, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL };
     Portee *p = portee_creer();
     Machine *m = machine_creer();
     machine_interface(m, &i);
@@ -1295,7 +1295,7 @@ static void scene_image(void *contexte, size_t k, const unsigned char *octets, s
 
 /* Les courriels (§ 22.27) : une fausse interface note ce qu'elle reçoit, ou refuse comme un serveur le ferait. */
 static Chaine courriels;
-static int courriel_refuse, courriel_absent;
+static int courriel_refuse, courriel_absent, courriel_garde;   /* courriel_garde : la base reste d'un essai au suivant */
 static int faux_courriel(void *contexte, const char *serveur, const char *compte, const char *cle, const char *de, const char *a,
                          const char *objet, const char *texte, char **erreur) {
     (void)contexte;
@@ -1313,7 +1313,7 @@ static char *avec_courriel(const char *src) {
     i.effacer = page_effacer;
     i.courriel = courriel_absent ? NULL : faux_courriel;
     const char *b = "_essai_courriel.grymd";   /* la clé est un secret : une base chiffrée, le temps de l'essai */
-    effacer_base(b);
+    if (!courriel_garde) effacer_base(b);
     Portee *p = portee_creer();
     Machine *m = machine_creer();
     machine_interface(m, &i);
@@ -1322,7 +1322,7 @@ static char *avec_courriel(const char *src) {
     char *r = executer_source(p, m, src, 0);
     machine_detruire(m);
     portee_detruire(p);
-    effacer_base(b);
+    if (!courriel_garde) effacer_base(b);
     char *c = chaine_rendre(&courriels);
     memset(&courriels, 0, sizeof courriels);
     char *tout = grym_formater("%s%s", c ? c : "", r);
@@ -1399,7 +1399,8 @@ static char *avec_ecrans(const char *src, const char *const *ev, size_t nev, con
     Interface i = { &sc, page_disponible, page_formulaire, page_effacer, 0, NULL, NULL,
                     scene_ouvrir, scene_lignes, scene_attendre, scene_erreur, scene_fermer, scene_valeurs,
                     scene_apparence, scene_etats, scene_image, NULL, NULL, NULL, NULL, scene_theme, scene_signature,
-                    NULL, NULL, NULL, NULL, NULL, 1, scene_signaler, scene_amorcer, NULL, NULL, scene_minuterie, NULL, NULL, NULL, NULL, NULL };
+                    NULL, NULL, NULL, NULL, NULL, 1, scene_signaler, scene_amorcer, NULL, NULL, scene_minuterie, NULL, NULL, NULL, NULL, NULL,
+                    NULL, NULL };
     Portee *p = portee_creer();
     Machine *m = machine_creer();
     if (transcrire_vraiment) i.transcrire = scene_transcrire;
@@ -3439,6 +3440,19 @@ int main(void) {
     COURRIEL("Un patient a : un nom.\nLe p vaut un nouveau patient.\n"
              "Envoyer un courriel à « a@b.ch », avec l'objet « o », depuis p, et le texte « x ».",
              "ERREUR 3:1 La messagerie n'a pas de champ « adresse de courriel ».");
+    /* une messagerie retrouvée dans la base, envoyée telle quelle : ses champs se lisent (3.65 ; avant, « vide ») */
+    courriel_garde = 1;
+    effacer_base("_essai_courriel.grymd");
+    COURRIEL("La base est chiffrée.\nUne messagerie, conservée, a :\n    une adresse de courriel (texte),\n    un serveur de courriel (texte),\n"
+             "    un compte de courriel (texte),\n    une clé de courriel (secret).\nLa m vaut une nouvelle messagerie :\n"
+             "    L'adresse de courriel vaut « cabinet@exemple.ch ».\n    Le serveur de courriel vaut « mail.exemple.ch ».\n"
+             "    Le compte de courriel vaut « compte ».\n    La clé de courriel vaut « s3cret ».\nConserver la m.", "");
+    COURRIEL("La base est chiffrée.\nUne messagerie, conservée, a :\n    une adresse de courriel (texte),\n    un serveur de courriel (texte),\n"
+             "    un compte de courriel (texte),\n    une clé de courriel (secret).\n"
+             "Envoyer un courriel à « ana@exemple.ch », avec l'objet « o », depuis la messagerie conservée, et le texte « t ».",
+             "[mail.exemple.ch|compte|s3cret|cabinet@exemple.ch|ana@exemple.ch|o|t]");
+    courriel_garde = 0;
+    effacer_base("_essai_courriel.grymd");
     courriel_absent = 1;
     COURRIEL("La base est chiffrée.\nUne messagerie, conservée, a :\n    une adresse de courriel (texte),\n    un serveur de courriel (texte),\n    un compte de courriel (texte),\n    une clé de courriel (secret).\nLa m vaut une nouvelle messagerie :\n    L'adresse de courriel vaut « cabinet@exemple.ch ».\n    Le serveur de courriel vaut « mail.exemple.ch ».\n    Le compte de courriel vaut « compte ».\n    La clé de courriel vaut « s3cret ».\nEnvoyer un courriel à « a@b.ch », avec l'objet « o », depuis m, et le texte « x ».",
          "ERREUR 12:1 Un courriel s'envoie dans l'atelier ou dans une application fabriquée.");

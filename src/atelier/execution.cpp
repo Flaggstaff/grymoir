@@ -1,5 +1,6 @@
 // GrymoiR : l'atelier, exécution d'un programme dans sa propre fenêtre.
 #include "courriel.h"
+#include "releve.h"
 #include <QDateTime>
 #include <QProcess>
 #include "execution.h"
@@ -272,6 +273,41 @@ static int iface_courriel(void *contexte, const char *serveur, const char *compt
         return 1;
     *erreur = grym_dupliquer(e.toUtf8().constData());
     return 0;
+}
+
+// « Quand un courriel arrive dans la messagerie … : » (3.65, § 25.3) : la relève, en IMAP, dans src/atelier/releve.cpp ;
+// seulement dans le veilleur de l'application (grym-atelier veiller)
+static int iface_relever(void *contexte, const char *serveur, const char *compte, const char *cle, long long *uidvalidite,
+                         long long **uids, size_t *n, char **erreur) {
+    (void)contexte;
+    QString e;
+    qint64 v = 0;
+    QList<qint64> l;
+    if (!grym_relever(QString::fromUtf8(serveur), QString::fromUtf8(compte), QString::fromUtf8(cle), &v, &l, &e)) {
+        *erreur = grym_dupliquer(e.toUtf8().constData());
+        return 0;
+    }
+    *uidvalidite = v;
+    *n = static_cast<size_t>(l.size());
+    *uids = static_cast<long long *>(grym_allouer((l.isEmpty() ? 1 : l.size()) * sizeof **uids));
+    for (qsizetype k = 0; k < l.size(); k++) (*uids)[k] = l[k];
+    return 1;
+}
+
+static int iface_relever_message(void *contexte, const char *serveur, const char *compte, const char *cle, long long uidvalidite,
+                                 long long uid, char **octets, size_t *taille, char **erreur) {
+    (void)contexte;
+    QString e;
+    QByteArray o;
+    if (!grym_relever_message(QString::fromUtf8(serveur), QString::fromUtf8(compte), QString::fromUtf8(cle), uidvalidite, uid,
+                              &o, &e)) {
+        *erreur = grym_dupliquer(e.toUtf8().constData());
+        return 0;
+    }
+    *taille = static_cast<size_t>(o.size());
+    *octets = static_cast<char *>(grym_allouer(o.isEmpty() ? 1 : static_cast<size_t>(o.size())));
+    if (!o.isEmpty()) memcpy(*octets, o.constData(), static_cast<size_t>(o.size()));
+    return 1;
 }
 
 // « l'envoi à … de : », « la lecture de … » (2.42) : dans le fil de l'exécution, une requête HTTPS attendue sur place, 15 s
@@ -860,7 +896,8 @@ void Travail::run() {
                    iface_transcrire_segments,   // « les segments de x » (3.39)
                    iface_separer_voix,          // « les voix de x » (3.40)
                    iface_jouer,                 // « Écouter x » (3.41)
-                   iface_compresser};           // « x en MP3 » (3.43)
+                   iface_compresser,            // « x en MP3 » (3.43)
+                   nullptr, nullptr};           // 3.65 : la relève se fait dans le veilleur de l'application, pas ici
     machine_interface(m, &i);
     machine_demande_mot_de_passe(m, atelier_demander_mot_de_passe, nullptr);   // « La base est chiffrée. » (2.37)
     // 3.64 : les échecs d'échéances que la base n'a pas encore montrés, chacun dans une fenêtre, à l'ouverture
@@ -1534,6 +1571,8 @@ int veiller_application(const char *programme, const char *base, const char *ecr
     i.transcrire_segments = iface_transcrire_segments;
     i.separer_voix = iface_separer_voix;
     i.compresser = iface_compresser;
+    i.relever = iface_relever;   // 3.65
+    i.relever_message = iface_relever_message;
     veilleur_hote(&i);
     return veilleur_veiller(programme, base && *base ? base : nullptr, ecriture && *ecriture ? ecriture : nullptr, un_tour ? 1 : 0);
 }

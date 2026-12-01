@@ -277,6 +277,8 @@ const char *instruction_nom(CodeInstruction code) {
     case I_PREVUE:         return "PREVUE";
     case I_ECHEANCE:       return "ECHEANCE";
     case I_ARRIVE:         return "ARRIVE";
+    case I_COURRIEL_RECU:  return "COURRIEL_REÇU";
+    case I_MESSAGERIE:     return "MESSAGERIE";
     case I_CHANGER_MDP_BASE: return "CHANGER_MDP_BASE";
     }
     return "INCONNUE";
@@ -300,7 +302,8 @@ int instruction_a_operande(CodeInstruction code) {
         || code == I_TABLE || code == I_TABLE_LIRE || code == I_TABLE_ECRIRE || code == I_TABLE_LISTE
         || code == I_COURRIEL || code == I_MATH || code == I_TRIER || code == I_PERMIS
         || code == I_LIGNES || code == I_JSON || code == I_MINUTERIE || code == I_COMMANDE || code == I_VERIFIER || code == I_GESTE
-        || code == I_NATIF || code == I_ECOUTER || code == I_AMORCER_LANGUES || code == I_PREVUE || code == I_ECHEANCE;
+        || code == I_NATIF || code == I_ECOUTER || code == I_AMORCER_LANGUES || code == I_PREVUE || code == I_ECHEANCE
+        || code == I_COURRIEL_RECU;
 }
 
 static int est_saut(CodeInstruction code) {
@@ -520,6 +523,8 @@ int bloc_verifier(const Bloc *b, char **erreur) {
             case I_PREVUE: besoin = 0; effet = 1; break;
             case I_ECHEANCE: besoin = op == 3 ? 1 : 0; effet = op == 3 ? -1 : op == 4 || op == 6 ? 0 : 1; break;   /* 3.52, 3.54 */
             case I_ARRIVE: besoin = 0; effet = 1; break;   /* 3.54 */
+            case I_COURRIEL_RECU: besoin = 0; effet = 1; break;   /* 3.65 */
+            case I_MESSAGERIE: besoin = 1; effet = -1; break;   /* 3.65 */
             case I_NATIF: {   /* « n␟bibliothèque␟fonction » : dépile n, empile 1 (3.14) */
                 const char *dn = op < b->nb_constantes && b->constantes[op].type == C_TEXTE ? b->constantes[op].texte : "";
                 besoin = strtol(dn, NULL, 10);

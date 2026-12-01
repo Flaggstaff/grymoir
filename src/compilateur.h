@@ -23,6 +23,9 @@ const char *compilateur_titre_scenario(void);   /* celui du scénario compilé ;
  * programme, l'appel du bloc de l'échéance, les règles. cle : sa clé (« chaque jour à 07:00 ») ; NULL : mode ordinaire.
  * Une clé qui n'est pas une échéance du programme est une erreur de compilation. */
 void compilateur_mode_echeance(const char *cle);
+/* 3.65 (§ 25.3) : avec compilateur_mode_echeance(cle) d'une relève, le module ne joue pas le bloc : les déclarations, l'état
+ * de départ, puis l'expression de la messagerie, qu'il retient (MESSAGERIE) pour l'hôte qui relève (machine_messagerie). */
+void compilateur_mode_messagerie(int actif);
 /* Mode publication (3.56, grammaire § 24) : le module qui photographie UN écran. Bloc 0 = les déclarations (entités,
  * classes, calculs, actions, écrans, événements compilés en blocs que rien n'appelle, apparence des écrans, style des
  * nombres, « La base est chiffrée. »), puis l'ouverture de l'écran : ses filtres, ÉCRAN_OUVRIR, ce qu'il relit (listes,

@@ -1,0 +1,152 @@
+#!/bin/sh
+# Le courriel reçu (3.65, grammaire § 25.3) : ce que la machine et la base font d'un courriel que la relève leur passe,
+# sans réseau (tests/essai_echeance) ; la relève elle-même, en IMAP, est l'affaire de l'application (tests/releve).
+# - La messagerie : l'expression de l'en-tête, relue à chaque relève ; ses champs serveur, compte et clé.
+# - La naissance : les courriels déjà dans la boîte sont notés connus, sans être traités ; une boîte vide aussi.
+# - Un courriel traité une fois, ses parties lues par le bloc ; un courriel noté n'est pas repris.
+# - Un bloc qui échoue : rien d'écrit par lui, l'échec écrit, le courriel noté échoué, pas de reprise.
+# - Un courriel illisible (vide) : noté échoué, l'échec dit pourquoi.
+# - L'UIDVALIDITY changée : une nouvelle naissance, rien de rejoué.
+racine=$(cd "$(dirname "$0")/.." && pwd)
+E="$racine/essai_echeance"
+d=$(cd "$(mktemp -d)" && pwd -P); trap 'rm -rf "$d"' EXIT
+export GRYM_MOT_DE_PASSE_BASE=essai-essai
+export TZ=CET-1   # une heure d'avance sur UTC, sans changement d'heure ni fichier de fuseau
+total=0; echecs=0
+egal() {   # egal "titre" "attendu" "obtenu"
+    total=$((total + 1))
+    if [ "$2" != "$3" ]; then echecs=$((echecs + 1)); printf 'ÉCHEC : %s\n  attendu : %s\n  obtenu  : %s\n' "$1" "$2" "$3"; fi
+}
+contient() {   # contient "titre" "fragment" "texte"
+    total=$((total + 1))
+    if ! printf '%s' "$3" | grep -qF -- "$2"; then echecs=$((echecs + 1)); printf 'ÉCHEC : %s\n  attendu : %s\n  obtenu  : %s\n' "$1" "$2" "$3"; fi
+}
+requete() { "$E" requete "$1" "$2"; }
+K="quand un courriel arrive dans la messagerie du cabinet conservé"
+cat > "$d/p.grym" <<'FIN'
+La base est chiffrée.
+Un cabinet, conservé, a :
+    un nom (texte),
+    une adresse de courriel (texte),
+    un serveur de courriel (texte),
+    un compte de courriel (texte),
+    une clé de courriel (secret).
+Une lettre, conservée, a : un objet (texte), un expéditeur (texte), un texte (texte), une date (date), une heure (heure),
+    un identifiant (texte), un nombre de pièces (nombre entier).
+Si le nombre de cabinets conservés est nul :
+    Le c vaut un nouveau cabinet :
+        Le nom vaut « Cabinet ».
+        L'adresse de courriel vaut « cabinet@exemple.ch ».
+        Le serveur de courriel vaut « imap.exemple.ch ».
+        Le compte de courriel vaut « cabinet@exemple.ch ».
+        La clé de courriel vaut « sésame ».
+    Conserver le c.
+Quand un courriel arrive dans la messagerie du cabinet conservé :
+    La l vaut une nouvelle lettre :
+        L'objet vaut l'objet du courriel reçu.
+        L'expéditeur vaut l'expéditeur annoncé du courriel reçu.
+        Le texte vaut le texte du courriel reçu.
+        La date vaut la date du courriel reçu.
+        L'heure vaut l'heure du courriel reçu.
+        L'identifiant vaut l'identifiant du courriel reçu.
+        Le nombre de pièces vaut le nombre de pièces jointes du courriel reçu.
+    Conserver la l.
+    Afficher « reçu : » puis l'objet du courriel reçu.
+    Si l'objet du courriel reçu commence par « rate », afficher 1 ÷ 0.
+FIN
+courriel() {   # courriel fichier objet : un courriel en texte, avec une pièce jointe
+    cat > "$1" <<FIN
+From: =?UTF-8?Q?Ren=C3=A9e_Dupont?= <renee@exemple.ch>
+To: cabinet@exemple.ch
+Subject: $2
+Date: Mon, 15 Mar 2027 07:30:00 +0100
+Message-ID: <abc-$2@exemple.ch>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="xx"
+
+--xx
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+Bonjour, je d=C3=A9cale mon rendez-vous.
+--xx
+Content-Type: application/pdf; name="bon.pdf"
+Content-Disposition: attachment; filename="bon.pdf"
+Content-Transfer-Encoding: base64
+
+JVBERi0xLjQK
+--xx--
+FIN
+}
+
+# ---- La messagerie : l'expression relue, ses champs ----
+"$racine/grym" lancer "$d/p.grym" > /dev/null 2>&1   # le programme crée la base et son cabinet ; aucune échéance ne se joue
+sortie=$("$E" messagerie "$d/p.grym" "$d/p.grymd" "$K" 2>&1)
+egal "la messagerie se lit" "imap.exemple.ch|cabinet@exemple.ch|sésame" "$sortie"
+
+# le serveur de réception : un cinquième champ, facultatif ; sans lui, l'hôte du serveur de courriel, sans son port
+sed -e 's/^    un serveur de courriel (texte),$/    un serveur de courriel (texte),\
+    un serveur de réception (texte), facultatif,/' -e 's/« imap.exemple.ch »/« smtp.exemple.ch:465 »/' \
+    -e 's/^        Le compte de courriel vaut/        Le serveur de réception vaut « imap.exemple.ch ».\
+        Le compte de courriel vaut/' "$d/p.grym" > "$d/r.grym"
+"$racine/grym" lancer "$d/r.grym" > /dev/null 2>&1
+egal "le serveur de réception, s'il est donné" "imap.exemple.ch|cabinet@exemple.ch|sésame" "$("$E" messagerie "$d/r.grym" "$d/r.grymd" "$K" 2>&1)"
+sed -e 's/« imap.exemple.ch »/« smtp.exemple.ch:465 »/' "$d/p.grym" > "$d/s.grym"
+"$racine/grym" lancer "$d/s.grym" > /dev/null 2>&1
+egal "sans lui, l'hôte du serveur de courriel, sans son port" "smtp.exemple.ch|cabinet@exemple.ch|sésame" "$("$E" messagerie "$d/s.grym" "$d/s.grymd" "$K" 2>&1)"
+
+# ---- La naissance ----
+sortie=$("$E" courriels "$d/p.grym" "$d/p.grymd" "$K" 777 "3,5,9" 2>&1)
+egal "la naissance : les présents notés connus" "née ; connus : 3,5,9" "$sortie"
+egal "rien de traité" "0" "$(requete "$d/p.grymd" "SELECT count(*) FROM sqlite_master WHERE name = 'e lettre' AND (SELECT count(*) FROM \"e lettre\") > 0")"
+egal "la base les connaît, avec la marque de naissance" "777|0|née;777|3|connu;777|5|connu;777|9|connu" \
+     "$(requete "$d/p.grymd" 'SELECT uidvalidite, uid, issue FROM grym_courriel ORDER BY uid' | tr '\n' ';' | sed 's/;$//')"
+sortie=$("$E" courriels "$d/p.grym" "$d/p.grymd" "$K" 777 "3,5,9,10" 2>&1)
+egal "ensuite : ce qui est connu, et ce qui ne l'est pas" "connus : 3,5,9" "$sortie"
+
+# ---- Un courriel traité une fois ----
+courriel "$d/a.eml" "Rendez-vous"
+sortie=$("$E" courriel "$d/p.grym" "$d/p.grymd" "$K" 777 10 "$d/a.eml" 2>&1)
+egal "traité, et ce que le bloc affiche" "reçu : Rendez-vous
+traité" "$sortie"
+egal "ses parties" "Rendez-vous|renee@exemple.ch|Bonjour, je décale mon rendez-vous.|2027-03-15|07:30|abc-Rendez-vous@exemple.ch|1" \
+     "$(requete "$d/p.grymd" 'SELECT "c objet", "c expéditeur", "c texte", "c date", "c heure", "c identifiant", "c nombre de pièces" FROM "e lettre"')"
+egal "noté traité" "traité" "$(requete "$d/p.grymd" "SELECT issue FROM grym_courriel WHERE uid = 10")"
+sortie=$("$E" courriel "$d/p.grym" "$d/p.grymd" "$K" 777 10 "$d/a.eml" 2>&1)
+egal "noté, il n'est pas repris" "déjà traité|1" "$sortie|$(requete "$d/p.grymd" 'SELECT count(*) FROM "e lettre"')"
+
+# ---- Un bloc qui échoue ----
+courriel "$d/r.eml" "rate"
+sortie=$("$E" courriel "$d/p.grym" "$d/p.grymd" "$K" 777 11 "$d/r.eml" 2>&1)
+egal "l'échec" "reçu : rate
+échoué : Division par zéro." "$sortie"
+egal "écrit avec la désignation du courriel et sa ligne" "« rate », de renee@exemple.ch|Division par zéro.|29" \
+     "$(requete "$d/p.grymd" 'SELECT prevue, motif, ligne FROM grym_echec')"
+egal "rien d'écrit par lui, un échec, le courriel noté échoué" "1|1|échoué" \
+     "$(requete "$d/p.grymd" 'SELECT count(*) FROM "e lettre"')|$(requete "$d/p.grymd" 'SELECT count(*) FROM grym_echec')|$(requete "$d/p.grymd" "SELECT issue FROM grym_courriel WHERE uid = 11")"
+sortie=$("$E" courriel "$d/p.grym" "$d/p.grymd" "$K" 777 11 "$d/r.eml" 2>&1)
+egal "pas de reprise" "déjà traité" "$sortie"
+
+# ---- Un courriel illisible ----
+: > "$d/i.eml"
+sortie=$("$E" courriel "$d/p.grym" "$d/p.grymd" "$K" 777 12 "$d/i.eml" 2>&1)
+egal "illisible : l'échec dit pourquoi" "échoué : Le courriel est vide." "$sortie"
+egal "écrit, le courriel désigné par son numéro" "n° 12|Le courriel est vide." "$(requete "$d/p.grymd" 'SELECT prevue, motif FROM grym_echec WHERE id = 2')"
+egal "noté échoué" "échoué" "$(requete "$d/p.grymd" "SELECT issue FROM grym_courriel WHERE uid = 12")"
+
+# ---- L'UIDVALIDITY changée : une nouvelle naissance ----
+sortie=$("$E" courriels "$d/p.grym" "$d/p.grymd" "$K" 888 "1,2" 2>&1)
+egal "une autre UIDVALIDITY : les présents notés connus, rien de rejoué" "repartie ; connus : 1,2" "$sortie"
+
+# ---- Hors d'une relève ----
+sortie=$("$E" courriel "$d/p.grym" "$d/p.grymd" "chaque jour à 07:00" 777 13 "$d/a.eml" 2>&1)
+contient "une autre clé" "n'est pas la clé d'une messagerie" "$sortie"
+
+# ---- grym seul ne relève pas : il le laisse à l'application ----
+sortie=$("$racine/grym" veiller "$d/p.grym" --un-tour 2>&1)
+contient "grym veiller la laisse à l'application" "« $K » attend l'application : elle relève une messagerie. Le veilleur ne relève pas ; les courriels restent dans la boîte, et l'application les prendra à son ouverture." "$sortie"
+sortie=$("$racine/grym" echeances "$d/p.grym" 2>&1)
+contient "grym echeances la liste" "Quand un courriel arrive dans la messagerie du cabinet conservé : relève la boîte de réception de la messagerie. Elle attend l'application : elle relève une messagerie." "$sortie"
+
+echo "courriel-recu : $((total - echecs))/$total tests réussis"
+[ "$echecs" -eq 0 ]

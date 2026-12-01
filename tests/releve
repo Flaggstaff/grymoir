@@ -1,0 +1,99 @@
+#!/bin/sh
+# La relève (3.65, grammaire § 25.3) : le client IMAP de l'atelier, contre un faux serveur local en TLS (tests/faux_imap.py),
+# avec un certificat fait maison ; une boîte listée et lue sans rien y changer, puis un compte refusé.
+# Sans test_releve construit, sans python3 ou sans openssl, l'essai se dit sauté.
+racine=$(cd "$(dirname "$0")/.." && pwd)
+essai="$racine/construction/test_releve"
+[ -x "$essai" ] || essai="$racine/test_releve"
+if [ ! -x "$essai" ]; then echo "releve : sauté (test_releve absent)"; exit 0; fi
+command -v python3 >/dev/null 2>&1 && command -v openssl >/dev/null 2>&1 || { echo "releve : sauté (python3 ou openssl absent)"; exit 0; }
+d=$(mktemp -d)
+serveur=""
+trap 'kill $serveur 2>/dev/null; rm -rf "$d"' EXIT
+MSYS2_ARG_CONV_EXCL='*' openssl req -x509 -newkey rsa:2048 -nodes -subj "/CN=127.0.0.1" -days 1 -keyout "$d/cle.pem" \
+    -out "$d/cert.pem" >/dev/null 2>&1
+[ -s "$d/cert.pem" ] || { echo "releve : le certificat d'essai ne se crée pas (openssl)"; exit 1; }
+port=$((20000 + ($$ + 7919) % 20000))
+echecs=0
+attendre_serveur() {   # le faux serveur finit seul ; s'il attend encore une connexion qui ne viendra pas, il est arrêté
+    i=0; while [ $i -lt 100 ] && kill -0 $serveur 2>/dev/null; do sleep 0.1; i=$((i + 1)); done
+    kill $serveur 2>/dev/null; wait $serveur 2>/dev/null
+}
+servir() {   # mode, connexions
+    python3 "$racine/tests/faux_imap.py" "$port" "$d/cert.pem" "$d/cle.pem" "$d/recu.txt" "$1" "$2" > "$d/pret.txt" 2>&1 &
+    serveur=$!
+    i=0; while [ $i -lt 50 ] && ! grep -q prêt "$d/pret.txt" 2>/dev/null; do sleep 0.1; i=$((i + 1)); done
+}
+rm -f "$d/recu.txt"; servir ok 5
+QT_QPA_PLATFORM=offscreen "$essai" "$port" "$d/recu.txt" || { echecs=$((echecs + 1)); cat "$d/recu.txt"; }
+attendre_serveur
+port=$((port + 1)); rm -f "$d/recu.txt"; servir refuse_login 1
+QT_QPA_PLATFORM=offscreen "$essai" "$port" "$d/recu.txt" refus_login > "$d/sortie.txt" 2>&1 || echecs=$((echecs + 1))
+cat "$d/sortie.txt"
+attendre_serveur
+# ---- Le veilleur de l'application relève (grym-atelier veiller) : la naissance, un courriel traité, un échec ----
+A="$racine/construction/grym-atelier"
+[ -x "$A" ] || A="$racine/construction/grym-atelier.app/Contents/MacOS/grym-atelier"
+E="$racine/essai_echeance"
+total=0; ko=0
+egal() { total=$((total + 1)); if [ "$2" != "$3" ]; then ko=$((ko + 1)); printf 'ÉCHEC : %s\n  attendu : %s\n  obtenu  : %s\n' "$1" "$2" "$3"; fi; }
+contient() { total=$((total + 1)); if ! printf '%s' "$3" | grep -qF -- "$2"; then ko=$((ko + 1)); printf 'ÉCHEC : %s\n  attendu : %s\n  obtenu  : %s\n' "$1" "$2" "$3"; fi; }
+if [ -x "$A" ] && [ -x "$E" ] && [ -x "$racine/grym" ]; then
+    export GRYM_MOT_DE_PASSE_BASE=essai-essai TZ=CET-1
+    cat > "$d/p.grym" <<'PROG'
+La base est chiffrée.
+Un cabinet, conservé, a :
+    une adresse de courriel (texte),
+    un serveur de courriel (texte),
+    un compte de courriel (texte),
+    une clé de courriel (secret).
+Une lettre, conservée, a : un objet (texte), un expéditeur (texte), une heure (heure).
+Si le nombre de cabinets conservés est nul :
+    Le c vaut un nouveau cabinet :
+        L'adresse de courriel vaut « cabinet@exemple.ch ».
+        Le serveur de courriel vaut « imap.exemple.ch ».
+        Le compte de courriel vaut « cabinet@exemple.ch ».
+        La clé de courriel vaut « sésame ».
+    Conserver le c.
+Quand un courriel arrive dans la messagerie du cabinet conservé :
+    La l vaut une nouvelle lettre :
+        L'objet vaut l'objet du courriel reçu.
+        L'expéditeur vaut l'expéditeur annoncé du courriel reçu.
+        L'heure vaut l'heure du courriel reçu.
+    Conserver la l.
+    Afficher « reçu : » puis l'objet du courriel reçu.
+    Si l'objet du courriel reçu = « rate », afficher 1 ÷ 0.
+PROG
+    "$racine/grym" lancer "$d/p.grym" > /dev/null 2>&1
+    port=$((port + 1)); rm -f "$d/recu.txt"; servir ok 1
+    sortie=$(GRYM_ESSAI_IMAP="imap.exemple.ch=127.0.0.1:$port" QT_QPA_PLATFORM=offscreen "$A" veiller "$d/p.grym" --un-tour 2>&1)
+    attendre_serveur
+    contient "la naissance : les présents notés connus" "« quand un courriel arrive dans la messagerie du cabinet conservé » est neuve : 2 courriels déjà dans la boîte de réception sont notés connus, sans être traités." "$sortie"
+    egal "rien de traité" "0" "$("$E" requete "$d/p.grymd" 'SELECT count(*) FROM "e lettre"')"
+    contient "la boîte ouverte en lecture seule" "EXAMINE INBOX" "$(cat "$d/recu.txt")"
+    port=$((port + 1)); rm -f "$d/recu.txt"; servir nouveau 3
+    sortie=$(GRYM_ESSAI_IMAP="imap.exemple.ch=127.0.0.1:$port" QT_QPA_PLATFORM=offscreen "$A" veiller "$d/p.grym" --un-tour 2>&1)
+    attendre_serveur
+    contient "un courriel arrivé est traité, une ligne datée" "] Le courriel « Rendez-vous », de renee@exemple.ch, dans la messagerie du cabinet conservé : traité en " "$sortie"
+    contient "ce que le bloc affiche, en retrait" "    reçu : Rendez-vous" "$sortie"
+    egal "ses parties, l'heure en heure locale" "Rendez-vous|renee@exemple.ch|07:30" "$("$E" requete "$d/p.grymd" 'SELECT "c objet", "c expéditeur", "c heure" FROM "e lettre" WHERE "c objet" = '"'"'Rendez-vous'"'"'')"
+    contient "un bloc qui échoue : l'échec au journal" "Le courriel « rate », de x@exemple.ch, reçu dans la messagerie du cabinet conservé, a échoué : Division par zéro (ligne 22). Rien n'a été écrit. L'échec est écrit dans la base" "$sortie"
+    egal "noté traité, noté échoué ; les présents restent connus" "3|connu;7|connu;8|traité;9|échoué" \
+         "$("$E" requete "$d/p.grymd" 'SELECT uid, issue FROM grym_courriel WHERE uid > 0 ORDER BY uid' | tr '\n' ';' | sed 's/;$//')"
+    recu=$(cat "$d/recu.txt")
+    contient "les messages lus sans être marqués" "UID FETCH 8 (UID BODY.PEEK[])" "$recu"
+    egal "rien qui change la boîte" "0" "$(printf '%s\n' "$recu" | grep -cE 'STORE|COPY|MOVE|EXPUNGE|SELECT')"
+    port=$((port + 1)); rm -f "$d/recu.txt"; servir nouveau 1
+    sortie=$(GRYM_ESSAI_IMAP="imap.exemple.ch=127.0.0.1:$port" QT_QPA_PLATFORM=offscreen "$A" veiller "$d/p.grym" --un-tour 2>&1)
+    attendre_serveur
+    egal "laissés dans la boîte, ils ne sont pas repris" "0|1" "$(printf '%s\n' "$sortie" | grep -c 'Le courriel')|$("$E" requete "$d/p.grymd" 'SELECT count(*) FROM "e lettre"')"
+    port=$((port + 1)); servir refuse_login 1
+    sortie=$(GRYM_ESSAI_IMAP="imap.exemple.ch=127.0.0.1:$port" QT_QPA_PLATFORM=offscreen "$A" veiller "$d/p.grym" --un-tour 2>&1)
+    attendre_serveur
+    contient "un compte refusé : dit, sans arrêter le veilleur" "« quand un courriel arrive dans la messagerie du cabinet conservé » : la relève de la messagerie du cabinet conservé a échoué : Le compte ou la clé de courriel est refusé : le serveur a répondu NO" "$sortie"
+    echo "releve : veilleur de l'application : $((total - ko))/$total tests réussis"
+    [ $ko -eq 0 ] || echecs=$((echecs + 1))
+else
+    echo "releve : veilleur de l'application sauté (atelier, essai_echeance ou grym absent)"
+fi
+[ $echecs -eq 0 ] && echo "releve : réussi" || { echo "releve : $echecs échec(s)"; exit 1; }

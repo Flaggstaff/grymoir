@@ -29,8 +29,10 @@ enum {
     ECHEANCE_MINUTES = 5,     /* « Toutes les 15 minutes » : valeur, qui divise 60 */
     ECHEANCE_HEURES = 6,      /* « Toutes les 2 heures » : valeur, qui divise 24 */
     ECHEANCE_MOIS = 7,        /* « Le 31 de chaque mois à 6:00 » : minute, valeur 1 à 31 */
-    ECHEANCE_ARRIVEE = 8      /* « Quand un fichier arrive dans « à traiter » » (3.54) : pas de calendrier ; le dossier est
+    ECHEANCE_ARRIVEE = 8,     /* « Quand un fichier arrive dans « à traiter » » (3.54) : pas de calendrier ; le dossier est
                                  dans la clé (echeance_dossier_de_cle) */
+    ECHEANCE_COURRIEL = 9     /* « Quand un courriel arrive dans la messagerie du cabinet conservé » (3.65) : pas de
+                                 calendrier ; la messagerie, telle qu'écrite, est dans la clé (echeance_messagerie_de_cle) */
 };
 
 typedef struct {
@@ -116,6 +118,11 @@ char *moment_en_clair(Moment m);
 
 /* Le dossier d'une clé de dossier surveillé (« à traiter »), ou NULL si ce n'en est pas une. À libérer. */
 char *echeance_dossier_de_cle(const char *cle);
+
+/* ---- La relève d'une messagerie (3.65, grammaire § 25.3) ---- */
+
+/* Ce qui suit « la messagerie » dans une clé de relève (« du cabinet conservé »), ou NULL si ce n'en est pas une. À libérer. */
+char *echeance_messagerie_de_cle(const char *cle);
 
 /* Un fichier que le veilleur ne regarde pas, d'après son nom : caché (« . » en tête, « .DS_Store »), un brouillon de
  * traitement de texte (« ~$ » en tête), un téléchargement en cours (« .part », « .crdownload », « .download »), un

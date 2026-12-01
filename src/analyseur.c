@@ -3,6 +3,7 @@
  * Descente récursive écrite à la main, une fonction par règle de l'EBNF (§ 6).
  */
 #include "analyseur.h"
+#include "imprimeur.h"
 #include "teinte.h"
 #include "chemins.h"
 #include "decimal.h"
@@ -994,6 +995,8 @@ static const char *type_statique(const Noeud *n) {
     case N_REPONSE: return n->texte2;
     case N_MOTIF: case N_SORTE: case N_GABARIT: case N_JSON_ECRIT: case N_COMMANDE: return "texte";
     case N_POSTES: return "vrai ou faux";   /* 3.18 */
+    case N_COURRIEL_RECU:   /* 3.65 : les pièces jointes, une liste de fichiers */
+        return n->forme == COURRIEL_DATE ? "date" : n->forme == COURRIEL_HEURE ? "heure" : n->forme == COURRIEL_PIECES ? NULL : "texte";
     case N_CONVERSION: return n->entier == 11 ? "date" : n->entier == 12 ? "heure" : n->entier == 14 ? "fichier" : n->entier == 15 ? "son"
                               : n->entier <= 1 || n->entier == 8 || n->entier >= 10 ? "texte" : n->texte2;
     case N_NOUVEAU: return n->texte;
@@ -1178,6 +1181,27 @@ static char *cle(Analyse *a, size_t d, size_t f) {
     return chaine_rendre(&c);
 }
 
+/* Les parties du courriel reçu, dans l'ordre de COURRIEL_EXPEDITEUR … COURRIEL_PIECES (3.65). */
+static const char *const PARTIES_COURRIEL[COURRIEL_PARTIES] = { "expéditeur annoncé", "objet", "texte", "date", "heure",
+                                                                "identifiant", "pièces jointes" };
+
+/* Les mots de nom, un à un, en k ; la position qui suit, ou 0. */
+static size_t mots_en(const Analyse *a, size_t k, const char *nom) {
+    char tampon[64];
+    const char *p = nom;
+    while (*p) {
+        size_t l = strcspn(p, " ");
+        if (l >= sizeof tampon || k >= a->n) return 0;
+        memcpy(tampon, p, l);
+        tampon[l] = '\0';
+        if (!est_mot(&a->j[k], tampon)) return 0;
+        k++;
+        p += l;
+        while (*p == ' ') p++;
+    }
+    return k;
+}
+
 /* Nom visible depuis la position courante : dans un calcul, les variables du
  * programme sont invisibles (calculs purs, § 9.4) ; formules et paramètres restent visibles.
  * La recherche part de la fin : un nom local masque un nom global homonyme. */
@@ -1321,6 +1345,7 @@ static int verifier_genre(Analyse *a, Symbole *s, Article art, const Jeton *t) {
 /* ---------------------------------------------------------------- */
 
 static Noeud *expression(Analyse *a);
+static int courriel_recu(Analyse *a, const Jeton *t, Noeud **n);
 
 static Noeud *feuille(TypeNoeud type, const Jeton *t) {
     Noeud *n = noeud_creer(type, t->ligne, t->colonne, t->debut);
@@ -3908,6 +3933,9 @@ static Noeud *base(Analyse *a) {
                 if (a->echeance == 8)   /* 3.54 : un dossier surveillé n'a pas d'occurrence */
                     return erreur(a, t, grym_dupliquer(heure ? "Un fichier arrivé n'a pas d'heure prévue : « maintenant » suffit."
                                                              : "Un fichier arrivé n'a pas de date prévue : « aujourd'hui » suffit."));
+                if (a->echeance == 9 || a->echeance < 0)   /* 3.65 : un courriel reçu non plus */
+                    return erreur(a, t, grym_dupliquer(heure ? "Un courriel reçu n'a pas d'heure prévue : « l'heure du courriel reçu »."
+                                                             : "Un courriel reçu n'a pas de date prévue : « la date du courriel reçu »."));
                 Noeud *n = noeud_creer(N_PREVUE, t->ligne, t->colonne, t->debut);
                 n->forme = heure;
                 a->i += 3;
@@ -3936,6 +3964,11 @@ static Noeud *base(Analyse *a) {
                     return n;
                 }
             }
+        }
+        {   /* « l'objet du courriel reçu » (3.65, § 25.3) : une partie du courriel que la relève joue, dans son bloc seulement.
+             * Un nom déclaré l'emporte, un champ aussi. */
+            Noeud *cr = NULL;
+            if (courriel_recu(a, t, &cr)) return cr;
         }
         if (est_mot(t, "le") && est_mot(voir(a, 1), "service") && est_mot(voir(a, 2), "à") && est_mot(voir(a, 3), "plusieurs")
             && est_mot(voir(a, 4), "postes") && !visible(a, "service")) {
@@ -4111,6 +4144,23 @@ static Noeud *base(Analyse *a) {
         {
             Noeud *x = extraire(a);   /* découper un texte (§ 4.6) */
             if (x || a->echec) return x;
+        }
+        if (est_mot(t, "le") && est_mot(voir(a, 1), "nombre") && est_mot(voir(a, 2), "de") && !visible(a, "courriel reçu")
+            && mots_en(a, a->i + 3, "pièces jointes du courriel reçu")) {
+            /* « le nombre de pièces jointes du courriel reçu » (3.65) */
+            if (a->echeance != 9)
+                return erreur(a, voir(a, 3), grym_dupliquer("« le courriel reçu » ne vaut que dans « Quand un courriel arrive dans "
+                                                            "… : »."));
+            Noeud *n = noeud_creer(N_TAILLE, t->ligne, t->colonne, t->debut);
+            const Jeton *tp = voir(a, 3);
+            Noeud *x = noeud_creer(N_COURRIEL_RECU, tp->ligne, tp->colonne, tp->debut);
+            x->forme = COURRIEL_PIECES;
+            x->texte = grym_dupliquer(PARTIES_COURRIEL[COURRIEL_PIECES]);
+            a->i += 8;
+            x->fin = fin_jeton(&a->j[a->i - 1]);
+            noeud_ajouter(n, x);
+            n->fin = x->fin;
+            return n;
         }
         if (est_mot(t, "le") && est_mot(voir(a, 1), "nombre") && de_ou_d(voir(a, 2))
             && (ensemble_en(a, a->i + 3, &fe) || table_en(a, a->i + 3, &fe))) {
@@ -4691,6 +4741,57 @@ static Noeud *duree(Analyse *a, Noeud *q) {
 static Noeud *cadrer(Analyse *a, Noeud *g);
 
 /* Expression sans la largeur finale : « sur » ne se cadre pas lui-même. */
+/* « l'objet du courriel reçu », « le courriel reçu » (3.65) : 1 si la phrase est la sienne (*n, ou NULL sur une erreur),
+ * 0 si elle ne l'est pas (un nom déclaré, un champ, d'autres mots). */
+static int courriel_recu(Analyse *a, const Jeton *t, Noeud **n) {
+    size_t s = a->i;
+    const int article = est_mot(t, "le") || est_mot(t, "la") || est_mot(t, "les") || (t->type == J_ELISION && strcmp(t->valeur, "l") == 0);
+    if (a->article_force == ART_AUCUN) {
+        if (!article) return 0;
+        s++;
+    }
+    int partie = -1;
+    size_t r = s;
+    for (int q = 0; q < COURRIEL_PARTIES && partie < 0; q++) {
+        const size_t f = mots_en(a, s, PARTIES_COURRIEL[q]);
+        if (f && mots_en(a, f, "du courriel reçu")) { partie = q; r = f + 3; }
+    }
+    int expediteur = 0, seul = 0;
+    if (partie < 0) {
+        const size_t f = mots_en(a, s, "expéditeur");
+        if (f && mots_en(a, f, "du courriel reçu")) { expediteur = 1; r = f + 3; }
+        else if (mots_en(a, s, "courriel reçu")) { seul = 1; r = s + 2; }
+        else return 0;
+    }
+    /* un nom déclaré ou un champ l'emporte */
+    const Classe *ed = a->dont ? classe_de(a->portee, a->dont) : NULL;
+    Genre g;
+    if (visible(a, "courriel reçu") || (ed && classe_champ(a->portee, ed, "courriel reçu", &g, NULL))) return 0;
+    if (seul && (complement_de(a, r) || est_mot(&a->j[r], "des"))) return 0;
+    *n = NULL;
+    if (a->echeance != 9) {
+        erreur(a, t, grym_dupliquer("« le courriel reçu » ne vaut que dans « Quand un courriel arrive dans … : »."));
+        return 1;
+    }
+    if (expediteur) {
+        erreur(a, t, grym_dupliquer("L'expéditeur d'un courriel n'est pas prouvé : écris « l'expéditeur annoncé du courriel reçu »."));
+        return 1;
+    }
+    if (seul) {
+        erreur(a, t, grym_dupliquer("« le courriel reçu » se lit par ses parties : l'expéditeur annoncé, l'objet, le texte, la date, "
+                                    "l'heure, l'identifiant, les pièces jointes."));
+        return 1;
+    }
+    Noeud *x = noeud_creer(N_COURRIEL_RECU, t->ligne, t->colonne, t->debut);
+    x->forme = partie;
+    x->texte = grym_dupliquer(PARTIES_COURRIEL[partie]);
+    a->article_force = ART_AUCUN;
+    a->i = r;
+    x->fin = fin_jeton(&a->j[a->i - 1]);
+    *n = x;
+    return 1;
+}
+
 static Noeud *expression_simple(Analyse *a) {
     Noeud *g = terme(a);
     if (g && !a->duree_permise && unite_de(cour(a)) >= 0) {
@@ -11072,15 +11173,78 @@ static int mot_d_echeance(const Jeton *t) {
 /* L'en-tête lu, le deux-points en k : le bloc, puis le nœud. Une échéance ne se déclare qu'une fois : son nom réservé,
  * « \x01échéance » suivi de sa clé, va dans la portée comme celui d'une action ; aucune source ne peut l'écrire, et l'aide à
  * la saisie ne le propose pas. */
-static Noeud *echeance_bloc(Analyse *a, const Jeton *t, int colonne, int forme, int minute, int valeur, const char *dossier,
-                            size_t k) {
+/* Les champs de courriel qu'une relève lit (§ 22.27) ; l'adresse ne sert qu'à envoyer. */
+static const char *const CHAMPS_RELEVE[] = { "serveur de courriel", "compte de courriel", "clé de courriel" };
+
+/* L'expression de la messagerie, en a->i, jusqu'au deux-points en k (3.65) : un objet d'une entité conservée qui a les
+ * champs d'une relève. */
+static Noeud *messagerie_lue(Analyse *a, size_t k) {
+    const Jeton *d = cour(a);
+    if (est_mot(d, "du")) { a->article_force = ART_LE; a->jeton_force = d; avancer(a); }
+    else if (est_mot(d, "de") || (d->type == J_ELISION && strcmp(d->valeur, "d") == 0)) avancer(a);
+    const Jeton *e = cour(a);
+    Noeud *m = expression(a);
+    if (!m) return NULL;
+    if (a->i != k) {
+        noeud_liberer(m);
+        return erreur(a, &a->j[a->i], grym_dupliquer("« : » attendu : « Quand un courriel arrive dans la messagerie du cabinet "
+                                                     "conservé : »."));
+    }
+    const char *ty = type_deduit(a, m);
+    const Classe *c = ty ? classe_de(a->portee, ty) : NULL;
+    if (!c || !c->conserve) {
+        noeud_liberer(m);
+        return erreur(a, e, grym_dupliquer("La messagerie est un objet conservé, avec ses champs de courriel (§ 22.27) : « … dans "
+                                           "la messagerie du cabinet conservé : »."));
+    }
+    for (size_t q = 0; q < sizeof CHAMPS_RELEVE / sizeof *CHAMPS_RELEVE; q++) {
+        Genre g;
+        if (!classe_champ(a->portee, c, CHAMPS_RELEVE[q], &g, NULL)) {
+            noeud_liberer(m);
+            return erreur(a, e, grym_formater("La messagerie n'a pas de champ « %s ».", CHAMPS_RELEVE[q]));
+        }
+    }
+    return m;
+}
+
+/* Les jetons de d à f, réécrits comme la forme littéraire les écrit (« « B » », « 3,5 », « 21.09.2026 ») : la clé
+ * provisoire d'une messagerie (3.65), pour les doublons écrits de la même façon ; cles_des_releves la remplace par la
+ * forme canonique, une fois le programme lu. */
+static char *cle_ecrite(Analyse *a, size_t d, size_t f) {
+    Chaine c = {0};
+    for (size_t k = d; k < f; k++) {
+        const Jeton *j = &a->j[k];
+        if (k > d && a->j[k - 1].type != J_ELISION && a->j[k - 1].type != J_PAR_OUV && j->type != J_PAR_FERM
+            && j->type != J_VIRGULE)
+            chaine_ajouter(&c, " ");
+        char *x;
+        if (j->type == J_DATE && j->valeur && strlen(j->valeur) == 10)
+            x = grym_formater("%.2s.%.2s.%.4s", j->valeur + 8, j->valeur + 5, j->valeur);
+        else if (j->type == J_HEURE && j->valeur) x = grym_dupliquer(j->valeur);
+        else x = texte_jeton(j);
+        chaine_ajouter(&c, x);
+        free(x);
+    }
+    return chaine_rendre(&c);
+}
+
+/* La phrase d'une échéance : celle de l'heure, du dossier surveillé (3.54) ou de la messagerie (3.65). */
+static char *echeance_phrase_de(int forme, int minute, int valeur, const char *dossier, int cle_) {
+    if (forme == 9) return echeance_phrase_courriel(dossier, cle_);
+    return dossier ? echeance_phrase_arrivee(dossier, cle_) : echeance_phrase(forme, minute, valeur, cle_);
+}
+
+/* expr : pour une messagerie (forme 9, 3.65), le premier jeton de son expression, lue ici, dans le contexte de l'échéance
+ * (les variables du programme n'y sont pas visibles), jusqu'au deux-points en k ; 0 sinon. */
+static Noeud *echeance_bloc_x(Analyse *a, const Jeton *t, int colonne, int forme, int minute, int valeur, const char *dossier,
+                              size_t k, size_t expr) {
     if (a->j[k].type != J_DEUX_POINTS) return erreur(a, &a->j[k], grym_dupliquer("« : » attendu : une échéance s'écrit en bloc."));
     /* un dossier surveillé (3.54) : sa clé porte le dossier, normalisé */
-    char *cle_ = dossier ? echeance_phrase_arrivee(dossier, 1) : echeance_phrase(forme, minute, valeur, 1);
+    char *cle_ = echeance_phrase_de(forme, minute, valeur, dossier, 1);
     char *interne = grym_formater("\x01échéance %s", cle_);
     for (size_t q = 0; q < a->portee->n; q++)
         if (strcmp(a->portee->s[q].nom, interne) == 0) {
-            char *ecrite = dossier ? echeance_phrase_arrivee(dossier, 0) : echeance_phrase(forme, minute, valeur, 0);
+            char *ecrite = echeance_phrase_de(forme, minute, valeur, dossier, 0);
             erreur(a, t, grym_formater("« %s » existe déjà (ligne %d) : réunis les deux blocs.", ecrite, a->portee->s[q].ligne_decl));
             free(ecrite);
             free(interne);
@@ -11093,13 +11257,26 @@ static Noeud *echeance_bloc(Analyse *a, const Jeton *t, int colonne, int forme, 
     a->portee->s[a->portee->n - 1].nb_parametres = 0;
     free(interne);
     Contexte ctx = entrer_formule(a, 2, params);
+    Noeud *mess = NULL;
+    if (expr) {
+        a->echeance = -1;   /* l'en-tête : ni le courriel reçu ni l'occurrence */
+        a->i = expr;
+        mess = messagerie_lue(a, k);
+        if (!mess) {
+            a->echeance = 0;
+            sortir_formule(a, ctx);
+            free(cle_);
+            noeud_liberer(params);
+            return NULL;
+        }
+    }
     a->echeance = forme;
     a->i = k + 1;
     Noeud *corps = corps_en_bloc(a, &a->j[k], colonne);
     a->echeance = 0;
     const int locaux = a->nb_locaux;
     sortir_formule(a, ctx);
-    if (!corps) { free(cle_); noeud_liberer(params); return NULL; }
+    if (!corps) { free(cle_); noeud_liberer(params); noeud_liberer(mess); return NULL; }
     Noeud *n = noeud_creer(P_ECHEANCE, t->ligne, t->colonne, t->debut);
     n->texte = cle_;
     n->texte3 = dossier ? grym_dupliquer(dossier) : NULL;
@@ -11109,8 +11286,14 @@ static Noeud *echeance_bloc(Analyse *a, const Jeton *t, int colonne, int forme, 
     n->entier = locaux;
     noeud_ajouter(n, params);
     noeud_ajouter(n, corps);
+    if (mess) noeud_ajouter(n, mess);
     n->fin = corps->fin;
     return n;
+}
+
+static Noeud *echeance_bloc(Analyse *a, const Jeton *t, int colonne, int forme, int minute, int valeur, const char *dossier,
+                            size_t k) {
+    return echeance_bloc_x(a, t, colonne, forme, minute, valeur, dossier, k, 0);
 }
 
 /* « à 7:00 » en k : la minute du jour ; sinon −1, et le message donne la forme juste, avec l'en-tête écrit. */
@@ -11207,6 +11390,29 @@ static Noeud *echeance_arrivee(Analyse *a, int colonne) {
     char *dossier = echeance_dossier_normal(d->valeur);
     Noeud *n = echeance_bloc(a, t, colonne, 8, -1, 0, dossier, a->i + 6);
     free(dossier);
+    return n;
+}
+
+/* « Quand un courriel arrive dans la messagerie du cabinet conservé : » (3.65, § 25.3), appelée par quand() : une échéance de
+ * la sorte 9. La messagerie est une expression, relue à chaque relève ; la clé, la phrase telle qu'écrite. */
+static Noeud *echeance_courriel(Analyse *a, int colonne) {
+    static const char *const FORME = "« Quand un courriel arrive dans la messagerie du cabinet conservé : » attendu.";
+    Jeton *t = cour(a);
+    if (!est_mot(voir(a, 3), "arrive")) return erreur(a, voir(a, 3), grym_dupliquer(FORME));
+    if (!est_mot(voir(a, 4), "dans"))
+        return erreur(a, voir(a, 4), grym_dupliquer("« dans la messagerie de … » attendu : « Quand un courriel arrive dans la "
+                                                    "messagerie du cabinet conservé : »."));
+    if (!est_mot(voir(a, 5), "la") || !est_mot(voir(a, 6), "messagerie")) return erreur(a, voir(a, 5), grym_dupliquer(FORME));
+    const Jeton *p = voir(a, 7);
+    if (!est_mot(p, "du") && !est_mot(p, "de") && !(p->type == J_ELISION && strcmp(p->valeur, "d") == 0))
+        return erreur(a, p, grym_dupliquer(FORME));
+    size_t k = a->i + 8;
+    while (k < a->n && a->j[k].type != J_DEUX_POINTS && a->j[k].type != J_FIN && a->j[k].ligne == t->ligne) k++;
+    if (k >= a->n || a->j[k].type != J_DEUX_POINTS || k == a->i + 8)
+        return erreur(a, k < a->n && k > a->i + 8 ? &a->j[k] : voir(a, 8), grym_dupliquer(FORME));
+    char *ecrit = cle_ecrite(a, a->i + 7, k);
+    Noeud *n = echeance_bloc_x(a, t, colonne, 9, -1, 0, ecrit, k, a->i + 7);
+    free(ecrit);
     return n;
 }
 
@@ -11312,6 +11518,9 @@ static Noeud *quand(Analyse *a, int colonne) {
     /* « Quand un fichier arrive dans « à traiter » : » (3.54) : refusé jusque-là, aucun programme ne change de sens */
     if (!une_ecoute && !l_ecoute && !capte_en && est_mot(voir(a, 1), "un") && est_mot(voir(a, 2), "fichier"))
         return echeance_arrivee(a, colonne);
+    /* « Quand un courriel arrive dans la messagerie … : » (3.65) : refusé jusque-là */
+    if (!une_ecoute && !l_ecoute && !capte_en && est_mot(voir(a, 1), "un") && est_mot(voir(a, 2), "courriel"))
+        return echeance_courriel(a, colonne);
     if (!une_ecoute && !l_ecoute && !capte_en && !est_mot(voir(a, 1), "on"))
         return erreur(a, voir(a, 1), grym_dupliquer("« Quand on … » attendu : « Quand on clique sur « Nouveau » dans l'écran … : »."));
     int forme;
@@ -12014,6 +12223,7 @@ static const Noeud *bouton_orphelin(Noeud *const *tout, size_t nb_tout, Noeud *c
 /* ---------------------------------------------------------------- */
 
 struct Capture;
+static void cles_des_releves(Analyse *a, Noeud *racine, Diagnostic *diag);
 static int analyser_interne(const char *source, size_t taille, Portee *portee, int interactif,
                             Programme *programme, Diagnostic *diag, struct Capture *capture, int compact);
 
@@ -14635,6 +14845,7 @@ static int analyser_interne(const char *source, size_t taille, Portee *portee, i
             diag->colonne = orphelin->colonne;
         }
     }
+    if (racine && !a.echec) cles_des_releves(&a, racine, diag);   /* 3.65 */
     programme->nb_locaux = a.nb_locaux;
     if (racine) {
         programme->phrases = racine->enfants;
@@ -14729,6 +14940,50 @@ int analyser(const char *source, size_t taille, Portee *portee, int interactif,
 int analyser_compact(const char *source, size_t taille, Portee *portee,
                      Programme *programme, Diagnostic *diag) {
     return analyser_deux_fois(source, taille, portee, 0, programme, diag, 1);
+}
+
+/* Les relèves d'une messagerie (3.65), dans le programme et ses fichiers utilisés. */
+static void releves_de(Noeud *const *ph, size_t n, Noeud ***liste, size_t *nb) {
+    for (size_t k = 0; k < n; k++) {
+        if (ph[k]->type == P_UTILISER) releves_de(ph[k]->enfants, ph[k]->nb_enfants, liste, nb);
+        if (ph[k]->type != P_ECHEANCE || ph[k]->forme != 9 || ph[k]->nb_enfants < 3) continue;
+        Noeud **t = grym_allouer((*nb + 1) * sizeof *t);
+        if (*nb) memcpy(t, *liste, *nb * sizeof *t);
+        free(*liste);
+        *liste = t;
+        (*liste)[(*nb)++] = ph[k];
+    }
+}
+
+/* La clé d'une relève est sa messagerie en forme littéraire canonique (« du cabinet conservé »), la même que le programme
+ * soit écrit en forme littéraire ou compacte, ou réécrit par l'imprimeur : la base s'en souvient. Deux écritures d'une même
+ * messagerie font une seule échéance. */
+static void cles_des_releves(Analyse *a, Noeud *racine, Diagnostic *diag) {
+    Noeud **liste = NULL;
+    size_t nb = 0;
+    releves_de(racine->enfants, racine->nb_enfants, &liste, &nb);
+    Programme vue;
+    memset(&vue, 0, sizeof vue);
+    vue.phrases = racine->enfants;
+    vue.nb = racine->nb_enfants;
+    for (size_t k = 0; k < nb; k++) {
+        Noeud *e = liste[k];
+        char *texte3 = imprimer_complement(&vue, e->enfants[2]);   /* « du … », « de la … », « d'… » */
+        free(e->texte3);
+        e->texte3 = texte3;
+        free(e->texte);
+        e->texte = echeance_phrase_courriel(texte3, 1);
+        for (size_t q = 0; q < k && !a->echec; q++)
+            if (strcmp(liste[q]->texte, e->texte) == 0) {
+                char *ecrite = echeance_phrase_courriel(texte3, 0);
+                a->echec = 1;
+                diag->message = grym_formater("« %s » existe déjà (ligne %d) : réunis les deux blocs.", ecrite, liste[q]->ligne);
+                diag->ligne = e->ligne;
+                diag->colonne = e->colonne;
+                free(ecrite);
+            }
+    }
+    free(liste);
 }
 
 /* Efface (garde seulement les sauts de ligne) la déclaration de premier niveau qui contient la ligne l (à partir de 1).

@@ -145,6 +145,24 @@ int machine_executer_arrivee(Machine *m, Module *module, const char *cle, const 
 int machine_arrivees_connues(Machine *m, const Module *module, const char *cle, time_t maintenant, size_t n,
                              const char *const *noms, const long long *tailles, const char *const *modifies,
                              unsigned char *connus, char **erreur);
+/* La relève d'une messagerie (3.65, grammaire § 25.3). machine_messagerie : avec un module compilé par
+ * compilateur_mode_echeance(cle) et compilateur_mode_messagerie(1), les déclarations, l'état de départ, puis l'expression
+ * de la messagerie, relue à chaque relève : 1 et champs (le serveur, le compte, la clé de courriel ; à effacer puis libérer
+ * par l'appelant) ; 0 et *diag (un champ absent ou vide, une base illisible). */
+int machine_messagerie(Machine *m, Module *module, char *champs[3], Diagnostic *diag);
+/* Avant de jouer, ce que la boîte contient (les n UID de cette UIDVALIDITY) : comme machine_arrivees_connues. Rend
+ * ECHEANCE_NAISSANCE (la relève est neuve : chaque UID noté « connu »), ECHEANCE_FAUSSEE (la boîte a une autre UIDVALIDITY
+ * que celle de la naissance : de même, une nouvelle naissance), ECHEANCE_RIEN et connus[k], −2 la base occupée, −1 et
+ * *erreur (à libérer). */
+int machine_courriels_connus(Machine *m, const Module *module, const char *cle, long long uidvalidite, size_t n,
+                             const long long *uids, unsigned char *connus, char **erreur);
+/* Joue UN courriel, ses octets tels que le serveur les rend, avec un module compilé par compilateur_mode_echeance(cle) :
+ * comme une arrivée, la marque (grym_courriel) prise d'abord dans la transaction. Rend 1 traité ; 0 rien (déjà noté) ; −1
+ * échoué : tout est annulé, puis l'échec s'écrit et le courriel est noté échoué (il ne sera pas repris), *diag dit le motif ;
+ * un courriel qui ne se lit pas (vide) est noté échoué sans jouer le bloc ; −2 pas commencé (la base occupée). Rien n'est
+ * écrit dans la boîte : le courriel y reste. */
+int machine_executer_courriel(Machine *m, Module *module, const char *cle, long long uidvalidite, long long uid,
+                              const char *octets, size_t taille, Chaine *sortie, Diagnostic *diag);
 /* Ce qu'il y a à jouer à l'instant `maintenant` pour cette échéance (le rattrapage, echeance_a_jouer) : 1 et *occurrence,
  * la dernière due, une seule ; 0 rien (une échéance neuve, ou une marque faussée dans l'avenir, note sa dernière
  * occurrence passée comme faite, sans la jouer) ; −1 et *erreur (à libérer). */

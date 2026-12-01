@@ -937,6 +937,10 @@ static void expression(Impression *im, const Noeud *n) {
         else { aj(im, "à ("); expression(im, n->enfants[1]); aj(im, ")"); }
         return;
     case N_TAILLE:   /* « le nombre de couleurs » ; « _nombre_de couleurs » (§ 13.9) */
+        if (n->enfants[0]->type == N_COURRIEL_RECU) {   /* 3.65 */
+            aj(im, im->compact ? "_nombre_de (_courriel_reçu).pièces_jointes" : "le nombre de pièces jointes du courriel reçu");
+            return;
+        }
         if (im->compact) { aj(im, "_nombre_de "); ecrire_nom(im, n->enfants[0]->texte, 0); return; }
         aj(im, voyelle(n->enfants[0]->texte) ? "le nombre d'" : "le nombre de ");
         ecrire_nom(im, n->enfants[0]->texte, 0);
@@ -995,6 +999,18 @@ static void expression(Impression *im, const Noeud *n) {
         if (n->forme == 2) { aj(im, im->compact ? "_fichier_arrivé" : "le fichier arrivé"); return; }   /* 3.54 */
         aj(im, im->compact ? (n->forme ? "_heure_prévue" : "_date_prévue") : n->forme ? "l'heure prévue" : "la date prévue");
         return;
+    case N_COURRIEL_RECU: {   /* « l'objet du courriel reçu » ; « (_courriel_reçu).objet » (3.65) */
+        const char *p = n->texte ? n->texte : "";
+        if (im->compact) {
+            aj(im, "(_courriel_reçu).");
+            ecrire_nom(im, p, 0);
+            return;
+        }
+        aj(im, n->forme == COURRIEL_TEXTE ? "le " : n->forme == COURRIEL_DATE ? "la " : n->forme == COURRIEL_PIECES ? "les " : "l'");
+        aj(im, p);
+        aj(im, " du courriel reçu");
+        return;
+    }
     case N_CONNECTE:   /* 3.17 */
         aj(im, im->compact ? "_utilisateur_connecté" : "l'utilisateur connecté");
         return;
@@ -2658,7 +2674,21 @@ static void phrase(Impression *im, const Noeud *n, int niveau) {
         aj(im, c ? "\n" : ".\n");
         return;
     case P_ECHEANCE: {   /* « Chaque jour à 7:00 : » et son bloc ; « _chaque_jour 7:00 » … « _fin » (3.50, § 23) */
-        if (n->forme == 8) {   /* « Quand un fichier arrive dans « à traiter » : » ; « _quand_arrive « à traiter » » (3.54) */
+        if (n->forme == 9) {   /* « Quand un courriel arrive dans la messagerie du cabinet conservé : » (3.65) : la messagerie telle
+                                * qu'écrite ; « _quand_courriel (_le cabinet _conservé) » */
+            if (c) {
+                aj(im, "_quand_courriel ");
+                const Noeud *m = n->nb_enfants > 2 ? n->enfants[2] : NULL;
+                const int groupe = m && m->type == N_GROUPE;
+                if (!groupe) aj(im, "(");
+                if (m) expression(im, m);
+                aj(im, groupe ? "\n" : ")\n");
+            } else {
+                aj(im, "Quand un courriel arrive dans la messagerie ");
+                aj(im, n->texte3 ? n->texte3 : "");
+                aj(im, " :\n");
+            }
+        } else if (n->forme == 8) {   /* « Quand un fichier arrive dans « à traiter » : » ; « _quand_arrive « à traiter » » (3.54) */
             aj(im, c ? "_quand_arrive " : "Quand un fichier arrive dans ");
             ecrire_texte(im, n->texte3 ? n->texte3 : "");
             aj(im, c ? "\n" : " :\n");
@@ -3744,6 +3774,24 @@ char *imprimer_phrase(const Programme *contexte, const Noeud *n, int compact) {
     phrase(&im, n, 0);
     free(im.genres);
     free(im.variables);   /* les noms appartiennent à l'arbre */
+    free(im.genres_var);
+    free(im.aptitudes);
+    free(im.pluriels);
+    free(im.singuliers);
+    free(im.types);
+    for (size_t k = 0; k < im.nb_a_liberer; k++) free(im.a_liberer[k]);
+    free(im.a_liberer);
+    return sans_marques(chaine_rendre(&im.c));
+}
+
+char *imprimer_complement(const Programme *contexte, const Noeud *n) {
+    Impression im;
+    memset(&im, 0, sizeof im);
+    if (contexte) apprendre(&im, contexte->phrases, contexte->nb, n);
+    if (im.c.d) { im.c.n = 0; im.c.d[0] = '\0'; }
+    preposition(&im, "de", n);
+    free(im.genres);
+    free(im.variables);
     free(im.genres_var);
     free(im.aptitudes);
     free(im.pluriels);

@@ -4431,6 +4431,127 @@ int base_arrivee_echec(Base *b, const char *cle, const char *nom, long long tail
     return 1;
 }
 
+int base_lignes(Base *b, const char *sql, char **texte, char **erreur) {
+    *texte = NULL;
+    sqlite3_stmt *st = NULL;
+    if (sqlite3_prepare_v2(b->db, sql, -1, &st, NULL) != SQLITE_OK) {
+        sqlite3_finalize(st);
+        return erreur_sql(b, erreur);
+    }
+    Chaine c = {0};
+    chaine_ajouter(&c, "");
+    int rc;
+    while ((rc = sqlite3_step(st)) == SQLITE_ROW) {
+        for (int k = 0; k < sqlite3_column_count(st); k++) {
+            const unsigned char *x = sqlite3_column_text(st, k);
+            if (k) chaine_ajouter(&c, "|");
+            chaine_ajouter(&c, x ? (const char *)x : "∅");
+        }
+        chaine_ajouter(&c, "\n");
+    }
+    sqlite3_finalize(st);
+    if (rc != SQLITE_DONE) { free(chaine_rendre(&c)); return erreur_sql(b, erreur); }
+    *texte = chaine_rendre(&c);
+    return 1;
+}
+
+/* ---- La relève d'une messagerie (3.65) ---- */
+
+int base_courriel_nee(Base *b, const char *cle, long long uidvalidite, int *nee, int *autre, char **erreur) {
+    *nee = *autre = 0;
+    if (!table_existe(b, "grym_courriel")) return 1;
+    sqlite3_stmt *st = NULL;
+    if (preparer(b, "SELECT coalesce(sum(uidvalidite = ?), 0), count(*) FROM grym_courriel WHERE cle = ? AND uid = 0", &st)
+        != SQLITE_OK) {
+        rendre(b, st);
+        return erreur_sql(b, erreur);
+    }
+    sqlite3_bind_int64(st, 1, (sqlite3_int64)uidvalidite);
+    sqlite3_bind_text(st, 2, cle, -1, SQLITE_TRANSIENT);
+    const int rc = sqlite3_step(st);
+    if (rc == SQLITE_ROW) {
+        *nee = sqlite3_column_int(st, 0) > 0;
+        *autre = !*nee && sqlite3_column_int(st, 1) > 0;
+    }
+    rendre(b, st);
+    if (rc != SQLITE_ROW) return erreur_sql(b, erreur);
+    return 1;
+}
+
+int base_courriel_connu(Base *b, const char *cle, long long uidvalidite, long long uid, int *connu, char **erreur) {
+    *connu = 0;
+    if (!table_existe(b, "grym_courriel")) return 1;
+    sqlite3_stmt *st = NULL;
+    if (preparer(b, "SELECT count(*) FROM grym_courriel WHERE cle = ? AND uidvalidite = ? AND uid = ?", &st) != SQLITE_OK) {
+        rendre(b, st);
+        return erreur_sql(b, erreur);
+    }
+    sqlite3_bind_text(st, 1, cle, -1, SQLITE_TRANSIENT);
+    sqlite3_bind_int64(st, 2, (sqlite3_int64)uidvalidite);
+    sqlite3_bind_int64(st, 3, (sqlite3_int64)uid);
+    const int rc = sqlite3_step(st);
+    if (rc == SQLITE_ROW) *connu = sqlite3_column_int(st, 0) > 0;
+    rendre(b, st);
+    if (rc != SQLITE_ROW) return erreur_sql(b, erreur);
+    return 1;
+}
+
+int base_courriel_noter(Base *b, const char *cle, long long uidvalidite, long long uid, const char *issue, int *note,
+                        char **erreur) {
+    if (refuser_ecriture(b, erreur)) return 0;
+    *note = 0;
+    if (!b->transaction) {
+        *erreur = grym_formater("Base « %s » : un courriel reçu s'écrit dans une transaction.", b->chemin);
+        return 0;
+    }
+    if (!executer(b, "CREATE TABLE IF NOT EXISTS grym_courriel (cle TEXT NOT NULL, uidvalidite INTEGER NOT NULL, uid INTEGER "
+                     "NOT NULL, moment TEXT NOT NULL, issue TEXT NOT NULL, PRIMARY KEY (cle, uidvalidite, uid));", erreur))
+        return 0;
+    sqlite3_stmt *st = NULL;
+    if (preparer(b, "INSERT INTO grym_courriel (cle, uidvalidite, uid, moment, issue) "
+                    "VALUES (?, ?, ?, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), ?) ON CONFLICT DO NOTHING", &st) != SQLITE_OK) {
+        rendre(b, st);
+        return erreur_sql(b, erreur);
+    }
+    sqlite3_bind_text(st, 1, cle, -1, SQLITE_TRANSIENT);
+    sqlite3_bind_int64(st, 2, (sqlite3_int64)uidvalidite);
+    sqlite3_bind_int64(st, 3, (sqlite3_int64)uid);
+    sqlite3_bind_text(st, 4, issue, -1, SQLITE_TRANSIENT);
+    const int rc = sqlite3_step(st);
+    rendre(b, st);
+    if (rc != SQLITE_DONE) return erreur_sql(b, erreur);
+    *note = sqlite3_changes(b->db) > 0;
+    return 1;
+}
+
+int base_courriel_echec(Base *b, const char *cle, long long uidvalidite, long long uid, const char *designation,
+                        const char *motif, const char *sorte, const char *fichier, long ligne, int *ecrit, char **erreur) {
+    if (refuser_ecriture(b, erreur)) return 0;
+    *ecrit = 0;
+    if (!tables_echeances(b, 1, erreur) || !base_courriel_noter(b, cle, uidvalidite, uid, "échoué", ecrit, erreur)) return 0;
+    if (!*ecrit) return 1;   /* un autre exécutant l'a traité entre-temps */
+    if (!inserer_echec(b, cle, designation, motif, sorte, fichier, ligne, erreur)) { *ecrit = 0; return 0; }
+    return 1;
+}
+
+int base_courriel_echec_apres_validation(Base *b, const char *cle, long long uidvalidite, long long uid, const char *designation,
+                                         const char *motif, const char *sorte, const char *fichier, long ligne, char **erreur) {
+    if (refuser_ecriture(b, erreur)) return 0;
+    if (!tables_echeances(b, 1, erreur)) return 0;
+    sqlite3_stmt *st = NULL;
+    if (preparer(b, "UPDATE grym_courriel SET issue = 'échoué' WHERE cle = ? AND uidvalidite = ? AND uid = ?", &st) != SQLITE_OK) {
+        rendre(b, st);
+        return erreur_sql(b, erreur);
+    }
+    sqlite3_bind_text(st, 1, cle, -1, SQLITE_TRANSIENT);
+    sqlite3_bind_int64(st, 2, (sqlite3_int64)uidvalidite);
+    sqlite3_bind_int64(st, 3, (sqlite3_int64)uid);
+    const int rc = sqlite3_step(st);
+    rendre(b, st);
+    if (rc != SQLITE_DONE) return erreur_sql(b, erreur);
+    return inserer_echec(b, cle, designation, motif, sorte, fichier, ligne, erreur);
+}
+
 /* 3.64 : l'échéance (ou l'arrivée) avait déjà validé sa marque à mi-chemin, avec ce qui précédait un envoi (§ 22.18). La
  * condition « si personne ne l'a faite depuis » n'a plus de sens : c'est elle qui l'a faite. L'échec s'écrit toujours, et
  * la marque dit « échouée » si elle est encore la sienne. */

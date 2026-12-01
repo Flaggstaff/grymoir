@@ -354,6 +354,80 @@ static void essais_site(void) {
     VE("Le site ne montre pas l'écran des œuvres.\n", 1, 23, "Écris « Le site ne montre pas le courriel du membre. »");
 }
 
+/* 3.65 (§ 25.3) : « Quand un courriel arrive dans la messagerie du cabinet conservé : ». La messagerie est l'objet du
+ * § 22.27, relu à chaque relève ; la clé de l'échéance est la phrase telle qu'écrite. « le courriel reçu » se lit par
+ * ses parties, dans ce bloc seulement. */
+#define MESS "La base est chiffrée.\nUn cabinet, conservé, a :\n    un nom (texte),\n    une adresse de courriel (texte),\n" \
+             "    un serveur de courriel (texte),\n    un compte de courriel (texte),\n    une clé de courriel (secret).\n"
+#define MESS_ARBRE "(base chiffrée)\n(entité [cabinet] [nom : texte] [adresse de courriel : texte] [serveur de courriel : texte] " \
+                   "[compte de courriel : texte] [clé de courriel : secret])\n"
+#define RELEVE "Quand un courriel arrive dans la messagerie du cabinet conservé :\n"
+#define RELEVE_ARBRE "(échéance «quand un courriel arrive dans la messagerie du cabinet conservé» (le-conservé [cabinet]) "
+static void essais_releve(void) {
+    V(MESS RELEVE "    Afficher l'objet du courriel reçu.\n    Afficher l'expéditeur annoncé du courriel reçu.\n",
+      MESS_ARBRE RELEVE_ARBRE "(bloc (afficher (courriel-reçu objet)) (afficher (courriel-reçu expéditeur annoncé))))");
+    V(MESS RELEVE "    Afficher le texte du courriel reçu.\n    Afficher la date du courriel reçu.\n    Afficher l'heure du courriel reçu.\n"
+      "    Afficher l'identifiant du courriel reçu.\n    Afficher les pièces jointes du courriel reçu.\n",
+      MESS_ARBRE RELEVE_ARBRE "(bloc (afficher (courriel-reçu texte)) (afficher (courriel-reçu date)) (afficher (courriel-reçu heure)) "
+      "(afficher (courriel-reçu identifiant)) (afficher (courriel-reçu pièces jointes))))");
+    /* les pièces jointes se comptent */
+    V(MESS RELEVE "    Afficher le nombre de pièces jointes du courriel reçu.\n",
+      MESS_ARBRE RELEVE_ARBRE "(bloc (afficher (nombre-de (courriel-reçu pièces jointes)))))");
+    /* « de », « d' », un « dont » : la clé suit l'écrit */
+    V("La base est chiffrée.\nUne clinique, conservée, a :\n    une adresse de courriel (texte),\n    un serveur de courriel (texte),\n"
+      "    un compte de courriel (texte),\n    une clé de courriel (secret).\n"
+      "Quand un courriel arrive dans la messagerie de la clinique conservée :\n    Afficher 1.\n",
+      "(base chiffrée)\n(entité [clinique] [adresse de courriel : texte] [serveur de courriel : texte] [compte de courriel : texte] "
+      "[clé de courriel : secret])\n(échéance «quand un courriel arrive dans la messagerie de la clinique conservée» (le-conservé "
+      "[clinique]) (bloc (afficher 1)))");
+    /* deux messageries, deux blocs */
+    V(MESS RELEVE "    Afficher 1.\nQuand un courriel arrive dans la messagerie du cabinet conservé dont le nom = « B » :\n    Afficher 2.\n",
+      MESS_ARBRE RELEVE_ARBRE "(bloc (afficher 1)))\n(échéance «quand un courriel arrive dans la messagerie du cabinet conservé dont le "
+      "nom = « B »» (le-conservé [cabinet] (dont (= (champ-dont [nom]) «B»))) (bloc (afficher 2)))");
+    /* les refus de l'en-tête */
+    VE(MESS "Quand un courriel arrive :\n    Afficher 1.\n", 8, 26,
+       "« dans la messagerie de … » attendu : « Quand un courriel arrive dans la messagerie du cabinet conservé : ».");
+    VE(MESS "Quand un courriel arrive dans « boîte » :\n    Afficher 1.\n", 8, 31,
+       "« Quand un courriel arrive dans la messagerie du cabinet conservé : » attendu.");
+    VE(MESS "Quand un courriel arrive dans la messagerie :\n    Afficher 1.\n", 8, 45,
+       "« Quand un courriel arrive dans la messagerie du cabinet conservé : » attendu.");
+    VE(MESS RELEVE "    Afficher 1.\n" RELEVE "    Afficher 2.\n", 10, 1,
+       "« Quand un courriel arrive dans la messagerie du cabinet conservé » existe déjà (ligne 8) : réunis les deux blocs.");
+    /* deux écritures d'une même messagerie : une seule échéance, la clé est la forme canonique */
+    VE(MESS "Quand un courriel arrive dans la messagerie du cabinet conservé dont le nom = « B » :\n    Afficher 1.\n"
+       "Quand un courriel arrive dans la messagerie du cabinet conservé dont nom = « B » :\n    Afficher 2.\n", 10, 1,
+       "« Quand un courriel arrive dans la messagerie du cabinet conservé dont le nom = « B » » existe déjà (ligne 8) : réunis les "
+       "deux blocs.");
+    VE("Un cabinet, conservé, a :\n    un nom (texte),\n    une adresse de courriel (texte).\n" RELEVE "    Afficher 1.\n", 4, 48,
+       "La messagerie n'a pas de champ « serveur de courriel ».");
+    VE(MESS "Le n vaut 3.\nQuand un courriel arrive dans la messagerie de n :\n    Afficher 1.\n", 9, 48,
+       "« n » est une variable du programme : une échéance ne la voit pas.");
+    VE(MESS "Quand un courriel arrive dans la messagerie de 3 :\n    Afficher 1.\n", 8, 48,
+       "La messagerie est un objet conservé, avec ses champs de courriel (§ 22.27) : « … dans la messagerie du cabinet conservé : ».");
+    /* les refus du bloc */
+    VE(MESS RELEVE "    Afficher l'expéditeur du courriel reçu.\n", 9, 14,
+       "L'expéditeur d'un courriel n'est pas prouvé : écris « l'expéditeur annoncé du courriel reçu ».");
+    VE(MESS RELEVE "    Afficher le courriel reçu.\n", 9, 14,
+       "« le courriel reçu » se lit par ses parties : l'expéditeur annoncé, l'objet, le texte, la date, l'heure, l'identifiant, "
+       "les pièces jointes.");
+    VE(MESS RELEVE "    Afficher la date prévue.\n", 9, 14, "Un courriel reçu n'a pas de date prévue : « la date du courriel reçu ».");
+    VE(MESS RELEVE "    Afficher le fichier arrivé.\n", 9, 14, "« le fichier arrivé » ne vaut que dans « Quand un fichier arrive dans");
+    VE(MESS RELEVE "    Le n vaut la réponse à « Nom ? ».\n", 9, 15, "Une échéance ne pose pas de question");
+    /* hors du bloc */
+    VE("Afficher l'objet du courriel reçu.\n", 1, 10, "« le courriel reçu » ne vaut que dans « Quand un courriel arrive dans … : ».");
+    VE("Chaque jour à 7:00 :\n    Afficher le texte du courriel reçu.\n", 2, 14,
+       "« le courriel reçu » ne vaut que dans « Quand un courriel arrive dans … : ».");
+    /* aucun mot réservé : un nom déclaré, un champ gardent leur sens */
+    V("Le courriel reçu vaut 3.\nAfficher le courriel reçu.\n", "(créer [courriel reçu] 3)\n(afficher [courriel reçu])");
+    V("Une lettre, conservée, a : un objet (texte), un courriel reçu (texte).\nLe l vaut une nouvelle lettre :\n    L'objet vaut « a ».\n"
+      "Afficher l'objet de l.\n",
+      "(entité [lettre] [objet : texte] [courriel reçu : texte])\n(créer [l] (nouveau [lettre] ([objet] «a»)))\n(afficher (champ [objet] [l]))");
+}
+#undef RELEVE_ARBRE
+#undef RELEVE
+#undef MESS_ARBRE
+#undef MESS
+
 static void essais_dossier_surveille(void) {
     V("Quand un fichier arrive dans « à traiter » :\n    Afficher le nom de fichier du fichier arrivé.\n",
       "(échéance «quand un fichier arrive dans « à traiter »» (bloc (afficher (champ [nom de fichier] (fichier-arrivé)))))");
@@ -1425,6 +1499,7 @@ int main(void) {
 
     essais_echeances();
     essais_dossier_surveille();   /* 3.54 */
+    essais_releve();              /* 3.65 */
     essais_site();                /* 3.55 */
 
     /* plusieurs erreurs (1er novembre 2026) : trois déclarations fautives, une saine entre elles */
