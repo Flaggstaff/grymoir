@@ -827,6 +827,30 @@ static Issue sim_attendre(void *c, Chaine *sortie, Evenement *e) {
         e->element = k;
         return ISSUE_REPONDU;
     }
+    if (g->sorte == 18 || g->sorte == 19) {   /* la ligne de temps (3.69) : un objet déplacé, ou retaillé */
+        for (k = 0; k < ec->n; k++) {
+            if (ec->elements[k].sorte != ELEMENT_LISTE || !ec->elements[k].ligne_de_temps) continue;
+            if (ec->etats[k] & 3)
+                return sim_refuser_l(m, g->ligne, grym_formater("La ligne de temps est %s dans l'écran %s.", ec->etats[k] & 2 ? "cachée" : "inactive", ec->nom));
+            snprintf(texte, sizeof texte, "%s", g->quand ? g->quand : "");
+            e->texte = texte;
+            e->element = k;
+            if (g->v.type != V_OBJET || !g->v.objet->id || ec->listes[k].type != V_LISTE)
+                return sim_refuser_l(m, g->ligne, grym_dupliquer("On déplace ou on retaille un objet conservé que la ligne de temps montre."));
+            const Liste *l = ec->listes[k].liste;
+            for (size_t r = 0; r < l->n; r++)
+                if (l->ids[r] == g->v.objet->id && strcmp(l->classes[r], g->v.objet->classe->nom) == 0) {
+                    e->sorte = g->sorte == 18 ? EVENEMENT_DEPLACEMENT : EVENEMENT_RETAILLE;
+                    e->ligne = r;
+                    return ISSUE_REPONDU;
+                }
+            char *n = texte_valeur(m, &g->v);
+            Issue i = sim_refuser_l(m, g->ligne, grym_formater("« %s » n'est pas sur la ligne de temps de l'écran %s.", n, ec->nom));
+            free(n);
+            return i;
+        }
+        return sim_refuser_l(m, g->ligne, grym_formater("L'écran %s n'a pas de ligne de temps.", ec->nom));
+    }
     if (g->sorte == 7 || g->sorte == 8) {   /* l'agenda (3.12) : un créneau, ou un objet déplacé */
         for (k = 0; k < ec->n; k++) {
             if (ec->elements[k].sorte != ELEMENT_LISTE || !ec->elements[k].agenda) continue;
@@ -4408,6 +4432,7 @@ static EcranVM *ecran_lire(const Machine *m, const char *desc, char **erreur) {
         char *nak = strchr(parts[k + 2], '\x15');   /* « … ␕ c » : une liste en cartes (2.19), lue puis retirée */
         const int cartes = nak && nak[1] == 'c';
         const int agenda = nak && nak[1] == 'a';                  /* « ␕ a » : une liste en agenda (2.74) */
+        const int en_temps = nak && nak[1] == 't';                /* « ␕ t » : une liste en ligne de temps (3.69) */
         const int ecoutes = nak && nak[1] == 'u';                 /* « ␕ u 3000 » : des écoutes, le silence en ms (2.70) */
         const int silence_ecoutes = ecoutes ? atoi(nak + 2) : 0;
         if (nak) *nak = '\0';
@@ -4622,6 +4647,7 @@ static EcranVM *ecran_lire(const Machine *m, const char *desc, char **erreur) {
         }
         e->elements[k].cartes = cartes && x[0] == 'L';
         e->elements[k].agenda = agenda && x[0] == 'L';
+        e->elements[k].ligne_de_temps = en_temps && x[0] == 'L';
         if (ecoutes && x[0] == 'L' && !m->iface.ecouter) {
             *erreur = grym_formater("Les écoutes des « %s » captent le son de l'ordinateur : elles vivent dans l'atelier et les "
                                     "applications fabriquées, pas dans la console ni le navigateur.", e->textes[k]);
@@ -8522,6 +8548,37 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
             }
             if (!probleme && code_ev == 0 && ev.sorte == EVENEMENT_CLIC && ev.element < m->ecran->n) {
                 code_ev = (long)ev.element + 1;
+            } else if (!probleme && (ev.sorte == EVENEMENT_DEPLACEMENT || ev.sorte == EVENEMENT_RETAILLE) && ev.element < m->ecran->n
+                       && m->ecran->elements[ev.element].ligne_de_temps && m->ecran->listes[ev.element].type == V_LISTE
+                       && ev.ligne < m->ecran->listes[ev.element].liste->n && ev.texte && m->ecran->objet) {
+                /* la ligne de temps (3.69, § 22.31) : l'objet, et ce que le geste propose, deux entiers lus dans
+                 * « piste|début » (déplacer) ou « début|durée » (retailler), rangés dans les valeurs d'arrivée de l'écran */
+                const int retaille = ev.sorte == EVENEMENT_RETAILLE;
+                const Liste *l = m->ecran->listes[ev.element].liste;
+                Objet *o = machine_objet_en_base(m, l->ids[ev.ligne], l->classes[ev.ligne], &probleme);
+                char *fin1 = NULL, *fin2 = NULL;
+                const long premier = strtol(ev.texte, &fin1, 10);
+                const long second = fin1 && *fin1 == '|' && fin1 != ev.texte ? strtol(fin1 + 1, &fin2, 10) : 0;
+                const int lu = fin1 && *fin1 == '|' && fin1 != ev.texte && fin2 && fin2 != fin1 + 1 && !*fin2;
+                const ClasseVM *ce = m->ecran->objet->classe;
+                long kp = -1, kd = -1, ku = -1;
+                for (size_t q = 0; q < ce->nb_champs; q++) {
+                    if (strcmp(ce->champs[q], "piste d'arrivée") == 0) kp = (long)q;
+                    if (strcmp(ce->champs[q], "début d'arrivée") == 0) kd = (long)q;
+                    if (strcmp(ce->champs[q], "durée d'arrivée") == 0) ku = (long)q;
+                }
+                if (o && lu && kp >= 0 && kd >= 0 && ku >= 0) {
+                    if (retaille) {
+                        ecrire_champ(m, m->ecran->objet, (size_t)kd, valeur_nombre(dec_depuis_long(premier)));
+                        ecrire_champ(m, m->ecran->objet, (size_t)ku, valeur_nombre(dec_depuis_long(second)));
+                    } else {
+                        ecrire_champ(m, m->ecran->objet, (size_t)kp, valeur_nombre(dec_depuis_long(premier)));
+                        ecrire_champ(m, m->ecran->objet, (size_t)kd, valeur_nombre(dec_depuis_long(second)));
+                    }
+                    valeur_liberer(&objet);
+                    objet = vi_objet(o);
+                    code_ev = (long)ev.element + (retaille ? 40001 : 10001);
+                } else if (!probleme) code_ev = -1;
             } else if (!probleme && ((ev.sorte == EVENEMENT_DEPLACEMENT && ev.element < m->ecran->n
                                       && m->ecran->elements[ev.element].agenda && m->ecran->listes[ev.element].type == V_LISTE
                                       && ev.ligne < m->ecran->listes[ev.element].liste->n)
@@ -9401,10 +9458,23 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
             }
             const char *s1 = strchr(d, '\x1f'), *s2 = s1 ? strchr(s1 + 1, '\x1f') : NULL, *s3 = s2 ? strchr(s2 + 1, '\x1f') : NULL;
             /* un créneau (7) : la date, l'heure ; un déplacement (8) : l'objet, la date, l'heure (3.12) */
-            Valeur vh = forme == 7 || forme == 8 ? depiler(&pile) : vi_absent(NULL);
-            Valeur vd = forme == 7 || forme == 8 ? depiler(&pile) : vi_absent(NULL);
-            Valeur val = forme == 1 || forme == 2 || forme == 8 ? depiler(&pile) : vi_absent(NULL);
+            const int en_temps = forme == 18 || forme == 19;   /* la ligne de temps (3.69) : l'objet, puis deux entiers */
+            Valeur vh = forme == 7 || forme == 8 || en_temps ? depiler(&pile) : vi_absent(NULL);
+            Valeur vd = forme == 7 || forme == 8 || en_temps ? depiler(&pile) : vi_absent(NULL);
+            Valeur val = forme == 1 || forme == 2 || forme == 8 || en_temps ? depiler(&pile) : vi_absent(NULL);
             char *quand = NULL;
+            if (en_temps) {
+                long premier = 0, second = 0;
+                if (vd.type != V_NOMBRE || vh.type != V_NOMBRE || !dec_en_long_borne(&vd.nombre, -2000000000L, 2000000000L, &premier)
+                    || !dec_en_long_borne(&vh.nombre, -2000000000L, 2000000000L, &second)) {
+                    valeur_liberer(&vh); valeur_liberer(&vd); valeur_liberer(&val);
+                    ok = echouer(diag, b, debut, grym_dupliquer(
+                        "Sur une ligne de temps, une image et une piste sont des nombres entiers : « à l'image 120 de la piste 2 »."));
+                    break;
+                }
+                /* déplacer : l'image puis la piste, rangées « piste|début » ; retailler : « début|durée » */
+                quand = forme == 18 ? grym_formater("%ld|%ld", second, premier) : grym_formater("%ld|%ld", premier, second);
+            }
             if ((forme == 7 || forme == 8) && (vd.type != V_DATE || vh.type != V_HEURE)) {
                 valeur_liberer(&vh); valeur_liberer(&vd); valeur_liberer(&val);
                 ok = echouer(diag, b, debut, grym_dupliquer("Un créneau d'agenda est une date et une heure : « du 05.11.2026 à 10:30 »."));

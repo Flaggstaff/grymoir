@@ -173,7 +173,7 @@ elle, rien ne change : aucun programme accepté ne change de sens (charte, art. 
 | H3 | Le type `(vidéo)` et ses parties. **Fait : grammaire 3.68, § 15.11.** Le champ garde le chemin, pas le contenu (décision du 1er décembre 2026 : un rush dépasse la limite de 1 Go d'un fichier en base). Reste : `le nombre de pistes son`, avec H8 ; le bouton qui parcourt le disque, avec H5. | Ici |
 | H4 | L'annulation. **Fait : grammaire 3.67, § 22.30.** | Ici (cœur et atelier sans écran) |
 | H5 | L'aperçu ; le moteur derrière son interface. | Atelier ; à l'œil sur une vraie machine |
-| H6 | `, en ligne de temps` et ses événements. | Atelier ; à l'œil |
+| H6 | `, en ligne de temps` et ses événements. **Le cœur est fait : grammaire 3.69, § 22.31** (la présentation, `Quand on déplace`, `Quand on retaille`, les valeurs d'arrivée, les gestes de scénario). `retaille` remplace le `raccourcit` de la proposition : un bord tiré allonge aussi. Reste l'élément dessiné, dans l'atelier : partout, la ligne de temps se montre encore en liste. | Atelier ; à l'œil |
 | H7 | `projets/Montage`, puis l'application, dans son dépôt. | Avec le monteur |
 | H8 | Les streams : pistes son multiples, longs rushes, calage par le son, correction de dérive. | Avec ses rushes |
 | H9 | macOS et Linux. | Sur chaque système |

@@ -92,6 +92,9 @@ typedef struct {
     int objets;                     /* zone liée à une entité conservée (3 novembre 2026) : un menu, même sans objet encore ;
                                        1 : ecran_choix le remplit quand des objets arrivent ; 2 : filtrée (2.48), ses clés
                                        restent celles de l'ouverture */
+    int ligne_de_temps;             /* une liste « , en ligne de temps » (3.69, § 22.31) : chaque objet sur sa piste, à son début,
+                                       sur sa durée, en images, par ses trois premières colonnes. Une interface qui ne la
+                                       dessine pas la montre en liste */
 } ElementEcran;
 
 /* Les états d'un élément (ecran_etats, § 22.6) : bit 1 inactif, bit 2 caché ; bit 4 sur un bouton « … si l'écran est
@@ -105,13 +108,15 @@ typedef struct {
 /* EVENEMENT_CAPTURE (2.69) : une écoute a capté un passage ; element : l'écoute, octets et taille : le son (WAV),
    texte : son nom de fichier */
 /* EVENEMENT_DEPLACEMENT (2.74) : une ligne d'un agenda déposée ailleurs ; element : l'agenda, ligne : son rang dans la liste,
- * texte : « JJ.MM.AAAA|HH:MM », là où elle arrive. */
+ * texte : « JJ.MM.AAAA|HH:MM », là où elle arrive. Sur une ligne de temps (3.69) : texte « piste|début », deux entiers.
+ * EVENEMENT_RETAILLE (3.69) : un bord d'une ligne d'une ligne de temps tiré ; texte : « début|durée », deux entiers. */
 typedef enum { EVENEMENT_FERMETURE, EVENEMENT_CLIC, EVENEMENT_CHOIX, EVENEMENT_CHANGEMENT, EVENEMENT_CAPTURE,
                EVENEMENT_DEPLACEMENT,
                EVENEMENT_CRENEAU,
                EVENEMENT_MINUTERIE,
                EVENEMENT_ANNULER,     /* 3.67, § 22.30 : défaire le dernier geste de l'écran ; rien d'autre ne compte */
-               EVENEMENT_REFAIRE } SorteEvenement;   /* 3.03 : l'échéance d'une minuterie (§ 22.2) ; rien d'autre ne compte */   /* 2.75 : un clic dans un agenda, hors des objets ; element : l'agenda ;
+               EVENEMENT_REFAIRE,
+               EVENEMENT_RETAILLE } SorteEvenement;   /* 3.03 : l'échéance d'une minuterie (§ 22.2) ; rien d'autre ne compte */   /* 2.75 : un clic dans un agenda, hors des objets ; element : l'agenda ;
                                                         texte : « JJ.MM.AAAA|HH:MM », au quart d'heure */
 typedef struct {
     SorteEvenement sorte;

@@ -1088,7 +1088,8 @@ static long description_ecran(Compilation *c, const Noeud *e, const Noeud *ph) {
             free(cols);
         }
         if (el->type == N_CHERCHER && !el->graphique && (el->entier & 2)) chaine_ajouter(&d, "\x15" "c");   /* en cartes (2.19) */
-        if (el->type == N_CHERCHER && el->agenda) chaine_ajouter(&d, "\x15" "a");   /* en agenda (2.74) */
+        if (el->type == N_CHERCHER && el->agenda == 1) chaine_ajouter(&d, "\x15" "a");   /* en agenda (2.74) */
+        if (el->type == N_CHERCHER && el->agenda == 2) chaine_ajouter(&d, "\x15" "t");   /* en ligne de temps (3.69) */
         if (el->type == N_CHERCHER && el->ecoutes) {   /* « ␕ u 3000 » : des écoutes, et le silence en ms (2.70) */
             char *u = grym_formater("\x15u%d", (el->ecoutes - 1) * 1000);
             chaine_ajouter(&d, u);
@@ -2124,7 +2125,15 @@ static void phrase(Compilation *c, const Noeud *ph) {
                 classe_typer_dernier_champ(cm, el->texte, 0);
                 classe_facultatif_dernier_champ(cm);
                 free(choisi);
-                if (el->agenda) {   /* là où une séance a été déposée (2.74) : écrits par la machine avant « Quand on déplace » */
+                if (el->agenda == 2) {   /* la ligne de temps (3.69) : écrits par la machine avant « Quand on déplace », « retaille » */
+                    static const char *const ARRIVEES[] = { "piste d'arrivée", "début d'arrivée", "durée d'arrivée" };
+                    for (size_t r = 0; r < 3; r++) {
+                        classe_ajouter_champ(cm, ARRIVEES[r]);
+                        classe_typer_dernier_champ(cm, "nombre entier", 0);
+                        classe_facultatif_dernier_champ(cm);
+                    }
+                }
+                if (el->agenda == 1) {   /* là où une séance a été déposée (2.74) : écrits par la machine avant « Quand on déplace » */
                     classe_ajouter_champ(cm, "date d'arrivée");
                     classe_typer_dernier_champ(cm, "date", 0);
                     classe_facultatif_dernier_champ(cm);
@@ -2284,8 +2293,25 @@ static void phrase(Compilation *c, const Noeud *ph) {
                 vers_apres[nb_apres++] = bloc_emettre_saut(c->b, I_SAUTER, ph->ligne, ph->colonne);
                 bloc_corriger_saut(c->b, autre, c->b->taille_code);
             }
+            /* une ligne de temps (3.69) : « Quand on retaille un plan », code 40001 + k (30001 est la minuterie) ; l'objet, seul paramètre */
+            const Noeud *qr = el->type == N_CHERCHER && el->agenda == 2
+                            ? trouver_quand(c->programme->phrases, c->programme->nb, e->texte, 11, el->texte) : NULL;
+            if (qr) {
+                char numr[24];
+                snprintf(numr, sizeof numr, "%lu", (unsigned long)(k + 40001));
+                emettre(c, I_LIRE_LOCAL, ev, ph->ligne, ph->colonne);
+                emettre(c, I_CONSTANTE, bloc_constante(c->b, C_NOMBRE, numr), ph->ligne, ph->colonne);
+                emettre(c, I_EGAL, 0, ph->ligne, ph->colonne);
+                size_t autre = bloc_emettre_saut(c->b, I_SAUTER_SI_FAUX, ph->ligne, ph->colonne);
+                emettre(c, I_LIRE_LOCAL, objet, ph->ligne, ph->colonne);
+                long nomr = bloc_nom(c->b, qr->texte);
+                if (nomr < 0) { free(vers_apres); trop_grand(c, ph); return; }
+                bloc_emettre_appel(c->b, (uint16_t)nomr, 1, 0, ph->ligne, ph->colonne);
+                vers_apres[nb_apres++] = bloc_emettre_saut(c->b, I_SAUTER, ph->ligne, ph->colonne);
+                bloc_corriger_saut(c->b, autre, c->b->taille_code);
+            }
             /* un agenda (2.75) : « Quand on choisit un créneau », code 20001 + k ; sans paramètre */
-            const Noeud *qc = el->type == N_CHERCHER && el->agenda
+            const Noeud *qc = el->type == N_CHERCHER && el->agenda == 1
                             ? trouver_quand(c->programme->phrases, c->programme->nb, e->texte, 9, "créneau") : NULL;
             if (qc) {
                 char numc[24];

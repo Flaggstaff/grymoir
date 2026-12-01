@@ -1,0 +1,191 @@
+#!/bin/sh
+# La ligne de temps (grammaire 3.69, 1er décembre 2026, § 22.31 ; chantier 9, étape H6, côté cœur) : une liste montrée
+# « , en ligne de temps » place chaque objet sur sa piste, à son début, sur sa durée, en images. Deux gestes, chacun un
+# événement dont le programme écrit la règle : « Quand on déplace un plan », « Quand on retaille un plan », avec la
+# piste, le début et la durée d'arrivée de l'écran. Les parcours se jouent en scénarios ; l'élément dessiné viendra
+# dans l'atelier : en console et dans le navigateur, la ligne de temps est une liste.
+racine=$(cd "$(dirname "$0")/.." && pwd)
+grym="$racine/grym"
+d=$(cd "$(mktemp -d)" && pwd -P)
+trap 'rm -rf "$d"' EXIT
+cd "$d" || exit 1
+total=0; echecs=0
+verifier() { total=$((total + 1)); if [ "$1" != "$2" ]; then echecs=$((echecs + 1)); echo "ÉCHEC : $3 (attendu « $2 », obtenu « $1 »)"; fi; }
+contient() { total=$((total + 1)); case "$1" in *"$2"*) ;; *) echecs=$((echecs + 1)); echo "ÉCHEC : $3 (« $2 » attendu dans « $1 »)";; esac; }
+cat > base.grym <<'FIN'
+Un plan, conservé, a :
+    un nom (texte), unique,
+    une piste (nombre entier),
+    un début (nombre entier),
+    une durée (nombre entier).
+
+L'écran du montage montre :
+    la liste des plans conservés, par début, avec la piste, le début, la durée et le nom, en ligne de temps.
+
+L'écran du montage permet d'annuler.
+
+Quand on déplace un plan dans l'écran du montage :
+    Si la piste d'arrivée de l'écran > 3, refuser « Il n'y a que trois pistes. ».
+    La piste du plan devient la piste d'arrivée de l'écran.
+    Le début du plan devient le début d'arrivée de l'écran.
+
+Quand on retaille un plan dans l'écran du montage :
+    Si la durée d'arrivée de l'écran < 1, refuser « Un plan dure au moins une image. ».
+    Le début du plan devient le début d'arrivée de l'écran.
+    La durée du plan devient la durée d'arrivée de l'écran.
+
+L'écran sans piste montre :
+    la liste des plans conservés, par début, avec le nom.
+
+Pour poser un nom et une piste et un début et une durée :
+    Le p vaut un nouveau plan :
+        Le nom vaut le nom.
+        La piste vaut la piste.
+        Le début vaut le début.
+        La durée vaut la durée.
+    Conserver le p.
+
+FIN
+scenarios() { cp base.grym s.grym; cat >> s.grym; rm -f s.grymd; "$grym" scenarios s.grym 2>&1; }
+
+# 1. un plan se déplace : la règle du programme écrit la piste et le début
+r=$(scenarios <<'FIN'
+
+Scénario « un plan change de piste et de début » :
+    Poser « Ouverture » et 1 et 0 et 90.
+    Poser « Entretien » et 1 et 90 et 300.
+    On déplace le plan conservé dont le nom est « Entretien » à l'image 120 de la piste 2 dans l'écran du montage.
+    Ouvrir l'écran du montage.
+    Vérifier que la piste du plan conservé dont le nom est « Entretien » = 2.
+    Vérifier que le début du plan conservé dont le nom est « Entretien » = 120.
+    Vérifier que la durée du plan conservé dont le nom est « Entretien » = 300.
+
+Scénario « un plan se retaille » :
+    Poser « Ouverture » et 1 et 0 et 90.
+    Poser « Entretien » et 1 et 90 et 300.
+    On retaille le plan conservé dont le nom est « Ouverture » à l'image 10 pour 50 images dans l'écran du montage.
+    Ouvrir l'écran du montage.
+    Vérifier que le début du plan conservé dont le nom est « Ouverture » = 10.
+    Vérifier que la durée du plan conservé dont le nom est « Ouverture » = 50.
+
+Scénario « la règle refuse » :
+    Poser « Ouverture » et 1 et 0 et 90.
+    Poser « Entretien » et 1 et 90 et 300.
+    On déplace le plan conservé dont le nom est « Entretien » à l'image 0 de la piste 4 dans l'écran du montage.
+    On voit l'erreur « Il n'y a que trois pistes. » dans l'écran du montage.
+    On retaille le plan conservé dont le nom est « Ouverture » à l'image 0 pour 0 images dans l'écran du montage.
+    On voit l'erreur « Un plan dure au moins une image. » dans l'écran du montage.
+    Ouvrir l'écran du montage.
+    Vérifier que la piste du plan conservé dont le nom est « Entretien » = 1.
+    Vérifier que la durée du plan conservé dont le nom est « Ouverture » = 90.
+
+Scénario « un déplacement s'annule » :
+    Poser « Ouverture » et 1 et 0 et 90.
+    Poser « Entretien » et 1 et 90 et 300.
+    On déplace le plan conservé dont le nom est « Entretien » à l'image 500 de la piste 3 dans l'écran du montage.
+    On retaille le plan conservé dont le nom est « Entretien » à l'image 500 pour 20 images dans l'écran du montage.
+    On annule dans l'écran du montage.
+    On annule dans l'écran du montage.
+    Ouvrir l'écran du montage.
+    Vérifier que le début du plan conservé dont le nom est « Entretien » = 90.
+    Vérifier que la durée du plan conservé dont le nom est « Entretien » = 300.
+FIN
+)
+contient "$r" "4 scénarios, 4 réussis" "déplacer, retailler, refuser, annuler"
+
+# 2. ce qui arrête un scénario : un écran sans ligne de temps, un nombre qui n'est pas entier
+r=$(scenarios <<'FIN'
+
+Scénario « sans ligne de temps » :
+    Poser « Ouverture » et 1 et 0 et 90.
+    Poser « Entretien » et 1 et 90 et 300.
+    On déplace le plan conservé dont le nom est « Entretien » à l'image 1 de la piste 1 dans l'écran sans piste.
+    Ouvrir l'écran sans piste.
+FIN
+)
+contient "$r" "L'écran sans piste n'a pas de ligne de temps." "un écran sans ligne de temps"
+r=$(scenarios <<'FIN'
+
+Scénario « une demi-image » :
+    Poser « Ouverture » et 1 et 0 et 90.
+    Poser « Entretien » et 1 et 90 et 300.
+    On déplace le plan conservé dont le nom est « Entretien » à l'image 1,5 de la piste 1 dans l'écran du montage.
+    Ouvrir l'écran du montage.
+FIN
+)
+contient "$r" "Sur une ligne de temps, une image et une piste sont des nombres entiers" "une demi-image"
+
+# 3. l'analyse : une seule présentation ; un événement sans ligne de temps ; les valeurs d'arrivée sont des entiers
+analyse() { cat > a.grym; "$grym" verifier a.grym 2>&1; }
+contient "$(analyse <<'FIN'
+Un plan, conservé, a : un nom (texte), une piste (nombre entier), un début (nombre entier), une durée (nombre entier).
+L'écran du montage montre :
+    la liste des plans conservés, avec la piste, le début, la durée et le nom, en cartes, en ligne de temps.
+FIN
+)" "Une liste n'a qu'une présentation : en cartes, en agenda ou en ligne de temps." "en cartes et en ligne de temps"
+contient "$(analyse <<'FIN'
+Un plan, conservé, a : un nom (texte), une piste (nombre entier), un début (nombre entier), une durée (nombre entier).
+L'écran du montage montre :
+    la liste des plans conservés, avec la piste et le début, en ligne de temps.
+FIN
+)" "Une ligne de temps place par ses trois premières colonnes : la piste, le début et la durée." "moins de trois colonnes"
+contient "$(analyse <<'FIN'
+Un plan, conservé, a : un nom (texte), une piste (nombre entier), un début (nombre entier), une durée (nombre entier).
+L'écran du montage montre :
+    la liste des plans conservés, avec le nom.
+Quand on retaille un plan dans l'écran du montage :
+    Afficher 1.
+FIN
+)" "L'écran « du montage » n'a pas de ligne de temps de « plan »." "retailler sans ligne de temps"
+contient "$(analyse <<'FIN'
+Un plan, conservé, a : un nom (texte), une piste (nombre entier), un début (nombre entier), une durée (nombre entier).
+L'écran du montage montre :
+    la liste des plans conservés, avec la piste, le début, la durée et le nom, en ligne de temps.
+Quand on déplace un plan dans l'écran du montage :
+    Le nom du plan devient la piste d'arrivée de l'écran.
+FIN
+)" "avertissement" "la piste d'arrivée est un nombre entier"
+contient "$(analyse <<'FIN'
+Un plan, conservé, a : un nom (texte), une piste (nombre entier), un début (nombre entier), une durée (nombre entier).
+L'écran du montage montre :
+    la liste des plans conservés, avec la piste, le début, la durée et le nom, en ligne de temps.
+Quand on déplace un plan dans l'écran du montage :
+    Afficher la date d'arrivée de l'écran.
+FIN
+)" "erreur" "une ligne de temps n'a pas de date d'arrivée"
+
+# 4. en console, la ligne de temps est une liste : le programme se lance, l'écran s'ouvre et se ferme
+verifier "$("$grym" verifier base.grym 2>&1)" "« base.grym » : rien à signaler." "le programme s'analyse"
+
+# 5. la forme canonique est stable, l'aller-retour par la forme compacte rend le même programme
+"$grym" formater base.grym > p2.grym 2>&1
+"$grym" formater p2.grym > p3.grym 2>&1
+verifier "$(cat p3.grym)" "$(cat p2.grym)" "forme canonique stable"
+contient "$(cat p2.grym)" ", en ligne de temps." "la présentation se réimprime"
+contient "$(cat p2.grym)" "Quand on retaille un plan dans l'écran du montage :" "l'événement se réimprime"
+"$grym" traduire p2.grym > /dev/null 2>&1
+contient "$(cat p2.grymc 2>/dev/null)" "_ligne_de_temps" "la forme compacte de la présentation"
+contient "$(cat p2.grymc 2>/dev/null)" "_quand _retaille _un plan _dans du_montage" "la forme compacte de l'événement"
+mkdir retour && cp p2.grymc retour/p.grymc
+(cd retour && "$grym" traduire p.grymc > /dev/null 2>&1)
+verifier "$(cat retour/p.grym 2>/dev/null)" "$(cat p2.grym)" "aller-retour par la forme compacte"
+cp base.grym g.grym
+cat >> g.grym <<'FIN'
+
+Scénario « les deux gestes » :
+    Poser « Ouverture » et 1 et 0 et 90.
+    Poser « Entretien » et 1 et 90 et 300.
+    On déplace le plan conservé dont le nom est « Entretien » à l'image 120 de la piste 2 dans l'écran du montage.
+    On retaille le plan conservé dont le nom est « Ouverture » à l'image 10 pour 50 images dans l'écran du montage.
+FIN
+"$grym" formater g.grym > g2.grym 2>&1
+"$grym" formater g2.grym > g3.grym 2>&1
+verifier "$(cat g3.grym)" "$(cat g2.grym)" "les gestes : forme canonique stable"
+contient "$(cat g2.grym)" "à l'image 120 de la piste 2 dans l'écran du montage." "le geste de déplacement se réimprime"
+"$grym" traduire g2.grym > /dev/null 2>&1
+mkdir retour2 && cp g2.grymc retour2/g.grymc
+(cd retour2 && "$grym" traduire g.grymc > /dev/null 2>&1)
+verifier "$(cat retour2/g.grym 2>/dev/null)" "$(cat g2.grym)" "les gestes : aller-retour par la forme compacte"
+
+echo "$((total - echecs))/$total tests réussis"
+[ "$echecs" -eq 0 ]

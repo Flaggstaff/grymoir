@@ -452,8 +452,9 @@ static void examiner(Site *s, size_t ie) {
         case N_CHERCHER: {
             if (el->agenda) {
                 char *nom = dire(ec->texte);
-                avertir(s, fichier, el, grym_formater("L'agenda de l'écran %s (ligne %d) ne se publie pas encore : sa grille se déplace à la souris.",
-                                                      nom, el->ligne));
+                avertir(s, fichier, el, grym_formater(el->agenda == 2
+                    ? "La ligne de temps de l'écran %s (ligne %d) ne se publie pas : elle se manie à la souris."
+                    : "L'agenda de l'écran %s (ligne %d) ne se publie pas encore : sa grille se déplace à la souris.", nom, el->ligne));
                 free(nom);
             } else if (el->ecoutes) {
                 char *nom = dire(ec->texte);

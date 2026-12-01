@@ -2266,7 +2266,8 @@ static void instruction(Reecriture *r, size_t d, size_t f) {
             for (size_t q = d + 3; q < f; q++)
                 if (est_cle(&r->e[q], "place") || est_cle(&r->e[q], "largeur") || est_cle(&r->e[q], "hauteur")) { f = q; break; }
             for (size_t q = d + 3; q < f; q++)
-                if (est_cle(&r->e[q], "cartes") || est_cle(&r->e[q], "silence") || est_cle(&r->e[q], "agenda")) { cartes = q; break; }
+                if (est_cle(&r->e[q], "cartes") || est_cle(&r->e[q], "silence") || est_cle(&r->e[q], "agenda")
+                    || est_cle(&r->e[q], "ligne_de_temps")) { cartes = q; break; }
             const size_t places = f;
             if (cartes < f) f = cartes;
             size_t avec = chercher(r, d + 3, f, "avec");
@@ -2349,6 +2350,12 @@ static void instruction(Reecriture *r, size_t d, size_t f) {
                 mot(r, "agenda", &r->e[cartes]);
                 mot(r, "selon", &r->e[cartes]);
                 expression(r, cartes + 1, places);
+            } else if (cartes < places && est_cle(&r->e[cartes], "ligne_de_temps")) {   /* → « , en ligne de temps » (3.69) */
+                emettre(r, J_VIRGULE, NULL, &r->e[cartes], 1);
+                mot(r, "en", &r->e[cartes]);
+                mot(r, "ligne", &r->e[cartes]);
+                mot(r, "de", &r->e[cartes]);
+                mot(r, "temps", &r->e[cartes]);
             } else if (cartes < places) {   /* « _cartes » → « , en cartes » (2.19) */
                 emettre(r, J_VIRGULE, NULL, &r->e[cartes], 1);
                 mot(r, "en", &r->e[cartes]);
@@ -2676,7 +2683,8 @@ static void instruction(Reecriture *r, size_t d, size_t f) {
             return;
         }
         int clic = d + 1 < f && est_cle(&r->e[d + 1], "clique") && dans == d + 3 && r->e[d + 2].type == J_TEXTE;
-        const int deplace = d + 1 < f && est_cle(&r->e[d + 1], "déplace");   /* _quand _déplace _une séance _dans … (2.74) */
+        const int retaille = d + 1 < f && est_cle(&r->e[d + 1], "retaille");   /* _quand _retaille _un plan _dans … (3.69) */
+        const int deplace = (d + 1 < f && est_cle(&r->e[d + 1], "déplace")) || retaille;   /* _quand _déplace _une séance _dans … (2.74) */
         int choix = d + 1 < f && (est_cle(&r->e[d + 1], "choisit") || deplace) && dans == d + 4
                     && (est_cle(&r->e[d + 2], "un") || est_cle(&r->e[d + 2], "une")) && r->e[d + 3].type == J_CROCHETS;
         if ((!clic && !choix) || dans + 1 >= f) {
@@ -2691,7 +2699,7 @@ static void instruction(Reecriture *r, size_t d, size_t f) {
             mot(r, "sur", &r->e[d + 1]);
             copier(r, &r->e[d + 2]);
         } else {
-            mot(r, deplace ? "déplace" : "choisit", &r->e[d + 1]);
+            mot(r, retaille ? "retaille" : deplace ? "déplace" : "choisit", &r->e[d + 1]);
             mot(r, r->e[d + 2].valeur, &r->e[d + 2]);
             copier(r, &r->e[d + 3]);
         }
@@ -3846,6 +3854,45 @@ static void instruction(Reecriture *r, size_t d, size_t f) {
             emettre(r, J_DEUX_POINTS, NULL, &r->e[d + 1], 1);
             fixer_retrait(r, premier, prof);
             ouvrir(r, O_FORMULE, prof, t);
+        } else if (!strcmp(c, "on_place") || !strcmp(c, "on_retaille")) {
+            /* la ligne de temps (3.69) : _on_place X ; D ; P _écran E → On déplace (X) à l'image (D) de la piste (P) dans
+             * l'écran E. ; _on_retaille X ; D ; N _écran E → On retaille (X) à l'image (D) pour (N) images dans l'écran E. */
+            const int place = !strcmp(c, "on_place");
+            const size_t ke = chercher(r, d + 1, f, "écran");
+            size_t pv[2], np = 0;
+            int p = 0;
+            for (size_t q = d + 1; q < ke && np < 2; q++) {
+                if (r->e[q].type == J_PAR_OUV) p++;
+                else if (r->e[q].type == J_PAR_FERM) p--;
+                else if (p == 0 && r->e[q].type == J_POINT_VIRGULE) pv[np++] = q;
+            }
+            if (ke + 2 != f || r->e[ke + 1].type != J_CROCHETS || np != 2) {
+                echouer(r, t, grym_dupliquer(place ? "Forme attendue : « _on_place plan ; 120 ; 2 _écran du_montage »."
+                                                   : "Forme attendue : « _on_retaille plan ; 10 ; 50 _écran du_montage »."));
+                return;
+            }
+            mot(r, "on", t);
+            mot(r, place ? "déplace" : "retaille", t);
+            emettre(r, J_PAR_OUV, NULL, &r->e[d + 1], 1);
+            expression(r, d + 1, pv[0]);
+            emettre(r, J_PAR_FERM, NULL, &r->e[pv[0]], 1);
+            mot(r, "à", &r->e[pv[0]]);
+            emettre(r, J_ELISION, "l", &r->e[pv[0]], 1);
+            mot(r, "image", &r->e[pv[0]]);
+            emettre(r, J_PAR_OUV, NULL, &r->e[pv[0] + 1], 1);
+            expression(r, pv[0] + 1, pv[1]);
+            emettre(r, J_PAR_FERM, NULL, &r->e[pv[1]], 1);
+            if (place) { mot(r, "de", &r->e[pv[1]]); mot(r, "la", &r->e[pv[1]]); mot(r, "piste", &r->e[pv[1]]); }
+            else mot(r, "pour", &r->e[pv[1]]);
+            emettre(r, J_PAR_OUV, NULL, &r->e[pv[1] + 1], 1);
+            expression(r, pv[1] + 1, ke);
+            emettre(r, J_PAR_FERM, NULL, &r->e[ke], 1);
+            if (!place) mot(r, "images", &r->e[ke]);
+            mot(r, "dans", &r->e[ke]);
+            emettre(r, J_ELISION, "l", &r->e[ke], 1);
+            mot(r, "écran", &r->e[ke]);
+            copier(r, &r->e[ke + 1]);
+            point(r, f);
         } else if (!strcmp(c, "on_créneau") || !strcmp(c, "on_déplace")) {
             /* _on_créneau D ; H _écran E → On choisit le créneau de (D) à (H) dans l'écran E. ; _on_déplace X ; D ; H _écran E (3.12) */
             const int dep = !strcmp(c, "on_déplace");

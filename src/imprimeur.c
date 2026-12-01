@@ -2413,6 +2413,7 @@ static void phrase(Impression *im, const Noeud *n, int niveau) {
                 }
                 if (!el->graphique && (el->entier & 2)) aj(im, " _cartes");   /* 2.19 */
                 if (el->agenda && grille_agenda(el)) { aj(im, " _agenda "); expression(im, grille_agenda(el)); }   /* 2.74 */
+                if (el->agenda == 2) aj(im, " _ligne_de_temps");   /* 3.69 */
                 if (el->ecoutes > 1) {   /* « _silence 3 » (2.70) */
                     char x[32];
                     snprintf(x, sizeof x, " _silence %d", el->ecoutes - 1);
@@ -2431,6 +2432,14 @@ static void phrase(Impression *im, const Noeud *n, int niveau) {
                     im->a_liberer = t;
                 }
                 im->a_liberer[im->nb_a_liberer++] = choisi;
+                /* les valeurs d'arrivée de l'écran, pour leur article au retour de la forme compacte (3.69 ; celles de
+                 * l'agenda le perdaient depuis la 2.74 : « devient date d'arrivée de l'écran ») */
+                if (el->agenda == 1) { retenir(im, "date d'arrivée", G_FEMININ); retenir(im, "heure d'arrivée", G_FEMININ); }
+                if (el->agenda == 2) {
+                    retenir(im, "piste d'arrivée", G_FEMININ);
+                    retenir(im, "début d'arrivée", G_MASCULIN);
+                    retenir(im, "durée d'arrivée", G_FEMININ);
+                }
                 const char *pl = NULL;
                 for (size_t q = 0; q < im->nb_pluriels && !pl; q++)
                     if (strcmp(im->pluriels[q].feminin, el->texte) == 0) pl = im->pluriels[q].masculin;
@@ -2496,6 +2505,7 @@ static void phrase(Impression *im, const Noeud *n, int niveau) {
                 }
                 if (!el->graphique && (el->entier & 2)) aj(im, ", en cartes");   /* 2.19 */
                 if (el->agenda && grille_agenda(el)) { aj(im, ", en agenda selon "); expression(im, grille_agenda(el)); }   /* 2.74 */
+                if (el->agenda == 2) aj(im, ", en ligne de temps");   /* 3.69 */
                 if (el->ecoutes > 1) {   /* « , coupées après 3 secondes de silence » (2.70) */
                     char x[64];
                     snprintf(x, sizeof x, ", coupées après %d seconde%s de silence", el->ecoutes - 1, el->ecoutes > 2 ? "s" : "");
@@ -2560,11 +2570,11 @@ static void phrase(Impression *im, const Noeud *n, int niveau) {
         } else if (n->forme == 9) {   /* « Quand on choisit un créneau dans l'écran X : » (2.75) */
             if (c) { aj(im, "_quand _choisit _un créneau _dans "); ecrire_nom(im, n->texte3, 0); aj(im, "\n"); }
             else { aj(im, "Quand on choisit un créneau dans l'écran "); aj_sigles(im, n->texte3); aj(im, " :\n"); }
-        } else if (n->forme >= 4 && n->forme != 8) {   /* « Quand on ouvre l'écran X : », « Quand on ferme … » */
+        } else if (n->forme >= 4 && n->forme != 8 && n->forme != 11) {   /* « Quand on ouvre l'écran X : », « Quand on ferme … » */
             if (c) { aj(im, n->forme == 4 ? "_quand _ouvre " : "_quand _ferme "); ecrire_nom(im, n->texte3, 0); aj(im, "\n"); }
             else { aj(im, n->forme == 4 ? "Quand on ouvre l'écran " : "Quand on ferme l'écran "); aj_sigles(im, n->texte3); aj(im, " :\n"); }
         } else if (c) {
-            aj(im, n->forme == 1 ? "_quand _clique " : n->forme == 3 ? "_quand _change " : n->forme == 8 ? "_quand _déplace " : "_quand _choisit ");
+            aj(im, n->forme == 1 ? "_quand _clique " : n->forme == 3 ? "_quand _change " : n->forme == 8 ? "_quand _déplace " : n->forme == 11 ? "_quand _retaille " : "_quand _choisit ");
             if (n->forme == 1) ecrire_texte(im, n->enfants[2]->texte);
             else if (n->forme == 3) ecrire_nom(im, n->enfants[2]->texte, 0);
             else parametres(im, n->enfants[0], 0);
@@ -2572,7 +2582,7 @@ static void phrase(Impression *im, const Noeud *n, int niveau) {
             ecrire_nom(im, n->texte3, 0);
             aj(im, "\n");
         } else {
-            aj(im, n->forme == 1 ? "Quand on clique sur " : n->forme == 3 ? "Quand on change " : n->forme == 8 ? "Quand on déplace" : "Quand on choisit");
+            aj(im, n->forme == 1 ? "Quand on clique sur " : n->forme == 3 ? "Quand on change " : n->forme == 8 ? "Quand on déplace" : n->forme == 11 ? "Quand on retaille" : "Quand on choisit");
             if (n->forme == 1) ecrire_texte(im, n->enfants[2]->texte);
             else if (n->forme == 3) {   /* « le pays », « la ville » : l'article selon le genre retenu */
                 const char *z = n->enfants[2]->texte;
@@ -2733,6 +2743,32 @@ static void phrase(Impression *im, const Noeud *n, int niveau) {
     case P_GESTE: {   /* « On clique sur « OK » dans l'écran de saisie. » ; « _on_clique « OK » _écran de_saisie » (3.08) */
         static const char *const LIT[] = { "", "On écrit ", "On choisit ", "On clique sur ", "On ferme ", "On confirme", "On renonce" };
         static const char *const COMP[] = { "", "_on_écrit ", "_on_choisit ", "_on_clique ", "_on_ferme ", "_on_confirme", "_on_renonce" };
+        if (n->forme == 18 || n->forme == 19) {
+            /* la ligne de temps (3.69) : « On déplace X à l'image D de la piste P dans l'écran E. », « _on_place X ; D ; P
+             * _écran E » ; « On retaille X à l'image D pour N images dans l'écran E. », « _on_retaille X ; D ; N _écran E » */
+            if (c) {
+                aj(im, n->forme == 18 ? "_on_place " : "_on_retaille ");
+                expression(im, n->enfants[0]);
+                aj(im, " ; ");
+                expression(im, n->enfants[1]);
+                aj(im, " ; ");
+                expression(im, n->enfants[2]);
+                aj(im, " _écran ");
+                ecrire_nom(im, n->texte3, 0);
+                aj(im, "\n");
+                return;
+            }
+            aj(im, n->forme == 18 ? "On déplace " : "On retaille ");
+            expression(im, n->enfants[0]);
+            aj(im, " à l'image ");
+            expression(im, n->enfants[1]);
+            aj(im, n->forme == 18 ? " de la piste " : " pour ");
+            expression(im, n->enfants[2]);
+            aj(im, n->forme == 18 ? " dans l'écran " : " images dans l'écran ");
+            aj_sigles(im, n->texte3);
+            aj(im, ".\n");
+            return;
+        }
         if (n->forme == 7 || n->forme == 8) {   /* « On choisit le créneau du D à H dans l'écran E. », « On déplace X au D à H … » (3.12) */
             const Noeud *d = n->enfants[n->forme == 8 ? 1 : 0], *h = n->enfants[n->forme == 8 ? 2 : 1];
             if (c) {

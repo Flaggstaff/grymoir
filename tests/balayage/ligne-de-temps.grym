@@ -1,0 +1,34 @@
+Un plan, conservé, a :
+    un nom (texte), unique,
+    une piste (nombre entier),
+    un début (nombre entier),
+    une durée (nombre entier).
+
+L'écran du montage montre :
+    la liste des plans conservés, par début, avec la piste, le début, la durée et le nom, en ligne de temps.
+
+L'écran du montage permet d'annuler.
+
+Quand on déplace un plan dans l'écran du montage :
+    Si la piste d'arrivée de l'écran > 3, refuser « Il n'y a que trois pistes. ».
+    La piste du plan devient la piste d'arrivée de l'écran.
+    Le début du plan devient le début d'arrivée de l'écran.
+
+Quand on retaille un plan dans l'écran du montage :
+    Si la durée d'arrivée de l'écran < 1, refuser « Un plan dure au moins une image. ».
+    Le début du plan devient le début d'arrivée de l'écran.
+    La durée du plan devient la durée d'arrivée de l'écran.
+
+Scénario « un plan se pose, se déplace, se retaille » :
+    Le p vaut un nouveau plan :
+        Le nom vaut « Entretien ».
+        La piste vaut 1.
+        Le début vaut 90.
+        La durée vaut 300.
+    Conserver le p.
+    On déplace le p à l'image 120 de la piste 2 dans l'écran du montage.
+    On retaille le p à l'image (100 + 20) pour 50 images dans l'écran du montage.
+    On annule dans l'écran du montage.
+    Ouvrir l'écran du montage.
+    Vérifier que la piste du p = 2.
+    Vérifier que la durée du p = 300.

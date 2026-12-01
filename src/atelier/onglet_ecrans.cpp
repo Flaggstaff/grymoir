@@ -266,7 +266,7 @@ QVector<EcranLu> lire_ecrans(const QString &dossier, QStringList *problemes) {
                     } else if (el->type == N_CHERCHER) {
                         x.sorte = el->ecoutes ? ELEMENT_ECOUTES : el->graphique ? ELEMENT_GRAPHIQUE : ELEMENT_LISTE;   // § 22.11, 2.70
                         x.graphique = el->graphique;
-                        x.agenda = el->agenda != 0;   // 2.74
+                        x.agenda = el->agenda == 1;   // 2.74 ; 2 : une ligne de temps (3.69), montrée en liste
                         x.texte = QString::fromUtf8(el->texte);
                         x.tri = el->texte2 ? QString::fromUtf8(el->texte2) : QString();
                         x.decroissant = el->entier == 1;

@@ -143,6 +143,8 @@ typedef struct EcranConnu {
     size_t nb_postes;
     char *objet;       /* « , pour un salarié, » (3.25) : l'entité de l'objet que l'écran montre, ou NULL */
     int annulable;     /* « L'écran X permet d'annuler. » (3.67) : la ligne de la phrase, ou 0 */
+    char **temps;      /* les entités montrées « en ligne de temps » (3.69) */
+    size_t nb_temps;
 } EcranConnu;
 
 static void ecran_liberer(EcranConnu *e) {
@@ -152,6 +154,8 @@ static void ecran_liberer(EcranConnu *e) {
     for (size_t k = 0; k < e->nb_zones; k++) free(e->zones[k]);
     for (size_t k = 0; k < e->nb_ecoutes; k++) free(e->ecoutes[k]);
     for (size_t k = 0; k < e->nb_postes; k++) free(e->postes[k]);
+    for (size_t k = 0; k < e->nb_temps; k++) free(e->temps[k]);
+    free(e->temps);
     free(e->postes);
     free(e->objet);
     free(e->boutons);
@@ -360,7 +364,8 @@ static void portee_copier(Portee *dst, const Portee *src) {
                                        copier_noms(e->zones, e->nb_zones), e->nb_zones,
                                        copier_noms(e->ecoutes, e->nb_ecoutes), e->nb_ecoutes,
                                        copier_noms(e->postes, e->nb_postes), e->nb_postes,
-                                       e->objet ? grym_dupliquer(e->objet) : NULL, e->annulable };
+                                       e->objet ? grym_dupliquer(e->objet) : NULL, e->annulable,
+                                       copier_noms(e->temps, e->nb_temps), e->nb_temps };
     }
     dst->nb_types = src->nb_types;   /* § 16.16 */
     dst->types = src->nb_types ? grym_allouer(src->nb_types * sizeof *dst->types) : NULL;
@@ -10287,7 +10292,7 @@ static Noeud *declaration_ecran(Analyse *a, const Jeton *t) {
     n->op = document ? 'D' : partie ? 'P' : 0;
     a->document = document || partie;   /* une partie se vérifie là où elle sert ; seule, elle a les libertés d'un document */
     n->taille_titre = taille_titre;
-    EcranConnu e = { grym_dupliquer(nom), NULL, 0, NULL, 0, t->ligne, NULL, 0, NULL, 0, NULL, 0, NULL, 0 };
+    EcranConnu e = { grym_dupliquer(nom), NULL, 0, NULL, 0, t->ligne, NULL, 0, NULL, 0, NULL, 0, NULL, 0, NULL, 0 };
     /* Un écran est un objet : sa classe porte ses zones de saisie et la ligne choisie de chaque liste (§ 22.1) */
     char *classe = grym_formater("écran %s", nom);
     ajouter_classe(a->portee, classe, GENRE_MASCULIN, NULL);
@@ -10605,6 +10610,7 @@ static Noeud *declaration_ecran(Analyse *a, const Jeton *t) {
                         && !(est_mot(voir(a, 1), "en") && est_mot(voir(a, 2), "position"))
                         && !(est_mot(voir(a, 1), "en") && est_mot(voir(a, 2), "cartes"))
                         && !(est_mot(voir(a, 1), "en") && est_mot(voir(a, 2), "agenda"))
+                        && !(est_mot(voir(a, 1), "en") && est_mot(voir(a, 2), "ligne"))   /* 3.69 */
                         && !(est_mot(voir(a, 1), "la") && est_mot(voir(a, 2), "liste"))
                         && !(est_mot(voir(a, 1), "le") && est_mot(voir(a, 2), "texte") && voir(a, 3)->type == J_TEXTE)
                         && !(voir(a, 1)->type == J_ELISION && est_mot(voir(a, 2), "un") && est_mot(voir(a, 3), "sous"))
@@ -10699,6 +10705,37 @@ static Noeud *declaration_ecran(Analyse *a, const Jeton *t) {
                 classe_ajouter_zone(&a->portee->classes[ic], "date d'arrivée", GENRE_FEMININ, "date", 1, NULL);
                 classe_ajouter_zone(&a->portee->classes[ic], "heure d'arrivée", GENRE_FEMININ, "heure", 1, NULL);
             }
+            if (!graph && !ecoutes && cour(a)->type == J_VIRGULE) attendre_mot(a, a->i + 1, "en ligne de temps", strlen("en ligne de temps"));
+            if (!graph && !ecoutes && cour(a)->type == J_VIRGULE && est_mot(voir(a, 1), "en") && est_mot(voir(a, 2), "ligne")
+                && est_mot(voir(a, 3), "de") && est_mot(voir(a, 4), "temps")) {
+                /* « , en ligne de temps » (3.69, § 22.31) : chaque objet sur sa piste, à son début, sur sa durée, en images ;
+                   les trois premières colonnes le placent */
+                if ((el->entier & 2) || el->agenda) {
+                    noeud_liberer(el);
+                    erreur(a, voir(a, 2), grym_dupliquer("Une liste n'a qu'une présentation : en cartes, en agenda ou en ligne de temps."));
+                    break;
+                }
+                size_t colonnes = el->texte3 && *el->texte3 ? 1 : 0;
+                for (const char *q = el->texte3; q && *q; q++) colonnes += *q == '\x1e';
+                if (colonnes < 3) {
+                    noeud_liberer(el);
+                    erreur(a, voir(a, 2), grym_dupliquer("Une ligne de temps place par ses trois premières colonnes : la piste, le début et la "
+                                                         "durée. « , avec la piste, le début, la durée et le nom, en ligne de temps »."));
+                    break;
+                }
+                el->agenda = 2;
+                a->i += 5;
+                el->fin = fin_jeton(&a->j[a->i - 1]);
+                /* là où un plan a été déposé ou retaillé : la piste, le début et la durée d'arrivée de l'écran */
+                classe_ajouter_zone(&a->portee->classes[ic], "piste d'arrivée", GENRE_FEMININ, "nombre entier", 1, NULL);
+                classe_ajouter_zone(&a->portee->classes[ic], "début d'arrivée", GENRE_MASCULIN, "nombre entier", 1, NULL);
+                classe_ajouter_zone(&a->portee->classes[ic], "durée d'arrivée", GENRE_FEMININ, "nombre entier", 1, NULL);
+                if ((cour(a)->type == J_VIRGULE && est_mot(voir(a, 1), "en") && (est_mot(voir(a, 2), "cartes") || est_mot(voir(a, 2), "agenda")))) {
+                    noeud_liberer(el);
+                    erreur(a, voir(a, 2), grym_dupliquer("Une liste n'a qu'une présentation : en cartes, en agenda ou en ligne de temps."));
+                    break;
+                }
+            }
             {   /* la place d'une liste en position libre (§ 22.9) */
                 int vus = 0, lu;
                 while ((lu = place_element(a, el, GENRE_FEMININ, &vus)) > 0) el->fin = fin_jeton(&a->j[a->i - 1]);
@@ -10711,6 +10748,7 @@ static Noeud *declaration_ecran(Analyse *a, const Jeton *t) {
                 free(capte);
             } else if (!graph) {   /* un graphique ne se choisit pas : ni « Quand on choisit », ni « … choisi » (§ 22.11) */
                 ajouter_nom(&e.entites, &e.nb_entites, c->nom);
+                if (el->agenda == 2) ajouter_nom(&e.temps, &e.nb_temps, c->nom);   /* 3.69 */
                 char *choisi = grym_formater("%s %s", c->nom, c->genre == GENRE_FEMININ ? "choisie" : "choisi");
                 classe_ajouter_zone(&a->portee->classes[ic], choisi, c->genre, c->nom, 1, NULL);   /* « le compositeur choisi de l'écran » */
                 free(choisi);
@@ -11583,16 +11621,18 @@ static Noeud *quand(Analyse *a, int colonne) {
         tl = &a->j[k + 2];
         dans = k + 3;
         params = noeud_creer(N_BLOC, tq->ligne, tq->colonne, tq->debut);
-    } else if (est_mot(&a->j[k], "déplace")) {
-        /* « Quand on déplace une séance dans l'écran X : » (2.74) : déposée ailleurs dans un agenda */
-        forme = 8;
+    } else if (est_mot(&a->j[k], "déplace") || est_mot(&a->j[k], "retaille")) {
+        /* « Quand on déplace une séance dans l'écran X : » (2.74) : déposée ailleurs dans un agenda, ou sur une ligne de
+           temps ; « Quand on retaille un plan dans l'écran X : » (3.69) : un bord tiré, sur une ligne de temps */
+        forme = est_mot(&a->j[k], "retaille") ? 11 : 8;   /* 10 est la minuterie */
         dans = k + 1;
         while (dans < a->n && !est_mot(&a->j[dans], "dans") && a->j[dans].type != J_DEUX_POINTS && a->j[dans].type != J_FIN) dans++;
         params = parametres(a, k + 1, dans, 0);
         if (!params) return NULL;
         if (params->nb_enfants != 1) {
             noeud_liberer(params);
-            return erreur(a, &a->j[k + 1], grym_dupliquer("Un seul objet : « Quand on déplace une séance dans … »."));
+            return erreur(a, &a->j[k + 1], grym_dupliquer(forme == 11 ? "Un seul objet : « Quand on retaille un plan dans … »."
+                                                                       : "Un seul objet : « Quand on déplace une séance dans … »."));
         }
         tl = &a->j[k + 1];
     } else if (est_mot(&a->j[k], "choisit") && est_mot(&a->j[k + 1], "un")
@@ -11684,7 +11724,7 @@ static Noeud *quand(Analyse *a, int colonne) {
         objet = grym_dupliquer(l_ecoute ? tl->valeur : "");
     } else if (forme == 9) {
         objet = grym_dupliquer("créneau");
-    } else if (forme >= 4 && forme != 8) {
+    } else if (forme >= 4 && forme != 8 && forme != 11) {
         objet = grym_dupliquer(forme == 4 ? "ouverture" : "fermeture");
     } else if (forme == 3) {
         int trouve = 0;
@@ -11729,10 +11769,20 @@ static Noeud *quand(Analyse *a, int colonne) {
             noeud_liberer(params);
             return NULL;
         }
+        if (forme == 11) {   /* 3.69 : retailler ne se fait que sur une ligne de temps */
+            int en_temps = 0;
+            for (size_t q = 0; q < e->nb_temps; q++) en_temps |= strcmp(e->temps[q], c->nom) == 0;
+            if (!en_temps) {
+                erreur(a, tl, grym_formater("L'écran « %s » n'a pas de ligne de temps de « %s ».", nom, prm->texte));
+                free(nom);
+                noeud_liberer(params);
+                return NULL;
+            }
+        }
         objet = grym_dupliquer(c->nom);
     }
     static const char *const sortes[] = { "", "clic", "choix", "changement", "ouverture", "fermeture", "capture", "capture par",
-                                          "déplacement", "créneau" };
+                                          "déplacement", "créneau", "minuterie", "retaille" };
     char *interne = grym_formater("quand %s « %s » dans l'écran %s", sortes[forme], objet, nom);
     for (size_t q = 0; q < a->portee->n; q++)
         if (strcmp(a->portee->s[q].nom, interne) == 0) {
@@ -13200,7 +13250,7 @@ static Noeud *geste(Analyse *a, const Jeton *t) {
     const Jeton *verbe = voir(a, 1);
     const int creneau = est_mot(verbe, "choisit") && est_mot(voir(a, 2), "le") && est_mot(voir(a, 3), "créneau");
     const int echec = est_mot(verbe, "voit") && est_mot(voir(a, 3), "échec");
-    const int forme = creneau ? 7 : est_mot(verbe, "est") ? 10 : est_mot(verbe, "déplace") ? 8 : echec ? 13 : est_mot(verbe, "voit") ? 9
+    const int forme = creneau ? 7 : est_mot(verbe, "est") ? 10 : est_mot(verbe, "déplace") ? 8 : est_mot(verbe, "retaille") ? 19 : echec ? 13 : est_mot(verbe, "voit") ? 9
                     : est_mot(verbe, "attend") ? 11 : est_mot(verbe, "rallume") ? 12 : est_mot(verbe, "dépose") ? 14
                     : est_mot(verbe, "annule") ? 16 : est_mot(verbe, "refait") ? 17   /* 3.67 ; 15 est pris par la machine */
                     : est_mot(verbe, "écrit") ? 1
@@ -13289,11 +13339,61 @@ static Noeud *geste(Analyse *a, const Jeton *t) {
         n->fin = fin_jeton(&a->j[a->i - 1]);
         return n;
     }
-    if (forme == 7 || forme == 8) {   /* « le créneau du D à H », « X au D à H », puis « dans l'écran E » (3.12) */
-        if (forme == 8) {
+    if (forme == 7 || forme == 8 || forme == 19) {   /* « le créneau du D à H », « X au D à H », puis « dans l'écran E » (3.12) */
+        if (forme == 8 || forme == 19) {
             Noeud *x = expression_avant(a, "au", "à");
             if (!x) { noeud_liberer(n); return NULL; }
             noeud_ajouter(n, x);
+            /* « à l'image » : la ligne de temps, sauf si « image » est un nom du programme (une date nommée ainsi, pour
+               un agenda : la phrase garde alors son sens d'avant la 3.69) */
+            const int image = est_mot(cour(a), "à") && voir(a, 1)->type == J_ELISION && est_mot(voir(a, 2), "image")
+                              && (forme == 19 || !visible(a, "image"));
+            if (forme == 19 && !image) {
+                noeud_liberer(n);
+                return erreur(a, cour(a), grym_dupliquer("« à l'image 10 pour 50 images » attendu : le début et la durée du plan retaillé."));
+            }
+            if (image) {
+                /* la ligne de temps (3.69, § 22.31) : « On déplace X à l'image D de la piste P dans l'écran E. » (18) ;
+                   « On retaille X à l'image D pour N images dans l'écran E. » (19) */
+                a->i += 3;
+                Noeud *deb = expression_avant(a, forme == 19 ? "pour" : "de", NULL);
+                if (!deb) { noeud_liberer(n); return NULL; }
+                noeud_ajouter(n, deb);
+                Noeud *second = NULL;
+                if (forme == 19) {
+                    if (!est_mot(cour(a), "pour")) { noeud_liberer(n); return erreur(a, cour(a), grym_dupliquer("« pour 50 images » attendu : la durée.")); }
+                    avancer(a);
+                    second = expression_avant(a, "images", "image");
+                    if (!second) { noeud_liberer(n); return NULL; }
+                    noeud_ajouter(n, second);
+                    if (!est_mot(cour(a), "images") && !est_mot(cour(a), "image")) {
+                        noeud_liberer(n);
+                        return erreur(a, cour(a), grym_dupliquer("« images » attendu : « pour 50 images »."));
+                    }
+                    avancer(a);
+                } else {
+                    if (!est_mot(cour(a), "de") || !est_mot(voir(a, 1), "la") || !est_mot(voir(a, 2), "piste")) {
+                        noeud_liberer(n);
+                        return erreur(a, cour(a), grym_dupliquer("« de la piste 2 » attendu : la piste où l'on dépose."));
+                    }
+                    a->i += 3;
+                    second = expression_avant(a, "dans", NULL);
+                    if (!second) { noeud_liberer(n); return NULL; }
+                    noeud_ajouter(n, second);
+                    n->forme = 18;
+                }
+                if (!est_mot(cour(a), "dans")) { noeud_liberer(n); return erreur(a, cour(a), grym_dupliquer("« dans l'écran … » attendu.")); }
+                avancer(a);
+                size_t ft;
+                char *nomt = NULL;
+                EcranConnu *et = ecran_nomme(a, a->i, &ft, &nomt);
+                if (!et) { free(nomt); noeud_liberer(n); return NULL; }
+                n->texte3 = nomt;
+                a->i = ft;
+                if (!fin_phrase(a, 0)) { noeud_liberer(n); return NULL; }
+                n->fin = fin_jeton(&a->j[a->i - 1]);
+                return n;
+            }
             if (!est_mot(cour(a), "au") && !est_mot(cour(a), "à")) {
                 noeud_liberer(n);
                 return erreur(a, cour(a), grym_dupliquer("« au 05.11.2026 à 14:15 » attendu : où l'on dépose l'objet."));
@@ -13904,6 +14004,7 @@ static Noeud *phrase(Analyse *a, int colonne) {
     if (est_mot(t, "on") && (est_mot(voir(a, 1), "écrit") || est_mot(voir(a, 1), "choisit") || est_mot(voir(a, 1), "clique")
                              || est_mot(voir(a, 1), "ferme") || est_mot(voir(a, 1), "confirme") || est_mot(voir(a, 1), "renonce")
                              || est_mot(voir(a, 1), "déplace") || (est_mot(voir(a, 1), "est") && est_mot(voir(a, 2), "le"))
+                             || (est_mot(voir(a, 1), "retaille") && !action_commence_par(a, "on retaille"))   /* 3.69 */
                              || (est_mot(voir(a, 1), "voit") && voir(a, 2)->type == J_ELISION && est_mot(voir(a, 3), "erreur"))
                              || (est_mot(voir(a, 1), "voit") && voir(a, 2)->type == J_ELISION && est_mot(voir(a, 3), "échec"))
                              || (est_mot(voir(a, 1), "attend") && !action_commence_par(a, "on attend"))

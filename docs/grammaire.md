@@ -1,6 +1,6 @@
 # Grammaire littéraire de GrymoiR
 
-Version 3.68 de la spécification, révisée le 1er décembre 2026. Tout ce qui suit est implémenté ; l'application ouverte joue ses échéances (§ 23.9) ; le site se publie (`grym publier`, § 24.5), avec ses images et ses fichiers (§ 24.9), et se republie dans le dossier qu'il occupe déjà (§ 24.10). `grym servir --public` prépare le service derrière un frontal, sans ouvrir de port (§ 24.11) ; ses écrans se lisent sur un téléphone, et se posent sur son écran d'accueil (§ 22.29) ; rien n'est exposé à internet, et rien ne le sera : le site public est le site publié (§ 24.12). Recevoir du monde (§ 25) commence : un calendrier se lit (§ 25.1) et s'écrit (§ 25.2), un courriel se relève (§ 25.3).
+Version 3.69 de la spécification, révisée le 1er décembre 2026. Tout ce qui suit est implémenté ; l'application ouverte joue ses échéances (§ 23.9) ; le site se publie (`grym publier`, § 24.5), avec ses images et ses fichiers (§ 24.9), et se republie dans le dossier qu'il occupe déjà (§ 24.10). `grym servir --public` prépare le service derrière un frontal, sans ouvrir de port (§ 24.11) ; ses écrans se lisent sur un téléphone, et se posent sur son écran d'accueil (§ 22.29) ; rien n'est exposé à internet, et rien ne le sera : le site public est le site publié (§ 24.12). Recevoir du monde (§ 25) commence : un calendrier se lit (§ 25.1) et s'écrit (§ 25.2), un courriel se relève (§ 25.3).
 Référence : Charte de GrymoiR v1.36, art. 4, 5, 7, 8, 9 et 12.
 Toute modification passe par une révision numérotée.
 
@@ -572,6 +572,8 @@ geste        = "On" ( "écrit" | "choisit" ) expression "dans" … "l'écran" no
              | "On" "clique" "sur" texte "dans" "l'écran" nom "." | "On" "ferme" "l'écran" nom "."
              | "On" ( "confirme" | "renonce" ) "." | "On" "voit" "l'erreur" texte "dans" "l'écran" nom "."
              | "On" ( "annule" | "refait" ) "dans" "l'écran" nom "."                             (* § 22.30, 3.67 *)
+             | "On" "déplace" expression "à" "l'image" expression "de" "la" "piste" expression "dans" "l'écran" nom "."    (* § 22.31, 3.69 *)
+             | "On" "retaille" expression "à" "l'image" expression "pour" expression "images" "dans" "l'écran" nom "."  (* § 22.31, 3.69 *)
              | "On" "est" "le" ( date | "(" expression ")" ) "." | … ;                          (* § 9.7 : 3.08 à 3.21 *)
 vérifier     = "Vérifier" "que" valeur "." ;                                                     (* § 9.7 *)
 ```
@@ -838,6 +840,7 @@ Scénario « une relance se crée » :
 - **Ce qu'il ne fait pas** : ouvrir une fiche (§ 20.1), dont les gestes et la modification au clavier ne se simulent pas (refusé dès l'analyse ; une action qui en ouvre une échoue à sa ligne) ; une saisie y échoue au lieu d'attendre le clavier (« Aucune entrée : la question ne peut pas être posée ici. »).
 - En forme compacte : `_on_confirme`, `_on_renonce`, `_documents_sortis`.
 - **Annuler, refaire** *(3.67)* : `On annule dans l'écran du montage.` et `On refait dans l'écran du montage.` jouent « Annuler » et « Refaire » d'un écran qui le permet (§ 22.30). Sans geste à défaire, l'écran le dit, et `On voit l'erreur « Rien à annuler » dans l'écran du montage.` le constate. En forme compacte : `_on_annule _écran du_montage`, `_on_refait _écran du_montage`.
+- **La ligne de temps** *(3.69)* : `On déplace le plan à l'image 120 de la piste 2 dans l'écran du montage.` dépose un objet d'une ligne de temps (`Quand on déplace un plan`, § 22.31) ; `On retaille le plan à l'image 10 pour 50 images dans l'écran du montage.` tire un de ses bords (`Quand on retaille un plan`). L'image, la piste et le nombre d'images sont des expressions, des nombres entiers (« Sur une ligne de temps, une image et une piste sont des nombres entiers ») ; une expression qui contient `de` ou `pour` s'entoure de parenthèses. Un écran sans ligne de temps, ou un objet qu'elle ne montre pas, arrête le scénario. En forme compacte : `_on_place plan ; 120 ; 2 _écran du_montage`, `_on_retaille plan ; 10 ; 50 _écran du_montage`.
 - **Un fichier de scénarios** *(3.10)* : `Ces scénarios éprouvent « Praxis ».`, en tête d'un fichier à part (`scenarios.grym`, à côté du programme). Il lit le programme comme `Utiliser`, mais en accepte les phrases qui s'exécutent (§ 21.2 les refuse dans un fichier utilisé), sans jamais les exécuter : seuls ses déclarations, ses écrans et ses formules servent. Le programme reste intact ; ses scénarios vivent à côté. Lancé seul, un tel fichier refuse : « Un fichier de scénarios se joue avec « grym scenarios », jamais seul : il ne lance pas le programme qu'il éprouve. » Il déclare ses propres actions d'aide (préparer un cabinet, poser une séance). En forme compacte : `_éprouver « Praxis »`.
 - `grym lancer` ignore les scénarios, comme les exemples. Aucun mot réservé : `Scénario` ne commence une phrase que suivi d'un titre et de « : », `Vérifier` que suivi de « que ».
 - En forme compacte : `_scénario « titre »` … `_fin` ; `_vérifier condition`.
@@ -2498,7 +2501,7 @@ Le § 22 a grandi avec les besoins de Praxis et d'Écoutille : il traite des éc
 | Thème | Sections |
 |-------|----------|
 | **Un écran** : le déclarer, ses éléments | 22.1 Déclaration ; 22.4 Mots et forme compacte ; 22.6 États des éléments ; 22.7 Groupes et valeurs permises ; 22.8 Images ; 22.9 Position libre ; 22.10 Onglets ; 22.11 Graphiques ; 22.12 Menus ; 22.13 Courriel, téléphone, adresse web ; 22.14 Mots de passe ; 22.16 Code QR ; 22.23 Bouton destructif ; 22.24 Agenda |
-| **Son déroulement** | 22.2 Événements (minuterie comprise, 3.03) ; 22.3 Ouvrir, fermer, transactions ; 22.22 Signaler ; 22.28 L'écran d'un objet ; 22.30 Annuler un geste |
+| **Son déroulement** | 22.2 Événements (minuterie comprise, 3.03) ; 22.3 Ouvrir, fermer, transactions ; 22.22 Signaler ; 22.28 L'écran d'un objet ; 22.30 Annuler un geste ; 22.31 La ligne de temps |
 | **Son apparence** | 22.5 Apparence ; 22.29 Sur un téléphone |
 | **Ce qu'il imprime** | 22.15 Documents |
 | **Les données sensibles** | 22.17 Secrets |
@@ -3193,6 +3196,40 @@ Avec cette phrase, l'utilisateur de l'application défait son dernier geste dans
 - **Ce qu'il ne fait pas** : nommer les gestes (« Annuler : Couper »), garder la pile d'un jour à l'autre, annuler d'office dans tous les écrans, défaire dans la page pour apprendre (WebAssembly : SQLite y est compilé sans son relevé des changements). L'annulation s'appuie sur l'extension « session » de SQLite, compilée avec lui (`SQLITE_ENABLE_SESSION`, `SQLITE_ENABLE_PREUPDATE_HOOK`).
 - En forme compacte : `_annulable du_montage`.
 
+### 22.31 La ligne de temps *(3.69)*
+
+Une liste montrée en pistes : chaque objet sur sa piste, à son début, sur sa durée. Le temps se compte en images, des nombres entiers. Deuxième élément du chantier 9 (`conceptions/9-hyperclap.md`) ; elle sert à tout ce qui se range dans le temps sur plusieurs lignes, un montage d'abord.
+
+```
+Un plan, conservé, a :
+    un nom (texte),
+    une piste (nombre entier),
+    un début (nombre entier),
+    une durée (nombre entier).
+
+L'écran du montage montre :
+    la liste des plans conservés, par début, avec la piste, le début, la durée et le nom, en ligne de temps.
+
+Quand on déplace un plan dans l'écran du montage :
+    Si la piste d'arrivée de l'écran > 3, refuser « Il n'y a que trois pistes. ».
+    La piste du plan devient la piste d'arrivée de l'écran.
+    Le début du plan devient le début d'arrivée de l'écran.
+
+Quand on retaille un plan dans l'écran du montage :
+    Le début du plan devient le début d'arrivée de l'écran.
+    La durée du plan devient la durée d'arrivée de l'écran.
+```
+
+- **`, en ligne de temps`** suit les colonnes d'une liste, à la place de `, en cartes` ou de `, en agenda` : « Une liste n'a qu'une présentation : en cartes, en agenda ou en ligne de temps. » Ses trois premières colonnes sont **la piste, le début et la durée** ; les suivantes s'écrivent dans le bloc de l'objet. Moins de trois colonnes : « Une ligne de temps place par ses trois premières colonnes : la piste, le début et la durée. »
+- **La piste** est un nombre entier, 1 pour la première. **Le début et la durée** sont des nombres entiers d'images. La cadence, qui fait d'un nombre d'images une durée lisible, n'est pas encore dite à la ligne de temps : elle viendra avec l'aperçu.
+- **`Quand on déplace un plan dans l'écran X :`** : l'objet glissé puis lâché ailleurs. Dans le corps, `la piste d'arrivée de l'écran` et `le début d'arrivée de l'écran` disent où. C'est la phrase de l'agenda (§ 22.24), avec d'autres valeurs d'arrivée.
+- **`Quand on retaille un plan dans l'écran X :`** : un bord de l'objet tiré, pour le raccourcir ou l'allonger. `le début d'arrivée de l'écran` et `la durée d'arrivée de l'écran` disent ce que le geste propose ; un bord droit tiré laisse le début où il est. Sur un écran dont aucune liste n'est en ligne de temps : « L'écran « du montage » n'a pas de ligne de temps de « plan ». »
+- **Le programme décide.** Le geste ne change rien de lui-même : la règle s'écrit dans l'événement, et s'exécute au lâcher, dans une transaction. Elle écrit ce qu'elle veut (le plan, ses voisins, les plans liés), refuse (`Refuser « … »` : l'objet revient) ou demande. Pendant le geste, le programme n'est pas appelé.
+- Avec `L'écran du montage permet d'annuler.` (§ 22.30), un déplacement et une retaille sont des gestes qu'on défait.
+- Les trois valeurs d'arrivée sont des nombres entiers ; elles gardent leur valeur jusqu'au geste suivant.
+- **Où.** L'élément dessiné (les pistes, les objets qu'on glisse, l'aimant) n'existe pas encore : il viendra dans l'atelier et les applications. En attendant, partout (console, navigateur, atelier), une ligne de temps se montre comme une liste ordinaire, où l'on choisit un objet ; les deux gestes se jouent dans un scénario (§ 9.7). Une liste en ligne de temps ne se publie pas (§ 24).
+- Forme compacte : `_liste plan _conservé _par début _avec piste ; début ; durée ; nom _ligne_de_temps` ; `_quand _déplace _un plan _dans du_montage`, `_quand _retaille _un plan _dans du_montage`.
+
 ## 23. Échéances *(3.50 : les phrases ; 3.51 : le calendrier ; 3.52 : une occurrence jouée, une fois ; 3.53 : le veilleur ; 3.54 : le dossier surveillé)*
 
 Un programme agit quand quelqu'un clique ; une échéance le fera agir à une heure dite, sans personne. Ce chantier se livre par étapes. La 3.50 en pose la première : les phrases s'écrivent, s'analysent, se refusent, s'impriment et se compilent ; aucune échéance ne s'y exécutait. Aujourd'hui encore, ni `grym lancer`, ni `grym exemples`, ni une session de `grym servir`, ni l'atelier ne jouent leur bloc, et un programme qui en a s'y exécute exactement comme sans elles. La 3.51 ajoute le calendrier (quelle est la dernière occurrence due, quelle est la prochaine) et `grym echeances`, qui le montre (§ 23.5). La 3.52 ajoute la mémoire de ce qui a été fait, le rattrapage, l'échec écrit dans la base et montré à la prochaine ouverture, et les gestes de scénario qui font passer le temps (§ 23.6) ; seuls les scénarios y jouaient des occurrences. La 3.53 ajoute le veilleur (§ 23.7) : `grym veiller`, un processus qui joue chaque occurrence à son heure, sans personne ; `grym servir` et l'aiguilleur le lancent pour un programme qui a des échéances. La 3.54 ajoute le dossier surveillé (§ 23.8) : `Quand un fichier arrive dans « à traiter » :`, joué par le même veilleur, une fois par fichier.
@@ -3416,6 +3453,7 @@ Des erreurs, à l'analyse, avec la forme juste :
 | … qui lisent l'écran (une zone) | Non | « … lit « l'écran » : une page fixe n'a pas de zone. » |
 | Une liste ou une image qui dépend de la ligne choisie | Non | « La liste de l'écran des tâches (ligne 8) dépend du projet choisi de l'écran : une page fixe n'a pas de choix. » |
 | Une zone de saisie, quelle qu'elle soit (une par avertissement, toutes citées) | Non | « L'écran de saisie ne se publie pas : « une date (date) » (ligne 4) est une zone de saisie, qu'une page fixe ne peut pas recevoir. » |
+| Une liste en ligne de temps *(3.69)* | Non | « La ligne de temps de l'écran du montage (ligne 8) ne se publie pas : elle se manie à la souris. » |
 | Une liste en agenda | Non (pas encore) | « L'agenda de l'écran de rendez vous (ligne 5) ne se publie pas encore : sa grille se déplace à la souris. » |
 | Une écoute, ou les écoutes d'une entité | Non | « L'écran de veille capte le son d'un poste : une page fixe n'écoute rien. » |
 | Une minuterie | Non | « L'écran de veille a une minuterie (ligne 3) : une page fixe ne bat pas. » |
@@ -3928,3 +3966,4 @@ Quand un courriel arrive dans la messagerie du cabinet conservé :
 | 3.66 | 2026-12-01 | § 22.29 : le téléphone, voie A du plan, sans phrase nouvelle. Sous 600 pixels, une liste devient des fiches (« Colonne : valeur ») ; au doigt, des cibles de 44 pixels ; derrière l'aiguilleur, un manifeste (`/manifeste`, départ à l'adresse à jeton, logo pour icône) pour l'écran d'accueil d'un téléphone. Correctif : l'agenda (2.74) et `large de N caractères` (2.34) écrivaient des styles que la politique des pages faisait ignorer ; vu dans Chrome, l'agenda tombait en une colonne. Des classes de la feuille de style les remplacent ; aucune page n'écrit plus de style. Aucun programme ne change de sens ; aucune instruction, aucune base |
 | 3.67 | 2026-12-01 | § 22.30 : annuler un geste, premier pas du chantier 9 (`conceptions/9-hyperclap.md`). `L'écran du montage permet d'annuler.` (`_annulable du_montage`), déclaration du premier niveau : chaque événement validé de l'écran devient un geste qu'on défait et qu'on refait, toutes ses écritures dans la base et rien d'autre ; un geste qui a écrit un fichier, envoyé, lancé une commande ou restauré ne s'annule pas et arrête la remontée ; la pile (100 gestes) vit le temps de l'écran ; un autre poste qui a changé ce que le geste avait écrit empêche de le défaire. Ctrl+Z et « Refaire » dans l'atelier et les applications, deux boutons dans le navigateur. § 9.7 : `On annule dans l'écran X.`, `On refait dans l'écran X.` (`_on_annule`, `_on_refait`). SQLite compilé avec son extension « session ». Correctif, trouvé par les essais par mutation : une action de plusieurs écrans (`, dans l'écran a ou l'écran b`) refusée après ses écrans laissait une fuite de mémoire dans l'analyse ; aucun effet sur un programme juste. Sans la phrase, rien ne change |
 | 3.68 | 2026-12-01 | § 15.11 : le type `(vidéo)`, deuxième pas du chantier 9. Un champ ou une zone garde le chemin d'une vidéo, le fichier restant sur le disque (aucune limite de taille ; la sauvegarde ne le contient pas). MP4, MOV, MKV et WebM, reconnus à leur contenu ; un fichier présent qui n'en est pas une est refusé, un fichier absent se garde. Ses parties, lues dans l'en-tête : `durée` (en images), `largeur`, `hauteur`, `cadence` (« 30000/1001 »), `taille`, `format`, `nom de fichier` ; absentes si le fichier n'est pas là. Pour le reste, un texte. Aucune instruction nouvelle, aucun format nouveau ; aucun programme accepté ne change de sens |
+| 3.69 | 2026-12-01 | § 22.31 : la ligne de temps, côté cœur (chantier 9). `, en ligne de temps` après les colonnes d'une liste (`_ligne_de_temps`) : la piste, le début et la durée, des nombres entiers d'images. `Quand on déplace un plan dans l'écran X :` y donne `la piste d'arrivée` et `le début d'arrivée` ; nouveau `Quand on retaille un plan dans l'écran X :`, `le début d'arrivée` et `la durée d'arrivée` (`_quand _retaille`). § 9.7 : `On déplace X à l'image D de la piste P dans l'écran E.`, `On retaille X à l'image D pour N images dans l'écran E.` (`_on_place`, `_on_retaille`). L'élément dessiné reste à faire : partout, une ligne de temps se montre en liste. Correctif : au retour de la forme compacte, `la date d'arrivée` et `l'heure d'arrivée` de l'agenda (2.74) perdaient leur article. Aucune instruction nouvelle ; aucun programme accepté ne change de sens |

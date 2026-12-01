@@ -362,6 +362,15 @@ int main(void) {
     ERR("_scénario « a »\n    _on_rallume 15.03.2027\n_fin\n", 2, 5, "Forme attendue : « _on_rallume 19.03.2027 ; 9:00 »");
     ERR("_scénario « a »\n    _on_voit_échec\n_fin\n", 2, 5, "Forme attendue : « _on_voit_échec « Calendly ne répond pas » »");
     /* le dossier surveillé (3.54, § 23.8) */
+    /* la ligne de temps (3.69, § 22.31) : la présentation, l'événement « retaille » */
+    ALLER_RETOUR("_classe _un plan _conservé\n    _une piste (nombre_entier)\n    _un début (nombre_entier)\n    _une durée (nombre_entier)\n_fin\n"
+                 "_écran du_montage\n    _liste plan _conservé _avec piste ; début ; durée _ligne_de_temps\n_fin\n"
+                 "_quand _retaille _un plan _dans du_montage\n    _afficher _écran.durée_d'arrivée\n_fin\n",
+                 "Un plan, conservé, a :\n    une piste (nombre entier),\n    un début (nombre entier),\n    une durée (nombre entier).\n"
+                 "L'écran du montage montre :\n    la liste des plans conservés, avec la piste, le début et la durée, en ligne de temps.\n"
+                 "Quand on retaille un plan dans l'écran du montage :\n    Afficher la durée d'arrivée de l'écran.\n");
+    ERR("_on_place plan ; 2 _écran du_montage\n", 1, 1, "Forme attendue : « _on_place plan ; 120 ; 2 _écran du_montage »");
+    ERR("_on_retaille plan _écran du_montage\n", 1, 1, "Forme attendue : « _on_retaille plan ; 10 ; 50 _écran du_montage »");
     /* annuler un geste (3.67, § 22.30) : _annulable du_montage → L'écran du montage permet d'annuler. */
     ALLER_RETOUR("_écran du_montage\n    _texte « a »\n_fin\n_annulable du_montage\n",
                  "L'écran du montage montre :\n    le texte « a ».\nL'écran du montage permet d'annuler.\n");
