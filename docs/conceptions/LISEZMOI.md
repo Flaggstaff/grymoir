@@ -35,6 +35,22 @@ le format `.clap` gardé ; le plus possible en GrymoiR ; Windows d'abord, puis m
 - `aujourd'hui` reste le jour réel ; `la date prévue` et `l'heure prévue` donnent l'occurrence.
 - Un fichier arrivé reste en place ; la base s'en souvient.
 
+## Décisions prises pour le chantier 9 (Flaggstaff, 1er décembre 2026)
+
+Les six questions du § 7 du plan sont tranchées :
+
+- L'annulation se déclare par écran (`L'écran X permet d'annuler.`). Sans la phrase, rien ne change.
+- Un geste annulé défait les écritures d'un événement dans la base, et rien d'autre. Un événement qui a envoyé,
+  imprimé ou écrit un fichier ne s'annule pas, et on ne remonte pas au-delà.
+- La pile d'annulation vit tant que l'écran est ouvert ; elle ne survit pas à sa fermeture.
+- Le temps d'un montage se compte en images, en nombres entiers ; la cadence est un champ du projet. Pas de type
+  « durée ».
+- Pendant qu'on tire un plan, l'élément applique seul un aimant simple ; la règle écrite en GrymoiR s'applique au
+  lâcher.
+- L'aperçu rend la liste montrée en ligne de temps dans le même écran ; un aperçu sans ligne de temps est refusé.
+
+La règle « ne touche à rien sous `projets/` ni `src/atelier/` » est levée pour ce chantier.
+
 ## Constats à vérifier d'abord, parce qu'ils touchent ce qui est déjà publié
 
 Lus dans le code par les auteurs des plans, pas encore reproduits par un essai :

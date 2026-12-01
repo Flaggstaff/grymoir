@@ -69,7 +69,8 @@ langage ne bouge avant qu'elle ait répondu.
 
 ## 3. Le langage
 
-Tout ce paragraphe est une proposition. Rien n'est écrit dans la grammaire avant les réponses du § 7.
+Tout ce paragraphe est une proposition, confirmée dans son principe par les réponses du § 7. Rien n'entre dans la
+grammaire avant d'être implémenté.
 
 ### 3.1 Le type `(vidéo)`
 
@@ -182,9 +183,11 @@ critère manqué sans remède : on refait l'éprouvette avec MLT avant toute aut
 H8 demandent chaque fois un essai sur une vraie machine, et le plan ne les dira faits qu'après.
 
 H3, H4, H5 et H6 touchent `src/atelier/` ; H7 touche `projets/`. La règle « ne touche à rien sous `projets/`,
-`vendor/` ni `src/atelier/` » doit être levée pour ce chantier.
+`vendor/` ni `src/atelier/` » est levée pour ce chantier (1er décembre 2026) ; `vendor/` reste intouché.
 
 ## 7. Les questions qui changent la logique du langage
+
+**Toutes tranchées le 1er décembre 2026 : la proposition de chaque question est retenue** (`LISEZMOI.md`).
 
 - **Q1. L'annulation se déclare-t-elle ?** Proposition : oui, par écran (`L'écran X permet d'annuler.`). Autre voie :
   toute application annule, sans phrase ; mais un bouton « Envoyer la facture » défait par Ctrl+Z surprendrait, et un
