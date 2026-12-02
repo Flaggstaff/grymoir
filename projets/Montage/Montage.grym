@@ -1,6 +1,7 @@
 Remarque : Montage, le programme principal de la démonstration de L'HyperClap (chantier 9, étape H7) : la liste des montages, puis l'écran du montage et sa ligne de temps.
 Remarque : Les règles de montage sont dans règles.grym ; le convertisseur du « .clap » de la version 1 à la version 2, dans convertir.grym ; les scénarios, dans scenarios.grym.
 Utiliser « règles ».
+Utiliser « import ».
 
 L'écran du montage, « Montage », pour un projet, montre :
     la liste des plans conservés dont le projet de la piste est le projet de l'écran, par début, avec le rang de la piste, le début, la durée et le nom, en ligne de temps,
@@ -19,6 +20,8 @@ L'écran des projets, « Montages », montre :
     un nom (texte), facultatif,
     une cadence (texte), « 30 » au départ,
     un bouton « Nouveau montage »,
+    un fichier clap (fichier), facultatif,
+    un bouton « Importer »,
     un bouton « Fermer », qui ferme l'écran.
 
 Quand on choisit un projet dans l'écran des projets :
@@ -27,6 +30,11 @@ Quand on choisit un projet dans l'écran des projets :
 Quand on clique sur « Nouveau montage » dans l'écran des projets :
     Si le nom de l'écran est absent, refuser « Donne un nom au montage. ».
     Créer le projet de (le nom de l'écran) et (la cadence de l'écran), qui donne le nouveau.
+    Ouvrir l'écran du montage pour le nouveau.
+
+Quand on clique sur « Importer » dans l'écran des projets :
+    Si le fichier clap de l'écran est absent, refuser « Choisis d'abord un fichier .clap. ».
+    Importer le fichier clap de l'écran, qui donne le nouveau.
     Ouvrir l'écran du montage pour le nouveau.
 
 Ouvrir l'écran des projets.

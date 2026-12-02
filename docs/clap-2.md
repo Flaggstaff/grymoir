@@ -1,13 +1,15 @@
 # Le fichier « .clap », version 2
 
-Version 0.1, rédigée le 1er décembre 2026. Chantier 9, étape H2 (`docs/conceptions/9-hyperclap.md`).
+Version 0.2, rédigée le 1er décembre 2026. Chantier 9, étape H2 (`docs/conceptions/9-hyperclap.md`).
 Toute modification passe par une révision numérotée.
 
 Un `.clap` garde un montage de Le Clap : le montage seul, jamais les vidéos. C'est un JSON en UTF-8. La version 1 est
 celle qu'écrit Le Clap 1.0 (toucheatout.ch/logiciels/le-clap/). La version 2 est celle de L'HyperClap.
 
-**État.** Le programme `projets/Montage/convertir.grym` lit la version 1 et écrit la version 2 (`tests/clap-conversion`). Rien n'écrit
-encore la version 2 autrement, et rien ne la relit : ce document peut changer tant que L'HyperClap n'existe pas. Aucun
+**État.** Le programme `projets/Montage/convertir.grym` lit la version 1 et écrit la version 2 (`tests/clap-conversion`) ;
+`projets/Montage/import.grym` relit la version 2 (et la version 1, convertie en passant) dans les entités de
+l'application (`tests/montage`). Rien n'écrit encore la version 2 autrement : ce document peut changer tant que
+L'HyperClap n'existe pas. Aucun
 `.clap` exporté par Le Clap n'a encore été converti : l'exemple des essais est écrit à la main d'après son code.
 
 ## 1. Ce qui change de la version 1 à la version 2
@@ -235,3 +237,4 @@ Un titre peut porter un `lien`, comme un plan.
 | Version | Date | Changement |
 |---|---|---|
 | 0.1 | 2026-12-01 | Première rédaction, avec le programme `projets/Montage` et son essai |
+| 0.2 | 2026-12-02 | État : `projets/Montage/import.grym` relit la version 2. Le format ne change pas |

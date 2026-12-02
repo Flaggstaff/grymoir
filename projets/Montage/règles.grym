@@ -2,27 +2,65 @@ Remarque : règles.grym : le modèle de L'HyperClap (chantier 9, étape H7) : le
 Remarque : Le temps se compte en images, des nombres entiers, à la cadence du projet (« 30 », « 30000/1001 »). Ce que Le Clap écrit en secondes (0,1 s, 0,2 s, 3 s, 4 s, 3600 s) passe par « le compte d'images », à l'image la plus proche.
 Remarque : Les pistes ont un rang, 1 en haut : les titres, V2, V1 (la piste principale), A1 Musique, A2 Voix, comme Le Clap les montre.
 
+Remarque : La clé d'un média, d'une piste, d'un plan, d'un marqueur ou d'une fonte est son « id » dans le « .clap » : un plan lié désigne son plan de V1 par elle. Un objet créé dans l'application n'en a pas encore.
+Remarque : Les réglages facultatifs absents valent ceux de Le Clap par défaut ; les groupes de réglages du rendu (retouche, placement, zoom ciblé, incrustation, réglage du son, images clés) gardent leur JSON tel que le « .clap » l'écrit (docs/clap-2.md, § 6).
+
 Un projet, conservé, a :
     un nom (texte), unique,
     une cadence (texte),
     un format (« 16:9 » ou « 9:16 »).
 
+Une fonte, conservée, a :
+    un projet (projet),
+    une clé (texte), facultative,
+    un nom (texte),
+    une taille (nombre entier), facultative.
+
 Un média, conservé, a :
     un projet (projet),
+    une clé (texte), facultative,
     un nom (texte),
     un genre (« vidéo », « image » ou « son »),
     une durée (nombre entier),
-    une vidéo (vidéo), facultative.
+    une vidéo (vidéo), facultative,
+    un chemin (texte), facultatif,
+    une taille (nombre entier), facultative,
+    un type MIME (texte), facultatif,
+    une largeur (nombre entier), facultative,
+    une hauteur (nombre entier), facultative,
+    un son (vrai ou faux), facultatif,
+    un long (vrai ou faux), facultatif,
+    une entrée choisie (nombre entier), facultative,
+    une sortie choisie (nombre entier), facultative,
+    un compte de pistes son (nombre entier), facultatif.
 
 Une piste, conservée, a :
     un projet (projet),
+    une clé (texte), facultative,
     un rang (nombre entier),
     un nom (texte),
     un genre (« principale », « images », « titres » ou « sons »),
-    un verrou (vrai ou faux).
+    un verrou (vrai ou faux),
+    une coupure du son (vrai ou faux), facultative,
+    un volume (nombre), facultatif,
+    un masquage (vrai ou faux), facultatif.
+
+Remarque : Le texte d'un carton ou d'un titre, et son apparence.
 
 Un titre, conservé, a :
-    un texte (texte).
+    un texte (texte),
+    une seconde ligne (texte), facultative,
+    un fond (texte), facultatif,
+    une encre (texte), facultative,
+    une police (texte), facultative,
+    une taille (nombre), facultative,
+    un motif (texte), facultatif,
+    une position (texte), facultative,
+    un bandeau (vrai ou faux), facultatif,
+    une couleur du bandeau (texte), facultative,
+    un fondu (nombre entier), facultatif,
+    une animation entrante (texte), facultative,
+    une animation sortante (texte), facultative.
 
 Remarque : Un plan, c'est tout ce qui se pose sur une piste : un média, un carton (V1) ou un titre. Sur la piste principale, il n'a pas de début à lui : son ordre et son décalage le placent, et « disposer » écrit son début.
 Remarque : Ailleurs, il a son début ; lié à un plan de V1 (son lien), il le suit, à son écart.
@@ -42,10 +80,31 @@ Un plan, conservé, a :
     une vitesse (nombre),
     un titre (titre), facultatif,
     un lien (plan), facultatif,
-    un écart (nombre entier).
+    un écart (nombre entier),
+    une clé (texte), facultative,
+    un volume (nombre), facultatif,
+    une coupure du son (vrai ou faux), facultative,
+    un fondu entrant (nombre entier), facultatif,
+    un fondu sortant (nombre entier), facultatif,
+    une ouverture au noir (nombre entier), facultative,
+    une fermeture au noir (nombre entier), facultative,
+    un genre de transition (texte), facultatif,
+    un cadre (texte), facultatif,
+    un zoom (vrai ou faux), facultatif,
+    une échelle (nombre), facultative,
+    une abscisse (nombre), facultative,
+    une ordonnée (nombre), facultative,
+    une piste audio (nombre entier), facultative,
+    une retouche (texte), facultative,
+    un placement (texte), facultatif,
+    un zoom ciblé (texte), facultatif,
+    une incrustation (texte), facultative,
+    un réglage du son (texte), facultatif,
+    une suite d'images clés (texte), facultative.
 
 Un marqueur, conservé, a :
     un projet (projet),
+    une clé (texte), facultative,
     une image (nombre entier),
     un nom (texte).
 

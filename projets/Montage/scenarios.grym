@@ -451,3 +451,169 @@ Scénario « l'écran des montages crée un montage et ses cinq pistes » :
     Vérifier que le genre de la ligne du p et de 2 = « images ».
     Vérifier que le genre de la ligne du p et de 4 = « sons ».
     Vérifier que le nom de la ligne du p et de 5 = « A2 Voix ».
+
+Remarque : L'import d'un « .clap » (docs/clap-2.md) : tests/clap/attendu-2.clap, en version 2, et tests/clap/exemple-1.clap, sa version 1, convertie en passant. Les positions de V1 et des plans liés sont celles que donne disposer() de Le Clap sur exemple-1.clap (tests/montage-reference.js).
+
+Le repère d'un libellé vaut le plan conservé dont la clé est libellé.
+
+Scénario « importer un .clap version 2 : le projet, ses médias, ses pistes, ses marqueurs » :
+    Importer le fichier « ../../tests/clap/attendu-2.clap », qui donne le p.
+    Vérifier que le nom du p = « Bobine "stream" de décembre ».
+    Vérifier que la cadence du p = « 30 ».
+    Vérifier que le format du p = « 16:9 ».
+    Vérifier que le nombre de médias conservés dont le projet est le p = 3.
+    Le m1 vaut le média conservé dont la clé est « m1 ».
+    Vérifier que le nom du m1 = « capture-ecran.mp4 ».
+    Vérifier que le genre du m1 = « vidéo ».
+    Vérifier que la durée du m1 = 22637.
+    Vérifier que la taille du m1 = 734003200.
+    Vérifier que le type MIME du m1 = « video/mp4 ».
+    Vérifier que la largeur du m1 = 1920.
+    Vérifier que la hauteur du m1 = 1080.
+    Vérifier que le son du m1 est vrai.
+    Vérifier que le long du m1 est vrai.
+    Vérifier que l'entrée choisie du m1 = 375.
+    Vérifier que la sortie choisie du m1 = 1200.
+    Vérifier que le genre du média conservé dont la clé est « m3 » = « son ».
+    Vérifier que le nombre de pistes conservées dont le projet est le p = 5.
+    Vérifier que la clé de la ligne du p et de 1 = « t ».
+    Vérifier que la clé de la ligne du p et de 2 = « w ».
+    Vérifier que la clé de la ligne du p et de 3 = « v ».
+    Vérifier que le nom de la ligne du p et de 3 = « V1 Vidéo ».
+    Vérifier que la clé de la ligne du p et de 4 = « m ».
+    Vérifier que le volume de la ligne du p et de 4 = 0,6.
+    Vérifier que la clé de la ligne du p et de 5 = « x ».
+    Vérifier que la coupure du son de la ligne du p et de 5 est vraie.
+    Vérifier que le masquage de la ligne du p et de 1 est faux.
+    Le k vaut le marqueur conservé dont la clé est « k1 ».
+    Vérifier que l'image du k = 224.
+    Vérifier que le nom du k = « Repère 1 ».
+    Vérifier que le projet du k = le p.
+    Le f vaut la fonte conservée dont la clé est « p1 ».
+    Vérifier que le nom du f = « Bangers ».
+    Vérifier que la taille du f = 91234.
+
+Scénario « importer : V1 se dispose comme dans Le Clap » :
+    Importer le fichier « ../../tests/clap/attendu-2.clap », qui donne le p.
+    Le c1 vaut le repère de « c1 ».
+    Le c2 vaut le repère de « c2 ».
+    Le c3 vaut le repère de « c3 ».
+    Vérifier que la sorte du c1 = « carton ».
+    Vérifier que l'ordre du c1 = 1.
+    Vérifier que le début du c1 = 0.
+    Vérifier que la durée du c1 = 90.
+    Vérifier que l'ouverture au noir du c1 = 15.
+    Vérifier que l'ordre du c2 = 2.
+    Vérifier que le média du c2 = le média conservé dont la clé est « m1 ».
+    Vérifier que l'entrée du c2 = 375.
+    Vérifier que la sortie du c2 = 1200.
+    Vérifier que la vitesse du c2 = 1,5.
+    Vérifier que la durée du c2 = 550.
+    Vérifier que la transition du c2 = 15.
+    Vérifier que le début du c2 = 75.
+    Vérifier que l'ordre du c3 = 3.
+    Vérifier que la durée du c3 = 120.
+    Vérifier que le décalage du c3 = −9.
+    Vérifier que le début du c3 = 616.
+    Vérifier que la fermeture au noir du c3 = 30.
+
+Scénario « importer : chaque plan garde ses réglages » :
+    Importer le fichier « ../../tests/clap/attendu-2.clap », qui donne le p.
+    Le c2 vaut le repère de « c2 ».
+    Vérifier que le nom du c2 = « capture-ecran.mp4 ».
+    Vérifier que le volume du c2 = 0,8.
+    Vérifier que la coupure du son du c2 est fausse.
+    Vérifier que le fondu entrant du c2 = 8.
+    Vérifier que le fondu sortant du c2 = 23.
+    Vérifier que le genre de transition du c2 = « glisse ».
+    Vérifier que le cadre du c2 = « remplir ».
+    Vérifier que le zoom du c2 est faux.
+    Vérifier que la retouche du c2 = « {"filtre":"aucun","lum":0.1,"con":-0.05,"sat":0,"temp":0,"flou":0,"mosaique":0,"vignette":0.3} ».
+    Vérifier que le placement du c2 = « {"zoom":1.1,"x":0.02,"y":0,"rot":-2} ».
+    Vérifier que le zoom ciblé du c2 = « {"actif":true,"x":0.4,"y":0.6,"z":2,"debut":96,"montee":24,"tenue":60,"retour":true} ».
+    Vérifier que le réglage du son du c2 = « {"gain":3,"hauteur":0,"sat":0,"echo":0,"echo_secondes":0.3,"radio":false} ».
+    Vérifier que l'incrustation du c2 est absente.
+    Le c4 vaut le repère de « c4 ».
+    Vérifier que l'échelle du c4 = 0,35.
+    Vérifier que l'abscisse du c4 = 0,82.
+    Vérifier que l'ordonnée du c4 = 0,2.
+    Vérifier que la coupure du son du c4 est vraie.
+    Vérifier que l'incrustation du c4 = « {"actif":true,"couleur":"#00b140","tolerance":0.35,"douceur":0.3,"debordement":0.6} ».
+    Le t1 vaut le titre du repère de « c1 ».
+    Vérifier que le texte du t1 = « Bobine ».
+    Vérifier que la seconde ligne du t1 = « décembre 2026 ».
+    Vérifier que le fond du t1 = « #231C3A ».
+    Vérifier que l'encre du t1 = « #FFFFFF ».
+    Vérifier que la police du t1 = « titre ».
+    Vérifier que la taille du t1 = 1,2.
+    Vérifier que le motif du t1 = « degrade ».
+
+Scénario « importer : un titre, des sons, sur leurs pistes » :
+    Importer le fichier « ../../tests/clap/attendu-2.clap », qui donne le p.
+    Le t vaut le repère de « t1 ».
+    Vérifier que la sorte du t = « titre ».
+    Vérifier que la clé de la piste du t = « t ».
+    Vérifier que le début du t = 105.
+    Vérifier que la durée du t = 90.
+    Vérifier que le nom du t = « En direct ».
+    Le texte vaut le titre du t.
+    Vérifier que le texte du texte = « En direct ».
+    Vérifier que la seconde ligne du texte est absente.
+    Vérifier que la position du texte = « tiers ».
+    Vérifier que le bandeau du texte est vrai.
+    Vérifier que la couleur du bandeau du texte = « rgba(0,0,0,.55) ».
+    Vérifier que le fondu du texte = 12.
+    Vérifier que l'animation entrante du texte = « glisse ».
+    Vérifier que l'animation sortante du texte = « fondu ».
+    Le s1 vaut le repère de « s1 ».
+    Vérifier que la clé de la piste du s1 = « m ».
+    Vérifier que le début du s1 = 0.
+    Vérifier que l'entrée du s1 = 300.
+    Vérifier que la sortie du s1 = 1058.
+    Vérifier que la durée du s1 = 758.
+    Vérifier que le volume du s1 = 0,4.
+    Vérifier que le fondu sortant du s1 = 60.
+
+Scénario « importer : les plans liés retrouvent leur plan de V1 et le suivent » :
+    Importer le fichier « ../../tests/clap/attendu-2.clap », qui donne le p.
+    Le c2 vaut le repère de « c2 ».
+    Le c4 vaut le repère de « c4 ».
+    Le s2 vaut le repère de « s2 ».
+    Vérifier que le lien du c4 = le c2.
+    Vérifier que l'écart du c4 = 61.
+    Vérifier que le début du c4 = 136.
+    Vérifier que le lien du s2 = le c2.
+    Vérifier que l'écart du s2 = 0.
+    Vérifier que le début du s2 = 75.
+    Vérifier que la durée du s2 = 225.
+    Vérifier que le lien du repère de « s1 » est absent.
+    On retaille le repère de « c1 » à l'image 0 pour 60 images dans l'écran du montage.
+    Ouvrir l'écran du montage pour le p.
+    Vérifier que le début du c2 = 45.
+    Vérifier que le début du c4 = 106.
+    Vérifier que le début du s2 = 45.
+
+Scénario « importer un .clap version 1 : il est converti en passant » :
+    Importer le fichier « ../../tests/clap/exemple-1.clap », qui donne le p.
+    Vérifier que le nom du p = « Bobine "stream" de décembre ».
+    Vérifier que le nombre de plans conservés dont le projet de la piste est le p = 7.
+    Vérifier que la durée du repère de « c2 » = 550.
+    Vérifier que le début du repère de « c3 » = 616.
+    Vérifier que le début du repère de « c4 » = 136.
+    Vérifier que la retouche du repère de « c2 » = « {"filtre":"aucun","lum":0.1,"con":-0.05,"sat":0,"temp":0,"flou":0,"mosaique":0,"vignette":0.3} ».
+
+Scénario « un montage déjà importé ne s'importe pas deux fois sous le même nom » :
+    Importer le fichier « ../../tests/clap/attendu-2.clap ».
+    Le refus vaut « ».
+    Essayer :
+        Importer le fichier « ../../tests/clap/exemple-1.clap ».
+    En cas d'échec :
+        Le refus devient le motif de l'échec.
+    Vérifier que le refus = « Un montage porte déjà ce nom : Bobine "stream" de décembre. ».
+    Vérifier que le nombre de projets conservés = 1.
+
+Scénario « l'écran des montages refuse d'importer sans fichier » :
+    On clique sur « Importer » dans l'écran des projets.
+    On voit l'erreur « Choisis d'abord un fichier .clap. » dans l'écran des projets.
+    Ouvrir l'écran des projets.
+    Vérifier que le nombre de projets conservés = 0.

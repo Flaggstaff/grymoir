@@ -14,7 +14,7 @@ La mesure d'un écrit et d'une cadence vaut l'arrondi de (le nombre lu de l'écr
 
 Remarque : ce qu'un plan porte en groupes : les retouches de l'image, le placement, le zoom sur un point,
 Remarque : l'incrustation sur fond vert, les effets du son, le carton, le lien à un plan de la piste principale
-La retouche d'un brut :
+La retouche convertie d'un brut :
     Les données valent une table vide.
     Si le champ « filtre » du brut n'est pas absent, dans les données, « filtre » vaut le champ « filtre » du brut.
     Si le champ « lum » du brut n'est pas absent, dans les données, « lum » vaut le nombre lu du champ « lum » du brut.
@@ -26,7 +26,7 @@ La retouche d'un brut :
     Si le champ « vignette » du brut n'est pas absent, dans les données, « vignette » vaut le nombre lu du champ « vignette » du brut.
     Rendre les données.
 
-Le placement d'un brut :
+Le placement converti d'un brut :
     Les données valent une table vide.
     Si le champ « zoom » du brut n'est pas absent, dans les données, « zoom » vaut le nombre lu du champ « zoom » du brut.
     Si le champ « x » du brut n'est pas absent, dans les données, « x » vaut le nombre lu du champ « x » du brut.
@@ -46,7 +46,7 @@ Le zoom converti d'un brut et d'une cadence :
     Si le champ « retour » du brut n'est pas absent, dans les données, « retour » vaut le champ « retour » du brut en vrai ou faux.
     Rendre les données.
 
-L'incrustation d'un brut :
+L'incrustation convertie d'un brut :
     Les données valent une table vide.
     Si le champ « on » du brut n'est pas absent, dans les données, « actif » vaut le champ « on » du brut en vrai ou faux.
     Si le champ « couleur » du brut n'est pas absent, dans les données, « couleur » vaut le champ « couleur » du brut.
@@ -126,10 +126,10 @@ Le plan converti d'un brut et d'une cadence :
     Si le champ « echelle » du brut n'est pas absent, dans les données, « echelle » vaut le nombre lu du champ « echelle » du brut.
     Si le champ « px » du brut n'est pas absent, dans les données, « px » vaut le nombre lu du champ « px » du brut.
     Si le champ « py » du brut n'est pas absent, dans les données, « py » vaut le nombre lu du champ « py » du brut.
-    Si le champ « fx » du brut n'est pas absent, dans les données, « retouche » vaut la retouche du champ « fx » du brut.
-    Si le champ « tf » du brut n'est pas absent, dans les données, « placement » vaut le placement du champ « tf » du brut.
+    Si le champ « fx » du brut n'est pas absent, dans les données, « retouche » vaut la retouche convertie du champ « fx » du brut.
+    Si le champ « tf » du brut n'est pas absent, dans les données, « placement » vaut le placement converti du champ « tf » du brut.
     Si le champ « zp » du brut n'est pas absent, dans les données, « zoom_point » vaut le zoom converti du champ « zp » du brut et de la cadence.
-    Si le champ « ck » du brut n'est pas absent, dans les données, « incrustation » vaut l'incrustation du champ « ck » du brut.
+    Si le champ « ck » du brut n'est pas absent, dans les données, « incrustation » vaut l'incrustation convertie du champ « ck » du brut.
     Si le champ « afx » du brut n'est pas absent, dans les données, « effets_son » vaut le traitement sonore du champ « afx » du brut.
     Si le champ « carton » du brut n'est pas absent, dans les données, « carton » vaut le carton converti du champ « carton » du brut.
     Si le champ « lien » du brut n'est pas absent, dans les données, « lien » vaut le lien converti du champ « lien » du brut et de la cadence.

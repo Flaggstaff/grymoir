@@ -2,20 +2,23 @@
 # projets/Montage, l'application de démonstration de L'HyperClap (chantier 9, étape H7 ; 2 décembre 2026) : les entités
 # d'un montage (projet, médias, pistes, plans, titres, marqueurs), l'écran du montage avec sa ligne de temps et
 # « permet d'annuler », et les règles de Le Clap 1.0 écrites en GrymoiR dans les deux événements de la ligne de temps :
-# V1 aimantée, plans liés, décalage, transitions, refus des gestes impossibles. Les parcours sont les scénarios de
+# V1 aimantée, plans liés, décalage, transitions, refus des gestes impossibles ; et l'import d'un « .clap » (import.grym,
+# même jour). Les parcours sont les scénarios de
 # projets/Montage/scenarios.grym ; tests/montage-reference.js recalcule leurs positions avec disposer() de Le Clap.
 racine=$(cd "$(dirname "$0")/.." && pwd)
 grym="$racine/grym"
 d=$(cd "$(mktemp -d)" && pwd -P)
 trap 'rm -rf "$d"' EXIT
-cd "$d" || exit 1
-cp "$racine/projets/Montage/"*.grym .
+mkdir -p "$d/projets/Montage" "$d/tests/clap"
+cp "$racine/projets/Montage/"*.grym "$d/projets/Montage/"
+cp "$racine/tests/clap/"*.clap "$d/tests/clap/"
+cd "$d/projets/Montage" || exit 1
 total=0; echecs=0
 verifier() { total=$((total + 1)); if [ "$1" != "$2" ]; then echecs=$((echecs + 1)); echo "ÉCHEC : $3 (attendu « $2 », obtenu « $1 »)"; fi; }
 contient() { total=$((total + 1)); case "$1" in *"$2"*) ;; *) echecs=$((echecs + 1)); echo "ÉCHEC : $3 (« $2 » attendu dans « $1 »)";; esac; }
 
 # 1. chaque fichier s'analyse sans avertissement
-for f in Montage règles convertir clap scenarios; do
+for f in Montage règles import convertir clap scenarios; do
     verifier "$("$grym" verifier $f.grym 2>&1)" "« $f.grym » : rien à signaler." "$f.grym s'analyse"
 done
 
@@ -26,7 +29,7 @@ contient "$r" "$n scénarios, $n réussis" "les scénarios de projets/Montage"
 printf '%s\n' "$r" | grep '^✗' | head -5
 
 # 3. la forme canonique : les fichiers sont déjà écrits comme « grym formater » les écrit
-for f in Montage règles scenarios; do
+for f in Montage règles import scenarios; do
     "$grym" formater $f.grym > canon.grym 2>&1
     verifier "$(cat canon.grym)" "$(cat $f.grym)" "$f.grym est sous sa forme canonique"
 done
@@ -71,7 +74,31 @@ Scénario « un genre inconnu » :
 FIN
 contient "$("$grym" scenarios refus.grym 2>&1)" "texte" "un genre de média inconnu"
 
-# 6. la référence : les positions attendues sont celles que calcule disposer() de Le Clap 1.0
+# 6. les refus de l'import d'un « .clap » : un fichier fabriqué ici, importé par un scénario
+importer() {
+    printf '%s\n' "$1" > essai.clap
+    cat > import-essai.grym <<'FIN'
+Ces scénarios éprouvent « Montage ».
+
+Scénario « importer essai.clap » :
+    Importer le fichier « essai.clap », qui donne le p.
+    Afficher « importé : » puis le nombre de plans conservés dont le lien est présent.
+FIN
+    "$grym" scenarios import-essai.grym 2>&1
+}
+debut='{"app":"le-clap","version":2,"projet":{"nom":"Essai","cadence":"30","medias":[{"id":"m1","nom":"a.mkv","genre":"vidéo","duree":300}],"pistes":'
+v1='{"id":"v","genre":"principale","plans":[{"id":"c1","type":"media","media":"m1","entree":0,"sortie":90}]}'
+contient "$(importer '{"app":"autre","version":2,"projet":{}}')" "Ce fichier n'est pas un montage de Le Clap." "un fichier d'une autre application"
+contient "$(importer '{"app":"le-clap","version":2}')" "Ce montage est vide : il n'a pas de projet." "un montage sans projet"
+contient "$(importer '{"app":"le-clap","version":3,"projet":{"nom":"Essai"}}')" "Ce montage vient d'une version que ce programme ne connaît pas : version 3." "une version inconnue"
+contient "$(importer "$debut[]}}")" "Un montage a une piste principale, et une seule." "aucune piste principale"
+contient "$(importer "$debut[$v1,$v1]}}")" "Un montage a une piste principale, et une seule." "deux pistes principales"
+contient "$(importer "$debut[{\"id\":\"v\",\"genre\":\"principale\",\"plans\":[{\"id\":\"c9\",\"type\":\"media\",\"media\":\"m9\"}]}]}}")" "Le plan c9 désigne un média qui n'est pas dans le montage." "un plan sans son média"
+contient "$(importer "$debut[$v1,{\"id\":\"q\",\"genre\":\"quatrième\",\"plans\":[]}]}}")" "quatrième" "un genre de piste inconnu"
+contient "$(importer "$debut[$v1,{\"id\":\"t\",\"genre\":\"titres\",\"plans\":[{\"id\":\"t1\",\"debut\":0,\"duree\":90,\"texte\":\"A\",\"lien\":{\"plan\":\"c7\",\"decalage\":5}}]}]}}")" "importé : 0" "un lien vers un plan absent se perd, comme dans Le Clap"
+contient "$(importer "$debut[$v1,{\"id\":\"t\",\"genre\":\"titres\",\"plans\":[{\"id\":\"t1\",\"debut\":0,\"duree\":90,\"texte\":\"A\",\"lien\":{\"plan\":\"c1\",\"decalage\":5}}]}]}}")" "importé : 1" "un lien vers un plan de V1 se garde"
+
+# 7. la référence : les positions attendues sont celles que calcule disposer() de Le Clap 1.0
 if command -v node > /dev/null 2>&1 && [ -f "$racine/tests/montage-reference.js" ] && [ -f "$GRYM_LE_CLAP" ]; then
     contient "$(node "$racine/tests/montage-reference.js" "$GRYM_LE_CLAP" 2>&1)" "Le Clap est d'accord" "disposer() de Le Clap"
 fi

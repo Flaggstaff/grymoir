@@ -1,0 +1,236 @@
+Remarque : import.grym : un montage « .clap » (docs/clap-2.md) devient un projet, ses médias, ses pistes, ses plans, ses titres, ses marqueurs et ses fontes (chantier 9, étape H7).
+Remarque : La version 2 se lit telle quelle ; la version 1 passe d'abord par le convertisseur (clap.grym). Une autre version est refusée, par une phrase.
+Remarque : Une propriété que docs/clap-2.md ne nomme pas est perdue, sans message : GrymoiR ne lit pas encore les clés d'un objet JSON sans les connaître.
+Utiliser « règles ».
+Utiliser « clap ».
+
+Remarque : Un nombre entier du JSON ; absent : 0.
+
+L'entier lu d'un écrit vaut l'arrondi de (le nombre lu de l'écrit) à 1.
+
+Remarque : Le nom d'une piste, celui que Le Clap lui donne ; une piste venue d'ailleurs garde sa clé pour nom.
+
+L'appellation d'une clé :
+    Si clé = « v », rendre « V1 Vidéo ».
+    Si clé = « w », rendre « V2 ».
+    Si clé = « t », rendre « Titres ».
+    Si clé = « m », rendre « A1 Musique ».
+    Si clé = « x », rendre « A2 Voix ».
+    Rendre clé.
+
+Remarque : Le texte d'un carton ou d'un titre, et son apparence, lus dans un groupe JSON (« carton » d'un plan, ou le titre lui-même). Un texte vide compte pour absent.
+
+Pour habiller un écrit et un groupe :
+    Si le champ « sous » du groupe n'est pas absent :
+        Si le champ « sous » du groupe ≠ « », la seconde ligne de l'écrit devient le champ « sous » du groupe.
+    Si le champ « fond » du groupe n'est pas absent, le fond de l'écrit devient le champ « fond » du groupe.
+    Si le champ « encre » du groupe n'est pas absent, l'encre de l'écrit devient le champ « encre » du groupe.
+    Si le champ « police » du groupe n'est pas absent, la police de l'écrit devient le champ « police » du groupe.
+    Si le champ « taille » du groupe n'est pas absent, la taille de l'écrit devient le nombre lu du champ « taille » du groupe.
+    Si le champ « motif » du groupe n'est pas absent, le motif de l'écrit devient le champ « motif » du groupe.
+    Si le champ « position » du groupe n'est pas absent, la position de l'écrit devient le champ « position » du groupe.
+    Si le champ « bandeau » du groupe n'est pas absent, le bandeau de l'écrit devient le champ « bandeau » du groupe en vrai ou faux.
+    Si le champ « fond_bandeau » du groupe n'est pas absent, la couleur du bandeau de l'écrit devient le champ « fond_bandeau » du groupe.
+    Si le champ « fondu » du groupe n'est pas absent, le fondu de l'écrit devient l'entier lu du champ « fondu » du groupe.
+    Si le champ « animation_entree » du groupe n'est pas absent, l'animation entrante de l'écrit devient le champ « animation_entree » du groupe.
+    Si le champ « animation_sortie » du groupe n'est pas absent, l'animation sortante de l'écrit devient le champ « animation_sortie » du groupe.
+
+Remarque : Un écrit neuf (l'entité titre) tiré d'un groupe JSON.
+
+Pour écrire le titre d'un groupe :
+    L'écrit vaut un nouveau titre :
+        Le texte vaut « ».
+    Si le champ « texte » du groupe n'est pas absent, le texte de l'écrit devient le champ « texte » du groupe.
+    Habiller l'écrit et le groupe.
+    Conserver l'écrit.
+    Rendre l'écrit.
+
+Remarque : Les réglages d'un plan qui ne touchent pas aux règles du montage : le son, les fondus, le cadre, et les groupes du rendu, gardés en JSON.
+
+Pour régler un plan importé et un morceau :
+    Si le champ « volume » du morceau n'est pas absent, le volume du plan importé devient le nombre lu du champ « volume » du morceau.
+    Si le champ « muet » du morceau n'est pas absent, la coupure du son du plan importé devient le champ « muet » du morceau en vrai ou faux.
+    Si le champ « fondu_son_entree » du morceau n'est pas absent, le fondu entrant du plan importé devient l'entier lu du champ « fondu_son_entree » du morceau.
+    Si le champ « fondu_son_sortie » du morceau n'est pas absent, le fondu sortant du plan importé devient l'entier lu du champ « fondu_son_sortie » du morceau.
+    Si le champ « fondu_noir_entree » du morceau n'est pas absent, l'ouverture au noir du plan importé devient l'entier lu du champ « fondu_noir_entree » du morceau.
+    Si le champ « fondu_noir_sortie » du morceau n'est pas absent, la fermeture au noir du plan importé devient l'entier lu du champ « fondu_noir_sortie » du morceau.
+    Si le champ « genre_transition » du morceau n'est pas absent, le genre de transition du plan importé devient le champ « genre_transition » du morceau.
+    Si le champ « cadre » du morceau n'est pas absent, le cadre du plan importé devient le champ « cadre » du morceau.
+    Si le champ « zoom » du morceau n'est pas absent, le zoom du plan importé devient le champ « zoom » du morceau en vrai ou faux.
+    Si le champ « echelle » du morceau n'est pas absent, l'échelle du plan importé devient le nombre lu du champ « echelle » du morceau.
+    Si le champ « px » du morceau n'est pas absent, l'abscisse du plan importé devient le nombre lu du champ « px » du morceau.
+    Si le champ « py » du morceau n'est pas absent, l'ordonnée du plan importé devient le nombre lu du champ « py » du morceau.
+    Si le champ « piste_son » du morceau n'est pas absent, la piste audio du plan importé devient l'entier lu du champ « piste_son » du morceau.
+    Si le champ « retouche » du morceau n'est pas absent, la retouche du plan importé devient le champ « retouche » du morceau.
+    Si le champ « placement » du morceau n'est pas absent, le placement du plan importé devient le champ « placement » du morceau.
+    Si le champ « zoom_point » du morceau n'est pas absent, le zoom ciblé du plan importé devient le champ « zoom_point » du morceau.
+    Si le champ « incrustation » du morceau n'est pas absent, l'incrustation du plan importé devient le champ « incrustation » du morceau.
+    Si le champ « effets_son » du morceau n'est pas absent, le réglage du son du plan importé devient le champ « effets_son » du morceau.
+    Si le champ « images_cles » du morceau n'est pas absent, la suite d'images clés du plan importé devient le champ « images_cles » du morceau.
+
+Remarque : Un plan du « .clap » sur sa piste : un média, un carton (« type » : « carton ») ou, sur une piste de titres, un titre. Sur la piste principale, son ordre est sa place dans la liste.
+
+Pour recréer le plan d'un morceau et une ligne et un ordre donné :
+    Le montage vaut le projet de la ligne.
+    La sorte lue vaut « média ».
+    Si le genre de la ligne = « titres » :
+        La sorte lue devient « titre ».
+    Sinon si le champ « type » du morceau n'est pas absent :
+        Si le champ « type » du morceau = « carton », la sorte lue devient « carton ».
+    Le nouveau vaut un nouveau plan :
+        La piste vaut la ligne.
+        La sorte vaut sorte lue.
+        Le nom vaut « ».
+        La clé vaut le champ « id » du morceau.
+        L'ordre vaut ordre donné.
+        Le début vaut le plus grand de 0 et de (l'entier lu du champ « debut » du morceau).
+        La durée vaut l'entier lu du champ « duree » du morceau.
+        Le décalage vaut l'entier lu du champ « decalage » du morceau.
+        La transition vaut l'entier lu du champ « transition » du morceau.
+        L'entrée vaut l'entier lu du champ « entree » du morceau.
+        La sortie vaut l'entier lu du champ « sortie » du morceau.
+        La vitesse vaut 1.
+        L'écart vaut 0.
+    Si le champ « vitesse » du morceau n'est pas absent, la vitesse du nouveau devient le nombre lu du champ « vitesse » du morceau.
+    Selon la sorte lue :
+        Cas « média » :
+            Le code du média vaut « ».
+            Si le champ « media » du morceau n'est pas absent, le code du média devient le champ « media » du morceau.
+            S'il n'existe aucun média conservé dont le projet est le montage et la clé est code du média :
+                Refuser « Le plan » puis le champ « id » du morceau puis « désigne un média qui n'est pas dans le montage. ».
+            Le média du nouveau devient le média conservé dont le projet est le montage et la clé est code du média.
+            Le nom du nouveau devient le nom du média du nouveau.
+        Cas « carton » :
+            Le groupe vaut « {} ».
+            Si le champ « carton » du morceau n'est pas absent, le groupe devient le champ « carton » du morceau.
+            Écrire le titre du groupe, qui donne l'écrit.
+            Le titre du nouveau devient l'écrit.
+            Le nom du nouveau devient le texte de l'écrit.
+        Cas « titre » :
+            Écrire le titre du morceau, qui donne l'écrit.
+            Le titre du nouveau devient l'écrit.
+            Le nom du nouveau devient le texte de l'écrit.
+    Régler le nouveau et le morceau.
+    Conserver le nouveau.
+
+Remarque : Les pistes d'un genre, dans l'ordre de la liste, rangées à la suite du rang donné ; rend le dernier rang posé.
+
+Pour établir les pistes d'un brut et un montage et un genre visé et un rang donné :
+    Le dernier vaut rang donné.
+    Pour chaque élément du champ « projet.pistes » du brut :
+        Si le champ « genre » de l'élément = genre visé :
+            Le dernier devient dernier + 1.
+            La ligne vaut une nouvelle piste :
+                Le projet vaut le montage.
+                La clé vaut le champ « id » de l'élément.
+                Le rang vaut dernier.
+                Le nom vaut l'appellation du champ « id » de l'élément.
+                Le genre vaut genre visé.
+                Le verrou vaut faux.
+            Si le champ « muet » de l'élément n'est pas absent, la coupure du son de la ligne devient le champ « muet » de l'élément en vrai ou faux.
+            Si le champ « volume » de l'élément n'est pas absent, le volume de la ligne devient le nombre lu du champ « volume » de l'élément.
+            Si le champ « cache » de l'élément n'est pas absent, le masquage de la ligne devient le champ « cache » de l'élément en vrai ou faux.
+            Conserver la ligne.
+    Rendre dernier.
+
+Remarque : Recréer un montage de la version 2 : le projet, ses médias, ses pistes (les titres en haut, puis les images, la principale, les sons), ses plans, puis les liens, quand tous les plans existent, et ses marqueurs et ses fontes.
+
+Pour recréer le montage d'un brut :
+    Si le champ « projet.nom » du brut est absent, refuser « Ce montage n'a pas de nom. ».
+    Le titre lu vaut le champ « projet.nom » du brut.
+    S'il existe un projet conservé dont le nom est titre lu :
+        Refuser « Un montage porte déjà ce nom : » puis (titre lu suivi de « . »).
+    Le compte principal vaut 0.
+    Si le champ « projet.pistes » du brut n'est pas absent :
+        Pour chaque élément du champ « projet.pistes » du brut :
+            Le genre lu vaut « ».
+            Si le champ « genre » de l'élément n'est pas absent, le genre lu devient le champ « genre » de l'élément.
+            Si le genre lu = « principale », le compte principal devient compte principal + 1.
+            Si le genre lu ≠ « principale » et le genre lu ≠ « images » et le genre lu ≠ « titres » et le genre lu ≠ « sons » :
+                Refuser « La piste » puis le champ « id » de l'élément puis « a un genre inconnu : » puis (genre lu suivi de « . »).
+    Si compte principal ≠ 1, refuser « Un montage a une piste principale, et une seule. ».
+    Le montage vaut un nouveau projet :
+        Le nom vaut titre lu.
+        La cadence vaut « 30 ».
+        Le format vaut « 16:9 ».
+    Si le champ « projet.cadence » du brut n'est pas absent, la cadence du montage devient le champ « projet.cadence » du brut.
+    Si le champ « projet.format » du brut n'est pas absent, le format du montage devient le champ « projet.format » du brut.
+    Conserver le montage.
+    Si le dixième du montage < 1, refuser « Une cadence se compte en images par seconde : 30, 25 ou 30000/1001, par exemple. ».
+    Si le champ « projet.medias » du brut n'est pas absent :
+        Pour chaque élément du champ « projet.medias » du brut :
+            Le fichier vaut un nouveau média :
+                Le projet vaut le montage.
+                La clé vaut le champ « id » de l'élément.
+                Le nom vaut le champ « nom » de l'élément.
+                Le genre vaut le champ « genre » de l'élément.
+                La durée vaut l'entier lu du champ « duree » de l'élément.
+            Si le champ « taille » de l'élément n'est pas absent, la taille du fichier devient l'entier lu du champ « taille » de l'élément.
+            Si le champ « type_mime » de l'élément n'est pas absent, le type MIME du fichier devient le champ « type_mime » de l'élément.
+            Si le champ « largeur » de l'élément n'est pas absent, la largeur du fichier devient l'entier lu du champ « largeur » de l'élément.
+            Si le champ « hauteur » de l'élément n'est pas absent, la hauteur du fichier devient l'entier lu du champ « hauteur » de l'élément.
+            Si le champ « son » de l'élément n'est pas absent, le son du fichier devient le champ « son » de l'élément en vrai ou faux.
+            Si le champ « long » de l'élément n'est pas absent, le long du fichier devient le champ « long » de l'élément en vrai ou faux.
+            Si le champ « extrait_entree » de l'élément n'est pas absent, l'entrée choisie du fichier devient l'entier lu du champ « extrait_entree » de l'élément.
+            Si le champ « extrait_sortie » de l'élément n'est pas absent, la sortie choisie du fichier devient l'entier lu du champ « extrait_sortie » de l'élément.
+            Si le champ « pistes_son » de l'élément n'est pas absent, le compte de pistes son du fichier devient l'entier lu du champ « pistes_son » de l'élément.
+            Si le champ « chemin » de l'élément n'est pas absent :
+                Si le genre du fichier = « vidéo » :
+                    La vidéo du fichier devient le champ « chemin » de l'élément.
+                Sinon :
+                    Le chemin du fichier devient le champ « chemin » de l'élément.
+            Conserver le fichier.
+    Établir les pistes du brut et le montage et « titres » et 0, qui donne le rang posé.
+    Établir les pistes du brut et le montage et « images » et rang posé, qui donne le rang posé.
+    Établir les pistes du brut et le montage et « principale » et rang posé, qui donne le rang posé.
+    Établir les pistes du brut et le montage et « sons » et rang posé, qui donne le rang posé.
+    Pour chaque élément du champ « projet.pistes » du brut :
+        Le code lu vaut le champ « id » de l'élément.
+        La ligne vaut la piste conservée dont le projet est le montage et la clé est code lu.
+        Le rang du plan vaut 0.
+        Si le champ « plans » de l'élément n'est pas absent :
+            Pour chaque morceau du champ « plans » de l'élément :
+                Si le genre de la ligne = « principale », le rang du plan devient rang du plan + 1.
+                Recréer le plan du morceau et la ligne et le rang du plan.
+    Remarque : Les liens, une fois tous les plans là. Un lien vers un plan absent se perd, comme dans Le Clap ; un lien vers un plan qui n'est pas sur la piste principale aussi, quand le montage se dispose.
+    Pour chaque élément du champ « projet.pistes » du brut :
+        Si le champ « plans » de l'élément n'est pas absent :
+            Pour chaque morceau du champ « plans » de l'élément :
+                Si le champ « lien.plan » du morceau n'est pas absent :
+                    Le code visé vaut le champ « lien.plan » du morceau.
+                    Le code lié vaut le champ « id » du morceau.
+                    S'il existe un plan conservé dont le projet de la piste est le montage et la clé est code visé :
+                        Le lié vaut le plan conservé dont le projet de la piste est le montage et la clé est code lié.
+                        Le lien du lié devient le plan conservé dont le projet de la piste est le montage et la clé est code visé.
+                        L'écart du lié devient l'entier lu du champ « lien.decalage » du morceau.
+    Si le champ « projet.marqueurs » du brut n'est pas absent :
+        Pour chaque élément du champ « projet.marqueurs » du brut :
+            Le repère vaut un nouveau marqueur :
+                Le projet vaut le montage.
+                La clé vaut le champ « id » de l'élément.
+                L'image vaut l'entier lu du champ « image » de l'élément.
+                Le nom vaut le champ « nom » de l'élément.
+            Conserver le repère.
+    Si le champ « projet.polices » du brut n'est pas absent :
+        Pour chaque élément du champ « projet.polices » du brut :
+            La fonte lue vaut une nouvelle fonte :
+                Le projet vaut le montage.
+                La clé vaut le champ « id » de l'élément.
+                Le nom vaut le champ « nom » de l'élément.
+            Si le champ « taille » de l'élément n'est pas absent, la taille de la fonte lue devient l'entier lu du champ « taille » de l'élément.
+            Conserver la fonte lue.
+    Disposer le montage.
+    Rendre le montage.
+
+Remarque : Importer : les refus d'abord (pas un montage, pas de projet, une version inconnue), puis la version 1 convertie en passant.
+
+Pour importer un clap :
+    Si le champ « app » du clap est absent ou le champ « app » du clap ≠ « le-clap », refuser « Ce fichier n'est pas un montage de Le Clap. ».
+    Si le champ « projet » du clap est absent, refuser « Ce montage est vide : il n'a pas de projet. ».
+    Si le champ « version » du clap est absent ou le champ « version » du clap = « 1 » :
+        Recréer le montage du JSON de (le montage converti du clap), qui donne le montage.
+        Rendre le montage.
+    Si le champ « version » du clap ≠ « 2 » :
+        Refuser « Ce montage vient d'une version que ce programme ne connaît pas : version » puis (le champ « version » du clap suivi de « . »).
+    Recréer le montage du clap, qui donne le montage.
+    Rendre le montage.

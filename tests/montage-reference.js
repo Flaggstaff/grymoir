@@ -60,7 +60,7 @@ function banc() {
   };
   return ctx;
 }
-const plan = (ctx, id) => [...ctx.P.v, ...ctx.P.w, ...ctx.P.t, ...ctx.P.m].find(c => c.id === id);
+const plan = (ctx, id) => [...ctx.P.v, ...ctx.P.w, ...ctx.P.t, ...ctx.P.m, ...ctx.P.x].find(c => c.id === id);
 function attendre(titre, ctx, attendus) {
   ctx.disposer();
   for (const [id, quoi, valeur] of attendus) {
@@ -113,6 +113,14 @@ attendre('W sur V1', c, [['w', 'ordre', 2], ['w', 'debut', 90], ['w', 'decal', 0
 c = banc(); plan(c, 'c').decal = s(100); c.disposer();
 { const w = { id: 'w', type: 'media', mid: 'mw', debut: s(400), in: 0, out: s(60), dur: 0 }; c.P.w.push(w); c.versV1(w, s(150)); }
 attendre('W dans le trou', c, [['w', 'debut', 150], ['c', 'decal', 40], ['c', 'debut', 250], ['e', 'debut', 370]]);
+
+/* l'import (import.grym) : exemple-1.clap chargé tel quel dans Le Clap, puis disposé. Le titre c4 y est écrit à 151
+   images, mais son lien (c2, à 2,033 s) le met à 136 : Le Clap le déplace à l'ouverture, l'import aussi. */
+c = banc();
+c.P = JSON.parse(fs.readFileSync(require('path').join(__dirname, 'clap', 'exemple-1.clap'), 'utf8')).projet;
+c.P.fps = c.P.fps || FPS;
+attendre("l'import de exemple-1.clap", c, [['c1', 'debut', 0], ['c2', 'debut', 75], ['c3', 'debut', 616], ['c4', 'debut', 136], ['c4', 'lien', 'c2'], ['s2', 'debut', 75], ['s1', 'debut', 0]]);
+{ const c1 = c.P.v[0]; c1.dur = s(60); } attendre("l'import, le carton raccourci", c, [['c2', 'debut', 45], ['c4', 'debut', 106], ['s2', 'debut', 45]]);
 
 if (ecarts.length) { for (const e of ecarts) console.log('ÉCART : ' + e); process.exit(1); }
 console.log("Le Clap est d'accord : toutes les positions des scénarios sont celles que donne son code.");
