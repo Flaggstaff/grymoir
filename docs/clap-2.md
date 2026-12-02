@@ -226,7 +226,8 @@ Un titre peut porter un `lien`, comme un plan.
 
 - **Une propriété que ce document ne nomme pas est perdue.** La liste vient de la lecture du code de Le Clap 1.0 ;
   une propriété oubliée, ou ajoutée par une version plus récente de Le Clap, ne passe pas, et le programme ne le dit
-  pas : GrymoiR ne sait pas encore lire les clés d'un objet JSON sans les connaître. À vérifier sur de vrais montages.
+  pas : elle n'a pas de nom en version 2, ni d'unité connue (secondes ou images ?). À vérifier sur de vrais montages.
+  L'import d'une version 2, lui, garde tout (§ 9).
 - Un nombre écrit en puissance de dix (`5e-7`, que JavaScript écrit pour une valeur presque nulle) compte pour zéro.
 - Un instant converti à l'image la plus proche perd ce qui dépasse : au plus une demi-image.
 - Le fichier d'origine n'est jamais modifié, et un fichier converti n'est jamais écrasé (`montage.clap` donne
@@ -246,8 +247,13 @@ nomme. Comparé au fichier d'origine, un export importé puis réécrit diffère
   média (1 par défaut), `type` (`"media"`) aussi sur un plan d'une piste son.
 - Un plan lié est écrit à la place que lui donne son lien (`debut`), celle que Le Clap lui donne à l'ouverture.
 - Un texte vide (`"sous": ""`) n'est pas écrit.
-- Dans un groupe (`retouche`, `zoom_point`…), les nombres et les clés sont relus un à un : l'ordre des clés est celui
-  de ce document, et une clé qu'il ne nomme pas est perdue.
+- Une propriété que ce document ne nomme pas, sur le fichier, le projet, un média, une piste, un plan, un titre, un
+  carton, un marqueur ou une fonte, repart telle quelle, après celles qu'il nomme (une clé à `null` excepté : rien ne
+  la distingue d'une clé absente). Un groupe du rendu (`retouche`, `placement`, `zoom_point`, `incrustation`,
+  `effets_son`, `images_cles`) repart tel qu'il est entré, ses clés dans leur ordre, imbriqués compris : seuls
+  l'espacement et l'écriture des nombres changent (`5e-7` devient `0.0000005`). Ce que le lien d'un plan porte en
+  plus de `plan` et `decalage` se perd. Grammaire 3.70, `en table` (vérifié le 2 décembre 2026, essai
+  `tests/montage`, « rien ne se perd »).
 - Un objet créé dans l'application reçoit une clé à son premier export (`m1`, `c1`, `p1`, `k1`, `f1`, la première
   libre) ; une clé donnée ne change plus. Les pistes d'un projet créé dans l'application ont les clés de Le Clap
   (`t`, `w`, `v`, `m`, `x`).
@@ -259,3 +265,4 @@ nomme. Comparé au fichier d'origine, un export importé puis réécrit diffère
 | 0.1 | 2026-12-01 | Première rédaction, avec le programme `projets/Montage` et son essai |
 | 0.2 | 2026-12-02 | État : `projets/Montage/import.grym` relit la version 2. Le format ne change pas |
 | 0.3 | 2026-12-02 | § 9 : l'export de l'application et ses écarts avec le fichier lu. Le format ne change pas |
+| 0.4 | 2026-12-02 | § 8, § 9 : l'import d'une version 2 garde les propriétés que ce document ne nomme pas, et l'export les réécrit ; les groupes du rendu repartent tels qu'ils sont entrés (grammaire 3.70). Le format ne change pas |

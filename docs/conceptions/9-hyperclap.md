@@ -244,8 +244,10 @@ Trois fichiers GrymoiR, sans rien changer au langage ni au cœur :
 - **L'aller-retour** : un montage exporté puis réimporté a les mêmes plans, aux mêmes places, avec les mêmes réglages
   (scénario « exporter puis réimporter »). Ce qui change par rapport au fichier d'origine est écrit au § 9 de
   `docs/clap-2.md`.
-- Les groupes du rendu sont relus clé par clé dans leur JSON gardé : GrymoiR ne sait pas glisser un JSON tel quel
-  dans `le JSON de`, ni parcourir les clés d'un objet inconnu. Question de langage, ouverte.
+- Rien ne se perd entre l'import et l'export d'une version 2 : les groupes du rendu repartent tels qu'ils sont entrés,
+  et chaque objet garde dans son « surplus » les propriétés que `docs/clap-2.md` ne nomme pas. La question de langage
+  est réglée par la grammaire 3.70 : `x en table`, `x en liste` lisent un JSON en valeurs, dont on parcourt les clés,
+  et que `le JSON de` réécrit (§ 13.11 bis).
 
 
 **Critères de l'éprouvette (H1), fixés avant de la lancer.** Un `.clap` réel du monteur rendu sans plan manquant ;

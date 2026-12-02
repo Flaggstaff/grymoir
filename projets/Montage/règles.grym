@@ -4,17 +4,21 @@ Remarque : Les pistes ont un rang, 1 en haut : les titres, V2, V1 (la piste prin
 
 Remarque : La clé d'un média, d'une piste, d'un plan, d'un marqueur ou d'une fonte est son « id » dans le « .clap » : un plan lié désigne son plan de V1 par elle. Un objet créé dans l'application n'en a pas encore.
 Remarque : Les réglages facultatifs absents valent ceux de Le Clap par défaut ; les groupes de réglages du rendu (retouche, placement, zoom ciblé, incrustation, réglage du son, images clés) gardent leur JSON tel que le « .clap » l'écrit (docs/clap-2.md, § 6).
+Remarque : Le surplus d'un objet : ses propriétés du « .clap » que docs/clap-2.md ne nomme pas, gardées en JSON pour repartir à l'export (une version plus récente de Le Clap, une propriété oubliée). Le surplus du fichier : celles du fichier lui-même, hors du projet.
 
 Un projet, conservé, a :
     un nom (texte), unique,
     une cadence (texte),
-    un format (« 16:9 » ou « 9:16 »).
+    un format (« 16:9 » ou « 9:16 »),
+    un surplus (texte), facultatif,
+    un surplus du fichier (texte), facultatif.
 
 Une fonte, conservée, a :
     un projet (projet),
     une clé (texte), facultative,
     un nom (texte),
-    une taille (nombre entier), facultative.
+    une taille (nombre entier), facultative,
+    un surplus (texte), facultatif.
 
 Un média, conservé, a :
     un projet (projet),
@@ -32,7 +36,8 @@ Un média, conservé, a :
     un long (vrai ou faux), facultatif,
     une entrée choisie (nombre entier), facultative,
     une sortie choisie (nombre entier), facultative,
-    un compte de pistes son (nombre entier), facultatif.
+    un compte de pistes son (nombre entier), facultatif,
+    un surplus (texte), facultatif.
 
 Une piste, conservée, a :
     un projet (projet),
@@ -43,7 +48,8 @@ Une piste, conservée, a :
     un verrou (vrai ou faux),
     une coupure du son (vrai ou faux), facultative,
     un volume (nombre), facultatif,
-    un masquage (vrai ou faux), facultatif.
+    un masquage (vrai ou faux), facultatif,
+    un surplus (texte), facultatif.
 
 Remarque : Le texte d'un carton ou d'un titre, et son apparence.
 
@@ -60,7 +66,8 @@ Un titre, conservé, a :
     une couleur du bandeau (texte), facultative,
     un fondu (nombre entier), facultatif,
     une animation entrante (texte), facultative,
-    une animation sortante (texte), facultative.
+    une animation sortante (texte), facultative,
+    un surplus (texte), facultatif.
 
 Remarque : Un plan, c'est tout ce qui se pose sur une piste : un média, un carton (V1) ou un titre. Sur la piste principale, il n'a pas de début à lui : son ordre et son décalage le placent, et « disposer » écrit son début.
 Remarque : Ailleurs, il a son début ; lié à un plan de V1 (son lien), il le suit, à son écart.
@@ -100,13 +107,15 @@ Un plan, conservé, a :
     un zoom ciblé (texte), facultatif,
     une incrustation (texte), facultative,
     un réglage du son (texte), facultatif,
-    une suite d'images clés (texte), facultative.
+    une suite d'images clés (texte), facultative,
+    un surplus (texte), facultatif.
 
 Un marqueur, conservé, a :
     un projet (projet),
     une clé (texte), facultative,
     une image (nombre entier),
-    un nom (texte).
+    un nom (texte),
+    un surplus (texte), facultatif.
 
 Remarque : Des secondes aux images, pour une cadence écrite « 30 » ou « 30000/1001 » ; la moitié monte.
 

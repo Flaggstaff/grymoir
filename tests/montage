@@ -121,6 +121,38 @@ Scénario « relire l'export » :
 FIN
 contient "$("$grym" scenarios relire-essai.grym 2>&1)" "relu : 136" "le fichier exporté se relit"
 
+# 7 bis. (grammaire 3.70) rien ne se perd : une propriété que docs/clap-2.md ne nomme pas repart à l'export, à sa place,
+# et les groupes du rendu repartent tels qu'ils sont entrés, imbriqués compris
+cat > futur.clap <<'FIN'
+{"app":"le-clap","version":2,"enregistre":"2026-12-01T10:00:00Z","futur":{"a":1},
+ "projet":{"nom":"Futur","cadence":"30","theme":"sombre",
+  "medias":[{"id":"m1","nom":"a.mkv","genre":"vidéo","duree":300,"vignette":"a.jpg"}],
+  "pistes":[{"id":"t","genre":"titres","hauteur":40,"plans":[{"id":"t1","debut":0,"duree":90,"texte":"A","ombre":true,"fond":"#000"}]},
+   {"id":"v","genre":"principale","plans":[{"id":"c1","type":"media","media":"m1","entree":0,"sortie":90,"note":"à revoir",
+     "retouche":{"lum":0.1,"nouveau":{"a":[1,2]}},"images_cles":[{"propriete":"zoom","image":0,"valeur":1,"courbe":"douce"}]},
+    {"id":"c2","type":"carton","duree":90,"carton":{"texte":"Fin","relief":2}}]}],
+  "marqueurs":[{"id":"k1","image":30,"nom":"ici","couleur":"rouge"}],
+  "polices":[{"id":"f1","nom":"Inter","graisse":700}]}}
+FIN
+cat > futur-essai.grym <<'FIN'
+Ces scénarios éprouvent « Montage ».
+
+Scénario « rien ne se perd » :
+    Importer le fichier « futur.clap », qui donne le p.
+    Exporter le p, qui donne le texte.
+    Afficher le texte.
+FIN
+x=$("$grym" scenarios futur-essai.grym 2>&1)
+contient "$x" '"futur": {"a": 1}' "une propriété inconnue du fichier"
+contient "$x" '"marqueurs": [{"id": "k1", "image": 30, "nom": "ici", "couleur": "rouge"}], "theme": "sombre"' "une propriété inconnue du projet"
+contient "$x" '"genre": "vidéo", "vignette": "a.jpg"' "une propriété inconnue d'un média"
+contient "$x" '"genre": "titres", "plans": [' "une piste garde ses propriétés connues"
+contient "$x" '"plans": [{"id": "t1", "debut": 0, "duree": 90, "texte": "A", "ombre": true, "fond": "#000"}], "hauteur": 40' "une piste et un titre gardent leurs inconnues"
+contient "$x" '"retouche": {"lum": 0.1, "nouveau": {"a": [1, 2]}}' "une retouche repart telle quelle"
+contient "$x" '"images_cles": [{"propriete": "zoom", "image": 0, "valeur": 1, "courbe": "douce"}], "note": "à revoir"' "des images clés telles quelles, et l'inconnue d'un plan"
+contient "$x" '"carton": {"texte": "Fin", "relief": 2}' "l'inconnue d'un carton"
+contient "$x" '{"id": "f1", "nom": "Inter", "graisse": 700}' "l'inconnue d'une fonte"
+
 # 8. la référence : les positions attendues sont celles que calcule disposer() de Le Clap 1.0
 if command -v node > /dev/null 2>&1 && [ -f "$racine/tests/montage-reference.js" ] && [ -f "$GRYM_LE_CLAP" ]; then
     contient "$(node "$racine/tests/montage-reference.js" "$GRYM_LE_CLAP" 2>&1)" "Le Clap est d'accord" "disposer() de Le Clap"

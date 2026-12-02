@@ -1,12 +1,38 @@
 Remarque : import.grym : un montage « .clap » (docs/clap-2.md) devient un projet, ses médias, ses pistes, ses plans, ses titres, ses marqueurs et ses fontes (chantier 9, étape H7).
 Remarque : La version 2 se lit telle quelle ; la version 1 passe d'abord par le convertisseur (clap.grym). Une autre version est refusée, par une phrase.
-Remarque : Une propriété que docs/clap-2.md ne nomme pas est perdue, sans message : GrymoiR ne lit pas encore les clés d'un objet JSON sans les connaître.
+Remarque : Une propriété que docs/clap-2.md ne nomme pas est gardée dans le surplus de son objet, pour repartir à l'export (grammaire 3.70 : « en table »). La version 1 n'en garde pas : le convertisseur ne reprend que ce qu'il connaît.
 Utiliser « règles ».
 Utiliser « clap ».
 
 Remarque : Un nombre entier du JSON ; absent : 0.
 
 L'entier lu d'un écrit vaut l'arrondi de (le nombre lu de l'écrit) à 1.
+
+Remarque : Les noms que chaque objet du « .clap » version 2 connaît, ceux qu'export.grym écrit lui-même.
+
+Le lexique d'une espèce :
+    Si espèce = « fichier », rendre « app version enregistre avertissement projet ».
+    Si espèce = « projet », rendre « nom format cadence medias pistes polices marqueurs ».
+    Si espèce = « média », rendre « id nom taille type_mime duree largeur hauteur son long extrait_entree extrait_sortie genre chemin pistes_son ».
+    Si espèce = « piste », rendre « id genre muet volume cache plans ».
+    Si espèce = « plan », rendre « id type media debut entree sortie duree vitesse volume muet fondu_son_entree fondu_son_sortie fondu_noir_entree fondu_noir_sortie transition genre_transition decalage cadre zoom echelle px py piste_son retouche placement zoom_point incrustation effets_son images_cles carton lien ».
+    Si espèce = « titre », rendre « id debut duree texte sous position taille encre bandeau fond_bandeau fondu police animation_entree animation_sortie lien ».
+    Si espèce = « carton », rendre « texte sous fond encre police taille motif ».
+    Si espèce = « marqueur », rendre « id image nom ».
+    Si espèce = « fonte », rendre « id nom taille ».
+    Rendre « ».
+
+Remarque : Les propriétés d'un objet JSON que le lexique de son espèce ne nomme pas, en JSON ; aucune : absent.
+
+Le surplus lu d'un écrit et d'une espèce :
+    Si l'écrit est absent, rendre absent.
+    Les données valent l'écrit en table.
+    Les connues valent les mots du lexique de l'espèce.
+    Les surplus valent une table vide.
+    Pour chaque clé parmi les clés des données :
+        Si clé n'est pas parmi les connues, dans les surplus, clé vaut la valeur de clé dans les données.
+    Si le nombre de surplus = 0, rendre absent.
+    Rendre le JSON des surplus.
 
 Remarque : Le nom d'une piste, celui que Le Clap lui donne ; une piste venue d'ailleurs garde sa clé pour nom.
 
@@ -104,6 +130,7 @@ Pour recréer le plan d'un morceau et une ligne et un ordre donné :
             Le groupe vaut « {} ».
             Si le champ « carton » du morceau n'est pas absent, le groupe devient le champ « carton » du morceau.
             Écrire le titre du groupe, qui donne l'écrit.
+            Le surplus de l'écrit devient le surplus lu du groupe et de « carton ».
             Le titre du nouveau devient l'écrit.
             Le nom du nouveau devient le texte de l'écrit.
         Cas « titre » :
@@ -111,6 +138,10 @@ Pour recréer le plan d'un morceau et une ligne et un ordre donné :
             Le titre du nouveau devient l'écrit.
             Le nom du nouveau devient le texte de l'écrit.
     Régler le nouveau et le morceau.
+    Si sorte lue = « titre » :
+        Le surplus du nouveau devient le surplus lu du morceau et de « titre ».
+    Sinon :
+        Le surplus du nouveau devient le surplus lu du morceau et de « plan ».
     Conserver le nouveau.
 
 Remarque : Les pistes d'un genre, dans l'ordre de la liste, rangées à la suite du rang donné ; rend le dernier rang posé.
@@ -130,6 +161,7 @@ Pour établir les pistes d'un brut et un montage et un genre visé et un rang do
             Si le champ « muet » de l'élément n'est pas absent, la coupure du son de la ligne devient le champ « muet » de l'élément en vrai ou faux.
             Si le champ « volume » de l'élément n'est pas absent, le volume de la ligne devient le nombre lu du champ « volume » de l'élément.
             Si le champ « cache » de l'élément n'est pas absent, le masquage de la ligne devient le champ « cache » de l'élément en vrai ou faux.
+            Le surplus de la ligne devient le surplus lu de l'élément et de « piste ».
             Conserver la ligne.
     Rendre dernier.
 
@@ -155,6 +187,8 @@ Pour recréer le montage d'un brut :
         Le format vaut « 16:9 ».
     Si le champ « projet.cadence » du brut n'est pas absent, la cadence du montage devient le champ « projet.cadence » du brut.
     Si le champ « projet.format » du brut n'est pas absent, le format du montage devient le champ « projet.format » du brut.
+    Le surplus du montage devient le surplus lu du champ « projet » du brut et de « projet ».
+    Le surplus du fichier du montage devient le surplus lu du brut et de « fichier ».
     Conserver le montage.
     Si le dixième du montage < 1, refuser « Une cadence se compte en images par seconde : 30, 25 ou 30000/1001, par exemple. ».
     Si le champ « projet.medias » du brut n'est pas absent :
@@ -179,6 +213,7 @@ Pour recréer le montage d'un brut :
                     La vidéo du fichier devient le champ « chemin » de l'élément.
                 Sinon :
                     Le chemin du fichier devient le champ « chemin » de l'élément.
+            Le surplus du fichier devient le surplus lu de l'élément et de « média ».
             Conserver le fichier.
     Établir les pistes du brut et le montage et « titres » et 0, qui donne le rang posé.
     Établir les pistes du brut et le montage et « images » et rang posé, qui donne le rang posé.
@@ -210,6 +245,7 @@ Pour recréer le montage d'un brut :
                 La clé vaut le champ « id » de l'élément.
                 L'image vaut l'entier lu du champ « image » de l'élément.
                 Le nom vaut le champ « nom » de l'élément.
+            Le surplus du repère devient le surplus lu de l'élément et de « marqueur ».
             Conserver le repère.
     Si le champ « projet.polices » du brut n'est pas absent :
         Pour chaque élément du champ « projet.polices » du brut :
@@ -218,6 +254,7 @@ Pour recréer le montage d'un brut :
                 La clé vaut le champ « id » de l'élément.
                 Le nom vaut le champ « nom » de l'élément.
             Si le champ « taille » de l'élément n'est pas absent, la taille de la fonte lue devient l'entier lu du champ « taille » de l'élément.
+            Le surplus de la fonte lue devient le surplus lu de l'élément et de « fonte ».
             Conserver la fonte lue.
     Disposer le montage.
     Rendre le montage.
