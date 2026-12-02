@@ -266,7 +266,8 @@ QVector<EcranLu> lire_ecrans(const QString &dossier, QStringList *problemes) {
                     } else if (el->type == N_CHERCHER) {
                         x.sorte = el->ecoutes ? ELEMENT_ECOUTES : el->graphique ? ELEMENT_GRAPHIQUE : ELEMENT_LISTE;   // § 22.11, 2.70
                         x.graphique = el->graphique;
-                        x.agenda = el->agenda == 1;   // 2.74 ; 2 : une ligne de temps (3.69), montrée en liste
+                        x.agenda = el->agenda == 1;   // 2.74
+                        x.ligne_de_temps = el->agenda == 2;   // 3.69 : dessinée depuis le 2 décembre 2026 (H6)
                         x.texte = QString::fromUtf8(el->texte);
                         x.tri = el->texte2 ? QString::fromUtf8(el->texte2) : QString();
                         x.decroissant = el->entier == 1;
@@ -454,6 +455,7 @@ void OngletEcrans::dessiner() {
         el[k].principal = e.elements[k].principal;
         el[k].destructif = e.elements[k].destructif;
         el[k].agenda = e.elements[k].agenda;
+        el[k].ligne_de_temps = e.elements[k].ligne_de_temps;
         el[k].tuile = e.elements[k].tuile;
         el[k].a_cote_du_titre = e.elements[k].a_cote_du_titre;
         el[k].inverse = e.elements[k].inverse;

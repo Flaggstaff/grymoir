@@ -1,6 +1,7 @@
 // GrymoiR : l'atelier, le dessin d'un écran.
 #include "vue_ecran.h"
 #include "agenda.h"
+#include "ligne_temps.h"
 #include "relecture.h"
 #include "son.h"
 #include <QFontInfo>
@@ -34,6 +35,7 @@
 #include <QTextEdit>
 #include <QPixmap>
 #include <QPushButton>
+#include <QScrollArea>
 #include <QTableWidget>
 #include <QRegularExpression>
 #include <QCollator>
@@ -769,6 +771,20 @@ VueEcran dessiner_ecran(const QString &titre, const QVector<ElementVue> &element
                 tab->hide();
                 tab->setProperty("agenda", QVariant::fromValue<QObject *>(ag));
                 poser(ag);
+            } else if (e.ligne_de_temps) {   // 3.69 (H6) : la table garde les lignes, cachée ; la ligne de temps les dessine
+                auto *lt = new LigneDeTemps;
+                tab->setParent(lt);
+                tab->setFixedHeight(0);
+                tab->hide();
+                tab->setProperty("ligne_de_temps", QVariant::fromValue<QObject *>(lt));
+                auto *defile = new QScrollArea;   // un long montage défile de gauche à droite
+                defile->setObjectName("ligne-de-temps-defile");
+                defile->setWidget(lt);
+                defile->setWidgetResizable(true);
+                defile->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+                defile->setFrameShape(QFrame::NoFrame);
+                defile->setFixedHeight(lt->sizeHint().height() + 20);   // la ligne de temps la suit quand ses pistes changent
+                poser(defile);
             } else if (e.cartes) {   // 2.19 : la table garde les lignes, cachée ; les cartes se dessinent à chaque relecture
                 auto *jeu = new QWidget;
                 jeu->setObjectName("cartes");

@@ -5,6 +5,7 @@
 #include <QProcess>
 #include "execution.h"
 #include "agenda.h"
+#include "ligne_temps.h"
 #include "ecoute.h"
 #include "rapport.h"
 #include "transcription.h"
@@ -216,7 +217,8 @@ static void iface_ecran_ouvrir(void *contexte, Chaine *sortie, const char *titre
                              | (el[k].dossier ? 4096 : 0) | (el[k].destructif ? 8192 : 0) | (el[k].agenda ? 16384 : 0)
                              | (el[k].objets ? 32768 : 0)   // une zone liée : un menu, même vide (3 novembre 2026)
                              | ((el[k].largeur_caracteres & 0xFF) << 16)
-                             | ((el[k].raccourci & 0x7F) << 24));   // « , au clavier « N » » (2.68)
+                             | ((el[k].raccourci & 0x7F) << 24)   // « , au clavier « N » » (2.68)
+                             | (el[k].ligne_de_temps ? (int)0x80000000u : 0));   // le dernier bit : « , en ligne de temps » (3.69, H6)
         t->facultatives << el[k].facultatif;
         t->indications << QString::fromUtf8(el[k].indication ? el[k].indication : "");
         // « question ␟ mot ␟ m » : le « m » d'une confirmation « … si l'écran est modifié » (2.67)
@@ -1172,6 +1174,8 @@ Execution::Execution(const QString &chemin) : travail(chemin) {
         if (auto *ag = qobject_cast<Agenda *>(t->property("agenda").value<QObject *>())) {   // 2.74 : la grille horaire
             ag->donner_lignes(cellules, nb_lignes, (int)travail.colonnes_de((size_t)element));
         }
+        if (auto *lt = qobject_cast<LigneDeTemps *>(t->property("ligne_de_temps").value<QObject *>()))   // 3.69 (H6)
+            lt->donner_lignes(cellules, nb_lignes, (int)travail.colonnes_de((size_t)element));
         const int nc = t->columnCount();
         t->setRowCount(nb_lignes);
         for (int r = 0; r < nb_lignes; r++) {
@@ -1872,6 +1876,7 @@ void Execution::montrer_ecran(const QString &titre, const QVector<int> &sortes, 
         elements[k].objets = o & 32768;      // 3 novembre 2026
         elements[k].largeur_caracteres = (o >> 16) & 0xFF;   // 2.34
         elements[k].raccourci = (char)((o >> 24) & 0x7F);       // 2.68
+        elements[k].ligne_de_temps = ((unsigned)o & 0x80000000u) != 0;   // 3.69 (H6)
         elements[k].graphique = travail.graphiques.value(k);   // § 22.11
         if (travail.valeurs_fiche.value(k).size() == 3) {   // une valeur de fiche (§ 22.3)
             const QVector<int> &f = travail.valeurs_fiche[k];
@@ -1924,6 +1929,30 @@ void Execution::montrer_ecran(const QString &titre, const QVector<int> &sortes, 
                 connect(ag, &Agenda::creneau, this, [this, k](const QString &arrivee) {   // 2.75
                     texte_envoye = arrivee.toUtf8();
                     envoyer_evenement(EVENEMENT_CRENEAU, k, -1);
+                });
+            }
+        }
+        if (auto *tab = v.tables[k]; tab && tab->property("ligne_de_temps").isValid()) {   // 3.69 (H6) : choisir, déplacer, retailler
+            if (auto *lt = qobject_cast<LigneDeTemps *>(tab->property("ligne_de_temps").value<QObject *>())) {
+                // l'objet touché devient la ligne choisie de la table cachée : « le plan choisi de l'écran » (un bouton
+                // « Couper » agit sur lui), comme un clic dans la liste
+                const auto choisir_ligne = [tab](int rang) {
+                    for (int r = 0; r < tab->rowCount(); r++)
+                        if (const QTableWidgetItem *i = tab->item(r, 0); i && i->data(Qt::UserRole).toInt() == rang) { tab->setCurrentCell(r, 0); return; }
+                };
+                connect(lt, &LigneDeTemps::choisir, this, [this, k, choisir_ligne](int rang) {
+                    choisir_ligne(rang);
+                    envoyer_evenement(EVENEMENT_CHOIX, k, rang);
+                });
+                connect(lt, &LigneDeTemps::deplacer, this, [this, k, choisir_ligne](int rang, const QString &arrivee) {
+                    choisir_ligne(rang);
+                    texte_envoye = arrivee.toUtf8();
+                    envoyer_evenement(EVENEMENT_DEPLACEMENT, k, rang);
+                });
+                connect(lt, &LigneDeTemps::retailler, this, [this, k, choisir_ligne](int rang, const QString &arrivee) {
+                    choisir_ligne(rang);
+                    texte_envoye = arrivee.toUtf8();
+                    envoyer_evenement(EVENEMENT_RETAILLE, k, rang);
                 });
             }
         }
@@ -2315,7 +2344,7 @@ void Execution::envoyer_evenement(SorteEvenement sorte, int element, int ligne) 
     const bool avec_fichier = (sorte == EVENEMENT_CHANGEMENT || sorte == EVENEMENT_CAPTURE) && fichier_envoye;
     travail.evenement = {sorte, (size_t)element, (size_t)ligne,
                          sorte == EVENEMENT_CHANGEMENT || sorte == EVENEMENT_CAPTURE || sorte == EVENEMENT_DEPLACEMENT
-                                 || sorte == EVENEMENT_CRENEAU
+                                 || sorte == EVENEMENT_CRENEAU || sorte == EVENEMENT_RETAILLE
                              ? texte_envoye.constData() : nullptr,
                          lignes_choisies.constData(), (size_t)lignes_choisies.size(),
                          avec_fichier ? reinterpret_cast<const unsigned char *>(octets_envoyes.constData()) : nullptr,

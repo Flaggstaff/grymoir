@@ -41,6 +41,7 @@ QString texte_avancement(int fait, int total, qint64 passe_ms);   // src/atelier
 #include "secours.h"
 #include "recherche.h"
 #include "agenda.h"
+#include "ligne_temps.h"
 extern "C" {
 #include "morse.h"
 #include "texte.h"
@@ -1414,6 +1415,94 @@ int main(int argc, char **argv) {
             o.choisir_ecran("de l'agenda");
             Agenda *apercu = o.findChild<Agenda *>();
             VERIFIER(apercu && apercu->jours().size() == 5 && apercu->jours().first().dayOfWeek() == 1);
+        }
+        for (QPushButton *x : e.findChildren<QPushButton *>())
+            if (x->text() == "Fermer" && x->isVisible() && x->isEnabled()) { x->click(); break; }
+        QElapsedTimer z;
+        z.start();
+        while (z.elapsed() < 500) QApplication::processEvents(QEventLoop::AllEvents, 20);
+    }
+
+    // La ligne de temps dessinée (3.69, chantier 9, H6, 2 décembre 2026) : une bande par piste ; un clic choisit ;
+    // glisser un objet le dépose sur une autre piste, à un autre début ; tirer son bord droit l'allonge. La machine reçoit
+    // la piste, le début et la durée d'arrivée, et le programme décide.
+    {
+        QTemporaryDir dossier;
+        const QString prog = dossier.filePath("montage.grym");
+        {
+            QFile f(prog);
+            VERIFIER(f.open(QIODevice::WriteOnly));
+            f.write("Un plan, conservé, a : un nom (texte), une piste (nombre entier), un début (nombre entier), une durée (nombre entier).\n"
+                    "Le p vaut un nouveau plan :\n    Le nom vaut « A ».\n    La piste vaut 1.\n    Le début vaut 10.\n    La durée vaut 50.\n"
+                    "Conserver le p.\n"
+                    "L'écran du montage montre :\n"
+                    "    la liste des plans conservés, par début, avec la piste, le début, la durée et le nom, en ligne de temps,\n"
+                    "    un bouton « Fermer ».\n"
+                    "Quand on choisit un plan dans l'écran du montage :\n    Signaler « choisi : » puis le nom du plan.\n"
+                    "Quand on déplace un plan dans l'écran du montage :\n"
+                    "    La piste du plan devient la piste d'arrivée de l'écran.\n"
+                    "    Le début du plan devient le début d'arrivée de l'écran.\n"
+                    "    Signaler « déplacé : » puis la piste du plan puis le début du plan.\n"
+                    "Quand on retaille un plan dans l'écran du montage :\n"
+                    "    Le début du plan devient le début d'arrivée de l'écran.\n"
+                    "    La durée du plan devient la durée d'arrivée de l'écran.\n"
+                    "    Signaler « retaillé : » puis le début du plan puis la durée du plan.\n"
+                    "Quand on clique sur « Fermer » dans l'écran du montage :\n    Fermer l'écran.\n"
+                    "Ouvrir l'écran du montage.\n");
+        }
+        Execution e(prog);
+        e.resize(1100, 700);
+        e.show();
+        e.demarrer();
+        auto attendre = [&](const std::function<bool()> &cond) {
+            QElapsedTimer z;
+            z.start();
+            while (z.elapsed() < 15000 && !cond()) QApplication::processEvents(QEventLoop::AllEvents, 20);
+            return cond();
+        };
+        auto signal = [&e]() -> QString {
+            for (QLabel *l : e.findChildren<QLabel *>())
+                if (l->property("message").toString() == "signal" && l->isVisible()) return l->text();
+            return QString();
+        };
+        auto glisser = [](LigneDeTemps *lt, QPoint de, QPoint a) {
+            QMouseEvent p(QEvent::MouseButtonPress, QPointF(de), lt->mapToGlobal(QPointF(de)), Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+            QApplication::sendEvent(lt, &p);
+            const QPoint milieu = (de + a) / 2;
+            QMouseEvent m1(QEvent::MouseMove, QPointF(milieu), lt->mapToGlobal(QPointF(milieu)), Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+            QApplication::sendEvent(lt, &m1);
+            QMouseEvent m2(QEvent::MouseMove, QPointF(a), lt->mapToGlobal(QPointF(a)), Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+            QApplication::sendEvent(lt, &m2);
+            QMouseEvent r(QEvent::MouseButtonRelease, QPointF(a), lt->mapToGlobal(QPointF(a)), Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+            QApplication::sendEvent(lt, &r);
+        };
+        LigneDeTemps *lt = nullptr;
+        VERIFIER(attendre([&] { lt = e.findChild<LigneDeTemps *>(); return lt && !lt->place(0).isNull(); }));
+        if (lt) {
+            const QRect r = lt->place(0);
+            // le plan sur la première piste, de l'image 10 à l'image 60
+            VERIFIER(r.left() == lt->point_de(1, 10).x() && r.width() == (int)(50 * lt->pixels_par_image()));
+            VERIFIER(lt->pistes() == 1);
+            glisser(lt, r.center(), r.center());   // un clic sans geste : choisir
+            VERIFIER(attendre([&] { return signal() == QString::fromUtf8("choisi : A"); }));
+            // glisser son milieu vers la piste 2, à l'image 100 (saisi en son milieu : on décale d'autant)
+            lt = e.findChild<LigneDeTemps *>();
+            const QRect r2 = lt ? lt->place(0) : QRect();
+            if (lt) glisser(lt, r2.center(), QPoint(lt->point_de(2, 100).x() + (r2.center().x() - r2.left()), lt->point_de(2, 100).y()));
+            VERIFIER(attendre([&] { return signal() == QString::fromUtf8("déplacé : 2 100"); }));
+            // tirer le bord droit de 20 images : la durée passe de 50 à 70, le début reste
+            VERIFIER(attendre([&] { lt = e.findChild<LigneDeTemps *>(); return lt && lt->pistes() == 2; }));
+            if (lt) {
+                const QRect r3 = lt->place(0);
+                const QPoint bord(r3.right() - 1, r3.center().y());
+                glisser(lt, bord, bord + QPoint((int)(20 * lt->pixels_par_image()), 0));
+            }
+            VERIFIER(attendre([&] { return signal() == QString::fromUtf8("retaillé : 100 70"); }));
+            // l'aperçu de l'onglet Écrans : la ligne de temps, sans données, se dessine aussi
+            OngletEcrans o;
+            o.montrer(dossier.path());
+            o.choisir_ecran("du montage");
+            VERIFIER(o.findChild<LigneDeTemps *>() != nullptr);
         }
         for (QPushButton *x : e.findChildren<QPushButton *>())
             if (x->text() == "Fermer" && x->isVisible() && x->isEnabled()) { x->click(); break; }

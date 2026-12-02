@@ -1,0 +1,67 @@
+// GrymoiR : l'atelier, la liste en ligne de temps (grammaire 3.69, § 22.31 ; chantier 9, étape H6, 2 décembre 2026) :
+// une bande par piste, chaque objet à son début, sur sa durée, en images. Un clic choisit un objet ; le glisser le
+// dépose ailleurs (une autre piste, un autre début) et la fenêtre envoie « Quand on déplace … » ; un bord tiré le
+// retaille et elle envoie « Quand on retaille … ». Pendant le geste, l'objet s'aimante au début de la ligne de temps et
+// aux bords des autres objets ; au lâcher, la règle du programme décide (§ 22.31, « Le programme décide »).
+// Les trois premières colonnes de la liste sont la piste (1 pour la première), le début et la durée ; les suivantes
+// s'écrivent dans l'objet.
+#ifndef GRYM_ATELIER_LIGNE_TEMPS_H
+#define GRYM_ATELIER_LIGNE_TEMPS_H
+
+#include <QStringList>
+#include <QVector>
+#include <QWidget>
+
+class LigneDeTemps : public QWidget {
+    Q_OBJECT
+public:
+    explicit LigneDeTemps(QWidget *parent = nullptr);
+    void donner_lignes(const QStringList &cellules, int nb_lignes, int nb_colonnes);
+    QSize sizeHint() const override;
+    QSize minimumSizeHint() const override;
+    // pour les essais : la place d'un objet, le point d'une piste à une image, le nombre de pistes montrées
+    QRect place(int rang) const;
+    QPoint point_de(int piste, int image) const;
+    int pistes() const { return pistes_; }
+    double pixels_par_image() const { return ppi_; }
+    int choisi() const { return choisi_; }
+
+signals:
+    void choisir(int rang);
+    void deplacer(int rang, const QString &arrivee);   // « piste|début »
+    void retailler(int rang, const QString &arrivee);  // « début|durée »
+
+protected:
+    void paintEvent(QPaintEvent *e) override;
+    void mousePressEvent(QMouseEvent *e) override;
+    void mouseMoveEvent(QMouseEvent *e) override;
+    void mouseReleaseEvent(QMouseEvent *e) override;
+    void wheelEvent(QWheelEvent *e) override;
+
+private:
+    struct Bloc { int piste = 1; int debut = 0; int duree = 1; QStringList textes; int rang = -1; };
+    enum Geste { AUCUN, DEPLACER, BORD_GAUCHE, BORD_DROIT };
+    QVector<Bloc> blocs_;
+    int pistes_ = 1;
+    int fin_ = 0;              // la dernière image occupée
+    double ppi_ = 2.0;         // pixels par image ; Ctrl + molette le change
+    int saisi_ = -1;           // le rang de l'objet sous la souris au clic
+    int choisi_ = -1;          // le dernier objet touché : son bord est plus épais
+    Geste geste_ = AUCUN;
+    bool glisse_ = false;
+    QPoint depart_, courant_;
+    void recalculer();
+    int largeur_noms() const { return 44; }
+    int haut_regle() const { return 22; }
+    int haut_piste() const { return 40; }
+    int x_de(int image) const { return largeur_noms() + (int)(image * ppi_); }
+    int image_de(int x) const { return (int)((x - largeur_noms()) / ppi_ + (x >= largeur_noms() ? 0.5 : -0.5)); }
+    int piste_de(int y) const;
+    const Bloc *bloc(int rang) const;
+    Geste geste_sous(const QPoint &p, int *rang) const;
+    int aimanter(int image, int rang) const;
+    // ce que le geste en cours propose : la piste, le début et la durée d'arrivée
+    void arrivee(int *piste, int *debut, int *duree) const;
+};
+
+#endif
