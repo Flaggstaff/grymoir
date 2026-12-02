@@ -617,3 +617,131 @@ Scénario « l'écran des montages refuse d'importer sans fichier » :
     On voit l'erreur « Choisis d'abord un fichier .clap. » dans l'écran des projets.
     Ouvrir l'écran des projets.
     Vérifier que le nombre de projets conservés = 0.
+
+Remarque : L'export d'un « .clap » version 2 (export.grym), et l'aller-retour : un montage exporté, puis réimporté, est le même montage.
+
+Le morceau exporté d'un texte et d'un code :
+    Le trouvé vaut « ».
+    Pour chaque élément du champ « projet.pistes » du texte :
+        Si le champ « plans » de l'élément n'est pas absent :
+            Pour chaque morceau du champ « plans » de l'élément :
+                Si le champ « id » du morceau = code, le trouvé devient morceau.
+    Rendre le trouvé.
+
+Scénario « exporter : l'enveloppe, le projet, l'ordre des pistes » :
+    On est le 02.12.2026.
+    Importer le fichier « ../../tests/clap/attendu-2.clap », qui donne le p.
+    Exporter le p, qui donne le texte.
+    Vérifier que le champ « app » du texte = « le-clap ».
+    Vérifier que le champ « version » du texte = « 2 ».
+    Vérifier que le champ « enregistre » du texte = « 2026-12-02 ».
+    Vérifier que le champ « avertissement » du texte = « Ce fichier contient le montage, pas les vidéos. Garde tes fichiers d'origine. ».
+    Vérifier que le champ « projet.nom » du texte = « Bobine "stream" de décembre ».
+    Vérifier que le champ « projet.cadence » du texte = « 30 ».
+    Vérifier que le champ « projet.format » du texte = « 16:9 ».
+    Le relevé vaut « ».
+    Pour chaque élément du champ « projet.pistes » du texte :
+        Le relevé devient le relevé suivi du champ « id » de l'élément.
+    Vérifier que le relevé = « twvmx ».
+    L'inventaire vaut « ».
+    Pour chaque élément du champ « projet.medias » du texte :
+        L'inventaire devient l'inventaire suivi du champ « id » de l'élément suivi du champ « genre » de l'élément.
+    Vérifier que l'inventaire = « m1vidéom2imagem3son ».
+    Vérifier que le champ « projet.marqueurs » du texte ≠ « [] ».
+    Pour chaque élément du champ « projet.marqueurs » du texte :
+        Vérifier que le champ « image » de l'élément = « 224 ».
+    Pour chaque élément du champ « projet.polices » du texte :
+        Vérifier que le champ « nom » de l'élément = « Bangers ».
+
+Scénario « exporter : V1 sans début, les autres pistes avec, aux places disposées » :
+    Importer le fichier « ../../tests/clap/attendu-2.clap », qui donne le p.
+    Exporter le p, qui donne le texte.
+    Le c2 vaut le morceau exporté du texte et de « c2 ».
+    Vérifier que le champ « debut » du c2 est absent.
+    Vérifier que le champ « type » du c2 = « media ».
+    Vérifier que le champ « media » du c2 = « m1 ».
+    Vérifier que le champ « entree » du c2 = « 375 ».
+    Vérifier que le champ « sortie » du c2 = « 1200 ».
+    Vérifier que le champ « vitesse » du c2 = « 1.5 ».
+    Vérifier que le champ « transition » du c2 = « 15 ».
+    Vérifier que le champ « genre_transition » du c2 = « glisse ».
+    Vérifier que le champ « volume » du c2 = « 0.8 ».
+    Vérifier que le champ « retouche.con » du c2 = « -0.05 ».
+    Vérifier que le champ « zoom_point.retour » du c2 = « vrai ».
+    Vérifier que le champ « effets_son.echo_secondes » du c2 = « 0.3 ».
+    Le c3 vaut le morceau exporté du texte et de « c3 ».
+    Vérifier que le champ « decalage » du c3 = « -9 ».
+    Le c1 vaut le morceau exporté du texte et de « c1 ».
+    Vérifier que le champ « type » du c1 = « carton ».
+    Vérifier que le champ « carton.texte » du c1 = « Bobine ».
+    Vérifier que le champ « carton.taille » du c1 = « 1.2 ».
+    Le c4 vaut le morceau exporté du texte et de « c4 ».
+    Vérifier que le champ « debut » du c4 = « 136 ».
+    Vérifier que le champ « lien.plan » du c4 = « c2 ».
+    Vérifier que le champ « lien.decalage » du c4 = « 61 ».
+    Vérifier que le champ « incrustation.couleur » du c4 = « #00b140 ».
+    Le t1 vaut le morceau exporté du texte et de « t1 ».
+    Vérifier que le champ « type » du t1 est absent.
+    Vérifier que le champ « texte » du t1 = « En direct ».
+    Vérifier que le champ « debut » du t1 = « 105 ».
+    Vérifier que le champ « bandeau » du t1 = « vrai ».
+    Vérifier que le champ « fond_bandeau » du t1 = « rgba(0,0,0,.55) ».
+
+Scénario « exporter puis réimporter : le même montage » :
+    Importer le fichier « ../../tests/clap/attendu-2.clap », qui donne le p.
+    Exporter le p, qui donne le texte.
+    Le nom du p devient « Avant ».
+    Importer le texte, qui donne le q.
+    Vérifier que le nom du q = « Bobine "stream" de décembre ».
+    Vérifier que le nombre de médias conservés dont le projet est le q = 3.
+    Vérifier que le nombre de pistes conservées dont le projet est le q = 5.
+    Vérifier que le nombre de plans conservés dont le projet de la piste est le q = 7.
+    Pour chaque plan conservé dont le projet de la piste est le p :
+        Le code vaut la clé du plan.
+        Le jumeau vaut le plan conservé dont le projet de la piste est le q et la clé est code.
+        Vérifier que le début du jumeau = le début du plan.
+        Vérifier que la durée du jumeau = la durée du plan.
+        Vérifier que l'ordre du jumeau = l'ordre du plan.
+        Vérifier que la sorte du jumeau = la sorte du plan.
+        Vérifier que le nom du jumeau = le nom du plan.
+        Vérifier que le rang de la piste du jumeau = le rang de la piste du plan.
+    Le c2 vaut le plan conservé dont le projet de la piste est le q et la clé est « c2 ».
+    Vérifier que la vitesse du c2 = 1,5.
+    Vérifier que le volume du c2 = 0,8.
+    Vérifier que le champ « vignette » de la retouche du c2 = « 0.3 ».
+    Le c4 vaut le plan conservé dont le projet de la piste est le q et la clé est « c4 ».
+    Vérifier que la clé du lien du c4 = « c2 ».
+    Vérifier que l'écart du c4 = 61.
+    Vérifier que l'échelle du c4 = 0,35.
+    Vérifier que la seconde ligne du titre du plan conservé dont le projet de la piste est le q et la clé est « c1 » = « décembre 2026 ».
+    Vérifier que le type MIME du média conservé dont le projet est le q et la clé est « m1 » = « video/mp4 ».
+    Vérifier que l'image du marqueur conservé dont le projet est le q = 224.
+
+Scénario « un montage fait dans l'application s'exporte : chaque objet reçoit sa clé » :
+    Préparer le banc, qui donne le p.
+    Ajouter le titre du p et « Bonjour » et 100, qui donne le t.
+    Lier le t.
+    Vérifier que la clé du t est absente.
+    Exporter le p, qui donne le texte.
+    Vérifier que la clé de la ligne du p et de 3 = « v ».
+    Pour chaque plan conservé dont le projet de la piste est le p :
+        Vérifier que la clé du plan est présente.
+        Le code vaut la clé du plan.
+        Vérifier que le nombre de plans conservés dont la clé est code = 1.
+    Pour chaque média conservé dont le projet est le p :
+        Vérifier que la clé du média est présente.
+    Le nom du p devient « Avant ».
+    Importer le texte, qui donne le q.
+    Vérifier que le début du plan conservé dont le projet de la piste est le q et le nom est « b.png » = 90.
+    Vérifier que le début du plan conservé dont le projet de la piste est le q et le nom est « Fin » = 270.
+    Vérifier que la sorte du plan conservé dont le projet de la piste est le q et le nom est « Fin » = « carton ».
+    Le jumeau vaut le plan conservé dont le projet de la piste est le q et le nom est « Bonjour ».
+    Vérifier que le nom du lien du jumeau = « b.png ».
+    Vérifier que l'écart du jumeau = 10.
+    Vérifier que la durée du plan conservé dont le projet de la piste est le q et le nom est « a.mkv » = 90.
+
+Scénario « exporter deux fois ne change pas les clés déjà données » :
+    Préparer le banc, qui donne le p.
+    Exporter le p, qui donne le premier.
+    Exporter le p, qui donne le second.
+    Vérifier que le premier = le second.

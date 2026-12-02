@@ -2,9 +2,11 @@ Remarque : Montage, le programme principal de la démonstration de L'HyperClap (
 Remarque : Les règles de montage sont dans règles.grym ; le convertisseur du « .clap » de la version 1 à la version 2, dans convertir.grym ; les scénarios, dans scenarios.grym.
 Utiliser « règles ».
 Utiliser « import ».
+Utiliser « export ».
 
 L'écran du montage, « Montage », pour un projet, montre :
     la liste des plans conservés dont le projet de la piste est le projet de l'écran, par début, avec le rang de la piste, le début, la durée et le nom, en ligne de temps,
+    un bouton « Exporter »,
     un bouton « Fermer », qui ferme l'écran.
 
 L'écran du montage permet d'annuler.
@@ -14,6 +16,14 @@ Quand on déplace un plan dans l'écran du montage :
 
 Quand on retaille un plan dans l'écran du montage :
     Retailler le plan et le début d'arrivée de l'écran et la durée d'arrivée de l'écran.
+
+Remarque : Exporter écrit « <nom du montage>.clap », à côté du programme (dans Documents/Montage pour l'application fabriquée), jamais par-dessus un fichier qui existe.
+
+Quand on clique sur « Exporter » dans l'écran du montage :
+    Exporter le projet de l'écran, qui donne le texte.
+    Le nom donné vaut le nom d'export du projet de l'écran.
+    Enregistrer (le texte en fichier) dans (le nom donné).
+    Signaler « Exporté dans » puis le nom donné.
 
 L'écran des projets, « Montages », montre :
     la liste des projets conservés, par nom, avec le nom et la cadence,

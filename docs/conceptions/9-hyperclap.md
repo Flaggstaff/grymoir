@@ -174,7 +174,7 @@ elle, rien ne change : aucun programme accepté ne change de sens (charte, art. 
 | H4 | L'annulation. **Fait : grammaire 3.67, § 22.30.** | Ici (cœur et atelier sans écran) |
 | H5 | L'aperçu ; le moteur derrière son interface. | Atelier ; à l'œil sur une vraie machine |
 | H6 | `, en ligne de temps` et ses événements. **Le cœur est fait : grammaire 3.69, § 22.31** (la présentation, `Quand on déplace`, `Quand on retaille`, les valeurs d'arrivée, les gestes de scénario). `retaille` remplace le `raccourcit` de la proposition : un bord tiré allonge aussi. Reste l'élément dessiné, dans l'atelier : partout, la ligne de temps se montre encore en liste. | Atelier ; à l'œil |
-| H7 | `projets/Montage`, puis l'application, dans son dépôt. **`projets/Montage` est une application GrymoiR depuis le 2 décembre 2026** (§ 6.1) : les entités d'un montage, l'écran du montage en ligne de temps qui permet d'annuler, les règles de Le Clap dans les deux événements ; l'import d'un `.clap` (version 2, ou version 1 convertie en passant) depuis le même jour ; 40 scénarios (`tests/montage`). Reste : l'application dans son dépôt. | Ici, par des scénarios ; avec le monteur |
+| H7 | `projets/Montage`, puis l'application, dans son dépôt. **`projets/Montage` est une application GrymoiR depuis le 2 décembre 2026** (§ 6.1) : les entités d'un montage, l'écran du montage en ligne de temps qui permet d'annuler, les règles de Le Clap dans les deux événements ; l'import d'un `.clap` (version 2, ou version 1 convertie en passant) et son export, le même jour ; 45 scénarios (`tests/montage`). Reste : l'application dans son dépôt. | Ici, par des scénarios ; avec le monteur |
 | H8 | Les streams : pistes son multiples, longs rushes, calage par le son, correction de dérive. | Avec ses rushes |
 | H9 | macOS et Linux. | Sur chaque système |
 
@@ -184,7 +184,7 @@ Trois fichiers GrymoiR, sans rien changer au langage ni au cœur :
 
 - `règles.grym`, des déclarations : six entités (`projet`, `média`, `piste`, `plan`, `titre`, `marqueur`), et les
   règles, en actions. `Montage.grym`, le programme : la liste des montages, l'écran du montage (`, en ligne de temps`,
-  `permet d'annuler`) et ses deux événements, qui appellent `Déplacer` et `Retailler`. `import.grym` : l'import d'un `.clap` (§ 6.2). `scenarios.grym` : 40 scénarios.
+  `permet d'annuler`) et ses deux événements, qui appellent `Déplacer` et `Retailler`. `import.grym` : l'import d'un `.clap` (§ 6.2) ; `export.grym` : son export (§ 6.3). `scenarios.grym` : 45 scénarios.
   Le convertisseur du `.clap` (H2) devient `convertir.grym`, toujours en console.
 - **Le modèle.** Un projet a sa cadence (`« 30 »`, `« 30000/1001 »`) et ses pistes, rangées de 1 (en haut) à 5 : les
   titres, V2, V1 (la piste principale), A1 Musique, A2 Voix, comme Le Clap les montre. Un plan est tout ce qui se pose
@@ -210,7 +210,7 @@ Trois fichiers GrymoiR, sans rien changer au langage ni au cœur :
   mêmes positions, image pour image (25 montages). Les gestes à la souris de Le Clap vivent dans ses événements, pas dans
   des fonctions : pour eux, la référence vérifie la disposition de l'état écrit par la règle, pas la décision du
   geste. `tests/montage` le lance si `GRYM_LE_CLAP` désigne le fichier.
-- **Pas encore** : supprimer, couper, dupliquer, détacher le son ; la médiathèque ; l'export d'un `.clap`.
+- **Pas encore** : supprimer, couper, dupliquer, détacher le son ; la médiathèque.
   Partout, la ligne de temps se montre encore en liste (H6).
 
 ### 6.2 L'import d'un `.clap` (H7, 2 décembre 2026)
@@ -233,6 +233,19 @@ Trois fichiers GrymoiR, sans rien changer au langage ni au cœur :
   nom de montage déjà pris.
 - **Limites** : une propriété que `docs/clap-2.md` ne nomme pas est perdue sans message (la limite du convertisseur) ;
   un scénario ne sait pas remplir une zone `(fichier)` : le bouton « Importer » n'est éprouvé que vide.
+
+### 6.3 L'export d'un `.clap` (H7, 2 décembre 2026)
+
+- `Exporter le projet, qui donne le texte.` rend le `.clap` version 2 ; à l'écran du montage, le bouton « Exporter »
+  l'écrit dans « <nom du montage>.clap » (les caractères `/ \ : * ? " < > |` remplacés par `-`), jamais par-dessus un
+  fichier, et le signale.
+- Un objet sans clé en reçoit une, la première libre (`m1`, `c1`…), écrite dans la base : un plan lié désigne son plan
+  par elle. Un projet créé dans l'application a des pistes aux clés de Le Clap (`t`, `w`, `v`, `m`, `x`).
+- **L'aller-retour** : un montage exporté puis réimporté a les mêmes plans, aux mêmes places, avec les mêmes réglages
+  (scénario « exporter puis réimporter »). Ce qui change par rapport au fichier d'origine est écrit au § 9 de
+  `docs/clap-2.md`.
+- Les groupes du rendu sont relus clé par clé dans leur JSON gardé : GrymoiR ne sait pas glisser un JSON tel quel
+  dans `le JSON de`, ni parcourir les clés d'un objet inconnu. Question de langage, ouverte.
 
 
 **Critères de l'éprouvette (H1), fixés avant de la lancer.** Un `.clap` réel du monteur rendu sans plan manquant ;

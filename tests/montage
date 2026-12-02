@@ -2,7 +2,7 @@
 # projets/Montage, l'application de démonstration de L'HyperClap (chantier 9, étape H7 ; 2 décembre 2026) : les entités
 # d'un montage (projet, médias, pistes, plans, titres, marqueurs), l'écran du montage avec sa ligne de temps et
 # « permet d'annuler », et les règles de Le Clap 1.0 écrites en GrymoiR dans les deux événements de la ligne de temps :
-# V1 aimantée, plans liés, décalage, transitions, refus des gestes impossibles ; et l'import d'un « .clap » (import.grym,
+# V1 aimantée, plans liés, décalage, transitions, refus des gestes impossibles ; l'import et l'export d'un « .clap » (import.grym, export.grym,
 # même jour). Les parcours sont les scénarios de
 # projets/Montage/scenarios.grym ; tests/montage-reference.js recalcule leurs positions avec disposer() de Le Clap.
 racine=$(cd "$(dirname "$0")/.." && pwd)
@@ -18,7 +18,7 @@ verifier() { total=$((total + 1)); if [ "$1" != "$2" ]; then echecs=$((echecs + 
 contient() { total=$((total + 1)); case "$1" in *"$2"*) ;; *) echecs=$((echecs + 1)); echo "ÉCHEC : $3 (« $2 » attendu dans « $1 »)";; esac; }
 
 # 1. chaque fichier s'analyse sans avertissement
-for f in Montage règles import convertir clap scenarios; do
+for f in Montage règles import export convertir clap scenarios; do
     verifier "$("$grym" verifier $f.grym 2>&1)" "« $f.grym » : rien à signaler." "$f.grym s'analyse"
 done
 
@@ -29,7 +29,7 @@ contient "$r" "$n scénarios, $n réussis" "les scénarios de projets/Montage"
 printf '%s\n' "$r" | grep '^✗' | head -5
 
 # 3. la forme canonique : les fichiers sont déjà écrits comme « grym formater » les écrit
-for f in Montage règles import scenarios; do
+for f in Montage règles import export scenarios; do
     "$grym" formater $f.grym > canon.grym 2>&1
     verifier "$(cat canon.grym)" "$(cat $f.grym)" "$f.grym est sous sa forme canonique"
 done
@@ -98,7 +98,30 @@ contient "$(importer "$debut[$v1,{\"id\":\"q\",\"genre\":\"quatrième\",\"plans\
 contient "$(importer "$debut[$v1,{\"id\":\"t\",\"genre\":\"titres\",\"plans\":[{\"id\":\"t1\",\"debut\":0,\"duree\":90,\"texte\":\"A\",\"lien\":{\"plan\":\"c7\",\"decalage\":5}}]}]}}")" "importé : 0" "un lien vers un plan absent se perd, comme dans Le Clap"
 contient "$(importer "$debut[$v1,{\"id\":\"t\",\"genre\":\"titres\",\"plans\":[{\"id\":\"t1\",\"debut\":0,\"duree\":90,\"texte\":\"A\",\"lien\":{\"plan\":\"c1\",\"decalage\":5}}]}]}}")" "importé : 1" "un lien vers un plan de V1 se garde"
 
-# 7. la référence : les positions attendues sont celles que calcule disposer() de Le Clap 1.0
+# 7. l'export par l'écran : le fichier est écrit à côté du programme, jamais écrasé, et se relit
+cat > export-essai.grym <<'FIN'
+Ces scénarios éprouvent « Montage ».
+
+Scénario « exporter par l'écran » :
+    Importer le fichier « ../../tests/clap/attendu-2.clap », qui donne le p.
+    On clique sur « Exporter » dans l'écran du montage.
+    Ouvrir l'écran du montage pour le p.
+FIN
+contient "$("$grym" scenarios export-essai.grym 2>&1)" "Exporté dans Bobine -stream- de décembre.clap" "le bouton Exporter"
+f="Bobine -stream- de décembre.clap"
+total=$((total + 1)); if [ -f "$f" ]; then :; else echecs=$((echecs + 1)); echo "ÉCHEC : le fichier exporté manque"; fi
+contient "$(head -c 40 "$f" 2>&1)" '{"app": "le-clap", "version": 2' "le fichier exporté est un .clap version 2"
+contient "$("$grym" scenarios export-essai.grym 2>&1)" "existe déjà : il n'est jamais écrasé." "un second export ne l'écrase pas"
+cat > relire-essai.grym <<'FIN'
+Ces scénarios éprouvent « Montage ».
+
+Scénario « relire l'export » :
+    Importer le fichier « Bobine -stream- de décembre.clap », qui donne le p.
+    Afficher « relu : » puis le début du plan conservé dont la clé est « c4 ».
+FIN
+contient "$("$grym" scenarios relire-essai.grym 2>&1)" "relu : 136" "le fichier exporté se relit"
+
+# 8. la référence : les positions attendues sont celles que calcule disposer() de Le Clap 1.0
 if command -v node > /dev/null 2>&1 && [ -f "$racine/tests/montage-reference.js" ] && [ -f "$GRYM_LE_CLAP" ]; then
     contient "$(node "$racine/tests/montage-reference.js" "$GRYM_LE_CLAP" 2>&1)" "Le Clap est d'accord" "disposer() de Le Clap"
 fi

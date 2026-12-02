@@ -163,9 +163,10 @@ Pour disposer un montage :
 
 Remarque : Fabriquer un montage, ses pistes, ses médias, ses plans.
 
-Pour ajouter la piste d'un montage et un rang et un nom et un genre :
+Pour ajouter la piste d'un montage et un rang et un nom et un genre et un code :
     La ligne vaut une nouvelle piste :
         Le projet vaut le montage.
+        La clé vaut code.
         Le rang vaut le rang.
         Le nom vaut le nom.
         Le genre vaut le genre.
@@ -179,11 +180,11 @@ Pour créer le projet d'un nom et une cadence :
         Le format vaut « 16:9 ».
     Conserver le montage.
     Si le dixième du montage < 1, refuser « Une cadence se compte en images par seconde : 30, 25 ou 30000/1001, par exemple. ».
-    Ajouter la piste du montage et 1 et « Titres » et « titres ».
-    Ajouter la piste du montage et 2 et « V2 » et « images ».
-    Ajouter la piste du montage et 3 et « V1 Vidéo » et « principale ».
-    Ajouter la piste du montage et 4 et « A1 Musique » et « sons ».
-    Ajouter la piste du montage et 5 et « A2 Voix » et « sons ».
+    Ajouter la piste du montage et 1 et « Titres » et « titres » et « t ».
+    Ajouter la piste du montage et 2 et « V2 » et « images » et « w ».
+    Ajouter la piste du montage et 3 et « V1 Vidéo » et « principale » et « v ».
+    Ajouter la piste du montage et 4 et « A1 Musique » et « sons » et « m ».
+    Ajouter la piste du montage et 5 et « A2 Voix » et « sons » et « x ».
     Rendre le montage.
 
 Pour inscrire le média d'un montage et un nom et un genre et une durée :

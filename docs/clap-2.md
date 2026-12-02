@@ -1,6 +1,6 @@
 # Le fichier « .clap », version 2
 
-Version 0.2, rédigée le 1er décembre 2026. Chantier 9, étape H2 (`docs/conceptions/9-hyperclap.md`).
+Version 0.3, rédigée le 1er décembre 2026. Chantier 9, étape H2 (`docs/conceptions/9-hyperclap.md`).
 Toute modification passe par une révision numérotée.
 
 Un `.clap` garde un montage de Le Clap : le montage seul, jamais les vidéos. C'est un JSON en UTF-8. La version 1 est
@@ -8,8 +8,8 @@ celle qu'écrit Le Clap 1.0 (toucheatout.ch/logiciels/le-clap/). La version 2 es
 
 **État.** Le programme `projets/Montage/convertir.grym` lit la version 1 et écrit la version 2 (`tests/clap-conversion`) ;
 `projets/Montage/import.grym` relit la version 2 (et la version 1, convertie en passant) dans les entités de
-l'application (`tests/montage`). Rien n'écrit encore la version 2 autrement : ce document peut changer tant que
-L'HyperClap n'existe pas. Aucun
+l'application, et `projets/Montage/export.grym` l'écrit depuis elles (§ 9 ; `tests/montage`). Ce document peut
+changer tant que L'HyperClap n'existe pas. Aucun
 `.clap` exporté par Le Clap n'a encore été converti : l'exemple des essais est écrit à la main d'après son code.
 
 ## 1. Ce qui change de la version 1 à la version 2
@@ -232,9 +232,30 @@ Un titre peut porter un `lien`, comme un plan.
 - Le fichier d'origine n'est jamais modifié, et un fichier converti n'est jamais écrasé (`montage.clap` donne
   `montage.v2.clap`).
 
+## 9. L'export de l'application
+
+`projets/Montage/export.grym` écrit un projet en version 2, que `import.grym` relit sans perte de ce que ce document
+nomme. Comparé au fichier d'origine, un export importé puis réécrit diffère ainsi, et seulement ainsi
+(`tests/clap/attendu-2.clap`, vérifié le 2 décembre 2026) :
+
+- `enregistre` est le jour de l'export, en date seule (`"2026-12-02"`), et non un instant à la milliseconde.
+- Les pistes sont dans l'ordre de l'écran (titres, images, principale, sons), pas dans celui du fichier lu.
+- `duree` est toujours écrite : pour une vidéo ou un son, la durée calculée ((`sortie` − `entree`) ÷ `vitesse`) ; une
+  lecture n'en tient pas compte, comme Le Clap.
+- `decalage` et `transition` sont toujours écrits sur la piste principale (0 par défaut), `vitesse` sur tout plan d'un
+  média (1 par défaut), `type` (`"media"`) aussi sur un plan d'une piste son.
+- Un plan lié est écrit à la place que lui donne son lien (`debut`), celle que Le Clap lui donne à l'ouverture.
+- Un texte vide (`"sous": ""`) n'est pas écrit.
+- Dans un groupe (`retouche`, `zoom_point`…), les nombres et les clés sont relus un à un : l'ordre des clés est celui
+  de ce document, et une clé qu'il ne nomme pas est perdue.
+- Un objet créé dans l'application reçoit une clé à son premier export (`m1`, `c1`, `p1`, `k1`, `f1`, la première
+  libre) ; une clé donnée ne change plus. Les pistes d'un projet créé dans l'application ont les clés de Le Clap
+  (`t`, `w`, `v`, `m`, `x`).
+
 ## Journal
 
 | Version | Date | Changement |
 |---|---|---|
 | 0.1 | 2026-12-01 | Première rédaction, avec le programme `projets/Montage` et son essai |
 | 0.2 | 2026-12-02 | État : `projets/Montage/import.grym` relit la version 2. Le format ne change pas |
+| 0.3 | 2026-12-02 | § 9 : l'export de l'application et ses écarts avec le fichier lu. Le format ne change pas |

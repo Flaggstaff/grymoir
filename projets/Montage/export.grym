@@ -1,0 +1,312 @@
+Remarque : export.grym : un projet de l'application redevient un « .clap » version 2 (docs/clap-2.md), que import.grym relit (chantier 9, étape H7).
+Remarque : Les propriétés s'écrivent dans l'ordre de docs/clap-2.md ; une propriété facultative absente ne s'écrit pas. Sur la piste principale, un plan n'a pas de début : son ordre et son décalage le placent.
+Remarque : Les groupes du rendu, gardés en JSON à l'import, sont relus clé par clé : une clé que docs/clap-2.md ne nomme pas ne repart pas.
+Utiliser « règles ».
+Utiliser « clap ».
+Utiliser « import ».
+
+Remarque : Les groupes du rendu, relus dans leur JSON gardé.
+
+La retouche écrite d'un écrit :
+    Les données valent une table vide.
+    Si le champ « filtre » de l'écrit n'est pas absent, dans les données, « filtre » vaut le champ « filtre » de l'écrit.
+    Si le champ « lum » de l'écrit n'est pas absent, dans les données, « lum » vaut le nombre lu du champ « lum » de l'écrit.
+    Si le champ « con » de l'écrit n'est pas absent, dans les données, « con » vaut le nombre lu du champ « con » de l'écrit.
+    Si le champ « sat » de l'écrit n'est pas absent, dans les données, « sat » vaut le nombre lu du champ « sat » de l'écrit.
+    Si le champ « temp » de l'écrit n'est pas absent, dans les données, « temp » vaut le nombre lu du champ « temp » de l'écrit.
+    Si le champ « flou » de l'écrit n'est pas absent, dans les données, « flou » vaut le nombre lu du champ « flou » de l'écrit.
+    Si le champ « mosaique » de l'écrit n'est pas absent, dans les données, « mosaique » vaut le nombre lu du champ « mosaique » de l'écrit.
+    Si le champ « vignette » de l'écrit n'est pas absent, dans les données, « vignette » vaut le nombre lu du champ « vignette » de l'écrit.
+    Rendre les données.
+
+Le placement écrit d'un écrit :
+    Les données valent une table vide.
+    Si le champ « zoom » de l'écrit n'est pas absent, dans les données, « zoom » vaut le nombre lu du champ « zoom » de l'écrit.
+    Si le champ « x » de l'écrit n'est pas absent, dans les données, « x » vaut le nombre lu du champ « x » de l'écrit.
+    Si le champ « y » de l'écrit n'est pas absent, dans les données, « y » vaut le nombre lu du champ « y » de l'écrit.
+    Si le champ « rot » de l'écrit n'est pas absent, dans les données, « rot » vaut le nombre lu du champ « rot » de l'écrit.
+    Rendre les données.
+
+Le zoom ciblé écrit d'un écrit :
+    Les données valent une table vide.
+    Si le champ « actif » de l'écrit n'est pas absent, dans les données, « actif » vaut le champ « actif » de l'écrit en vrai ou faux.
+    Si le champ « x » de l'écrit n'est pas absent, dans les données, « x » vaut le nombre lu du champ « x » de l'écrit.
+    Si le champ « y » de l'écrit n'est pas absent, dans les données, « y » vaut le nombre lu du champ « y » de l'écrit.
+    Si le champ « z » de l'écrit n'est pas absent, dans les données, « z » vaut le nombre lu du champ « z » de l'écrit.
+    Si le champ « debut » de l'écrit n'est pas absent, dans les données, « debut » vaut l'entier lu du champ « debut » de l'écrit.
+    Si le champ « montee » de l'écrit n'est pas absent, dans les données, « montee » vaut l'entier lu du champ « montee » de l'écrit.
+    Si le champ « tenue » de l'écrit n'est pas absent, dans les données, « tenue » vaut l'entier lu du champ « tenue » de l'écrit.
+    Si le champ « retour » de l'écrit n'est pas absent, dans les données, « retour » vaut le champ « retour » de l'écrit en vrai ou faux.
+    Rendre les données.
+
+L'incrustation écrite d'un écrit :
+    Les données valent une table vide.
+    Si le champ « actif » de l'écrit n'est pas absent, dans les données, « actif » vaut le champ « actif » de l'écrit en vrai ou faux.
+    Si le champ « couleur » de l'écrit n'est pas absent, dans les données, « couleur » vaut le champ « couleur » de l'écrit.
+    Si le champ « tolerance » de l'écrit n'est pas absent, dans les données, « tolerance » vaut le nombre lu du champ « tolerance » de l'écrit.
+    Si le champ « douceur » de l'écrit n'est pas absent, dans les données, « douceur » vaut le nombre lu du champ « douceur » de l'écrit.
+    Si le champ « debordement » de l'écrit n'est pas absent, dans les données, « debordement » vaut le nombre lu du champ « debordement » de l'écrit.
+    Rendre les données.
+
+Le réglage du son écrit d'un écrit :
+    Les données valent une table vide.
+    Si le champ « gain » de l'écrit n'est pas absent, dans les données, « gain » vaut le nombre lu du champ « gain » de l'écrit.
+    Si le champ « hauteur » de l'écrit n'est pas absent, dans les données, « hauteur » vaut le nombre lu du champ « hauteur » de l'écrit.
+    Si le champ « sat » de l'écrit n'est pas absent, dans les données, « sat » vaut le nombre lu du champ « sat » de l'écrit.
+    Si le champ « echo » de l'écrit n'est pas absent, dans les données, « echo » vaut le nombre lu du champ « echo » de l'écrit.
+    Si le champ « echo_secondes » de l'écrit n'est pas absent, dans les données, « echo_secondes » vaut le nombre lu du champ « echo_secondes » de l'écrit.
+    Si le champ « radio » de l'écrit n'est pas absent, dans les données, « radio » vaut le champ « radio » de l'écrit en vrai ou faux.
+    Rendre les données.
+
+Remarque : Les images clés sont une liste : on la relit enveloppée dans un objet.
+
+La suite écrite d'un écrit :
+    Les points valent une liste vide.
+    Pour chaque élément du champ « suite » de (« {"suite": » suivi de l'écrit suivi de « } ») :
+        Les bornes valent une table vide.
+        Si le champ « propriete » de l'élément n'est pas absent, dans les bornes, « propriete » vaut le champ « propriete » de l'élément.
+        Si le champ « image » de l'élément n'est pas absent, dans les bornes, « image » vaut l'entier lu du champ « image » de l'élément.
+        Si le champ « valeur » de l'élément n'est pas absent, dans les bornes, « valeur » vaut le nombre lu du champ « valeur » de l'élément.
+        Les points gagnent les bornes.
+    Rendre les points.
+
+Remarque : Un lien : la clé du plan suivi et l'écart.
+
+Le lien écrit d'un plan :
+    Les données valent une table vide.
+    Dans les données, « plan » vaut la clé du lien du plan.
+    Dans les données, « decalage » vaut l'écart du plan.
+    Rendre les données.
+
+Remarque : Le texte d'un carton, et son apparence.
+
+Le carton écrit d'un écrit :
+    Les données valent une table vide.
+    Dans les données, « texte » vaut le texte de l'écrit.
+    Si la seconde ligne de l'écrit est présente, dans les données, « sous » vaut la seconde ligne de l'écrit.
+    Si le fond de l'écrit est présent, dans les données, « fond » vaut le fond de l'écrit.
+    Si l'encre de l'écrit est présente, dans les données, « encre » vaut l'encre de l'écrit.
+    Si la police de l'écrit est présente, dans les données, « police » vaut la police de l'écrit.
+    Si la taille de l'écrit est présente, dans les données, « taille » vaut la taille de l'écrit.
+    Si le motif de l'écrit est présent, dans les données, « motif » vaut le motif de l'écrit.
+    Rendre les données.
+
+Remarque : Un titre posé sur l'image : ses propriétés à lui, sans « type ».
+
+Le titre écrit d'un plan :
+    L'écrit vaut le titre du plan.
+    Les données valent une table vide.
+    Dans les données, « id » vaut la clé du plan.
+    Dans les données, « debut » vaut le début du plan.
+    Dans les données, « duree » vaut la durée du plan.
+    Dans les données, « texte » vaut le texte de l'écrit.
+    Si la seconde ligne de l'écrit est présente, dans les données, « sous » vaut la seconde ligne de l'écrit.
+    Si la position de l'écrit est présente, dans les données, « position » vaut la position de l'écrit.
+    Si la taille de l'écrit est présente, dans les données, « taille » vaut la taille de l'écrit.
+    Si l'encre de l'écrit est présente, dans les données, « encre » vaut l'encre de l'écrit.
+    Si le bandeau de l'écrit est présent, dans les données, « bandeau » vaut le bandeau de l'écrit.
+    Si la couleur du bandeau de l'écrit est présente, dans les données, « fond_bandeau » vaut la couleur du bandeau de l'écrit.
+    Si le fondu de l'écrit est présent, dans les données, « fondu » vaut le fondu de l'écrit.
+    Si la police de l'écrit est présente, dans les données, « police » vaut la police de l'écrit.
+    Si l'animation entrante de l'écrit est présente, dans les données, « animation_entree » vaut l'animation entrante de l'écrit.
+    Si l'animation sortante de l'écrit est présente, dans les données, « animation_sortie » vaut l'animation sortante de l'écrit.
+    Si le lien du plan est présent, dans les données, « lien » vaut le lien écrit du plan.
+    Rendre les données.
+
+Remarque : Un plan d'un média ou un carton.
+
+Le morceau écrit d'un plan :
+    L'aimantation vaut faux.
+    Si le genre de la piste du plan = « principale », l'aimantation devient vrai.
+    Les données valent une table vide.
+    Dans les données, « id » vaut la clé du plan.
+    Si la sorte du plan = « carton » :
+        Dans les données, « type » vaut « carton ».
+    Sinon :
+        Dans les données, « type » vaut « media ».
+        Dans les données, « media » vaut la clé du média du plan.
+    Si l'aimantation est fausse, dans les données, « debut » vaut le début du plan.
+    Si la sorte du plan = « média » :
+        Dans les données, « entree » vaut l'entrée du plan.
+        Dans les données, « sortie » vaut la sortie du plan.
+    Dans les données, « duree » vaut la durée du plan.
+    Si la sorte du plan = « média », dans les données, « vitesse » vaut la vitesse du plan.
+    Si le volume du plan est présent, dans les données, « volume » vaut le volume du plan.
+    Si la coupure du son du plan est présente, dans les données, « muet » vaut la coupure du son du plan.
+    Si le fondu entrant du plan est présent, dans les données, « fondu_son_entree » vaut le fondu entrant du plan.
+    Si le fondu sortant du plan est présent, dans les données, « fondu_son_sortie » vaut le fondu sortant du plan.
+    Si l'ouverture au noir du plan est présente, dans les données, « fondu_noir_entree » vaut l'ouverture au noir du plan.
+    Si la fermeture au noir du plan est présente, dans les données, « fondu_noir_sortie » vaut la fermeture au noir du plan.
+    Si l'aimantation est vraie, dans les données, « transition » vaut la transition du plan.
+    Si le genre de transition du plan est présent, dans les données, « genre_transition » vaut le genre de transition du plan.
+    Si l'aimantation est vraie, dans les données, « decalage » vaut le décalage du plan.
+    Si le cadre du plan est présent, dans les données, « cadre » vaut le cadre du plan.
+    Si le zoom du plan est présent, dans les données, « zoom » vaut le zoom du plan.
+    Si l'échelle du plan est présente, dans les données, « echelle » vaut l'échelle du plan.
+    Si l'abscisse du plan est présente, dans les données, « px » vaut l'abscisse du plan.
+    Si l'ordonnée du plan est présente, dans les données, « py » vaut l'ordonnée du plan.
+    Si la piste audio du plan est présente, dans les données, « piste_son » vaut la piste audio du plan.
+    Si la retouche du plan est présente, dans les données, « retouche » vaut la retouche écrite de la retouche du plan.
+    Si le placement du plan est présent, dans les données, « placement » vaut le placement écrit du placement du plan.
+    Si le zoom ciblé du plan est présent, dans les données, « zoom_point » vaut le zoom ciblé écrit du zoom ciblé du plan.
+    Si l'incrustation du plan est présente, dans les données, « incrustation » vaut l'incrustation écrite de l'incrustation du plan.
+    Si le réglage du son du plan est présent, dans les données, « effets_son » vaut le réglage du son écrit du réglage du son du plan.
+    Si la suite d'images clés du plan est présente, dans les données, « images_cles » vaut la suite écrite de la suite d'images clés du plan.
+    Si la sorte du plan = « carton », dans les données, « carton » vaut le carton écrit du titre du plan.
+    Si le lien du plan est présent, dans les données, « lien » vaut le lien écrit du plan.
+    Rendre les données.
+
+Le média écrit d'un fichier :
+    Les données valent une table vide.
+    Dans les données, « id » vaut la clé du fichier.
+    Dans les données, « nom » vaut le nom du fichier.
+    Si la taille du fichier est présente, dans les données, « taille » vaut la taille du fichier.
+    Si le type MIME du fichier est présent, dans les données, « type_mime » vaut le type MIME du fichier.
+    Dans les données, « duree » vaut la durée du fichier.
+    Si la largeur du fichier est présente, dans les données, « largeur » vaut la largeur du fichier.
+    Si la hauteur du fichier est présente, dans les données, « hauteur » vaut la hauteur du fichier.
+    Si le son du fichier est présent, dans les données, « son » vaut le son du fichier.
+    Si le long du fichier est présent, dans les données, « long » vaut le long du fichier.
+    Si l'entrée choisie du fichier est présente, dans les données, « extrait_entree » vaut l'entrée choisie du fichier.
+    Si la sortie choisie du fichier est présente, dans les données, « extrait_sortie » vaut la sortie choisie du fichier.
+    Dans les données, « genre » vaut le genre du fichier.
+    Si la vidéo du fichier est présente, dans les données, « chemin » vaut la vidéo du fichier.
+    Si le chemin du fichier est présent, dans les données, « chemin » vaut le chemin du fichier.
+    Si le compte de pistes son du fichier est présent, dans les données, « pistes_son » vaut le compte de pistes son du fichier.
+    Rendre les données.
+
+Remarque : Une piste et ses plans : sur la principale, dans leur ordre ; ailleurs, dans l'ordre de leur début.
+
+La piste écrite d'une ligne :
+    Les données valent une table vide.
+    Dans les données, « id » vaut la clé de la ligne.
+    Dans les données, « genre » vaut le genre de la ligne.
+    Si la coupure du son de la ligne est présente, dans les données, « muet » vaut la coupure du son de la ligne.
+    Si le volume de la ligne est présent, dans les données, « volume » vaut le volume de la ligne.
+    Si le masquage de la ligne est présent, dans les données, « cache » vaut le masquage de la ligne.
+    Les morceaux valent une liste vide.
+    Si le genre de la ligne = « principale » :
+        Pour chaque plan de la ligne, par ordre :
+            Les morceaux gagnent le morceau écrit du plan.
+    Sinon :
+        Pour chaque plan de la ligne, par début :
+            Si la sorte du plan = « titre » :
+                Les morceaux gagnent le titre écrit du plan.
+            Sinon :
+                Les morceaux gagnent le morceau écrit du plan.
+    Dans les données, « plans » vaut les morceaux.
+    Rendre les données.
+
+Remarque : Le montage entier, une table que « le JSON de » écrit. « enregistre » est le jour de l'export.
+
+Le contenu clap d'un montage et d'un jour :
+    Les données valent une table vide.
+    Dans les données, « nom » vaut le nom du montage.
+    Dans les données, « format » vaut le format du montage.
+    Dans les données, « cadence » vaut la cadence du montage.
+    Les fichiers valent une liste vide.
+    Pour chaque média du montage, par clé :
+        Les fichiers gagnent le média écrit du média.
+    Dans les données, « medias » vaut les fichiers.
+    Les lignes valent une liste vide.
+    Pour chaque piste du montage, par rang :
+        Les lignes gagnent la piste écrite de la piste.
+    Dans les données, « pistes » vaut les lignes.
+    Les fontes écrites valent une liste vide.
+    Pour chaque fonte du montage, par clé :
+        Les cases valent une table vide.
+        Dans les cases, « id » vaut la clé de la fonte.
+        Dans les cases, « nom » vaut le nom de la fonte.
+        Si la taille de la fonte est présente, dans les cases, « taille » vaut la taille de la fonte.
+        Les fontes écrites gagnent les cases.
+    Dans les données, « polices » vaut les fontes écrites.
+    Les repères valent une liste vide.
+    Pour chaque marqueur du montage, par image :
+        Les jalons valent une table vide.
+        Dans les jalons, « id » vaut la clé du marqueur.
+        Dans les jalons, « image » vaut l'image du marqueur.
+        Dans les jalons, « nom » vaut le nom du marqueur.
+        Les repères gagnent les jalons.
+    Dans les données, « marqueurs » vaut les repères.
+    Les sorties valent une table vide.
+    Dans les sorties, « app » vaut « le-clap ».
+    Dans les sorties, « version » vaut 2.
+    Dans les sorties, « enregistre » vaut jour.
+    Dans les sorties, « avertissement » vaut « Ce fichier contient le montage, pas les vidéos. Garde tes fichiers d'origine. ».
+    Dans les sorties, « projet » vaut les données.
+    Rendre les sorties.
+
+Remarque : Avant l'export, chaque objet sans clé en reçoit une, libre dans son montage : « m1 », « c1 », « p1 », « k1 », « f1 »… Une clé donnée ne change plus.
+
+Pour numéroter un montage :
+    Le n vaut 0.
+    Pour chaque média du montage, par nom :
+        Si la clé du média est absente :
+            Le libre vaut faux.
+            Tant que le libre est faux :
+                Le n devient n + 1.
+                Le libre devient vrai.
+                S'il existe un média conservé dont le projet est le montage et la clé est (« m » suivi de n) :
+                    Le libre devient faux.
+            La clé du média devient « m » suivi de n.
+    Le n devient 0.
+    Pour chaque piste du montage, par rang :
+        Si la clé de la piste est absente :
+            Le libre vaut faux.
+            Tant que le libre est faux :
+                Le n devient n + 1.
+                Le libre devient vrai.
+                S'il existe une piste conservée dont le projet est le montage et la clé est (« p » suivi de n) :
+                    Le libre devient faux.
+            La clé de la piste devient « p » suivi de n.
+    Le n devient 0.
+    Pour chaque plan conservé dont le projet de la piste est le montage, par début :
+        Si la clé du plan est absente :
+            Le libre vaut faux.
+            Tant que le libre est faux :
+                Le n devient n + 1.
+                Le libre devient vrai.
+                S'il existe un plan conservé dont le projet de la piste est le montage et la clé est (« c » suivi de n) :
+                    Le libre devient faux.
+            La clé du plan devient « c » suivi de n.
+    Le n devient 0.
+    Pour chaque marqueur du montage, par image :
+        Si la clé du marqueur est absente :
+            Le libre vaut faux.
+            Tant que le libre est faux :
+                Le n devient n + 1.
+                Le libre devient vrai.
+                S'il existe un marqueur conservé dont le projet est le montage et la clé est (« k » suivi de n) :
+                    Le libre devient faux.
+            La clé du marqueur devient « k » suivi de n.
+    Le n devient 0.
+    Pour chaque fonte du montage, par nom :
+        Si la clé de la fonte est absente :
+            Le libre vaut faux.
+            Tant que le libre est faux :
+                Le n devient n + 1.
+                Le libre devient vrai.
+                S'il existe une fonte conservée dont le projet est le montage et la clé est (« f » suivi de n) :
+                    Le libre devient faux.
+            La clé de la fonte devient « f » suivi de n.
+
+Remarque : Exporter : les clés d'abord, puis le texte du « .clap », daté du jour.
+
+Pour exporter un montage :
+    Numéroter le montage.
+    Rendre le JSON de (le contenu clap du montage et d'aujourd'hui).
+
+Remarque : Le nom du fichier exporté : le nom du montage, sans les caractères qu'un système refuse dans un nom de fichier.
+
+Le nom d'export d'un montage :
+    Le propre vaut le nom du montage.
+    Le propre devient le propre en remplaçant « / » par « - ».
+    Le propre devient le propre en remplaçant « \ » par « - ».
+    Le propre devient le propre en remplaçant « : » par « - ».
+    Le propre devient le propre en remplaçant « * » par « - ».
+    Le propre devient le propre en remplaçant « ? » par « - ».
+    Le propre devient le propre en remplaçant « " » par « - ».
+    Le propre devient le propre en remplaçant « < » par « - ».
+    Le propre devient le propre en remplaçant « > » par « - ».
+    Le propre devient le propre en remplaçant « | » par « - ».
+    Rendre le propre suivi de « .clap ».
