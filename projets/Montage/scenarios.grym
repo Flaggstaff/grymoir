@@ -417,6 +417,202 @@ Scénario « un plan de V1 ne se lie pas ; un plan délié ne suit plus » :
     Ouvrir l'écran du montage pour le p.
     Vérifier que le début du t = 100.
 
+Scénario « enlever un plan de V1 resserre la suite ; un plan qui le suivait reste où il est » :
+    Préparer le banc, qui donne le p.
+    Le b vaut la pièce de « b.png ».
+    Ajouter le titre du p et « Bonjour » et 100, qui donne le t.
+    Lier le t.
+    Enlever le b.
+    Vérifier que le début de la pièce de « c.mkv » = 90.
+    Vérifier que le début de la pièce de « Fin » = 210.
+    Vérifier que le lien du t est absent.
+    Vérifier que le début du t = 100.
+    Vérifier que le nombre de plans conservés dont la piste est la ligne du p et de 3 = 3.
+    Enlever le t.
+    Vérifier que le nombre de plans conservés dont la piste est la ligne du p et de 1 = 0.
+
+Scénario « couper une vidéo de V1 : la suite ne bouge pas, les plans liés au-delà suivent la seconde moitié » :
+    Préparer le banc, qui donne le p.
+    Le c vaut la pièce de « c.mkv ».
+    Poser la source de « musique.wav » et 4 et 160 et 0 et 300, qui donne le m.
+    Lier le m.
+    Ajouter le titre du p et « Bonjour » et 250, qui donne le t.
+    Lier le t.
+    Le fondu sortant du c devient 5.
+    Le fondu entrant du c devient 4.
+    Couper le c et 200, qui donne le n.
+    Vérifier que la sortie du c = 80.
+    Vérifier que l'entrée du n = 80.
+    Vérifier que la sortie du n = 150.
+    Vérifier que le début du c = 150.
+    Vérifier que le début du n = 200.
+    Vérifier que l'ordre du n = 4.
+    Vérifier que l'ordre de la pièce de « Fin » = 5.
+    Vérifier que le début de la pièce de « Fin » = 270.
+    Vérifier que le fondu sortant du c = 0.
+    Vérifier que le fondu sortant du n = 5.
+    Vérifier que le fondu entrant du n = 0.
+    Vérifier que la transition du n = 0.
+    Vérifier que le lien du m = le c.
+    Vérifier que le lien du t = le n.
+    Vérifier que l'écart du t = 50.
+    Vérifier que le début du t = 250.
+
+Scénario « couper une image, un titre, un son, une vidéo de V2 » :
+    Préparer le banc, qui donne le p.
+    Le b vaut la pièce de « b.png ».
+    Couper le b et 100, qui donne le n.
+    Vérifier que la durée du b = 10.
+    Vérifier que la durée du n = 50.
+    Vérifier que le début du n = 100.
+    Vérifier que le début de la pièce de « c.mkv » = 150.
+    Ajouter le titre du p et « Bonjour » et 100, qui donne le t.
+    Couper le t et 130, qui donne le u.
+    Vérifier que la durée du t = 30.
+    Vérifier que le début du u = 130.
+    Vérifier que la durée du u = 60.
+    Vérifier que le texte du titre du u = « Bonjour ».
+    Vérifier que le titre du u ≠ le titre du t.
+    Poser la source de « musique.wav » et 4 et 20 et 100 et 200, qui donne le m.
+    Couper le m et 50, qui donne le s.
+    Vérifier que la sortie du m = 130.
+    Vérifier que l'entrée du s = 130.
+    Vérifier que la sortie du s = 200.
+    Vérifier que le début du s = 50.
+    Poser la source de « w.mkv » et 2 et 0 et 0 et 120, qui donne le w.
+    Couper le w et 40, qui donne le x.
+    Vérifier que la sortie du w = 40.
+    Vérifier que l'entrée du x = 40.
+    Vérifier que le début du x = 40.
+    Vérifier que la durée du x = 80.
+
+Scénario « une coupe se fait à l'intérieur d'un plan, sur une piste libre » :
+    Préparer le banc, qui donne le p.
+    Le a vaut la pièce de « a.mkv ».
+    Le refus vaut « ».
+    Essayer :
+        Couper le a et 90.
+    En cas d'échec :
+        Le refus devient le motif de l'échec.
+    Vérifier que le refus = « Une coupe se fait à l'intérieur du plan, entre son début et sa fin. ».
+    Le refus devient « ».
+    Essayer :
+        Couper le a et 0.
+    En cas d'échec :
+        Le refus devient le motif de l'échec.
+    Vérifier que le refus = « Une coupe se fait à l'intérieur du plan, entre son début et sa fin. ».
+    Le verrou de la ligne du p et de 3 devient vrai.
+    Le refus devient « ».
+    Essayer :
+        Couper le a et 45.
+    En cas d'échec :
+        Le refus devient le motif de l'échec.
+    Vérifier que le refus = « La piste V1 Vidéo est verrouillée. ».
+    Le refus devient « ».
+    Essayer :
+        Enlever le a.
+    En cas d'échec :
+        Le refus devient le motif de l'échec.
+    Vérifier que le refus = « La piste V1 Vidéo est verrouillée. ».
+    Vérifier que le nombre de plans conservés dont la piste est la ligne du p et de 3 = 4.
+
+Scénario « dupliquer : sur V1, la copie suit l'original sans décalage ; ailleurs, elle se pose juste après » :
+    Préparer le banc, qui donne le p.
+    Le b vaut la pièce de « b.png ».
+    Le décalage du b devient 10.
+    Disposer le p.
+    Dupliquer le b, qui donne le n.
+    Vérifier que l'ordre du n = 3.
+    Vérifier que le décalage du n = 0.
+    Vérifier que le début du b = 100.
+    Vérifier que le début du n = 160.
+    Vérifier que le début de la pièce de « c.mkv » = 220.
+    Vérifier que le début de la pièce de « Fin » = 340.
+    Vérifier que la clé du n est absente.
+    Ajouter le titre du p et « Bonjour » et 30, qui donne le t.
+    Dupliquer le t, qui donne le u.
+    Vérifier que le début du u = 120.
+    Vérifier que le texte du titre du u = « Bonjour ».
+    Vérifier que le titre du u ≠ le titre du t.
+    Lier le t.
+    Dupliquer le t, qui donne le v.
+    Vérifier que le lien du v = le lien du t.
+    Vérifier que l'écart du v = 120.
+    Vérifier que le début du v = 120.
+    Poser la source de « musique.wav » et 4 et 20 et 100 et 200, qui donne le m.
+    Dupliquer le m, qui donne le s.
+    Vérifier que le début du s = 120.
+    Vérifier que l'entrée du s = 100.
+
+Scénario « détacher le son d'une vidéo : un son lié sur A2, la vidéo devient muette » :
+    Préparer le banc, qui donne le p.
+    Le a vaut la pièce de « a.mkv ».
+    Le volume du a devient 0,5.
+    Détacher le son du a, qui donne le d.
+    Vérifier que le rang de la piste du d = 5.
+    Vérifier que le média du d = le média du a.
+    Vérifier que le début du d = 0.
+    Vérifier que l'entrée du d = 0.
+    Vérifier que la sortie du d = 90.
+    Vérifier que le volume du d = 0,5.
+    Vérifier que le lien du d = le a.
+    Vérifier que l'écart du d = 0.
+    Vérifier que la coupure du son du a est vraie.
+    Détacher le son du a, qui donne le second.
+    Vérifier que le second est absent.
+    Vérifier que le nombre de plans conservés dont la piste est la ligne du p et de 5 = 1.
+    Poser la source de « w.mkv » et 2 et 30 et 0 et 120, qui donne le w.
+    Détacher le son du w, qui donne le e.
+    Vérifier que le début du e = 30.
+    Vérifier que le lien du e est absent.
+
+Scénario « un son ne se détache que d'une vidéo qui en a un, à vitesse normale » :
+    Préparer le banc, qui donne le p.
+    Le c vaut la pièce de « c.mkv ».
+    Le refus vaut « ».
+    Essayer :
+        Détacher le son de la pièce de « b.png ».
+    En cas d'échec :
+        Le refus devient le motif de l'échec.
+    Vérifier que le refus = « Seul un plan vidéo a un son à détacher. ».
+    La vitesse du c devient 2.
+    Le refus devient « ».
+    Essayer :
+        Détacher le son du c.
+    En cas d'échec :
+        Le refus devient le motif de l'échec.
+    Vérifier que le refus = « Remets la vitesse du plan à 100 % avant de détacher son son. ».
+    La vitesse du c devient 1.
+    Le son de la source de « c.mkv » devient faux.
+    Le refus devient « ».
+    Essayer :
+        Détacher le son du c.
+    En cas d'échec :
+        Le refus devient le motif de l'échec.
+    Vérifier que le refus = « Ce plan n'a pas de son. ».
+
+Scénario « l'écran du montage coupe, duplique, enlève et détache le plan choisi » :
+    Préparer le banc, qui donne le p.
+    Le a vaut la pièce de « a.mkv ».
+    On clique sur « Couper » dans l'écran du montage.
+    On voit l'erreur « Choisis d'abord un plan dans la ligne de temps. » dans l'écran du montage.
+    On choisit le a dans l'écran du montage.
+    On écrit « 45 » dans la tête de lecture de l'écran du montage.
+    On clique sur « Couper » dans l'écran du montage.
+    On choisit la pièce de « Fin » dans l'écran du montage.
+    On clique sur « Dupliquer » dans l'écran du montage.
+    On choisit la pièce de « b.png » dans l'écran du montage.
+    On clique sur « Enlever » dans l'écran du montage.
+    Le c vaut la pièce de « c.mkv ».
+    On choisit le c dans l'écran du montage.
+    On clique sur « Détacher le son » dans l'écran du montage.
+    Ouvrir l'écran du montage pour le p.
+    Vérifier que la sortie du a = 45.
+    Vérifier que le nombre de plans conservés dont la piste est la ligne du p et de 3 = 5.
+    Vérifier que le nombre de plans conservés dont la piste est la ligne du p et de 5 = 1.
+    Vérifier que la coupure du son du c est vraie.
+    Vérifier que le début du c = 90.
+
 Scénario « à 30000/1001 images par seconde, 0,1 seconde vaut aussi 3 images » :
     Créer le projet de « NTSC » et « 30000/1001 », qui donne le p.
     Inscrire le média du p et « a.mkv » et « vidéo » et 300, qui donne le ma.

@@ -1,5 +1,6 @@
 // La référence des scénarios de projets/Montage (chantier 9, étape H7 ; 2 décembre 2026) : les fonctions de Le Clap 1.0
-// qui placent les plans (disposer, versV1, versV2, planV1Sous, lier) sont lues dans le fichier de Le Clap, à
+// qui placent les plans (disposer, versV1, versV2, planV1Sous, lier) et les commandes couper, supprimer, dupliquer et
+// detacherSon sont lues dans le fichier de Le Clap, à
 // l'exécution, et jouées sur les montages des scénarios. Rien de Le Clap n'est recopié ici : son code reste à son auteur
 // (« tous droits réservés »), hors de ce dépôt.
 //
@@ -20,7 +21,8 @@ const page = fs.readFileSync(chemin, 'utf8');
 
 /* une déclaration « function nom( » et son corps, accolades équilibrées (le code lu n'a pas d'accolade dans ses textes) */
 function fonction(nom) {
-  const debut = page.indexOf('function ' + nom + '(');
+  let debut = page.indexOf('function ' + nom + '(');
+  if (debut >= 6 && page.slice(debut - 6, debut) === 'async ') debut -= 6;   /* detacherSon */
   if (debut < 0) throw new Error('fonction « ' + nom + ' » introuvable dans ' + chemin);
   let i = page.indexOf('{', debut), n = 0;
   for (; i < page.length; i++) { if (page[i] === '{') n++; else if (page[i] === '}' && --n === 0) break; }
@@ -34,8 +36,10 @@ function ligne(nom) {
 }
 
 const code = [ligne('media'), fonction('estVideo'), ligne('vit'), fonction('longueur'), fonction('disposer'),
-  fonction('versV1'), fonction('versV2'), fonction('planV1Sous'), fonction('lier')].join('\n')
-  + '\nthis.disposer = disposer; this.versV1 = versV1; this.versV2 = versV2; this.lier = lier;';
+  fonction('versV1'), fonction('versV2'), fonction('planV1Sous'), fonction('lier'), ligne('longP'), fonction('trouver'),
+  fonction('plansSousTete'), fonction('couper'), fonction('supprimer'), fonction('dupliquer'), fonction('detacherSon')].join('\n')
+  + '\nthis.disposer = disposer; this.versV1 = versV1; this.versV2 = versV2; this.lier = lier;'
+  + ' this.couper = couper; this.supprimer = supprimer; this.dupliquer = dupliquer; this.detacherSon = detacherSon;';
 
 const FPS = 30, s = images => images / FPS, img = secondes => Math.round(secondes * FPS);
 let compte = 0;
@@ -44,20 +48,22 @@ const ecarts = [];
 /* un montage neuf, à la manière du banc des scénarios : sur V1, a.mkv de 0 à 90, b.png 60 images, c.mkv de 30 à 150,
    le carton « Fin » 90 images ; w.mkv (120 images) dans la médiathèque */
 function banc() {
-  const ctx = { P: null, SEL: null, toast() { }, memo() { }, changement() { }, uid: () => 'n' + (++compte) };
+  const ctx = { P: null, SEL: null, TETE: 0, PREP: new Map(), toast() { }, memo() { }, changement() { }, arreter() { }, signal() { },
+    attendre: () => Promise.resolve(), uid: () => 'n' + (++compte) };
   vm.createContext(ctx);
   vm.runInContext(code, ctx);
   ctx.P = {
     fps: FPS, medias: [
       { id: 'ma', kind: 'video', dur: s(300) }, { id: 'mb', kind: 'image', dur: 0 }, { id: 'mc', kind: 'video', dur: s(300) },
-      { id: 'mw', kind: 'video', dur: s(120) }, { id: 'mm', kind: 'audio', dur: s(600) }],
+      { id: 'mw', kind: 'video', dur: s(120), son: true }, { id: 'mm', kind: 'audio', dur: s(600), son: true }],
     v: [
-      { id: 'a', type: 'media', mid: 'ma', in: 0, out: s(90), dur: 0 },
+      { id: 'a', type: 'media', mid: 'ma', in: 0, out: s(90), dur: 0, vol: 0.5 },
       { id: 'b', type: 'media', mid: 'mb', in: 0, out: 0, dur: s(60) },
       { id: 'c', type: 'media', mid: 'mc', in: s(30), out: s(150), dur: 0 },
       { id: 'e', type: 'carton', dur: s(90), carton: {} }],
-    w: [], t: [], m: [], x: []
+    w: [], t: [], m: [], x: [], pistes: {}
   };
+  ctx.P.medias[0].son = true;
   return ctx;
 }
 const plan = (ctx, id) => [...ctx.P.v, ...ctx.P.w, ...ctx.P.t, ...ctx.P.m, ...ctx.P.x].find(c => c.id === id);
@@ -69,7 +75,9 @@ function attendre(titre, ctx, attendus) {
       : quoi === 'ordre' ? ctx.P.v.indexOf(c) + 1
       : quoi === 'decal' ? img(c.decal || 0)
       : quoi === 'lien' ? (c.lien ? c.lien.id : 'absent')
-      : quoi === 'ecart' ? img(c.lien.dec) : undefined;
+      : quoi === 'ecart' ? img(c.lien.dec)
+      : quoi === 'in' ? img(c.in) : quoi === 'out' ? img(c.out) : quoi === 'dur' ? img(c.dur)
+      : quoi === 'muet' ? !!c.muet : quoi === 'vol' ? c.vol : undefined;
     if (vu !== valeur) ecarts.push(`${titre} : ${id}, ${quoi} : Le Clap donne ${vu}, le scénario attend ${valeur}`);
   }
 }
@@ -122,5 +130,46 @@ c.P.fps = c.P.fps || FPS;
 attendre("l'import de exemple-1.clap", c, [['c1', 'debut', 0], ['c2', 'debut', 75], ['c3', 'debut', 616], ['c4', 'debut', 136], ['c4', 'lien', 'c2'], ['s2', 'debut', 75], ['s1', 'debut', 0]]);
 { const c1 = c.P.v[0]; c1.dur = s(60); } attendre("l'import, le carton raccourci", c, [['c2', 'debut', 45], ['c4', 'debut', 106], ['s2', 'debut', 45]]);
 
-if (ecarts.length) { for (const e of ecarts) console.log('ÉCART : ' + e); process.exit(1); }
-console.log("Le Clap est d'accord : toutes les positions des scénarios sont celles que donne son code.");
+/* les commandes (scénarios « couper… », « enlever… », « dupliquer… », « détacher le son… ») : la sélection et la tête de
+   lecture de Le Clap tiennent lieu du plan et de l'instant que reçoit l'action GrymoiR */
+function commande(ctx, nom, p, id, instant) { ctx.SEL = { p, id }; ctx.TETE = s(instant || 0); ctx.disposer(); ctx[nom](); return ctx.SEL && ctx.SEL.id; }
+let n;
+c = banc(); c.disposer();
+{ const m = { id: 'm', mid: 'mm', debut: s(160), in: 0, out: s(300) }; c.P.m.push(m); c.lier('m', m, true); }
+{ const t = { id: 't', debut: s(250), dur: s(90) }; c.P.t.push(t); c.disposer(); c.lier('t', t, true); }
+plan(c, 'c').fOut = s(5); plan(c, 'c').fIn = s(4);
+n = commande(c, 'couper', 'v', 'c', 200);
+attendre('couper C à 200', c, [['c', 'out', 80], [n, 'in', 80], [n, 'out', 150], ['c', 'debut', 150], [n, 'debut', 200], [n, 'ordre', 4],
+  ['e', 'ordre', 5], ['e', 'debut', 270], ['m', 'lien', 'c'], ['t', 'lien', n], ['t', 'ecart', 50], ['t', 'debut', 250]]);
+if (img(plan(c, 'c').fOut) !== 0 || img(plan(c, n).fOut) !== 5 || img(plan(c, n).fIn) !== 0) ecarts.push('couper C à 200 : les fondus');
+c = banc(); n = commande(c, 'couper', 'v', 'b', 100);
+attendre('couper B à 100', c, [['b', 'dur', 10], [n, 'dur', 50], [n, 'debut', 100], ['c', 'debut', 150]]);
+c = banc(); c.P.t.push({ id: 't', debut: s(100), dur: s(90) }); n = commande(c, 'couper', 't', 't', 130);
+attendre('couper le titre à 130', c, [['t', 'dur', 30], [n, 'debut', 130], [n, 'dur', 60]]);
+c = banc(); c.P.m.push({ id: 'm', mid: 'mm', debut: s(20), in: s(100), out: s(200) }); n = commande(c, 'couper', 'm', 'm', 50);
+attendre('couper le son à 50', c, [['m', 'out', 130], [n, 'in', 130], [n, 'out', 200], [n, 'debut', 50]]);
+c = banc(); c.P.w.push({ id: 'w', type: 'media', mid: 'mw', debut: 0, in: 0, out: s(120), dur: 0 }); n = commande(c, 'couper', 'w', 'w', 40);
+attendre('couper W à 40', c, [['w', 'out', 40], [n, 'in', 40], [n, 'debut', 40]]);
+c = banc(); c.disposer(); { const t = { id: 't', debut: s(100), dur: s(90) }; c.P.t.push(t); c.lier('t', t, true); }
+commande(c, 'supprimer', 'v', 'b');
+attendre('enlever B', c, [['c', 'debut', 90], ['e', 'debut', 210], ['t', 'lien', 'absent'], ['t', 'debut', 100]]);
+c = banc(); plan(c, 'b').decal = s(10); n = commande(c, 'dupliquer', 'v', 'b');
+attendre('dupliquer B', c, [[n, 'ordre', 3], [n, 'decal', 0], ['b', 'debut', 100], [n, 'debut', 160], ['c', 'debut', 220], ['e', 'debut', 340]]);
+c = banc(); c.P.t.push({ id: 't', debut: s(30), dur: s(90) }); n = commande(c, 'dupliquer', 't', 't');
+attendre('dupliquer le titre', c, [[n, 'debut', 120]]);
+c.disposer(); c.lier('t', plan(c, 't'), true); n = commande(c, 'dupliquer', 't', 't');
+attendre('dupliquer le titre lié', c, [[n, 'lien', 'a'], [n, 'ecart', 120], [n, 'debut', 120]]);
+c = banc(); c.P.m.push({ id: 'm', mid: 'mm', debut: s(20), in: s(100), out: s(200) }); n = commande(c, 'dupliquer', 'm', 'm');
+attendre('dupliquer le son', c, [[n, 'debut', 120], [n, 'in', 100]]);
+
+(async () => {
+  c = banc(); c.SEL = { p: 'v', id: 'a' }; c.disposer(); await c.detacherSon(); n = c.SEL.id;
+  attendre('détacher le son de A', c, [[n, 'debut', 0], [n, 'in', 0], [n, 'out', 90], [n, 'vol', 0.5], [n, 'lien', 'a'], [n, 'ecart', 0], ['a', 'muet', true]]);
+  c.SEL = { p: 'v', id: 'a' }; await c.detacherSon();
+  if (c.P.x.length !== 1) ecarts.push('détacher deux fois : Le Clap donne ' + c.P.x.length + ' sons, le scénario en attend 1');
+  c.P.w.push({ id: 'w', type: 'media', mid: 'mw', debut: s(30), in: 0, out: s(120), dur: 0 }); c.SEL = { p: 'w', id: 'w' }; await c.detacherSon(); n = c.SEL.id;
+  attendre('détacher le son de W', c, [[n, 'debut', 30], [n, 'lien', 'absent']]);
+
+  if (ecarts.length) { for (const e of ecarts) console.log('ÉCART : ' + e); process.exit(1); }
+  console.log("Le Clap est d'accord : toutes les positions des scénarios sont celles que donne son code.");
+})();

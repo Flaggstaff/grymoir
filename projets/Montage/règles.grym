@@ -519,3 +519,215 @@ Pour retailler un plan tiré et un début visé et une durée visée :
     Si le lien du plan tiré est présent :
         L'écart du plan tiré devient le début du plan tiré − le début du lien du plan tiré.
     Disposer le montage.
+
+Remarque : Couper, dupliquer, enlever un plan, détacher le son d'une vidéo : les commandes de Le Clap 1.0 (couper(), dupliquer(), supprimer(), detacherSon()), en images.
+Remarque : Une copie n'a pas de clé : Le Clap lui donne un nouvel identifiant, l'export lui en donnera une. Le texte d'un carton ou d'un titre se copie avec lui.
+
+Pour recopier un titre modèle :
+    L'écrit vaut un nouveau titre :
+        Le texte vaut le texte du titre modèle.
+    La seconde ligne de l'écrit devient la seconde ligne du titre modèle.
+    Le fond de l'écrit devient le fond du titre modèle.
+    L'encre de l'écrit devient l'encre du titre modèle.
+    La police de l'écrit devient la police du titre modèle.
+    La taille de l'écrit devient la taille du titre modèle.
+    Le motif de l'écrit devient le motif du titre modèle.
+    La position de l'écrit devient la position du titre modèle.
+    Le bandeau de l'écrit devient le bandeau du titre modèle.
+    La couleur du bandeau de l'écrit devient la couleur du bandeau du titre modèle.
+    Le fondu de l'écrit devient le fondu du titre modèle.
+    L'animation entrante de l'écrit devient l'animation entrante du titre modèle.
+    L'animation sortante de l'écrit devient l'animation sortante du titre modèle.
+    Le surplus de l'écrit devient le surplus du titre modèle.
+    Conserver l'écrit.
+    Rendre l'écrit.
+
+Pour copier un plan modèle :
+    Le nouveau vaut un nouveau plan :
+        La piste vaut la piste du plan modèle.
+        La sorte vaut la sorte du plan modèle.
+        Le nom vaut le nom du plan modèle.
+        L'ordre vaut l'ordre du plan modèle.
+        Le début vaut le début du plan modèle.
+        La durée vaut la durée du plan modèle.
+        Le décalage vaut le décalage du plan modèle.
+        La transition vaut la transition du plan modèle.
+        L'entrée vaut l'entrée du plan modèle.
+        La sortie vaut la sortie du plan modèle.
+        La vitesse vaut la vitesse du plan modèle.
+        L'écart vaut l'écart du plan modèle.
+    Le média du nouveau devient le média du plan modèle.
+    Le lien du nouveau devient le lien du plan modèle.
+    Si le titre du plan modèle est présent :
+        Recopier le titre du plan modèle, qui donne l'écrit.
+        Le titre du nouveau devient l'écrit.
+    Le volume du nouveau devient le volume du plan modèle.
+    La coupure du son du nouveau devient la coupure du son du plan modèle.
+    Le fondu entrant du nouveau devient le fondu entrant du plan modèle.
+    Le fondu sortant du nouveau devient le fondu sortant du plan modèle.
+    L'ouverture au noir du nouveau devient l'ouverture au noir du plan modèle.
+    La fermeture au noir du nouveau devient la fermeture au noir du plan modèle.
+    Le genre de transition du nouveau devient le genre de transition du plan modèle.
+    Le cadre du nouveau devient le cadre du plan modèle.
+    Le zoom du nouveau devient le zoom du plan modèle.
+    L'échelle du nouveau devient l'échelle du plan modèle.
+    L'abscisse du nouveau devient l'abscisse du plan modèle.
+    L'ordonnée du nouveau devient l'ordonnée du plan modèle.
+    La piste audio du nouveau devient la piste audio du plan modèle.
+    La retouche du nouveau devient la retouche du plan modèle.
+    Le placement du nouveau devient le placement du plan modèle.
+    Le zoom ciblé du nouveau devient le zoom ciblé du plan modèle.
+    L'incrustation du nouveau devient l'incrustation du plan modèle.
+    Le réglage du son du nouveau devient le réglage du son du plan modèle.
+    La suite d'images clés du nouveau devient la suite d'images clés du plan modèle.
+    Le surplus du nouveau devient le surplus du plan modèle.
+    Conserver le nouveau.
+    Rendre le nouveau.
+
+Remarque : Le plan qui suit un plan de V1 dans l'ordre, ou absent : une copie se range devant lui.
+
+Le suivant d'un plan placé :
+    La ligne vaut la piste du plan placé.
+    Le rang placé vaut l'ordre du plan placé.
+    S'il n'existe aucun plan conservé dont la piste est la ligne et l'ordre > rang placé, rendre absent.
+    Rendre le plan conservé au plus petit ordre dont la piste est la ligne et l'ordre > rang placé.
+
+Remarque : Enlever : le plan part dans la corbeille ; sur V1 la suite se resserre, et un plan qui le suivait perd son lien et reste où il est.
+
+Pour enlever un plan ôté :
+    Le montage vaut le projet de la piste du plan ôté.
+    Si le verrou de la piste du plan ôté est vrai :
+        Refuser « La piste » puis le nom de la piste du plan ôté puis « est verrouillée. ».
+    Disposer le montage.
+    Pour chaque plan conservé dont le lien est le plan ôté :
+        Délier le plan.
+    L'écrit vaut le titre du plan ôté.
+    Supprimer le plan ôté.
+    Si l'écrit est présent, supprimer l'écrit.
+    Disposer le montage.
+
+Remarque : Couper à un instant, strictement entre le début et la fin du plan (Le Clap : à plus de 0,04 seconde des bords ; ici, à une image au moins). La seconde moitié est une copie ; les fondus de la coupe tombent.
+Remarque : Sur V1, la seconde moitié suit la première, sans transition ni décalage, et la suite ne bouge pas ; un plan lié au-delà de la coupe passe à la seconde moitié. Ailleurs, elle part de l'instant de la coupe.
+
+Pour couper un plan coupé et un instant :
+    Le montage vaut le projet de la piste du plan coupé.
+    Si le verrou de la piste du plan coupé est vrai :
+        Refuser « La piste » puis le nom de la piste du plan coupé puis « est verrouillée. ».
+    Disposer le montage.
+    Si instant ≤ le début du plan coupé ou instant ≥ le début du plan coupé + la durée du plan coupé :
+        Refuser « Une coupe se fait à l'intérieur du plan, entre son début et sa fin. ».
+    La part vaut instant − le début du plan coupé.
+    Le genre vaut le genre de la piste du plan coupé.
+    Le rush lu vaut faux.
+    Si la sorte du plan coupé = « média » :
+        Si le genre du média du plan coupé ≠ « image », le rush lu devient vrai.
+    Copier le plan coupé, qui donne le nouveau.
+    Si le genre = « principale » :
+        Si le rush lu est vrai :
+            L'entrée du nouveau devient l'entrée du plan coupé + l'arrondi de part × la vitesse du plan coupé à 1.
+            La sortie du plan coupé devient l'entrée du nouveau.
+        Sinon :
+            La durée du nouveau devient la durée du plan coupé − part.
+            La durée du plan coupé devient part.
+        La fermeture au noir du plan coupé devient 0.
+        Le fondu sortant du plan coupé devient 0.
+        L'ouverture au noir du nouveau devient 0.
+        Le fondu entrant du nouveau devient 0.
+        La transition du nouveau devient 0.
+        Le décalage du nouveau devient 0.
+        Ranger le nouveau et (le suivant du plan coupé).
+        Pour chaque plan conservé dont le lien est le plan coupé :
+            Si l'écart du plan ≥ part :
+                Le lien du plan devient le nouveau.
+                L'écart du plan devient l'écart du plan − part.
+    Sinon :
+        Le début du nouveau devient instant.
+        Si le rush lu est faux :
+            La durée du nouveau devient la durée du plan coupé − part.
+            La durée du plan coupé devient part.
+            Si le genre = « images » :
+                La fermeture au noir du plan coupé devient 0.
+                L'ouverture au noir du nouveau devient 0.
+        Sinon si le genre = « images » :
+            L'entrée du nouveau devient l'entrée du plan coupé + l'arrondi de part × la vitesse du plan coupé à 1.
+            La sortie du plan coupé devient l'entrée du nouveau.
+            Le fondu sortant du plan coupé devient 0.
+            Le fondu entrant du nouveau devient 0.
+            La fermeture au noir du plan coupé devient 0.
+            L'ouverture au noir du nouveau devient 0.
+        Sinon :
+            L'entrée du nouveau devient l'entrée du plan coupé + part.
+            La sortie du plan coupé devient l'entrée du nouveau.
+            Le fondu sortant du plan coupé devient 0.
+            Le fondu entrant du nouveau devient 0.
+        Si le lien du nouveau est présent :
+            L'écart du nouveau devient le début du nouveau − le début du lien du nouveau.
+    Disposer le montage.
+    Rendre le nouveau.
+
+Remarque : Dupliquer : sur V1, la copie se range juste après l'original, sans transition ni décalage ; ailleurs, elle part à la fin de l'original. Une copie liée suit le même plan de V1.
+
+Pour dupliquer un plan doublé :
+    Le montage vaut le projet de la piste du plan doublé.
+    Disposer le montage.
+    Copier le plan doublé, qui donne le nouveau.
+    Si le genre de la piste du plan doublé = « principale » :
+        La transition du nouveau devient 0.
+        Le décalage du nouveau devient 0.
+        Ranger le nouveau et (le suivant du plan doublé).
+    Sinon :
+        Le début du nouveau devient le début du plan doublé + l'étendue du plan doublé.
+        Si le lien du nouveau est présent :
+            L'écart du nouveau devient le début du nouveau − le début du lien du nouveau.
+    Disposer le montage.
+    Rendre le nouveau.
+
+Remarque : Détacher le son d'une vidéo de V1 ou d'une piste d'images : un plan son, sur la dernière piste son (A2 Voix), au même instant, du même passage du rush ; la vidéo devient muette.
+Remarque : Détaché d'un plan de V1, le son le suit. Si ce passage du rush est déjà sur une piste son, au même calage (à une image près), rien ne se détache : la vidéo devient seulement muette, et rien n'est rendu.
+
+Pour détacher le son d'un plan sonore :
+    Le montage vaut le projet de la piste du plan sonore.
+    Le genre vaut le genre de la piste du plan sonore.
+    Le vidéo lu vaut faux.
+    Si la sorte du plan sonore = « média » et (le genre = « principale » ou le genre = « images ») :
+        Si le genre du média du plan sonore = « vidéo », le vidéo lu devient vrai.
+    Si le vidéo lu est faux, refuser « Seul un plan vidéo a un son à détacher. ».
+    Si le son du média du plan sonore est présent :
+        Si le son du média du plan sonore est faux, refuser « Ce plan n'a pas de son. ».
+    Si la vitesse du plan sonore ≠ 1, refuser « Remets la vitesse du plan à 100 % avant de détacher son son. ».
+    S'il n'existe aucune piste conservée dont le projet est le montage et le genre est « sons » :
+        Refuser « Ce montage n'a pas de piste son. ».
+    Disposer le montage.
+    Le départ vaut le début du plan sonore.
+    Le calage vaut l'entrée du plan sonore − départ.
+    La longueur vaut la sortie du plan sonore − l'entrée du plan sonore.
+    Le déjà vaut faux.
+    Pour chaque plan conservé dont le projet de la piste est le montage et le genre de la piste est « sons » :
+        Si le média du plan = le média du plan sonore :
+            Si la valeur absolue de (l'entrée du plan − le début du plan − calage) ≤ 1 et le début du plan < départ + longueur et le début du plan + la sortie du plan − l'entrée du plan > départ :
+                Le déjà devient vrai.
+    La coupure du son du plan sonore devient vrai.
+    Si le déjà est vrai, rendre absent.
+    La ligne vaut la piste conservée au plus grand rang dont le projet est le montage et le genre est « sons ».
+    Le nouveau vaut un nouveau plan :
+        La piste vaut la ligne.
+        La sorte vaut « média ».
+        Le nom vaut le nom du média du plan sonore.
+        L'ordre vaut 0.
+        Le début vaut départ.
+        La durée vaut longueur.
+        Le décalage vaut 0.
+        La transition vaut 0.
+        L'entrée vaut l'entrée du plan sonore.
+        La sortie vaut la sortie du plan sonore.
+        La vitesse vaut 1.
+        L'écart vaut 0.
+    Le média du nouveau devient le média du plan sonore.
+    Le volume du nouveau devient le volume du plan sonore.
+    Le fondu entrant du nouveau devient le fondu entrant du plan sonore.
+    Le fondu sortant du nouveau devient le fondu sortant du plan sonore.
+    Si le genre = « principale » :
+        Le lien du nouveau devient le plan sonore.
+    Conserver le nouveau.
+    Disposer le montage.
+    Rendre le nouveau.

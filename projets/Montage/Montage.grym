@@ -6,6 +6,11 @@ Utiliser « export ».
 
 L'écran du montage, « Montage », pour un projet, montre :
     la liste des plans conservés dont le projet de la piste est le projet de l'écran, par début, avec le rang de la piste, le début, la durée et le nom, en ligne de temps,
+    une tête de lecture (nombre entier), 0 au départ,
+    un bouton « Couper »,
+    un bouton « Dupliquer »,
+    un bouton « Enlever »,
+    un bouton « Détacher le son »,
     un bouton « Exporter »,
     un bouton « Fermer », qui ferme l'écran.
 
@@ -16,6 +21,24 @@ Quand on déplace un plan dans l'écran du montage :
 
 Quand on retaille un plan dans l'écran du montage :
     Retailler le plan et le début d'arrivée de l'écran et la durée d'arrivée de l'écran.
+
+Remarque : Les commandes de Le Clap sur le plan choisi dans la ligne de temps ; Couper coupe à la tête de lecture, une image du montage.
+
+Quand on clique sur « Couper » dans l'écran du montage :
+    Si le plan choisi de l'écran est absent, refuser « Choisis d'abord un plan dans la ligne de temps. ».
+    Couper le plan choisi de l'écran et la tête de lecture de l'écran.
+
+Quand on clique sur « Dupliquer » dans l'écran du montage :
+    Si le plan choisi de l'écran est absent, refuser « Choisis d'abord un plan dans la ligne de temps. ».
+    Dupliquer le plan choisi de l'écran.
+
+Quand on clique sur « Enlever » dans l'écran du montage :
+    Si le plan choisi de l'écran est absent, refuser « Choisis d'abord un plan dans la ligne de temps. ».
+    Enlever le plan choisi de l'écran.
+
+Quand on clique sur « Détacher le son » dans l'écran du montage :
+    Si le plan choisi de l'écran est absent, refuser « Choisis d'abord un plan dans la ligne de temps. ».
+    Détacher le son du plan choisi de l'écran.
 
 Remarque : Exporter écrit « <nom du montage>.clap », à côté du programme (dans Documents/Montage pour l'application fabriquée), jamais par-dessus un fichier qui existe.
 
