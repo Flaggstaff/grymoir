@@ -9,7 +9,10 @@
 #include "transcription.h"
 #include <QFile>
 #include <QFileInfo>
+#include <QApplication>
+#include <QElapsedTimer>
 #include <QGuiApplication>
+#include <QProgressDialog>
 #include <QIODevice>
 #include <vector>
 
@@ -209,7 +212,7 @@ bool extension_video(const QString &chemin) {
     return x == "mp4" || x == "mov" || x == "m4v";
 }
 
-QByteArray piste_son(QIODevice *d, QString *erreur) {
+QByteArray piste_son(QIODevice *d, QString *erreur, double *secondes, const std::function<bool(double)> &lu) {
     const std::vector<Piste> ps = pistes(d);
     if (ps.empty()) {
         *erreur = "Cette vidéo ne se lit pas : son en-tête (« moov ») manque ou est abîmé. Une vidéo encore en cours d'enregistrement ou mal copiée fait ainsi.";
@@ -250,6 +253,7 @@ QByteArray piste_son(QIODevice *d, QString *erreur) {
         }
         profil = objet - 1;
     }
+    static const int frequences[13] = {96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350};
     std::vector<std::pair<qint64, quint32>> ms;
     if (!morceaux(*son, &ms, erreur)) return QByteArray();
     QByteArray r;
@@ -260,7 +264,12 @@ QByteArray piste_son(QIODevice *d, QString *erreur) {
         return QByteArray();
     }
     r.reserve(total);
+    // la durée : 1024 échantillons par morceau AAC, 1152 par morceau MP3 à 44,1 kHz ou plus (une estimation, pour
+    // l'avancement seulement)
+    if (secondes) *secondes = aac ? ms.size() * 1024.0 / frequences[frequence] : ms.size() * 1152.0 / 44100.0;
+    size_t faits = 0;
     for (const auto &m : ms) {
+        if (lu && faits++ % 500 == 0 && !lu((double)faits / (double)ms.size())) { *erreur = "Annulé."; return QByteArray(); }
         if (!d->seek(m.first)) { *erreur = "Cette vidéo est tronquée : son son s'arrête avant la fin annoncée."; return QByteArray(); }
         const QByteArray morceau = d->read(m.second);
         if (morceau.size() != (qsizetype)m.second) { *erreur = "Cette vidéo est tronquée : son son s'arrête avant la fin annoncée."; return QByteArray(); }
@@ -277,7 +286,7 @@ QByteArray piste_son(QIODevice *d, QString *erreur) {
     return r;
 }
 
-QByteArray son_d_une_video(const QString &chemin, QString *erreur) {
+QByteArray son_d_une_video(const QString &chemin, QString *erreur, const std::function<bool(const QString &, double)> &avance) {
     QFile f(chemin);
     if (!f.open(QIODevice::ReadOnly)) {
         *erreur = "« " + QFileInfo(chemin).fileName() + " » ne s'ouvre pas.";
@@ -288,12 +297,22 @@ QByteArray son_d_une_video(const QString &chemin, QString *erreur) {
         return QByteArray();
     }
     QString e;
-    const QByteArray piste = piste_son(&f, &e);
+    double duree = 0;
+    // la part de chaque étape dans la barre : lire la piste 10 %, la décoder 75 %, l'encoder en MP3 15 % (mesuré sur une
+    // vidéo de 5 s, à la louche ; seule la barre en dépend)
+    const QByteArray piste = piste_son(&f, &e, &duree, [&](double p) { return !avance || avance("Lecture du son de la vidéo…", 0.10 * p); });
     if (piste.isEmpty()) {
-        *erreur = "« " + QFileInfo(chemin).fileName() + " » : " + e;
+        *erreur = e == "Annulé." ? e : "« " + QFileInfo(chemin).fileName() + " » : " + e;
         return QByteArray();
     }
-    const QByteArray mp3 = compresser_en_mp3(piste, &e);
+    const QByteArray mp3 = compresser_en_mp3(
+        piste, &e,
+        [&](double s) { return !avance || avance("Décodage du son…", 0.10 + 0.75 * (duree > 0 ? qMin(1.0, s / duree) : 0.0)); },
+        [&](double p) { return !avance || avance("Encodage en MP3…", 0.85 + 0.15 * p); });
+    if (e == "Annulé.") {
+        *erreur = e;
+        return QByteArray();
+    }
     if (mp3.isEmpty()) {
         *erreur = "« " + QFileInfo(chemin).fileName() + " » : son son ne se décode pas (" + e + ").";
         return QByteArray();
@@ -316,9 +335,32 @@ bool lire_son_choisi(const QString &chemin, QByteArray *octets, QString *nom, QS
         return true;
     }
     f.close();
-    QGuiApplication::setOverrideCursor(Qt::WaitCursor);
-    const QByteArray mp3 = son_d_une_video(chemin, erreur);
-    QGuiApplication::restoreOverrideCursor();
+    // la fenêtre d'avancement (atelier 1.30) : une vidéo d'une heure prend du temps ; « Annuler » laisse la zone telle quelle
+    QProgressDialog fenetre(QString::fromUtf8("Lecture du son de la vidéo…"), QString::fromUtf8("Annuler"), 0, 1000,
+                            QApplication::activeWindow());
+    fenetre.setWindowTitle("« " + QFileInfo(chemin).fileName() + " »");
+    // non modale : une fenêtre modale traite les événements à chaque setValue, donc au milieu du décodage, depuis le
+    // signal même du décodeur ; on ne rentre pas dans le décodeur par là (atelier 1.30)
+    fenetre.setWindowModality(Qt::NonModal);
+    fenetre.setMinimumDuration(400);
+    fenetre.setMinimumWidth(460);
+    fenetre.setAutoClose(false);
+    fenetre.setAutoReset(false);
+    QElapsedTimer horloge;
+    horloge.start();
+    const QByteArray mp3 = son_d_une_video(chemin, erreur, [&](const QString &etape, double part) {
+        if (horloge.elapsed() >= 100) {   // dix fois par seconde au plus
+            fenetre.setLabelText(etape);
+            fenetre.setValue((int)(part * 1000));
+            // pendant le décodage, la boucle du décodeur fait déjà vivre l'écran ; ailleurs (lecture, encodage), rien ne
+            // le fait : on laisse passer les événements, et le clic sur « Annuler »
+            if (!etape.startsWith(QString::fromUtf8("Décodage"))) QCoreApplication::processEvents();
+            horloge.restart();
+        }
+        return !fenetre.wasCanceled();
+    });
+    fenetre.close();
+    if (*erreur == "Annulé.") *erreur = "Choix annulé : le son n'a pas changé.";
     if (mp3.isEmpty()) return false;
     *octets = mp3;
     *nom = QFileInfo(chemin).completeBaseName() + ".mp3";

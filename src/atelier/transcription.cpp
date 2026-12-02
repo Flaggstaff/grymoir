@@ -128,7 +128,7 @@ QString extension_de_son(const QByteArray &o) {
     return "son";
 }
 
-bool decoder_en_16k(const QByteArray &octets, std::vector<float> *pcm, QString *erreur) {
+bool decoder_en_16k(const QByteArray &octets, std::vector<float> *pcm, QString *erreur, const std::function<bool(double)> &avance) {
     // une vidéo (3.71) : sa piste son seule, sans les images. Le moteur GStreamer de Qt 6.4.2 tombe quand on lui donne un
     // MP4 qui porte des images (erreur de segmentation, 2 décembre 2026) ; les autres moteurs n'ont pas à les décoder.
     if (conteneur_iso(octets.left(16))) {
@@ -137,7 +137,7 @@ bool decoder_en_16k(const QByteArray &octets, std::vector<float> *pcm, QString *
         b.open(QIODevice::ReadOnly);
         if (porte_des_images(&b)) {
             const QByteArray piste = piste_son(&b, erreur);
-            return !piste.isEmpty() && decoder_en_16k(piste, pcm, erreur);
+            return !piste.isEmpty() && decoder_en_16k(piste, pcm, erreur, avance);
         }
     }
     // le décodeur lit un fichier, qui porte l'extension de son format
@@ -154,8 +154,13 @@ bool decoder_en_16k(const QByteArray &octets, std::vector<float> *pcm, QString *
     pcm->clear();
     QEventLoop boucle;
     bool rate = false;
+    // annulé (atelier 1.30) : le décodeur n'est pas arrêté en route, il finit seul et ses morceaux sont lus pour rien.
+    // Arrêter un QAudioDecoder qui décode encore : soupçonné de la chute de test_atelier sous macOS (moteur FFmpeg de
+    // Qt, 2 décembre 2026, non prouvé) ; on s'en passe.
+    bool annule = false;
     QObject::connect(&d, &QAudioDecoder::bufferReady, &boucle, [&] {
         const QAudioBuffer b = d.read();
+        if (annule) return;
         if (b.format().sampleFormat() != QAudioFormat::Float || b.format().channelCount() != 1 || b.format().sampleRate() != 16000) {
             rate = true;   // le décodeur n'a pas converti : on ne devine pas
             boucle.quit();
@@ -163,6 +168,11 @@ bool decoder_en_16k(const QByteArray &octets, std::vector<float> *pcm, QString *
         }
         const float *p = b.constData<float>();
         pcm->insert(pcm->end(), p, p + b.frameCount());
+        if (avance && !avance(pcm->size() / 16000.0)) {
+            *erreur = "Annulé.";
+            annule = true;
+            pcm->clear();
+        }
     });
     QObject::connect(&d, &QAudioDecoder::finished, &boucle, &QEventLoop::quit);
     QObject::connect(&d, qOverload<QAudioDecoder::Error>(&QAudioDecoder::error), &boucle, [&](QAudioDecoder::Error) {
@@ -184,7 +194,10 @@ bool decoder_en_16k(const QByteArray &octets, std::vector<float> *pcm, QString *
     veille.start();
     d.start();
     boucle.exec();
-    d.stop();
+    if (annule) {
+        pcm->clear();
+        return false;
+    }
     if (rate && erreur->isEmpty()) *erreur = "Ce son ne se convertit pas en 16 kHz mono.";
     return !rate && !pcm->empty();
 }

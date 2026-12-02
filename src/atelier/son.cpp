@@ -524,9 +524,10 @@ extern "C" {
 // 29 Mo par heure. Pas 48 ni 56 kbit/s : à 16 kHz, Shine y calcule 215,99999999999997 octets par trame au lieu de 216,
 // pose alors le bit de bourrage sur des trames de 216 octets, et les lecteurs se désynchronisent (vu le 18 novembre 2026 ;
 // 32, 40 et 64 kbit/s tombent juste). Le son est décodé comme pour la transcription, puis encodé par Shine (vendor/shine).
-QByteArray compresser_en_mp3(const QByteArray &octets, QString *erreur) {
+QByteArray compresser_en_mp3(const QByteArray &octets, QString *erreur, const std::function<bool(double)> &decode,
+                             const std::function<bool(double)> &encode) {
     std::vector<float> pcm;
-    if (!wav_en_16k(octets, &pcm) && !decoder_en_16k(octets, &pcm, erreur)) return QByteArray();
+    if (!wav_en_16k(octets, &pcm) && !decoder_en_16k(octets, &pcm, erreur, decode)) return QByteArray();
     if (pcm.empty()) { *erreur = "le son est vide."; return QByteArray(); }
     shine_config_t c;
     shine_set_config_mpeg_defaults(&c.mpeg);
@@ -542,6 +543,11 @@ QByteArray compresser_en_mp3(const QByteArray &octets, QString *erreur) {
     QByteArray mp3;
     mp3.reserve((qsizetype)(pcm.size() / 16000 * 8000 + 4096));
     for (size_t i = 0; i < pcm.size(); i += pas) {
+        if (encode && (i / pas) % 200 == 0 && !encode((double)i / (double)pcm.size())) {
+            shine_close(s);
+            *erreur = "Annulé.";
+            return QByteArray();
+        }
         for (size_t k = 0; k < pas; k++) {
             const float x = i + k < pcm.size() ? pcm[i + k] : 0.0f;
             bloc[k] = (int16_t)std::lround(std::max(-1.0f, std::min(1.0f, x)) * 32767.0f);

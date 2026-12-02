@@ -889,6 +889,26 @@ int main(int argc, char **argv) {
             QString e9;
             VERIFIER(son_d_une_video(faux.fileName(), &e9).isEmpty() && e9.contains("n'est pas une vidéo"));
             VERIFIER(extension_video("x/réunion.MOV") && extension_video("a.m4v") && !extension_video("a.m4a"));
+            // l'avancement (atelier 1.30) : la durée de la piste, des parts qui croissent jusqu'à l'encodage, « Annulé. » qui arrête
+            a.seek(0);
+            double duree = 0;
+            QString e10;
+            VERIFIER(!piste_son(&a, &e10, &duree).isEmpty() && duree > 1.9 && duree < 2.2);
+            double avant = -1;
+            bool croissantes = true, encodage = false;
+            QString e11;
+            VERIFIER(!son_d_une_video(dossier + "a25.mp4", &e11, [&](const QString &etape, double part) {
+                if (part < avant || part > 1.0) croissantes = false;
+                avant = part;
+                if (etape.startsWith("Encodage")) encodage = true;
+                return true;
+            }).isEmpty());
+            VERIFIER(croissantes && encodage && avant >= 0.85);
+            QString e12;
+            VERIFIER(son_d_une_video(dossier + "a25.mp4", &e12, [](const QString &, double) { return false; }).isEmpty() && e12 == "Annulé.");
+            std::vector<float> pcm3;
+            QString e13;
+            VERIFIER(!decoder_en_16k(video, &pcm3, &e13, [](double) { return false; }) && e13 == "Annulé.");
         }
         // les voix (3.40) : sans modèles, l'échec le dit ; avec ceux que CMake a téléchargés, un son muet donne un tableau
         // JSON (vide) ; DROGMAN_VOIX_ESSAI : un vrai son, dont les voix s'écrivent (essai à la main)
