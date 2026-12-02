@@ -1,0 +1,46 @@
+#!/bin/sh
+# Une liste rendue par une action, puis rangée comme un seul élément (grammaire 3.72) : « Les sorties deviennent la
+# récolte. », où la récolte a reçu « , qui donne » ce que rend « Rendre les autres. », range une liste d'un seul élément,
+# la liste entière (§ 13.10). L'analyse en avertit, sans rien refuser ; « la récolte en liste » range ses éléments et
+# n'avertit pas. Puis aucun avertissement de ce genre sur les vrais programmes du dépôt.
+racine=$(cd "$(dirname "$0")/.." && pwd)
+grym="$racine/grym"
+d=$(mktemp -d)
+trap 'rm -rf "$d"' EXIT
+total=0; echecs=0
+verifier() { total=$((total + 1)); if [ "$1" != "$2" ]; then echecs=$((echecs + 1)); echo "ÉCHEC : $3 (attendu « $2 », obtenu « $1 »)"; fi; }
+cd "$d" || exit 1
+cat > l.grym <<'FIN'
+Les autres valent une liste vide.
+Pour récolter une cible :
+    Les autres gagnent cible.
+    Les autres gagnent cible + 1.
+    Rendre les autres.
+Pour compter une cible :
+    Rendre cible + 1.
+Les sorties valent une liste vide.
+Récolter 3, qui donne la récolte.
+Les sorties deviennent la récolte.
+Afficher le nombre de sorties.
+Les sorties deviennent la récolte en liste.
+Afficher le nombre de sorties.
+Compter 3, qui donne le compte.
+Les sorties deviennent le compte.
+Afficher le nombre de sorties.
+FIN
+"$grym" lancer l.grym > sortie.txt 2> erreurs.txt
+verifier "$(tr '\n' ' ' < sortie.txt)" "1 2 1 " "le sens ne change pas : une liste d'un élément, puis ses deux éléments, puis un nombre"
+verifier "$(grep -c avertissement erreurs.txt)" "1" "une seule ligne avertit"
+verifier "$(grep -c "l.grym:10:24 : avertissement : « la récolte » contient une liste, rendue par une action : rangée ainsi, elle compte pour un seul élément des sorties. Pour ses éléments : « la récolte en liste »." erreurs.txt)" "1" "l'avertissement, sa place, son remède"
+"$grym" formater l.grym > f.grym
+"$grym" compiler f.grym > /dev/null 2> f.txt
+verifier "$(grep -c 'f.grym:10:.* : avertissement' f.txt)" "1" "la forme canonique (« la liste la récolte ») avertit aussi"
+verifier "$(grep -c 'erreur' f.txt)" "0" "rien n'est refusé"
+for f in "Calepin/Calepin.grym" "Drogman/Drogman.grym" "Praxis/Nicolas/Praxis.grym" "Écoutille/Écoutille.grym" "Gestion de projet/Gestion de projet.grym" "Montage/Montage.grym"; do
+    dir="$racine/projets/$(dirname "$f")"; b=$(basename "$f")
+    mkdir -p "$d/p" && cp -R "$dir/." "$d/p/" && (cd "$d/p" && "$grym" compiler "$b" > /dev/null 2> sortie.txt)
+    verifier "$(grep -c 'contient une liste, rendue par une action' "$d/p/sortie.txt")" "0" "aucun faux avertissement : $f"
+    rm -rf "$d/p"
+done
+echo "$((total - echecs))/$total tests réussis"
+[ "$echecs" -eq 0 ]

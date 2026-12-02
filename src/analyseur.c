@@ -52,6 +52,7 @@ typedef struct {
     int fichier;       /* fichier de la déclaration : 0 celui qu'on analyse, k le k-ième fichier utilisé (§ 21) */
     int rend;          /* une action qui rend une valeur (2.57) : « , qui donne … » à l'appel */
     char *type_deduit; /* 3.33 : le type que l'analyse déduit (sa création, son nom d'entité), ou NULL ; possédé */
+    int rend_liste;    /* 3.72 : action dont un « Rendre » rend une liste ou un ensemble nommé ; variable qui en a reçu une */
 } Symbole;
 
 /* Classe déclarée (§ 11 de la charte, grammaire § 13) : son nom, son genre, ses champs. */
@@ -584,6 +585,7 @@ static void portee_declarer(Portee *p, const char *nom, Genre g, int ligne) {
     s->lecture_seule = 0;
     s->ensemble = 0;
     s->liste = 0;   /* oubli de la 2.89 : un ensemble pouvait se croire liste, selon la mémoire */
+    s->rend_liste = 0;   /* 3.72 */
     s->facultatifs = NULL;   /* 2.98 */
     s->permises = NULL;      /* § 16.16 */
     s->types_params = NULL;  /* 3.00 */
@@ -677,6 +679,7 @@ typedef struct {
     int dans_calendrier;     /* le corps d'un calendrier déclaré (3.63) : ses événements */
     int dans_evenement;      /* … dans « l'événement : » : ses lignes (identifiant, début, durée, fin, titre, lieu, description) */
     int action_rend;         /* l'action en cours a un « Rendre » (2.57) */
+    int action_rend_liste;   /* 3.72 : … qui rend une liste ou un ensemble (« Rendre les autres. ») */
     int duree_permise;       /* « par pas de 1 mois » : une durée peut suivre la valeur lue (§ 14.2) */
     int motif;               /* case du motif du bloc « En cas d'échec » englobant, −1 hors d'un tel bloc (§ 18) */
     int sorte;               /* case de la sorte de l'échec, de même (§ 18.2) */
@@ -7023,8 +7026,9 @@ static Noeud *definition_action(Analyse *a, int colonne) {
     (void)nb_obligatoires;
 
     const size_t indice_symbole = a->portee->n - 1;
-    const int rend_avant = a->action_rend;
+    const int rend_avant = a->action_rend, rend_liste_avant = a->action_rend_liste;
     a->action_rend = 0;
+    a->action_rend_liste = 0;
     a->nom_formule = nom;   /* 3.35 */
     Contexte ctx = entrer_formule(a, 2, params);
     a->nom_formule = NULL;
@@ -7036,11 +7040,13 @@ static Noeud *definition_action(Analyse *a, int colonne) {
     if (indice_symbole < a->portee->n) {
         Symbole *sa = &a->portee->s[indice_symbole];
         sa->rend = a->action_rend;
+        sa->rend_liste = a->action_rend_liste;   /* 3.72 */
         free(sa->type_deduit);   /* 3.35 : ce que l'action rend (« , qui donne … »), s'il se déduit */
         const char *tr = corps && a->action_rend ? type_rendu(a, corps, 1) : NULL;
         sa->type_deduit = tr ? grym_dupliquer(tr) : NULL;
     }
     a->action_rend = rend_avant;
+    a->action_rend_liste = rend_liste_avant;
     int locaux = a->nb_locaux;
     sortir_formule(a, ctx);
     /* les zones de « l'écran » qu'emploie le corps (2.55, 2.58) : chacune doit exister dans chaque écran nommé */
@@ -7258,6 +7264,9 @@ static Noeud *appel_action(Analyse *a, Symbole *s, size_t fin) {
             return r;
         }
         int local = v ? v->local : -1;
+        /* 3.72 : lu avant de déclarer : portee_declarer peut déplacer la table des symboles, et « s » avec elle (lecture
+         * après libération, chute de test_atelier sous macOS le 2 décembre 2026, retrouvée par AddressSanitizer) */
+        const int rend_liste = s->rend_liste;
         if (!v) {
             portee_declarer(a->portee, nom, genre_de(art), tart->ligne);
             if (a->formule) a->portee->s[a->portee->n - 1].local = local = a->nb_locaux++;
@@ -7275,6 +7284,10 @@ static Noeud *appel_action(Analyse *a, Symbole *s, size_t fin) {
                     noter_indice(a, cle, n);
                 }
             }
+        }
+        {   /* 3.72 : la variable reçoit une liste ; ce qu'elle reçoit ensuite par « , qui donne » la redit */
+            Symbole *sv = visible(a, nom);
+            if (sv && sv->sorte == S_VARIABLE) sv->rend_liste = rend_liste;
         }
         Noeud *m = noeud_creer(v ? P_MODIFICATION : P_CREATION, t->ligne, t->colonne, t->debut);
         m->local = local;
@@ -13172,6 +13185,17 @@ static Noeud *phrase_ensemble(Analyse *a, const Jeton *t) {
             break;
         }
         Symbole *seul = valeur_n->nb_enfants == 1 && valeur_n->enfants[0]->type == N_NOM ? visible(a, valeur_n->enfants[0]->texte) : NULL;
+        if (seul && !seul->ensemble && seul->sorte == S_VARIABLE && seul->rend_liste)
+            /* 3.72 : « Les sorties deviennent la récolte. », où la récolte a reçu la liste que rend une action : elle entre
+             * comme un seul élément (§ 13.10), ce qu'on veut rarement. Un avertissement, rien de refusé. */
+        {
+            const Article ar = valeur_n->enfants[0]->article;
+            const char *le = ar == ART_LA ? "la " : ar == ART_L ? "l'" : "le ";
+            avertir(a, valeur_n->enfants[0]->ligne, valeur_n->enfants[0]->colonne,
+                    grym_formater("« %s%s » contient une liste, rendue par une action : rangée ainsi, elle compte pour un seul "
+                                  "élément des %s. Pour ses éléments : « %s%s en liste ».",
+                                  le, valeur_n->enfants[0]->texte, nom, le, valeur_n->enfants[0]->texte));
+        }
         if (seul && seul->ensemble && !ecrit_liste) {   /* « Les autres valent les couleurs. » : une copie */
             if (changer && seul->liste != s->liste) {
                 Noeud *x = erreur_a(a, valeur_n->enfants[0]->ligne, valeur_n->enfants[0]->colonne, grym_formater("« %s » est %s et « %s » %s : l'un ne devient pas l'autre.",
@@ -14430,6 +14454,10 @@ static Noeud *phrase(Analyse *a, int colonne) {
         if (!v) return NULL;
         if (!fin_phrase(a, 0)) { noeud_liberer(v); return NULL; }
         noter_rendu(a, v);   /* 3.35 */
+        if (a->formule == 2 && v->type == N_NOM && v->texte) {   /* 3.72 : « Rendre les autres. », une liste ou un ensemble */
+            const Symbole *sv = visible(a, v->texte);
+            if (sv && sv->sorte == S_VARIABLE && (sv->ensemble || sv->rend_liste)) a->action_rend_liste = 1;
+        }
         Noeud *n = noeud_creer(P_RENDRE, t->ligne, t->colonne, t->debut);
         noeud_ajouter(n, v);
         n->fin = v->fin;
@@ -14925,6 +14953,7 @@ static int analyser_interne(const char *source, size_t taille, Portee *portee, i
     a.dans_xml = 0;   /* 2.46 */
     a.dans_calendrier = a.dans_evenement = 0;   /* 3.63 */
     a.action_rend = 0;
+    a.action_rend_liste = 0;
     a.j = j;
     a.n = n;
     a.i = 0;
