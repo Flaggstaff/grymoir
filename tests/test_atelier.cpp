@@ -22,6 +22,10 @@ QString texte_avancement(int fait, int total, qint64 passe_ms);   // src/atelier
 #include <QFontMetrics>
 #include "relecture.h"
 #include "son.h"
+#include "video_son.h"
+#include <QBuffer>
+#include <QTemporaryFile>
+#include <QDir>
 #include "ecoute.h"
 #include <QTextBrowser>
 #include <QDialog>
@@ -823,6 +827,67 @@ int main(int argc, char **argv) {
             if (!garde.isEmpty()) { QFile f(QString::fromUtf8(garde)); if (f.open(QIODevice::WriteOnly)) f.write(mp3); }
             QString e3;
             VERIFIER(compresser_en_mp3(QByteArray("pas un son"), &e3).isEmpty() && !e3.isEmpty());
+        }
+        // le son d'une vidéo (3.71) : la piste AAC de tests/videos/a25.mp4 (deux secondes de silence, 8 kHz, l'en-tête à la
+        // fin) devient un flux ADTS, morceau par morceau, sans les images ; le décodeur la lit (sous Qt 6.4.2 et GStreamer, le
+        // MP4 entier le faisait tomber) ; une vidéo sans son, tronquée ou qui n'en est pas une donne un message
+        {
+            const QString dossier = QString(GRYM_SOURCE) + "/tests/videos/";
+            QFile a(dossier + "a25.mp4");
+            VERIFIER(a.open(QIODevice::ReadOnly));
+            const QByteArray video = a.readAll();
+            a.seek(0);
+            VERIFIER(conteneur_iso(video.left(16)) && porte_des_images(&a));
+            QString e;
+            const QByteArray adts = piste_son(&a, &e);
+            VERIFIER(e.isEmpty() && adts.size() > 7 && (uchar)adts[0] == 0xFF && (uchar)adts[1] == 0xF1);
+            VERIFIER(extension_de_son(adts) == "aac" && octets_de_son(adts));
+            // les en-têtes s'enchaînent jusqu'au bout : chacun dit la longueur de sa trame ; AAC LC, 8 kHz (indice 11), mono
+            qsizetype pos = 0;
+            int trames = 0;
+            bool justes = true;
+            while (pos + 7 <= adts.size()) {
+                const uchar *h = reinterpret_cast<const uchar *>(adts.constData()) + pos;
+                if (h[0] != 0xFF || h[1] != 0xF1 || (h[2] >> 6) != 1 || ((h[2] >> 2) & 15) != 11 || (((h[2] & 1) << 2) | (h[3] >> 6)) != 1) { justes = false; break; }
+                pos += ((h[3] & 3) << 11) | (h[4] << 3) | (h[5] >> 5);
+                trames++;
+            }
+            VERIFIER(justes && pos == adts.size() && trames >= 15 && trames <= 18);   // 2 s à 8 kHz, 1024 échantillons : 16 trames
+            if (!(justes && pos == adts.size())) fprintf(stderr, "adts : %d trames, arrêt à %lld sur %lld\n", trames, (long long)pos, (long long)adts.size());
+            std::vector<float> pcm;
+            QString e2;
+            VERIFIER(decoder_en_16k(video, &pcm, &e2));   // le MP4 entier : la piste son seule part au décodeur
+            VERIFIER(pcm.size() > 16000 * 1.8 && pcm.size() < 16000 * 2.2);
+            if (!(pcm.size() > 16000 * 1.8 && pcm.size() < 16000 * 2.2)) fprintf(stderr, "a25 : %zu échantillons (%s)\n", pcm.size(), qPrintable(e2));
+            QString e3;
+            const QByteArray mp3 = son_d_une_video(dossier + "a25.mp4", &e3);
+            VERIFIER(e3.isEmpty() && octets_de_son(mp3) && (uchar)mp3[0] == 0xFF);
+            QByteArray octets;
+            QString nom, e4;
+            VERIFIER(lire_son_choisi(dossier + "a25.mp4", &octets, &nom, &e4) && nom == "a25.mp3" && octets == mp3);
+            // un son seul dans un conteneur MP4 reste tel quel, sous son nom
+            VERIFIER(lire_son_choisi(dossier + "g-son-seul.m4a", &octets, &nom, &e4) && nom == "g-son-seul.m4a" && octets.size() == QFileInfo(dossier + "g-son-seul.m4a").size());
+            // sans son : le message, rien de plus
+            QString e5;
+            VERIFIER(son_d_une_video(dossier + "f-debut.mp4", &e5).isEmpty() && e5.contains("n'a pas de son"));
+            QString e6;
+            VERIFIER(!lire_son_choisi(dossier + "b2997.mov", &octets, &nom, &e6) && e6.contains("b2997.mov") && e6.contains("pas de son"));
+            // tronquée (l'en-tête « moov », à la fin, manque) : un message, pas une chute
+            QBuffer tronque;
+            tronque.setData(video.left(video.size() / 2));
+            tronque.open(QIODevice::ReadOnly);
+            QString e7;
+            VERIFIER(piste_son(&tronque, &e7).isEmpty() && e7.contains("ne se lit pas"));
+            std::vector<float> pcm2;
+            QString e8;
+            VERIFIER(!decoder_en_16k(video.left(video.size() / 2), &pcm2, &e8) && !e8.isEmpty());
+            // un fichier qui n'est pas une vidéo, nommé « .mp4 »
+            QTemporaryFile faux(QDir::tempPath() + "/grymoir-XXXXXX.mp4");
+            VERIFIER(faux.open() && faux.write("pas une video du tout") > 0);
+            faux.flush();
+            QString e9;
+            VERIFIER(son_d_une_video(faux.fileName(), &e9).isEmpty() && e9.contains("n'est pas une vidéo"));
+            VERIFIER(extension_video("x/réunion.MOV") && extension_video("a.m4v") && !extension_video("a.m4a"));
         }
         // les voix (3.40) : sans modèles, l'échec le dit ; avec ceux que CMake a téléchargés, un son muet donne un tableau
         // JSON (vide) ; DROGMAN_VOIX_ESSAI : un vrai son, dont les voix s'écrivent (essai à la main)

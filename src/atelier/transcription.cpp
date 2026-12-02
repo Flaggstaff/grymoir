@@ -1,4 +1,7 @@
 #include "transcription.h"
+#include "video_son.h"
+#include <QBuffer>
+#include <QTimer>
 #include <cmath>
 #include <algorithm>
 
@@ -119,11 +122,24 @@ QString extension_de_son(const QByteArray &o) {
     if (o.startsWith("OggS")) return "ogg";
     if (o.startsWith("fLaC")) return "flac";
     if (o.startsWith("\x1A\x45\xDF\xA3")) return "webm";
+    // l'AAC en ADTS avant le MP3 : sa synchronisation commence pareil, sa couche (deux bits) est nulle (3.71)
+    if (o.size() >= 2 && (uchar)o[0] == 0xFF && ((uchar)o[1] & 0xF6) == 0xF0) return "aac";
     if (o.startsWith("ID3") || (o.size() >= 2 && (uchar)o[0] == 0xFF && ((uchar)o[1] & 0xE0) == 0xE0)) return "mp3";
     return "son";
 }
 
 bool decoder_en_16k(const QByteArray &octets, std::vector<float> *pcm, QString *erreur) {
+    // une vidéo (3.71) : sa piste son seule, sans les images. Le moteur GStreamer de Qt 6.4.2 tombe quand on lui donne un
+    // MP4 qui porte des images (erreur de segmentation, 2 décembre 2026) ; les autres moteurs n'ont pas à les décoder.
+    if (conteneur_iso(octets.left(16))) {
+        QBuffer b;
+        b.setData(octets);
+        b.open(QIODevice::ReadOnly);
+        if (porte_des_images(&b)) {
+            const QByteArray piste = piste_son(&b, erreur);
+            return !piste.isEmpty() && decoder_en_16k(piste, pcm, erreur);
+        }
+    }
     // le décodeur lit un fichier, qui porte l'extension de son format
     QTemporaryFile f(QDir::tempPath() + "/grymoir-son-XXXXXX." + extension_de_son(octets));
     if (!f.open() || f.write(octets) != octets.size()) { *erreur = "Le son ne peut pas être préparé."; return false; }
@@ -154,8 +170,21 @@ bool decoder_en_16k(const QByteArray &octets, std::vector<float> *pcm, QString *
         rate = true;
         boucle.quit();
     });
+    // un décodeur qui ne dit plus rien, ni morceau, ni fin, ni erreur (le moteur FFmpeg de Qt 6.4.2, devant un fichier
+    // tronqué, 2 décembre 2026) : trente secondes de silence, et il échoue au lieu de tenir l'application
+    QTimer veille;
+    veille.setSingleShot(true);
+    veille.setInterval(30000);
+    QObject::connect(&veille, &QTimer::timeout, &boucle, [&] {
+        *erreur = "Le décodeur ne répond plus : le son est peut-être abîmé.";
+        rate = true;
+        boucle.quit();
+    });
+    QObject::connect(&d, &QAudioDecoder::bufferReady, &veille, [&] { veille.start(); });
+    veille.start();
     d.start();
     boucle.exec();
+    d.stop();
     if (rate && erreur->isEmpty()) *erreur = "Ce son ne se convertit pas en 16 kHz mono.";
     return !rate && !pcm->empty();
 }

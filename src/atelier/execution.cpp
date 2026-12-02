@@ -14,6 +14,7 @@
 #include <QUrl>
 // L'autorisation du micro (Qt 6.5 et suivants), comme dans son.cpp ; Qt 6.4 n'en a pas besoin.
 #include "micro.h"
+#include "video_son.h"
 #include <QMessageBox>
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -1676,13 +1677,21 @@ void Execution::poser() {
             connect(choisir, &QPushButton::clicked, this, [this, k, nom, image, son, lecteur] {
                 const QString c = QFileDialog::getOpenFileName(this, "Choisir un fichier", QString(),
                                                                image ? "Images (*.png *.jpg *.jpeg *.gif *.webp)"
-                                                               : son ? "Sons (*.wav *.mp3 *.m4a *.aac *.ogg *.oga *.opus *.webm *.flac)" : QString());
+                                                               : son ? filtre_sons() : QString());
                 if (c.isEmpty()) return;
-                QFile f(c);
-                if (!f.open(QIODevice::ReadOnly)) return;
+                QByteArray octets;
+                QString n, e;
+                if (son) {   // une vidéo (3.71) : son son seul, en MP3 ; illisible, un message, et la zone ne change pas
+                    if (!lire_son_choisi(c, &octets, &n, &e)) { etat->setText(e); return; }
+                } else {
+                    QFile f(c);
+                    if (!f.open(QIODevice::ReadOnly)) return;
+                    octets = f.readAll();
+                    n = QFileInfo(c).fileName();
+                }
                 fichiers_choisis[k].fichier = true;
-                fichiers_choisis[k].octets = f.readAll();
-                fichiers_choisis[k].nom_fichier = QFileInfo(c).fileName();
+                fichiers_choisis[k].octets = octets;
+                fichiers_choisis[k].nom_fichier = n;
                 nom->setText(fichiers_choisis[k].nom_fichier);
                 if (lecteur) lecteur->donner(fichiers_choisis[k].octets, fichiers_choisis[k].nom_fichier);
             });
@@ -1962,16 +1971,24 @@ void Execution::montrer_ecran(const QString &titre, const QVector<int> &sortes, 
                     const QString f = QFileDialog::getOpenFileName(this, "Choisir un fichier", QString(),
                                                                    bf->property("image").toBool()
                                                                        ? "Images (*.png *.jpg *.jpeg *.gif *.webp)"
-                                                                   : lecteur ? "Sons (*.wav *.mp3 *.m4a *.aac *.ogg *.oga *.opus *.webm *.flac)"
+                                                                   : lecteur ? filtre_sons()
                                                                              : QString());
                     if (f.isEmpty()) return;
-                    QFile fichier(f);
-                    if (!fichier.open(QIODevice::ReadOnly)) { etat->setText("Le fichier ne s'ouvre pas : " + f); return; }
-                    octets_envoyes = fichier.readAll();
+                    QByteArray octets;
+                    QString nom, e;
+                    if (lecteur) {   // une vidéo (3.71) : son son seul, en MP3 ; illisible, un message, et la zone ne change pas
+                        if (!lire_son_choisi(f, &octets, &nom, &e)) { etat->setText(e); return; }
+                    } else {
+                        QFile fichier(f);
+                        if (!fichier.open(QIODevice::ReadOnly)) { etat->setText("Le fichier ne s'ouvre pas : " + f); return; }
+                        octets = fichier.readAll();
+                        nom = QFileInfo(f).fileName();
+                    }
+                    octets_envoyes = octets;
                     fichier_envoye = true;
-                    texte_envoye = QFileInfo(f).fileName().toUtf8();
+                    texte_envoye = nom.toUtf8();
                     if (lecteur) {
-                        lecteur->donner(octets_envoyes, QFileInfo(f).fileName());
+                        lecteur->donner(octets_envoyes, nom);
                         bf->setProperty("son-envoye", true);
                     }
                     envoyer_evenement(EVENEMENT_CHANGEMENT, k, 0);
