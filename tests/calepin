@@ -99,6 +99,75 @@ lancer retirer "ligne:réunion.wav;Retirer le son;confirmer"
 verifier "$(grep -c 'erreur' "$d/retirer.txt")" "0" "Retirer le son sans erreur"
 verifier "$(jouer 'Pour chaque feuillet conservé :
     Si l'"'"'enregistrement du feuillet est absent et la parole du feuillet est présente, afficher « retiré ».')" "retiré" "le son est retiré, le texte reste"
+# la traduction par paquets (0.3), contre un faux DeepL local : la même copie de Calepin, l'adresse de DeepL remplacée. Les
+# lignes françaises restent, les autres partent groupées par langue de départ, 50 au plus par demande, dans l'ordre.
+if command -v python3 > /dev/null 2>&1; then
+    cat > "$d/deepl.py" << 'FIN'
+import http.server, json, sys
+class H(http.server.BaseHTTPRequestHandler):
+    def do_POST(self):
+        b = self.rfile.read(int(self.headers.get('Content-Length', 0)))
+        d = json.loads(b)
+        with open(sys.argv[2], 'a') as f: f.write('%s %d\n' % (d.get('source_lang', '-'), len(d['text'])))
+        r = json.dumps({'translations': [{'text': 'FR:' + t} for t in d['text']]}).encode()
+        self.send_response(200); self.send_header('Content-Type', 'application/json')
+        self.send_header('Content-Length', str(len(r))); self.end_headers(); self.wfile.write(r)
+    def log_message(self, *a): pass
+s = http.server.HTTPServer(('127.0.0.1', 0), H)
+open(sys.argv[1], 'w').write(str(s.server_address[1]))
+s.serve_forever()
+FIN
+    python3 "$d/deepl.py" "$d/port" "$d/demandes" & serveur=$!
+    sleep 1
+    port=$(cat "$d/port")
+    cp "$d/Calepin.grym" "$d/Calepin.vrai"
+    sed "s|https://api.deepl.com/v2/translate|http://127.0.0.1:$port/v2/translate|" "$d/Calepin.vrai" > "$d/Calepin.grym"
+    jouer 'Pour chaque réglage conservé :
+    La clé deepl du réglage devient « clé-essai ».
+Le f vaut un nouveau feuillet :
+    Le nom vaut « mêlé.m4a ».
+    Le jour vaut 02.12.2026.
+    Le numéro vaut 2.
+    La langue parlée vaut « détecter ».
+    La langue cible vaut « français ».
+Conserver le f.
+Le t vaut « ».
+Le k vaut 0.
+Tant que le k < 124 :
+    Le k devient le k + 1.
+    La l vaut « tr ».
+    Si le k = 1 ou le k = 4, la l devient « fr ».
+    Si le k = 5, la l devient « en ».
+    Si le k > 1, le t devient le t suivi d'"'"'un saut de ligne.
+    Le t devient le t suivi de « ligne » suivi du k.
+    Le p vaut un nouveau passage :
+        Le feuillet vaut le f.
+        Le rang vaut le k.
+        Le début vaut le k.
+        La fin vaut le k + 0,5.
+        La langue vaut la l.
+    Conserver le p.
+La parole du f devient le t.' > /dev/null
+    lancer paquets "ligne:mêlé.m4a;Traduire"
+    kill "$serveur" 2> /dev/null
+    cp "$d/Calepin.vrai" "$d/Calepin.grym"
+    verifier "$(grep -c 'erreur' "$d/paquets.txt")" "0" "Traduire par paquets, sans erreur"
+    # lignes 1 et 4 en français ; 2 et 3 en turc (une demande), 5 en anglais (une), 6 à 124 en turc : 119 lignes, 50 + 50 + 19
+    verifier "$(tr '\n' ';' < "$d/demandes")" "TR 2;EN 1;TR 50;TR 50;TR 19;" "les demandes, par langue et par 50 au plus"
+    verifier "$(jouer 'Pour chaque feuillet conservé dont le numéro = 2 :
+    Les ls valent les lignes de la traduction du feuillet.
+    Afficher le nombre de ls.
+    Afficher le 1er élément des ls.
+    Afficher le 2e élément des ls.
+    Afficher le 4e élément des ls.
+    Afficher le 124e élément des ls.')" "124
+ligne1
+FR:ligne2
+ligne4
+FR:ligne124" "la traduction garde l'ordre et les lignes françaises"
+else
+    echo "calepin : la traduction par paquets, sautée (python3 absent)"
+fi
 lancer sauvegarde "Configuration;Sauvegarder maintenant"
 verifier "$(ls "$d/maison/Documents/Calepin/Sauvegardes" 2>/dev/null | grep -c '^Calepin')" "1" "la sauvegarde est écrite"
 if [ "$echecs" -eq 0 ]; then

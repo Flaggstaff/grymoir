@@ -1,4 +1,4 @@
-Remarque : Calepin 0.2 (2 décembre 2026), la version légère de Drogman. Un son ou une vidéo qu'on choisit, ou ce qu'on dicte
+Remarque : Calepin 0.3 (2 décembre 2026), la version légère de Drogman. Un son ou une vidéo qu'on choisit, ou ce qu'on dicte
 Remarque : au micro, devient un texte ; le texte se traduit ; les deux se copient et s'exportent. Ambrogio Calepino a publié en 1502 un dictionnaire
 Remarque : de plusieurs langues ; son nom est devenu celui du petit carnet où l'on note.
 Remarque : une vidéo (0.2, grammaire 3.71) : l'atelier en tire le son au moment du choix, en MP3 ; la vidéo n'entre pas dans la
@@ -50,6 +50,14 @@ Remarque : pendant « Transcrire » : le rang du dernier passage versé.
 Le rang courant vaut 0.
 Remarque : la traduction : qui a traduit le dernier texte, « DeepL » ou « Google ».
 Le traducteur vaut « ».
+Remarque : pendant « Traduire » (0.3) : les lignes en attente, d'une même langue de départ, envoyées ensemble ; ce qu'un
+Remarque : service a rendu ; les lignes de la traduction, dans l'ordre ; ce que chaque service a traduit.
+Les attentes valent une liste vide.
+La provenance vaut « ».
+Les rendus valent une liste vide.
+Les sorties valent une liste vide.
+Le nombre envoyé vaut 0.
+Le nombre deepl vaut 0.
 Remarque : la sauvegarde : une copie automatique ratée, que l'écran montre ; le tout premier lancement.
 L'échec de sauvegarde vaut absent.
 Le premier lancement vaut faux.
@@ -99,62 +107,69 @@ La cible deepl d'un code :
     Si le code = « pt », rendre « PT-PT ».
     Rendre le code en majuscules.
 
-Remarque : un texte dans la langue cible : DeepL d'abord (le texte en liste, la clé dans l'en-tête « DeepL-Auth-Key ») ; s'il
-Remarque : refuse (456 : quota épuisé ; une langue qu'il ne traduit pas) ou ne répond pas, Google Cloud Translation, version
-Remarque : simple. Une origine « » : chaque service reconnaît lui-même la langue de départ. Sans aucune clé, ou les deux
-Remarque : muets : un refus qui dit pourquoi. « Le traducteur » retient qui a répondu.
-Pour traduire un texte et une origine et une cible :
+Remarque : les lignes en attente dans la langue cible, en une seule demande (0.3) : DeepL d'abord (les textes en liste, la clé dans
+Remarque : l'en-tête « DeepL-Auth-Key ») ; s'il refuse (456 : quota épuisé ; une langue qu'il ne traduit pas) ou ne répond
+Remarque : pas, Google Cloud Translation, version simple, la même liste. Une origine « » : chaque service reconnaît lui-même la
+Remarque : langue de départ. Les traductions vont dans « les rendus », dans l'ordre, doublons compris. Sans aucune clé, ou les
+Remarque : deux muets : un refus qui dit pourquoi. « Le traducteur » retient qui a répondu.
+Pour traduire une origine et une cible :
     Si le nombre de réglages conservés = 0, refuser "Aucune clé de traduction : « Configuration », puis « Traduction ».".
     Le rg vaut le réglage conservé.
     Si la clé deepl du rg est absente et la clé google du rg est absente, refuser "Aucune clé de traduction : « Configuration », puis « Traduction ».".
+    Les rendus deviennent une liste vide.
+    La r vaut « ».
     Le tort vaut « ».
     Si la clé deepl du rg est présente :
         L'adresse vaut « https://api.deepl.com/v2/translate ».
         Si le compte gratuit du rg est présent :
             Si le compte gratuit du rg est vrai, l'adresse devient « https://api-free.deepl.com/v2/translate ».
-        Les textes valent un ensemble vide.
-        Les textes gagnent texte.
         Essayer :
             Si l'origine = « » :
-                La r vaut l'envoi à (l'adresse) avec :
+                La r devient l'envoi à (l'adresse) avec :
                     l'en-tête « Authorization » : "DeepL-Auth-Key " suivi de la clé deepl du rg,
                 et de :
-                    « text » : les textes,
+                    « text » : les attentes,
                     « target_lang » : la cible deepl de la cible.
+            Sinon :
+                La r devient l'envoi à (l'adresse) avec :
+                    l'en-tête « Authorization » : "DeepL-Auth-Key " suivi de la clé deepl du rg,
+                et de :
+                    « text » : les attentes,
+                    « source_lang » : l'origine en majuscules,
+                    « target_lang » : la cible deepl de la cible.
+            Pour chaque t du champ « translations » de la r :
+                Les rendus gagnent le champ « text » du t.
+            Si le nombre de rendus = le nombre d'attentes :
                 Le traducteur devient « DeepL ».
-                Rendre le champ « translations.0.text » de la r.
-            La r vaut l'envoi à (l'adresse) avec :
-                l'en-tête « Authorization » : "DeepL-Auth-Key " suivi de la clé deepl du rg,
-            et de :
-                « text » : les textes,
-                « source_lang » : l'origine en majuscules,
-                « target_lang » : la cible deepl de la cible.
-            Le traducteur devient « DeepL ».
-            Rendre le champ « translations.0.text » de la r.
+                Rendre vrai.
+            Le tort devient "DeepL a rendu un autre nombre de traductions. ".
         En cas d'échec :
             Le tort devient « DeepL n'a pas traduit ( » suivi du motif de l'échec suivi de "). ".
     Si la clé google du rg est absente, refuser le tort suivi de "Pas de clé Google pour prendre le relais : « Configuration ».".
+    Les rendus deviennent une liste vide.
     Essayer :
         Si l'origine = « » :
-            La r vaut l'envoi à « https://translation.googleapis.com/language/translate/v2 » avec :
+            La r devient l'envoi à « https://translation.googleapis.com/language/translate/v2 » avec :
                 « key » : la clé google du rg,
             et de :
-                « q » : texte,
+                « q » : les attentes,
                 « target » : cible,
                 « format » : « text ».
-            Le traducteur devient « Google ».
-            Rendre le champ « data.translations.0.translatedText » de la r.
-        La r vaut l'envoi à « https://translation.googleapis.com/language/translate/v2 » avec :
-            « key » : la clé google du rg,
-        et de :
-            « q » : texte,
-            « source » : origine,
-            « target » : cible,
-            « format » : « text ».
-        Le traducteur devient « Google ».
-        Rendre le champ « data.translations.0.translatedText » de la r.
+        Sinon :
+            La r devient l'envoi à « https://translation.googleapis.com/language/translate/v2 » avec :
+                « key » : la clé google du rg,
+            et de :
+                « q » : les attentes,
+                « source » : origine,
+                « target » : cible,
+                « format » : « text ».
+        Pour chaque t du champ « data.translations » de la r :
+            Les rendus gagnent le champ « translatedText » du t.
     En cas d'échec :
         Refuser le tort suivi de "Google n'a pas traduit : " suivi du motif de l'échec.
+    Si le nombre de rendus ≠ le nombre d'attentes, refuser le tort suivi de « Google a rendu un autre nombre de traductions. ».
+    Le traducteur devient « Google ».
+    Rendre vrai.
 
 Remarque : le quota DeepL du mois : ce que DeepL a compté et sa limite, lus sur /v2/usage.
 Pour lire le quota :
@@ -505,6 +520,19 @@ Quand on clique sur « Transcrire » dans l'écran du calepin :
     Recompter.
     Signaler l'avis.
 
+Remarque : les lignes en attente partent (0.3) : leurs traductions rejoignent les sorties, dans l'ordre. DeepL prend 50
+Remarque : textes par demande au plus (developers.deepl.com, lu le 2 décembre 2026) : il n'en attend jamais plus.
+Pour écouler une cible :
+    Si le nombre d'attentes > 0 :
+        Traduire la provenance et la cible.
+        Le compte vaut 0.
+        Pour chaque x parmi les rendus :
+            Les sorties gagnent x.
+            Le compte devient le compte + 1.
+        Le nombre envoyé devient le nombre envoyé + le compte.
+        Si le traducteur = « DeepL », le nombre deepl devient le nombre deepl + le compte.
+        Les attentes deviennent une liste vide.
+
 Remarque : traduire : chaque ligne du texte, tel qu'il est à l'écran (corrigé ou non), dans la langue de son passage quand
 Remarque : les lignes et les passages se correspondent, sinon dans la langue parlée choisie ; une ligne déjà dans la langue
 Remarque : cible reste telle quelle, sans rien envoyer. Un service qui lâche en route : rien n'est gardé, le message dit pourquoi.
@@ -518,10 +546,12 @@ Quand on clique sur « Traduire » dans l'écran du calepin :
     Les rangées valent les lignes de la parole de l'écran.
     L'accord vaut faux.
     Si le nombre de rangées = le nombre de passages conservés dont le feuillet = le folio, l'accord devient vrai.
-    Le r vaut « ».
+    Les attentes deviennent une liste vide.
+    La provenance devient « ».
+    Les sorties deviennent une liste vide.
+    Le nombre envoyé devient 0.
+    Le nombre deepl devient 0.
     Le k vaut 0.
-    Le n vaut 0.
-    Le compte deepl vaut 0.
     Le pareil vaut 0.
     Pour chaque vers parmi les rangées :
         Le k devient le k + 1.
@@ -530,21 +560,26 @@ Quand on clique sur « Traduire » dans l'écran du calepin :
             Pour chaque passage conservé dont le feuillet = le folio et le rang = le k :
                 Si la langue du passage est présente, l'origine devient la langue du passage.
         Le dit vaut l'épuré du vers.
-        Le rendu vaut « ».
-        Si le dit ≠ « » et l'origine = la cible :
-            Le rendu devient le dit.
-            Le pareil devient le pareil + 1.
         Si le dit ≠ « » et l'origine ≠ la cible :
-            Traduire le dit et l'origine et la cible, qui donne le texte traduit.
-            Le rendu devient le texte traduit.
-            Le n devient le n + 1.
-            Si le traducteur = « DeepL », le compte deepl devient le compte deepl + 1.
-        Si le k > 1, le r devient le r suivi d'un saut de ligne.
-        Le r devient le r suivi du rendu.
+            Si l'origine ≠ la provenance ou le nombre d'attentes = 50, écouler la cible.
+            La provenance devient l'origine.
+            Les attentes gagnent le dit.
+        Sinon :
+            Écouler la cible.
+            Les sorties gagnent le dit.
+            Si le dit ≠ « », le pareil devient le pareil + 1.
+    Écouler la cible.
+    Le r vaut « ».
+    Le j vaut 0.
+    Pour chaque x parmi les sorties :
+        Le j devient le j + 1.
+        Si le j > 1, le r devient le r suivi d'un saut de ligne.
+        Le r devient le r suivi du x.
     La traduction du folio devient le r.
     La traduction de l'écran devient le r.
+    Le n vaut le nombre envoyé.
     Le détail vaut « ».
-    Si le n > 0, le détail devient " (" suivi du compte deepl suivi de " par DeepL, " suivi de (le n − le compte deepl) suivi de " par Google)".
+    Si le n > 0, le détail devient " (" suivi du nombre deepl suivi de " par DeepL, " suivi de (le n − le nombre deepl) suivi de " par Google)".
     Si le pareil > 0, le détail devient le détail suivi de " ; " suivi du pareil suivi de " déjà dans la langue cible".
     Si le n = 0, signaler "Rien à envoyer : le texte est déjà en " suivi de la langue cible de l'écran suivi de « , recopié tel quel. ».
     Sinon, signaler le n puis « lignes traduites » suivi du détail suivi de « . ».
@@ -647,8 +682,13 @@ Remarque : un mot de turc, pour voir si les clés répondent ; un échec se dit 
 Quand on clique sur « Essayer la traduction » dans l'écran des réglages :
     Faire comme un clic sur « Enregistrer ».
     Essayer :
-        Traduire « Merhaba, nasılsınız? » et « tr » et « fr », qui donne l'essai.
-        Signaler "Traduction en ordre, par " suivi du traducteur suivi de " : « Merhaba, nasılsınız? » donne « " suivi de l'essai suivi de " ».".
+        Les attentes deviennent une liste vide.
+        Les attentes gagnent « Merhaba, nasılsınız? ».
+        Traduire « tr » et « fr ».
+        Le rendu vaut « ».
+        Pour chaque x parmi les rendus :
+            Le rendu devient x.
+        Signaler "Traduction en ordre, par " suivi du traducteur suivi de " : « Merhaba, nasılsınız? » donne « " suivi du rendu suivi de " ».".
     En cas d'échec :
         Signaler le motif de l'échec.
 
