@@ -528,6 +528,7 @@ static void jouer(const Veilleur *w, Veillee *v, const char *occurrence) {
     Diagnostic d;
     Module *mod = module_de(v);
     const double debut = horloge_fine();
+    const time_t parti = maintenant();   /* le retard se mesure au départ : une échéance longue jouée à l'heure n'est pas « rattrapée » */
     int r = -2;
     if (mod) r = machine_executer_echeance(m, mod, v->cle, occurrence, &sortie, &d);
     else { memset(&d, 0, sizeof d); d.message = grym_dupliquer("Le module de l'échéance ne se relit pas."); }
@@ -542,7 +543,7 @@ static void jouer(const Veilleur *w, Veillee *v, const char *occurrence) {
         Moment o;
         time_t joue = t;
         if (moment_lire(occurrence, &o)) moment_instant(o, &joue);
-        if (t - joue >= EN_RETARD) journal(t, "%s : rattrapée, jouée en %s.", qui, duree_texte);
+        if (parti - joue >= EN_RETARD) journal(t, "%s : rattrapée, jouée en %s.", qui, duree_texte);
         else journal(t, "%s : jouée en %s.", qui, duree_texte);
     } else if (r == 0) {
         journal(t, "%s : déjà faite ailleurs, rien à jouer.", qui);
