@@ -2598,6 +2598,149 @@ static Json *document_lu(const Valeur *r, const char *chemin, int *xml, char **p
     return j;
 }
 
+static Valeur table_vide(void);
+static long table_rang(const Valeur *t, const Valeur *x);
+static void table_ajouter(Valeur *t, Valeur k, Valeur v);
+static Valeur liste_vide(void);
+
+/* Un nombre JSON (« 12.50 », « -0.05 », « 5e-7 », « 1E+3 ») dans la forme canonique du langage, exact ; NULL s'il est trop
+ * grand pour s'écrire (exposant au-delà de 400). */
+static char *nombre_json_canonique(const char *t) {
+    int negatif = *t == '-';
+    if (negatif) t++;
+    Chaine ch = {0};
+    long point = -1, n = 0;
+    const char *p = t;
+    for (; *p && *p != 'e' && *p != 'E'; p++) {
+        if (*p == '.') { point = n; continue; }
+        char c[2] = { *p, 0 };
+        chaine_ajouter(&ch, c);
+        n++;
+    }
+    long exp = *p ? strtol(p + 1, NULL, 10) : 0;
+    if (exp > 400 || exp < -400) { free(chaine_rendre(&ch)); return NULL; }
+    char *chiffres = chaine_rendre(&ch);
+    long entiers = (point < 0 ? n : point) + exp;   /* chiffres avant la virgule, l'exposant appliqué */
+    Chaine r = {0};
+    if (negatif) chaine_ajouter(&r, "-");
+    if (entiers <= 0) {
+        chaine_ajouter(&r, "0.");
+        for (long k = 0; k < -entiers; k++) chaine_ajouter(&r, "0");
+        chaine_ajouter(&r, chiffres);
+    } else if (entiers >= n) {
+        chaine_ajouter(&r, chiffres);
+        for (long k = n; k < entiers; k++) chaine_ajouter(&r, "0");
+    } else {
+        char *x = grym_formater("%.*s.%s", (int)entiers, chiffres, chiffres + entiers);
+        chaine_ajouter(&r, x);
+        free(x);
+    }
+    free(chiffres);
+    char *s = chaine_rendre(&r);
+    const char *q = s + (*s == '-');   /* des zéros de tête : « 007 » → « 7 », « 00.5 » → « 0.5 » */
+    while (q[0] == '0' && q[1] >= '0' && q[1] <= '9') q++;
+    char *propre = grym_formater("%s%s", *s == '-' ? "-" : "", q);
+    free(s);
+    int nul = 1;   /* « -0 », « -0.0 » : zéro, sans signe */
+    for (const char *z = propre; *z; z++) if (*z >= '1' && *z <= '9') nul = 0;
+    if (nul && *propre == '-') memmove(propre, propre + 1, strlen(propre));
+    return propre;
+}
+
+/* Un JSON lu en valeur du langage (3.70) : un objet en table, ses clés dans leur ordre (une clé répétée garde sa dernière
+ * valeur ; une clé « null » n'entre pas : une table n'a pas de valeur absente) ; un tableau en liste (« null » y est
+ * refusé : il décalerait les rangs) ; un texte, un nombre exact, vrai ou faux. *probleme si une valeur ne se lit pas. */
+static Valeur json_valeur(const Json *x, char **probleme) {
+    switch (x->type) {
+    case JSON_TEXTE: return vi_texte_pris(grym_dupliquer(x->texte ? x->texte : ""));
+    case JSON_BOOLEEN: return vi_booleen(x->vrai);
+    case JSON_NOMBRE: {
+        char *c = nombre_json_canonique(x->texte ? x->texte : "0");
+        if (!c || !dec_canonique_valide(c)) {
+            *probleme = grym_formater("Le nombre JSON « %s » ne se lit pas : il est trop grand ou trop petit.", x->texte ? x->texte : "");
+            free(c);
+            return vi_absent(NULL);
+        }
+        Valeur v = vi_nombre_canonique(c);
+        free(c);
+        return v;
+    }
+    case JSON_TABLEAU: {
+        Valeur l = liste_vide();
+        for (size_t k = 0; k < x->nb && !*probleme; k++) {
+            if (x->elements[k]->type == JSON_NUL) {
+                *probleme = grym_echec("absence", "Une liste n'a pas de valeur absente : l'élément %zu de ce tableau JSON est « null ».", k + 1);
+                break;
+            }
+            Valeur e = json_valeur(x->elements[k], probleme);
+            if (*probleme) { valeur_liberer(&e); break; }
+            Liste *li = l.liste;
+            if (li->n == li->cap) {
+                li->cap = li->cap ? li->cap * 2 : 4;
+                Valeur *t = grym_allouer(li->cap * sizeof *t);
+                if (li->n) memcpy(t, li->valeurs, li->n * sizeof *t);
+                free(li->valeurs);
+                li->valeurs = t;
+            }
+            li->valeurs[li->n++] = e;
+        }
+        return l;
+    }
+    case JSON_OBJET: {
+        Valeur t = table_vide();
+        for (size_t k = 0; k < x->nb && !*probleme; k++) {
+            if (x->elements[k]->type == JSON_NUL) continue;
+            Valeur e = json_valeur(x->elements[k], probleme);
+            if (*probleme) { valeur_liberer(&e); break; }
+            Valeur cle = vi_texte_pris(grym_dupliquer(x->cles[k]));
+            long r = table_rang(&t, &cle);
+            if (r >= 0) {   /* une clé répétée : la dernière valeur l'emporte, à la place de la première */
+                valeur_liberer(&cle);
+                valeur_liberer(&t.liste->valeurs[r + 1]);
+                t.liste->valeurs[r + 1] = e;
+            } else table_ajouter(&t, cle, e);
+        }
+        return t;
+    }
+    default: return vi_absent(NULL);
+    }
+}
+
+/* « r en table », « r en liste » (3.70) : r, un texte ou un fichier en JSON ; objet pour une table, tableau pour une liste. */
+static Valeur json_en_valeur(const Valeur *r, int table, char **probleme) {
+    const char *cible = table ? "table" : "liste";
+    const char *t = NULL;
+    size_t n = 0;
+    if (r->type == V_TEXTE) { t = r->texte; n = strlen(t); }
+    else {
+        char *e = NULL;
+        t = (const char *)octets_du_fichier(r->fichier, &e);
+        if (!t) { *probleme = e ? e : grym_dupliquer("Le fichier ne se lit pas."); return vi_absent(NULL); }
+        free(e);
+        n = r->fichier->taille;
+    }
+    if (json_est_xml(t, n) || json_est_icalendar(t, n)) {
+        *probleme = grym_formater("« en %s » lit du JSON ; ceci est du %s : lis-le avec « le champ « … » de ».", cible,
+                                  json_est_xml(t, n) ? "XML" : "iCalendar");
+        return vi_absent(NULL);
+    }
+    char *illisible = NULL;
+    Json *j = json_lire(t, n, &illisible);
+    if (!j) {
+        *probleme = grym_formater("Ce texte n'est pas du JSON : il ne se lit pas « en %s ». %s", cible, illisible ? illisible : "");
+        free(illisible);
+        return vi_absent(NULL);
+    }
+    Valeur v = vi_absent(NULL);
+    if (table && j->type != JSON_OBJET)
+        *probleme = grym_formater("Ce JSON est %s : il se lit « en liste », pas « en table ».", j->type == JSON_TABLEAU ? "un tableau" : "une valeur seule");
+    else if (!table && j->type != JSON_TABLEAU)
+        *probleme = grym_formater("Ce JSON est %s : il se lit « en table », pas « en liste ».", j->type == JSON_OBJET ? "un objet" : "une valeur seule");
+    else v = json_valeur(j, probleme);
+    json_liberer(j);
+    return v;
+}
+
 /* Une valeur lue : un texte, absent, ou un objet ou une liste en JSON ; d'un XML, un élément en son XML, un répété par le premier. */
 static Valeur valeur_lue(const Json *x, int xml) {
     if (xml && x && x->type == JSON_TABLEAU) x = x->nb ? x->elements[0] : NULL;
@@ -8725,11 +8868,28 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
         case I_CONVERTIR: {   /* « le nom en majuscules », « le code en nombre » (§ 4.5) */
             static const char *const CIBLES[] = { "majuscules", "minuscules", "nombre entier", "nombre", "date", "année",
                                                   "vrai ou faux", "heure", "toutes lettres", "format technique", "IBAN",
-                                                  "date locale", "heure locale", "format universel", "fichier", "MP3" };
+                                                  "date locale", "heure locale", "format universel", "fichier", "MP3", "table", "liste" };
             static const char *const NOMS[] = { "", "", "un nombre entier", "un nombre", "une date", "une année",
-                                                "vrai ou faux", "une heure", "", "", "", "", "", "", "", "" };
+                                                "vrai ou faux", "une heure", "", "", "", "", "", "", "", "", "", "" };
             (void)CIBLES;
             (void)NOMS;
+            if (op == 16 || op == 17) {   /* « r en table », « r en liste » (3.70) : un JSON lu en valeurs du langage */
+                Valeur r = depiler(&pile);
+                const TypeValeur voulu = op == 16 ? V_TABLE : V_ENSEMBLE;   /* une liste : un ensemble qui garde ses doublons */
+                const char *cible = op == 16 ? "table" : "liste";
+                char *probleme = NULL;
+                if (r.type == voulu && (op == 16 || r.liste->doublons)) { empiler(&pile, r); break; }   /* déjà lue */
+                if (r.type == V_ABSENT)
+                    probleme = grym_echec("absence", "Rien à lire « en %s » : la valeur est absente.", cible);
+                else if (r.type != V_TEXTE && r.type != V_FICHIER)
+                    probleme = grym_formater("« en %s » lit un texte ou un fichier en JSON, pas %s.", cible, nom_type(r.type));
+                Valeur v = vi_absent(NULL);
+                if (!probleme) v = json_en_valeur(&r, op == 16, &probleme);
+                valeur_liberer(&r);
+                if (probleme) { valeur_liberer(&v); ok = echouer(diag, b, debut, probleme); break; }
+                empiler(&pile, v);
+                break;
+            }
             if (op == 11 || op == 12) {
                 /* « le champ « start_time » de r en date locale », « … en heure locale » (2.60) : un moment ISO 8601 avec
                  * son fuseau (« 2026-10-28T13:30:00Z », « …+01:00 »), dans le fuseau de l'ordinateur, heure d'été comprise */

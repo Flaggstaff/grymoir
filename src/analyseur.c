@@ -1005,7 +1005,8 @@ static const char *type_statique(const Noeud *n) {
     case N_POSTES: return "vrai ou faux";   /* 3.18 */
     case N_COURRIEL_RECU:   /* 3.65 : les pièces jointes, une liste de fichiers */
         return n->forme == COURRIEL_DATE ? "date" : n->forme == COURRIEL_HEURE ? "heure" : n->forme == COURRIEL_PIECES ? NULL : "texte";
-    case N_CONVERSION: return n->entier == 11 ? "date" : n->entier == 12 ? "heure" : n->entier == 14 ? "fichier" : n->entier == 15 ? "son"
+    case N_CONVERSION: return n->entier >= 16 ? NULL   /* une table, une liste (3.70) : pas un type simple */
+                              : n->entier == 11 ? "date" : n->entier == 12 ? "heure" : n->entier == 14 ? "fichier" : n->entier == 15 ? "son"
                               : n->entier <= 1 || n->entier == 8 || n->entier >= 10 ? "texte" : n->texte2;
     case N_NOUVEAU: return n->texte;
     case N_ENVOI: case N_CHAMP_JSON: return "texte";   /* 2.42 */
@@ -2093,7 +2094,8 @@ static Noeud *nom_expression(Analyse *a) {
             && (est_mot(&a->j[fin + 1], "un") || est_mot(&a->j[fin + 1], "une"))) arret = 1;   /* § 13.8 */
         /* « vrai » clôt la suite des mots du nom : il se regarde au-delà de f (« t en vrai ou faux ») */
         if (fin < f && fin + 1 < a->n && est_mot(&a->j[fin], "en")) {   /* « nom en majuscules » (§ 4.5) */
-            static const char *const C[] = { "majuscules", "minuscules", "nombre", "date", "année", "vrai", "heure", "toutes", "format", "iban", "fichier", "mp3" };
+            static const char *const C[] = { "majuscules", "minuscules", "nombre", "date", "année", "vrai", "heure", "toutes", "format", "iban", "fichier", "mp3",
+                                             "table", "liste" };   /* 3.70 */
             for (size_t q = 0; q < sizeof C / sizeof *C; q++) if (est_mot(&a->j[fin + 1], C[q])) arret = 1;
         }
         if (!s || (fin < f && s->sorte != S_CALCUL && !arret)) {
@@ -4541,7 +4543,8 @@ static const char *const CONVERSIONS[] = { "majuscules", "minuscules", "nombre e
                                            "iban",                 /* vérifié, sans espaces (2.29) */
                                            "date locale", "heure locale", "format universel",   /* 2.60 */
                                            "fichier",   /* un texte écrit en UTF-8, à enregistrer (2.83) */
-                                           "mp3" };     /* un son allégé : MP3 mono (3.43) */
+                                           "mp3",       /* un son allégé : MP3 mono (3.43) */
+                                           "table", "liste" };   /* un JSON lu en table, en liste (3.70) */
 #define NB_CONVERSIONS (sizeof CONVERSIONS / sizeof *CONVERSIONS)
 
 static Noeud *conversion(Analyse *a, Noeud *g) {
@@ -12927,7 +12930,13 @@ static Noeud *phrase_table(Analyse *a, const Jeton *t, size_t d, size_t v, char 
     const int avec_les = est_mot(x0, "les");   /* « les tarifs », ou « tarifs » relu de la forme compacte */
     Symbole *copie = table_en(a, v + 1 + (size_t)avec_les, &fe);
     if (copie && !(fe < a->n && a->j[fe].type == J_POINT)) copie = NULL;
-    if (!(s && s->table) && !((creer || changer) && (litteral || copie))) return NULL;
+    int lue = 0;   /* « Les réglages valent le champ « x » de r en table. » : un JSON lu (3.70) ; la phrase finit par « en table » */
+    if (creer || changer) {
+        size_t p = v + 1;
+        while (p < a->n && a->j[p].type != J_POINT && a->j[p].type != J_FIN) p++;
+        lue = p >= v + 4 && p < a->n && a->j[p].type == J_POINT && est_mot(&a->j[p - 2], "en") && est_mot(&a->j[p - 1], "table");
+    }
+    if (!(s && s->table) && !((creer || changer) && (litteral || copie || lue))) return NULL;
     if (creer && s) return NULL;   /* « … existe déjà » : phrase_ensemble le dit */
     if (changer && !(s && s->table)) {
         Noeud *x = erreur(a, &a->j[d], s ? grym_formater("« %s » n'est pas une table : il ne devient pas une table.", nom)
@@ -12955,6 +12964,16 @@ static Noeud *phrase_table(Analyse *a, const Jeton *t, size_t d, size_t v, char 
         noeud_ajouter(valeur_n, tn);
         noeud_ajouter(valeur_n, k);
         valeur_n->fin = k->fin;
+    } else if (lue && !litteral) {   /* « … en table » (3.70) : la conversion, lue à l'exécution */
+        valeur_n = expression(a);
+        if (!valeur_n) { free(nom); return NULL; }
+        if (valeur_n->type != N_CONVERSION || valeur_n->entier != 16) {
+            Noeud *x = erreur_a(a, valeur_n->ligne, valeur_n->colonne,
+                                grym_formater("« %s » est une table : « … en table » lit un JSON entier.", nom));
+            noeud_liberer(valeur_n);
+            free(nom);
+            return x;
+        }
     } else if (copie) {   /* « Les autres valent les tarifs. » : une copie */
         if (!avec_les) a->i--;   /* nom_ensemble saute un « les » */
         valeur_n = nom_ensemble(a);
@@ -13173,6 +13192,7 @@ static Noeud *phrase_ensemble(Analyse *a, const Jeton *t) {
                        || valeur_n->enfants[0]->type == N_TRI || valeur_n->enfants[0]->type == N_LIGNES
                        || (valeur_n->enfants[0]->type == N_RANG && valeur_n->enfants[0]->forme >= 4)   /* une tranche (3.48) */
                        || valeur_n->enfants[0]->type == N_DOCUMENTS_SORTIS
+                       || (valeur_n->enfants[0]->type == N_CONVERSION && valeur_n->enfants[0]->entier == 17)   /* « … en liste » (3.70) */
                        || (valeur_n->enfants[0]->type == N_EXTRAIRE && valeur_n->enfants[0]->forme == 10))) {
             /* « Les décodages valent les décodages WSJT. », « les morceaux de t séparés par « ; » » : la liste elle-même
              * (§ 13.10, 2.88, § 4.6) */

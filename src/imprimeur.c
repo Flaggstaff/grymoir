@@ -310,6 +310,7 @@ static int argument_simple(const Noeud *n) {
     switch (n->type) {
     case N_OPERATION: return n->op == '^';
     case N_COMPARAISON: case N_LOGIQUE: case N_ADJECTIF: return 0;
+    case N_CONVERSION: return 0;   /* « le JSON de (t en table) » : sans parenthèses, « en table » s'appliquerait au JSON (3.70) */
     case N_COLLAGE: return 0;   /* « de ("Rappel " suivi du numéro) » : sans parenthèses, « suivi de » s'appliquerait à l'appel (2.35) */
     default: return 1;
     }

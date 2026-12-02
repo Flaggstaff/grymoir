@@ -3267,6 +3267,43 @@ int main(void) {
     PROG("Le b vaut 1 > 2.\nLes t valent une table vide.\nDans les t, b vaut 3.\nAfficher le JSON des t.",
          "ERREUR 4:10 Une clé JSON est un texte, un nombre ou une date, pas un booléen.");
     PROG("Afficher les lignes de 3.", "ERREUR 1:10 « les lignes de » se lisent dans un texte ou un fichier, pas dans un nombre.");
+    /* Un JSON lu en table, en liste (3.70) : les clés sans les connaître, et une table rendue telle quelle par « le JSON de » */
+    PROG("Le t vaut « {\"nom\": \"Ana\", \"total\": 12.50, \"payé\": true, \"articles\": [\"pain\", \"lait\"], \"rien\": null, "
+         "\"coef\": 5e-7, \"grand\": 1E+3, \"neg\": -0.05} ».\nLes données valent t en table.\n"
+         "Pour chaque clé parmi les clés des données, afficher clé.\n"
+         "Afficher la valeur de « total » dans les données + 1.\nSi la valeur de « payé » dans les données, afficher « payé ».\n"
+         "Les articles valent la valeur de « articles » dans les données en liste.\nAfficher le nombre d'articles puis le 2e élément des articles.\n"
+         "Afficher la valeur de « coef » dans les données × 2000000 puis la valeur de « grand » dans les données.\n"
+         "Afficher le JSON des données.",
+         "nom\ntotal\npayé\narticles\ncoef\ngrand\nneg\n13,50\npayé\n2 lait\n1,0000000 1000\n"
+         "{\"nom\": \"Ana\", \"total\": 12.50, \"payé\": true, \"articles\": [\"pain\", \"lait\"], \"coef\": 0.0000005, \"grand\": 1000, \"neg\": -0.05}");
+    PROG("Les données valent « {\"retouche\": {\"lum\": 0.1, \"con\": -0.05, \"filtre\": \"aucun\"}, \"x\": 1} » en table.\n"
+         "Les sorties valent une table vide.\nDans les sorties, « retouche » vaut la valeur de « retouche » dans les données.\n"
+         "Afficher le JSON des sorties.\nLes réglages valent la valeur de « retouche » dans les données en table.\n"
+         "Pour chaque k parmi les clés des réglages, afficher k puis la valeur de k dans les réglages.\n"
+         "Les réglages deviennent « {\"a\": {}} » en table.\nAfficher le JSON des réglages.",
+         "{\"retouche\": {\"lum\": 0.1, \"con\": -0.05, \"filtre\": \"aucun\"}}\nlum 0,1\ncon −0,05\nfiltre aucun\n{\"a\": {}}");
+    PROG("Les points valent « [1, 2.5, \"a\", [true, {\"b\": []}]] » en liste.\nAfficher le nombre de points puis le JSON des points.\n"
+         "Les doubles valent « {\"a\": 1, \"a\": 2} » en table.\nAfficher le JSON des doubles.\n"
+         "Afficher le JSON de (« { \"z\" : 1 , \"y\" : [ ] } » en table).",
+         "4 [1, 2.5, \"a\", [true, {\"b\": []}]]\n{\"a\": 2}\n{\"z\": 1, \"y\": []}");
+    {   /* un fichier se lit de même */
+        const char *j = "{\"app\": \"le-clap\", \"version\": 2}";
+        creer_fichier("essai-table.json", j, strlen(j));
+        PROG("Les données valent le fichier « essai-table.json » en table.\nAfficher le JSON des données.", "{\"app\": \"le-clap\", \"version\": 2}");
+        remove("essai-table.json");
+    }
+    PROG("Les données valent « [1] » en table.", "ERREUR 1:28 Ce JSON est un tableau : il se lit « en liste », pas « en table ».");
+    PROG("Les points valent « {\"a\": 1} » en liste.", "ERREUR 1:32 Ce JSON est un objet : il se lit « en table », pas « en liste ».");
+    PROG("Les points valent « [1, null] » en liste.", "ERREUR 1:33 Une liste n'a pas de valeur absente : l'élément 2 de ce tableau JSON est « null ».");
+    PROG("Les données valent « {\"a\": [null]} » en table.", "ERREUR 1:38 Une liste n'a pas de valeur absente : l'élément 1 de ce tableau JSON est « null ».");
+    PROG("Les données valent « {a: 1} » en table.", "~Ce texte n'est pas du JSON : il ne se lit pas « en table ».");
+    PROG("Les données valent « <a>1</a> » en table.", "ERREUR 1:33 « en table » lit du JSON ; ceci est du XML : lis-le avec « le champ « … » de ».");
+    PROG("Les données valent 3 en table.", "ERREUR 1:22 « en table » lit un texte ou un fichier en JSON, pas un nombre.");
+    PROG("Le r vaut absent.\nLes données valent r en table.", "ERREUR 2:22 Rien à lire « en table » : la valeur est absente.");
+    PROG("Les données valent « {\"a\": 1} » en table.\nAfficher le 1er élément des données.", "~une liste ou un ensemble attendu");
+    PROG("Les données valent « {\"a\": 1} » en table.\nAfficher la valeur de « a » dans les données en table.",
+         "ERREUR 2:46 « en table » lit un texte ou un fichier en JSON, pas un nombre.");
     /* Contrats d'aptitude (§ 13.7 bis) */
     PROG("Une chose payable a :\n    un montant.\nUne chose payable doit savoir : le montant dû d'une chose payable.\nUne chose payable doit savoir : encaisser une chose payable et un mode.\nUne facture est une chose payable.\n"
          "Un abonnement est une chose payable.\nLe montant dû d'une facture vaut montant de la facture.\n"
