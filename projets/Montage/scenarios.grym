@@ -613,6 +613,86 @@ Scénario « l'écran du montage coupe, duplique, enlève et détache le plan ch
     Vérifier que la coupure du son du c est vraie.
     Vérifier que le début du c = 90.
 
+Scénario « le fondu enchaîné : une seconde de transition, qui s'ôte comme elle se pose » :
+    Préparer le banc, qui donne le p.
+    Le b vaut la pièce de « b.png ».
+    Enchaîner le b.
+    Vérifier que la transition du b = 30.
+    Vérifier que le début du b = 60.
+    Vérifier que le début de la pièce de « c.mkv » = 120.
+    Enchaîner le b.
+    Vérifier que la transition du b = 0.
+    Vérifier que le début du b = 90.
+    Le refus vaut « ».
+    Essayer :
+        Enchaîner la pièce de « a.mkv ».
+    En cas d'échec :
+        Le refus devient le motif de l'échec.
+    Vérifier que le refus = « Le premier plan n'a pas de plan précédent : utilise le fondu au noir. ».
+    Le refus devient « ».
+    Essayer :
+        Ajouter le titre du p et « Bonjour » et 100, qui donne le t.
+        Enchaîner le t.
+    En cas d'échec :
+        Le refus devient le motif de l'échec.
+    Vérifier que le refus = « Le fondu enchaîné se pose sur un plan de V1. ».
+
+Scénario « le fondu au noir : le film s'ouvre et se ferme au noir, le son aussi » :
+    Préparer le banc, qui donne le p.
+    Le a vaut la pièce de « a.mkv ».
+    Le e vaut la pièce de « Fin ».
+    Le fondu entrant du a devient 60.
+    Assombrir le p.
+    Vérifier que l'ouverture au noir du a = 30.
+    Vérifier que la fermeture au noir du e = 45.
+    Vérifier que le fondu entrant du a = 60.
+    Vérifier que le fondu sortant du e = 45.
+    Assombrir le p.
+    Vérifier que l'ouverture au noir du a = 0.
+    Vérifier que la fermeture au noir du e = 0.
+    Vérifier que le fondu entrant du a = 60.
+    Vérifier que le fondu sortant du e = 45.
+    Créer le projet de « Vide » et « 30 », qui donne le v.
+    Le refus vaut « ».
+    Essayer :
+        Assombrir le v.
+    En cas d'échec :
+        Le refus devient le motif de l'échec.
+    Vérifier que le refus = « Le montage est vide. ».
+
+Scénario « un repère se pose à la tête de lecture, numéroté, et s'ôte » :
+    Préparer le banc, qui donne le p.
+    Repérer le p et 120, qui donne le r.
+    Repérer le p et 40, qui donne le s.
+    Vérifier que le nom du r = « Repère 1 ».
+    Vérifier que le nom du s = « Repère 2 ».
+    Vérifier que l'image du s = 40.
+    Ôter le r.
+    Vérifier que le nombre de marqueurs conservés dont le projet est le p = 1.
+    Vérifier que le repère avant du p et de 100 = le s.
+    Vérifier que le repère avant du p et de 40 est absent.
+    Vérifier que le repère après du p et de 0 = le s.
+    Vérifier que le repère après du p et de 40 est absent.
+
+Scénario « l'écran du montage enchaîne, assombrit et pose des repères » :
+    Préparer le banc, qui donne le p.
+    Le b vaut la pièce de « b.png ».
+    On choisit le b dans l'écran du montage.
+    On clique sur « Fondu enchaîné » dans l'écran du montage.
+    On clique sur « Fondu au noir » dans l'écran du montage.
+    On écrit « 200 » dans la tête de lecture de l'écran du montage.
+    On clique sur « Repère » dans l'écran du montage.
+    On écrit « 0 » dans la tête de lecture de l'écran du montage.
+    On clique sur « Repère suivant » dans l'écran du montage.
+    On clique sur « Repère suivant » dans l'écran du montage.
+    On voit l'erreur « Pas de repère après. » dans l'écran du montage.
+    On clique sur « Repère précédent » dans l'écran du montage.
+    On voit l'erreur « Pas de repère avant. » dans l'écran du montage.
+    Ouvrir l'écran du montage pour le p.
+    Vérifier que la transition du b = 30.
+    Vérifier que l'ouverture au noir de la pièce de « a.mkv » = 30.
+    Vérifier que l'image du marqueur conservé dont le projet est le p = 200.
+
 Scénario « à 30000/1001 images par seconde, 0,1 seconde vaut aussi 3 images » :
     Créer le projet de « NTSC » et « 30000/1001 », qui donne le p.
     Inscrire le média du p et « a.mkv » et « vidéo » et 300, qui donne le ma.

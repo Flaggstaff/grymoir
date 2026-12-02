@@ -731,3 +731,65 @@ Pour détacher le son d'un plan sonore :
     Conserver le nouveau.
     Disposer le montage.
     Rendre le nouveau.
+
+Remarque : Le fondu enchaîné (fonduEnchaine() de Le Clap) : sur un plan de V1 qui a un précédent, une seconde de transition, ou plus rien s'il en avait une.
+
+Pour enchaîner un plan fondu :
+    Le montage vaut le projet de la piste du plan fondu.
+    Si le genre de la piste du plan fondu ≠ « principale », refuser « Le fondu enchaîné se pose sur un plan de V1. ».
+    La ligne vaut la piste du plan fondu.
+    Le rang fondu vaut l'ordre du plan fondu.
+    S'il n'existe aucun plan conservé dont la piste est la ligne et l'ordre < rang fondu :
+        Refuser « Le premier plan n'a pas de plan précédent : utilise le fondu au noir. ».
+    Si la transition du plan fondu > 0 :
+        La transition du plan fondu devient 0.
+    Sinon :
+        La transition du plan fondu devient le compte d'images de la cadence du montage et de 10.
+    Disposer le montage.
+
+Remarque : Le fondu au noir (fonduNoir() de Le Clap) : le premier plan de V1 s'ouvre au noir en une seconde, le dernier s'y ferme en une seconde et demie, et leur son de même, au moins ; s'ils l'étaient déjà tous deux, les deux noirs s'ôtent, le son garde ses fondus.
+
+Pour assombrir un montage :
+    La principale vaut la piste conservée dont le projet est le montage et le genre est « principale ».
+    S'il n'existe aucun plan conservé dont la piste est la principale, refuser « Le montage est vide. ».
+    Le premier vaut le plan conservé au plus petit ordre dont la piste est la principale.
+    Le dernier vaut le plan conservé au plus grand ordre dont la piste est la principale.
+    L'ouvert vaut faux.
+    Si l'ouverture au noir du premier est présente et la fermeture au noir du dernier est présente :
+        Si l'ouverture au noir du premier > 0 et la fermeture au noir du dernier > 0, l'ouvert devient vrai.
+    Si l'ouvert est vrai :
+        L'ouverture au noir du premier devient 0.
+        La fermeture au noir du dernier devient 0.
+    Sinon :
+        La seconde vaut le compte d'images de la cadence du montage et de 10.
+        La pause finale vaut le compte d'images de la cadence du montage et de 15.
+        L'ouverture au noir du premier devient la seconde.
+        La fermeture au noir du dernier devient la pause finale.
+        Le son entrant vaut 0.
+        Si le fondu entrant du premier est présent, le son entrant devient le fondu entrant du premier.
+        Le fondu entrant du premier devient le plus grand de son entrant et de la seconde.
+        Le son sortant vaut 0.
+        Si le fondu sortant du dernier est présent, le son sortant devient le fondu sortant du dernier.
+        Le fondu sortant du dernier devient le plus grand de son sortant et de la pause finale.
+
+Remarque : Les repères (les marqueurs de Le Clap) : posé à une image, nommé « Repère » et son numéro, le nombre de repères plus un ; le précédent et le suivant d'une image, strictement avant ou après.
+
+Pour repérer un montage et un instant :
+    Le compte vaut le nombre de marqueurs conservés dont le projet est le montage.
+    Le repère vaut un nouveau marqueur :
+        Le projet vaut le montage.
+        L'image vaut le plus grand de 0 et d'instant.
+        Le nom vaut "Repère " suivi de (compte + 1).
+    Conserver le repère.
+    Rendre le repère.
+
+Pour ôter un repère :
+    Supprimer le repère.
+
+Le repère avant d'un montage et d'un instant :
+    S'il n'existe aucun marqueur conservé dont le projet est le montage et l'image < instant, rendre absent.
+    Rendre le marqueur conservé à la plus grande image dont le projet est le montage et l'image < instant.
+
+Le repère après d'un montage et d'un instant :
+    S'il n'existe aucun marqueur conservé dont le projet est le montage et l'image > instant, rendre absent.
+    Rendre le marqueur conservé à la plus petite image dont le projet est le montage et l'image > instant.

@@ -1,6 +1,6 @@
 // La référence des scénarios de projets/Montage (chantier 9, étape H7 ; 2 décembre 2026) : les fonctions de Le Clap 1.0
-// qui placent les plans (disposer, versV1, versV2, planV1Sous, lier) et les commandes couper, supprimer, dupliquer et
-// detacherSon sont lues dans le fichier de Le Clap, à
+// qui placent les plans (disposer, versV1, versV2, planV1Sous, lier), les commandes couper, supprimer, dupliquer,
+// detacherSon, fonduEnchaine, fonduNoir et celles des marqueurs (marqueur, marqPrec, marqSuiv) sont lues dans le fichier de Le Clap, à
 // l'exécution, et jouées sur les montages des scénarios. Rien de Le Clap n'est recopié ici : son code reste à son auteur
 // (« tous droits réservés »), hors de ce dépôt.
 //
@@ -28,6 +28,12 @@ function fonction(nom) {
   for (; i < page.length; i++) { if (page[i] === '{') n++; else if (page[i] === '}' && --n === 0) break; }
   return page.slice(debut, i + 1);
 }
+/* une commande du menu, « nom: () => { … }, » sur une ligne de l'objet CMD */
+function commandeMenu(nom) {
+  const m = page.match(new RegExp('^  ' + nom + ': (\\(\\) => .*\\}),$', 'm'));
+  if (!m) throw new Error('commande « ' + nom + ' » introuvable dans ' + chemin);
+  return 'this.' + nom + ' = ' + m[1] + ';';
+}
 /* une ligne « const nom = … ; » */
 function ligne(nom) {
   const m = page.match(new RegExp('^const ' + nom + ' = .*$', 'm'));
@@ -37,9 +43,11 @@ function ligne(nom) {
 
 const code = [ligne('media'), fonction('estVideo'), ligne('vit'), fonction('longueur'), fonction('disposer'),
   fonction('versV1'), fonction('versV2'), fonction('planV1Sous'), fonction('lier'), ligne('longP'), fonction('trouver'),
-  fonction('plansSousTete'), fonction('couper'), fonction('supprimer'), fonction('dupliquer'), fonction('detacherSon')].join('\n')
+  fonction('plansSousTete'), fonction('couper'), fonction('supprimer'), fonction('dupliquer'), fonction('detacherSon'),
+  fonction('fonduEnchaine'), fonction('fonduNoir'), commandeMenu('marqueur'), commandeMenu('marqPrec'), commandeMenu('marqSuiv')].join('\n')
   + '\nthis.disposer = disposer; this.versV1 = versV1; this.versV2 = versV2; this.lier = lier;'
-  + ' this.couper = couper; this.supprimer = supprimer; this.dupliquer = dupliquer; this.detacherSon = detacherSon;';
+  + ' this.couper = couper; this.supprimer = supprimer; this.dupliquer = dupliquer; this.detacherSon = detacherSon;'
+  + ' this.fonduEnchaine = fonduEnchaine; this.fonduNoir = fonduNoir;';
 
 const FPS = 30, s = images => images / FPS, img = secondes => Math.round(secondes * FPS);
 let compte = 0;
@@ -49,7 +57,7 @@ const ecarts = [];
    le carton « Fin » 90 images ; w.mkv (120 images) dans la médiathèque */
 function banc() {
   const ctx = { P: null, SEL: null, TETE: 0, PREP: new Map(), toast() { }, memo() { }, changement() { }, arreter() { }, signal() { },
-    attendre: () => Promise.resolve(), uid: () => 'n' + (++compte) };
+    attendre: () => Promise.resolve(), uid: () => 'n' + (++compte), tc: () => '', allerA(t) { ctx.TETE = t; } };
   vm.createContext(ctx);
   vm.runInContext(code, ctx);
   ctx.P = {
@@ -60,8 +68,8 @@ function banc() {
       { id: 'a', type: 'media', mid: 'ma', in: 0, out: s(90), dur: 0, vol: 0.5 },
       { id: 'b', type: 'media', mid: 'mb', in: 0, out: 0, dur: s(60) },
       { id: 'c', type: 'media', mid: 'mc', in: s(30), out: s(150), dur: 0 },
-      { id: 'e', type: 'carton', dur: s(90), carton: {} }],
-    w: [], t: [], m: [], x: [], pistes: {}
+      { id: 'e', type: 'carton', dur: s(90), fIn: 0, fOut: 0, nIn: 0, nOut: 0, carton: {} }],
+    w: [], t: [], m: [], x: [], pistes: {}, marqueurs: []
   };
   ctx.P.medias[0].son = true;
   return ctx;
@@ -161,6 +169,23 @@ c.disposer(); c.lier('t', plan(c, 't'), true); n = commande(c, 'dupliquer', 't',
 attendre('dupliquer le titre lié', c, [[n, 'lien', 'a'], [n, 'ecart', 120], [n, 'debut', 120]]);
 c = banc(); c.P.m.push({ id: 'm', mid: 'mm', debut: s(20), in: s(100), out: s(200) }); n = commande(c, 'dupliquer', 'm', 'm');
 attendre('dupliquer le son', c, [[n, 'debut', 120], [n, 'in', 100]]);
+
+/* le fondu enchaîné posé puis ôté sur B ; le fondu au noir, le son d'entrée de A déjà à 60 images */
+c = banc(); commande(c, 'fonduEnchaine', 'v', 'b');
+attendre('fondu enchaîné', c, [['b', 'debut', 60], ['c', 'debut', 120]]);
+if (img(plan(c, 'b').trans) !== 30) ecarts.push('fondu enchaîné : la transition');
+commande(c, 'fonduEnchaine', 'v', 'b'); attendre('fondu enchaîné ôté', c, [['b', 'debut', 90]]);
+c = banc(); plan(c, 'a').fIn = s(60); c.fonduNoir();
+{ const vu = [img(plan(c, 'a').nIn), img(plan(c, 'e').nOut), img(plan(c, 'a').fIn), img(plan(c, 'e').fOut)].join(); if (vu !== '30,45,60,45') ecarts.push('fondu au noir posé : ' + vu); }
+c.fonduNoir();
+{ const vu = [img(plan(c, 'a').nIn), img(plan(c, 'e').nOut), img(plan(c, 'a').fIn), img(plan(c, 'e').fOut)].join(); if (vu !== '0,0,60,45') ecarts.push('fondu au noir ôté : ' + vu); }
+/* les repères : posés à 120 puis 40, numérotés dans l'ordre de pose ; le suivant de 0, le précédent de 100 */
+c = banc(); c.TETE = s(120); c.marqueur(); c.TETE = s(40); c.marqueur();
+{ const noms = c.P.marqueurs.map(m => m.nom + '@' + img(m.t)).join(); if (noms !== 'Repère 2@40,Repère 1@120') ecarts.push('repères : Le Clap donne ' + noms); }
+c.P.marqueurs = c.P.marqueurs.filter(m => m.nom !== 'Repère 1');
+c.TETE = s(100); c.marqPrec(); if (img(c.TETE) !== 40) ecarts.push('repère précédent : ' + img(c.TETE));
+c.TETE = 0; c.marqSuiv(); if (img(c.TETE) !== 40) ecarts.push('repère suivant : ' + img(c.TETE));
+c.TETE = s(40); c.marqSuiv(); if (img(c.TETE) !== 40) ecarts.push('pas de repère après 40 : ' + img(c.TETE));
 
 (async () => {
   c = banc(); c.SEL = { p: 'v', id: 'a' }; c.disposer(); await c.detacherSon(); n = c.SEL.id;

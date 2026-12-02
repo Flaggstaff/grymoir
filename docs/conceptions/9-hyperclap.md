@@ -174,7 +174,7 @@ elle, rien ne change : aucun programme accepté ne change de sens (charte, art. 
 | H4 | L'annulation. **Fait : grammaire 3.67, § 22.30.** | Ici (cœur et atelier sans écran) |
 | H5 | L'aperçu ; le moteur derrière son interface. | Atelier ; à l'œil sur une vraie machine |
 | H6 | `, en ligne de temps` et ses événements. **Le cœur est fait : grammaire 3.69, § 22.31** (la présentation, `Quand on déplace`, `Quand on retaille`, les valeurs d'arrivée, les gestes de scénario). `retaille` remplace le `raccourcit` de la proposition : un bord tiré allonge aussi. Reste l'élément dessiné, dans l'atelier : partout, la ligne de temps se montre encore en liste. | Atelier ; à l'œil |
-| H7 | `projets/Montage`, puis l'application, dans son dépôt. **`projets/Montage` est une application GrymoiR depuis le 2 décembre 2026** (§ 6.1) : les entités d'un montage, l'écran du montage en ligne de temps qui permet d'annuler, les règles de Le Clap dans les deux événements ; l'import d'un `.clap` (version 2, ou version 1 convertie en passant) et son export, le même jour ; 53 scénarios (`tests/montage`). Reste : l'application dans son dépôt. | Ici, par des scénarios ; avec le monteur |
+| H7 | `projets/Montage`, puis l'application, dans son dépôt. **`projets/Montage` est une application GrymoiR depuis le 2 décembre 2026** (§ 6.1) : les entités d'un montage, l'écran du montage en ligne de temps qui permet d'annuler, les règles de Le Clap dans les deux événements ; l'import d'un `.clap` (version 2, ou version 1 convertie en passant) et son export, le même jour ; 57 scénarios (`tests/montage`). Reste : l'application dans son dépôt. | Ici, par des scénarios ; avec le monteur |
 | H8 | Les streams : pistes son multiples, longs rushes, calage par le son, correction de dérive. | Avec ses rushes |
 | H9 | macOS et Linux. | Sur chaque système |
 
@@ -184,7 +184,7 @@ Trois fichiers GrymoiR, sans rien changer au langage ni au cœur :
 
 - `règles.grym`, des déclarations : six entités (`projet`, `média`, `piste`, `plan`, `titre`, `marqueur`), et les
   règles, en actions. `Montage.grym`, le programme : la liste des montages, l'écran du montage (`, en ligne de temps`,
-  `permet d'annuler`) et ses deux événements, qui appellent `Déplacer` et `Retailler`. `import.grym` : l'import d'un `.clap` (§ 6.2) ; `export.grym` : son export (§ 6.3). `scenarios.grym` : 53 scénarios.
+  `permet d'annuler`) et ses deux événements, qui appellent `Déplacer` et `Retailler`. `import.grym` : l'import d'un `.clap` (§ 6.2) ; `export.grym` : son export (§ 6.3). `scenarios.grym` : 57 scénarios.
   Le convertisseur du `.clap` (H2) devient `convertir.grym`, toujours en console.
 - **Le modèle.** Un projet a sa cadence (`« 30 »`, `« 30000/1001 »`) et ses pistes, rangées de 1 (en haut) à 5 : les
   titres, V2, V1 (la piste principale), A1 Musique, A2 Voix, comme Le Clap les montre. Un plan est tout ce qui se pose
@@ -207,7 +207,7 @@ Trois fichiers GrymoiR, sans rien changer au langage ni au cœur :
   de lecture.
 - **Contre-vérifié** par `tests/montage-reference.js` : il lit `disposer()`, `versV1()`, `versV2()` et `lier()` dans
   le fichier de Le Clap, à l'exécution (rien n'en est recopié dans ce dépôt), et rejoue les montages des scénarios :
-  mêmes positions, image pour image (39 situations, commandes comprises). Les gestes à la souris de Le Clap vivent dans ses événements, pas dans
+  mêmes positions, image pour image (42 situations, et les fondus et les repères des commandes). Les gestes à la souris de Le Clap vivent dans ses événements, pas dans
   des fonctions : pour eux, la référence vérifie la disposition de l'état écrit par la règle, pas la décision du
   geste. `tests/montage` le lance si `GRYM_LE_CLAP` désigne le fichier.
 - **Les commandes** (2 décembre 2026), lues dans `couper()`, `supprimer()`, `dupliquer()` et `detacherSon()` de Le Clap :
@@ -224,7 +224,15 @@ Trois fichiers GrymoiR, sans rien changer au langage ni au cœur :
   celui que l'on choisit. (8) « Déjà détaché » se juge à une image près ; Le Clap, à 0,05 seconde. (9) Un média dont on
   ne sait pas s'il a du son (`son` absent) se détache ; Le Clap le sait, il l'a décodé. (10) Le son détaché va sur la
   piste son au plus grand rang ; Le Clap, toujours sur A2 Voix.
-- **Pas encore** : la médiathèque ; le fondu enchaîné et le fondu au noir en une commande ; les marqueurs à l'écran.
+- **Les fondus et les repères** (2 décembre 2026), lus dans `fonduEnchaine()`, `fonduNoir()` et les commandes
+  `marqueur`, `marqPrec`, `marqSuiv` de Le Clap : `Enchaîner le plan.` pose une seconde de transition sur un plan de
+  V1 qui a un précédent, ou l'ôte ; `Assombrir le montage.` ouvre le premier plan de V1 au noir en une seconde et
+  ferme le dernier en une seconde et demie, le son au moins autant, ou ôte les deux noirs s'ils y étaient déjà (le
+  son garde ses fondus) ; `Repérer le montage et l'instant.` pose « Repère n » (n : le nombre de repères plus un),
+  `Ôter le repère.` l'enlève, `le repère avant` et `le repère après` d'une image mènent la tête de lecture. Cinq
+  boutons de plus à l'écran du montage.
+- **Pas encore** : la médiathèque ; les repères dessinés sur la ligne de temps (atelier, H6) ; ôter un repère à
+  l'écran (Le Clap : double-clic sur le repère).
   Partout, la ligne de temps se montre encore en liste (H6).
 
 ### 6.2 L'import d'un `.clap` (H7, 2 décembre 2026)

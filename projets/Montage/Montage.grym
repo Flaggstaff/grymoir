@@ -11,6 +11,11 @@ L'écran du montage, « Montage », pour un projet, montre :
     un bouton « Dupliquer »,
     un bouton « Enlever »,
     un bouton « Détacher le son »,
+    un bouton « Fondu enchaîné »,
+    un bouton « Fondu au noir »,
+    un bouton « Repère »,
+    un bouton « Repère précédent »,
+    un bouton « Repère suivant »,
     un bouton « Exporter »,
     un bouton « Fermer », qui ferme l'écran.
 
@@ -39,6 +44,28 @@ Quand on clique sur « Enlever » dans l'écran du montage :
 Quand on clique sur « Détacher le son » dans l'écran du montage :
     Si le plan choisi de l'écran est absent, refuser « Choisis d'abord un plan dans la ligne de temps. ».
     Détacher le son du plan choisi de l'écran.
+
+Quand on clique sur « Fondu enchaîné » dans l'écran du montage :
+    Si le plan choisi de l'écran est absent, refuser « Choisis d'abord un plan dans la ligne de temps. ».
+    Enchaîner le plan choisi de l'écran.
+
+Quand on clique sur « Fondu au noir » dans l'écran du montage :
+    Assombrir le projet de l'écran.
+
+Remarque : Les repères : posé à la tête de lecture ; le précédent et le suivant y mènent la tête.
+
+Quand on clique sur « Repère » dans l'écran du montage :
+    Repérer le projet de l'écran et la tête de lecture de l'écran.
+
+Quand on clique sur « Repère précédent » dans l'écran du montage :
+    Le repère vaut le repère avant du projet de l'écran et de la tête de lecture de l'écran.
+    Si le repère est absent, refuser « Pas de repère avant. ».
+    La tête de lecture de l'écran devient l'image du repère.
+
+Quand on clique sur « Repère suivant » dans l'écran du montage :
+    Le repère vaut le repère après du projet de l'écran et de la tête de lecture de l'écran.
+    Si le repère est absent, refuser « Pas de repère après. ».
+    La tête de lecture de l'écran devient l'image du repère.
 
 Remarque : Exporter écrit « <nom du montage>.clap », à côté du programme (dans Documents/Montage pour l'application fabriquée), jamais par-dessus un fichier qui existe.
 
