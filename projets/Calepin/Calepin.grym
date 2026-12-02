@@ -1,7 +1,8 @@
-Remarque : Calepin 0.1 (2 décembre 2026), la version légère de Drogman. Un son, choisi ou enregistré au micro, devient un
-Remarque : texte ; le texte se traduit ; les deux se copient et s'exportent. Ambrogio Calepino a publié en 1502 un dictionnaire
+Remarque : Calepin 0.2 (2 décembre 2026), la version légère de Drogman. Un son ou une vidéo qu'on choisit, ou ce qu'on dicte
+Remarque : au micro, devient un texte ; le texte se traduit ; les deux se copient et s'exportent. Ambrogio Calepino a publié en 1502 un dictionnaire
 Remarque : de plusieurs langues ; son nom est devenu celui du petit carnet où l'on note.
-Remarque : la transcription se fait sur l'ordinateur (Whisper, grammaire § 15.8, « les segments de », 3.39) : le son ne part
+Remarque : une vidéo (0.2, grammaire 3.71) : l'atelier en tire le son au moment du choix, en MP3 ; la vidéo n'entre pas dans la
+Remarque : base. La transcription se fait sur l'ordinateur (Whisper, grammaire § 15.8, « les segments de », 3.39) : le son ne part
 Remarque : nulle part. Seul le texte à traduire sort, chez DeepL d'abord, chez Google si DeepL refuse ou se tait.
 
 Remarque : la base est chiffrée (grammaire § 16.18) : elle garde les sons, les textes et les clés de traduction.
@@ -395,7 +396,7 @@ L'alerte de sauvegarde d'un jour et d'un échec :
 
 Remarque : la phrase qui dit toujours quoi faire ensuite.
 Le conseil d'un f :
-    Si le f est absent, rendre "À faire : donne un son, « Choisir un fichier… » ou « ● Dicter » au micro, dis la langue parlée, puis « Transcrire ».".
+    Si le f est absent, rendre "À faire : donne un son ou une vidéo (« Choisir un fichier… »), ou dicte au micro (« ● Dicter »), dis la langue parlée, puis « Transcrire ».".
     Si la parole du f est absente, rendre "À faire : « Transcrire ».".
     Si la traduction du f est absente, rendre "À faire : choisis la langue cible, puis « Traduire ». Le texte se copie déjà : clique dedans, ⌘A puis ⌘C.".
     Rendre "Prêt : copie le texte ou la traduction (clic dedans, ⌘A, ⌘C), ou exporte-les. « Nouveau » pour un autre son.".
@@ -420,7 +421,7 @@ Remarque : cinq derniers feuillets ; la phrase en tête dit quoi faire ensuite.
 L'écran du calepin, « Calepin », montre :
     le texte le conseil du folio,
     le texte l'alerte de sauvegarde d'aujourd'hui et de l'échec de sauvegarde,
-    le groupe « 1 · Le son : un fichier, ou le micro » :
+    le groupe « 1 · Le son : un fichier (son ou vidéo), ou le micro » :
         côte à côte :
             un enregistrement (son), facultatif,
             une langue parlée (« détecter », « français », « turc », « albanais », « allemand », « anglais », « arabe », « bosniaque », « croate », « espagnol », « italien », « pachto », « persan », « portugais », « russe », « serbe », « somali », « tamoul » ou « ukrainien »), « détecter » au départ, facultative, avec l'indication « Détecter : chaque passage dans sa langue »,
@@ -485,7 +486,7 @@ L'écran des réglages, « Configuration », montre :
 Remarque : transcrire : le feuillet montré, ou un nouveau, reçoit le son et les langues de l'écran ; ses passages d'avant
 Remarque : s'effacent, le texte corrigé aussi.
 Quand on clique sur « Transcrire » dans l'écran du calepin :
-    Si l'enregistrement de l'écran est absent, refuser "Donne d'abord un son : « Choisir un fichier… », ou « ● Dicter » au micro.".
+    Si l'enregistrement de l'écran est absent, refuser "Donne d'abord un son : « Choisir un fichier… » (un son ou une vidéo), ou « ● Dicter » au micro.".
     Si le folio est absent :
         Numéroter, qui donne le numéro.
         Le f vaut un nouveau feuillet :
