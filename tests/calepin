@@ -1,0 +1,109 @@
+#!/bin/sh
+# Calepin (2 décembre 2026) : l'application lancée par l'atelier sans écran. La configuration au premier lancement ; un
+# feuillet posé par un programme de console sur la base de l'application, avec un son et deux passages ; l'écran principal ;
+# les trois exports écrits dans Documents/Calepin ; « Traduire » d'un texte déjà en français, sans clé ; « Transcrire »
+# avec le modèle d'essai de whisper.cpp, qui ne reconnaît rien : le refus annule, le texte d'avant reste ; « Retirer le son » ;
+# l'historique ; la sauvegarde. Sans atelier, l'essai se dit sauté.
+racine=$(cd "$(dirname "$0")/.." && pwd)
+atelier="$racine/construction/grym-atelier"
+[ -x "$atelier" ] || atelier="$racine/construction/grym-atelier.app/Contents/MacOS/grym-atelier"
+if [ ! -x "$atelier" ]; then echo "calepin : sauté (atelier absent)"; exit 0; fi
+case "$(uname)" in MINGW*|MSYS*|CYGWIN*) echo "calepin : sauté (Windows)"; exit 0;; esac
+modele=$(sed -n 's/^MODELE_ESSAI:[A-Z]*=//p' "$racine/construction/CMakeCache.txt" 2>/dev/null)
+[ -n "$modele" ] || modele=$(ls "$racine"/construction/_deps/whisper-src/models/for-tests-ggml-tiny.bin 2>/dev/null)
+[ -n "$modele" ] || modele=$(sed -n 's/^FETCHCONTENT_SOURCE_DIR_WHISPER:[A-Z]*=//p' "$racine/construction/CMakeCache.txt")/models/for-tests-ggml-tiny.bin
+d=$(mktemp -d)
+trap '[ -n "$GARDER" ] || rm -rf "$d"' EXIT
+cp "$racine/projets/Calepin/Calepin.grym" "$d/"
+mkdir -p "$d/maison"
+total=0; echecs=0
+verifier() { total=$((total + 1)); if [ "$1" != "$2" ]; then echecs=$((echecs + 1)); echo "ÉCHEC : $3 (attendu « $2 », obtenu « $1 »)"; fi; }
+lancer() {
+    (cd "$d" && HOME="$d/maison" QT_QPA_PLATFORM=offscreen GRYMOIR_ESSAIS=1 GRYMOIR_SANS_APERCU=1 GRYM_MOT_DE_PASSE_BASE=essai-essai \
+        GRYMOIR_MODELE_TRANSCRIPTION="$modele" \
+        "$atelier" --capture "$d/$1.png" --clics "$2" --taille ${TAILLE:-1000x900} Calepin.grym > "$d/$1.txt" 2>&1 < /dev/null)
+}
+jouer() {
+    sed -n '/^Un feuillet, conservé, a :/,/^Le folio vaut/p' "$d/Calepin.grym" | sed '$d' > "$d/entites.txt"
+    { echo "La base est chiffrée."; cat "$d/entites.txt"; printf '%s\n' "$1"; } > "$d/j.grym"
+    cp "$d/Calepin.grymd" "$d/j.grymd"
+    cp "$d/Calepin.grymd.clés" "$d/j.grymd.clés"
+    (cd "$d" && GRYM_MOT_DE_PASSE_BASE=essai-essai "$racine/grym" lancer j.grym < /dev/null 2>&1)
+    cp "$d/j.grymd" "$d/Calepin.grymd"
+    cp "$d/j.grymd.clés" "$d/Calepin.grymd.clés"
+}
+lancer premier ""
+verifier "$(grep -c 'erreur' "$d/premier.txt")" "0" "Calepin se lance sans erreur"
+verifier "$([ -s "$d/premier.png" ] && echo oui)" "oui" "au premier lancement, la configuration se dessine"
+lancer bienvenue "Fermer"
+verifier "$(grep -c 'erreur' "$d/bienvenue.txt")" "0" "la configuration se ferme, l'écran du calepin s'ouvre"
+verifier "$(jouer 'Pour chaque réglage conservé :
+    Si la configuration faite du réglage est présente, afficher « vue ».')" "vue" "la configuration vue une fois ne s'ouvre plus d'elle-même"
+# un feuillet, deux passages en français, et un son : deux secondes de silence en WAV 16 kHz mono
+python3 -c "
+import struct,sys
+n=16000*2
+d=b'\0\0'*n
+sys.stdout.buffer.write(b'RIFF'+struct.pack('<I',36+len(d))+b'WAVEfmt '+struct.pack('<IHHIIHH',16,1,1,16000,32000,2,16)+b'data'+struct.pack('<I',len(d))+d)" > "$d/son.wav"
+jouer 'Le f vaut un nouveau feuillet :
+    Le nom vaut « réunion.wav ».
+    Le jour vaut 02.12.2026.
+    Le numéro vaut 1.
+    La langue parlée vaut « français ».
+    La langue cible vaut « français ».
+    L'"'"'enregistrement vaut le fichier « son.wav ».
+    La parole vaut « Rendez-vous à dix heures. » suivi d'"'"'un saut de ligne suivi de « Apporte le dossier. ».
+Conserver le f.
+Le p vaut un nouveau passage :
+    Le feuillet vaut le f.
+    Le rang vaut 1.
+    Le début vaut 0,5.
+    La fin vaut 2.
+    La langue vaut « fr ».
+Conserver le p.
+Le q vaut un nouveau passage :
+    Le feuillet vaut le f.
+    Le rang vaut 2.
+    Le début vaut 2,5.
+    La fin vaut 4.
+    La langue vaut « fr ».
+Conserver le q.' > /dev/null
+lancer principal ""
+verifier "$(grep -c 'erreur' "$d/principal.txt")" "0" "l'écran du calepin s'ouvre sans erreur"
+lancer feuillet "ligne:réunion.wav"
+verifier "$(grep -c 'erreur' "$d/feuillet.txt")" "0" "un feuillet choisi revient à l'écran sans erreur"
+lancer exports "ligne:réunion.wav;Texte (.txt);Word (.rtf);Sous-titres (.srt)"
+verifier "$(grep -c 'erreur' "$d/exports.txt")" "0" "les trois exports sans erreur"
+verifier "$(sed -n 3p "$d/maison/Documents/Calepin/réunion.txt")" "Rendez-vous à dix heures." "le texte simple"
+verifier "$(grep -c 'Rendez-vous \\u224? dix heures.\\par' "$d/maison/Documents/Calepin/réunion.rtf")" "1" "le RTF"
+verifier "$(sed -n 2p "$d/maison/Documents/Calepin/réunion.srt")" "00:00:00,500 --> 00:00:02,000" "les heures des sous-titres"
+verifier "$(sed -n 7p "$d/maison/Documents/Calepin/réunion.srt")" "Apporte le dossier." "la deuxième ligne des sous-titres"
+lancer exports2 "ligne:réunion.wav;Texte (.txt)"
+verifier "$([ -s "$d/maison/Documents/Calepin/réunion (2).txt" ] && echo oui)" "oui" "un second export ne remplace pas le premier"
+lancer traduire "ligne:réunion.wav;Traduire"
+verifier "$(grep -c 'erreur' "$d/traduire.txt")" "0" "Traduire un texte déjà en français, sans clé, sans erreur"
+verifier "$(jouer 'Pour chaque feuillet conservé :
+    Si la traduction du feuillet = la parole du feuillet, afficher « recopiée ».')" "recopiée" "la traduction est le texte recopié"
+# un son muet ne donne aucun segment : le refus (« Rien n'a été transcrit ») annule tout, le texte d'avant reste, et le son
+# n'est pas converti (le MP3 est écrit dans le même événement)
+lancer transcrire "ligne:réunion.wav;Transcrire;confirmer"
+verifier "$(grep -c 'erreur' "$d/transcrire.txt")" "0" "Transcrire un son muet s'arrête sans erreur"
+verifier "$(jouer 'Pour chaque feuillet conservé :
+    Afficher le format de l'"'"'enregistrement du feuillet.
+    Si la parole du feuillet commence par « Rendez-vous », afficher « gardée ».')" "WAV
+gardée" "le refus garde le son et le texte d'avant"
+verifier "$(jouer 'Afficher le nombre de passages conservés.')" "2" "et les passages d'avant"
+lancer historique "Tout l'historique;ligne:réunion.wav"
+verifier "$(grep -c 'erreur' "$d/historique.txt")" "0" "l'historique rend un feuillet sans erreur"
+lancer retirer "ligne:réunion.wav;Retirer le son;confirmer"
+verifier "$(grep -c 'erreur' "$d/retirer.txt")" "0" "Retirer le son sans erreur"
+verifier "$(jouer 'Pour chaque feuillet conservé :
+    Si l'"'"'enregistrement du feuillet est absent et la parole du feuillet est présente, afficher « retiré ».')" "retiré" "le son est retiré, le texte reste"
+lancer sauvegarde "Configuration;Sauvegarder maintenant"
+verifier "$(ls "$d/maison/Documents/Calepin/Sauvegardes" 2>/dev/null | grep -c '^Calepin')" "1" "la sauvegarde est écrite"
+if [ "$echecs" -eq 0 ]; then
+    echo "calepin : $total vérifications réussies"
+    exit 0
+fi
+echo "calepin : $echecs échecs sur $total"
+exit 1

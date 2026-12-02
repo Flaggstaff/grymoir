@@ -1,0 +1,701 @@
+Remarque : Calepin 0.1 (2 décembre 2026), la version légère de Drogman. Un son, choisi ou enregistré au micro, devient un
+Remarque : texte ; le texte se traduit ; les deux se copient et s'exportent. Ambrogio Calepino a publié en 1502 un dictionnaire
+Remarque : de plusieurs langues ; son nom est devenu celui du petit carnet où l'on note.
+Remarque : la transcription se fait sur l'ordinateur (Whisper, grammaire § 15.8, « les segments de », 3.39) : le son ne part
+Remarque : nulle part. Seul le texte à traduire sort, chez DeepL d'abord, chez Google si DeepL refuse ou se tait.
+
+Remarque : la base est chiffrée (grammaire § 16.18) : elle garde les sons, les textes et les clés de traduction.
+La base est chiffrée.
+
+Remarque : un feuillet : un son et ce qu'on en a tiré. Le numéro les range du plus ancien au plus récent. La parole est le
+Remarque : texte transcrit, un passage par ligne ; la traduction suit les mêmes lignes. Le son se garde en MP3 (3.43).
+Un feuillet, conservé, a :
+    un nom (texte),
+    un jour (date),
+    un numéro (nombre entier),
+    un enregistrement (son), facultatif,
+    une langue parlée (« détecter », « français », « turc », « albanais », « allemand », « anglais », « arabe », « bosniaque », « croate », « espagnol », « italien », « pachto », « persan », « portugais », « russe », « serbe », « somali », « tamoul » ou « ukrainien »), facultative, « détecter » au départ,
+    une langue cible (« français », « allemand », « anglais », « italien », « espagnol », « portugais », « turc », « arabe », « russe » ou « ukrainien »), facultative, « français » au départ,
+    une parole (texte), facultative,
+    une traduction (texte), facultative.
+
+Remarque : un passage : un segment de la transcription, à son rang, avec son début et sa fin en secondes depuis le début du
+Remarque : son et la langue reconnue (« tr », « fr ») ; les sous-titres en tirent leurs heures, la traduction sa langue de départ.
+Un passage, conservé, a :
+    un feuillet (feuillet),
+    un rang (nombre entier),
+    un début (nombre),
+    une fin (nombre),
+    une langue (texte), facultative.
+
+Remarque : les réglages : les clés de traduction (des secrets : elles ne se relisent jamais, elles partent seulement vers leur
+Remarque : service) ; le compte gratuit dit laquelle des deux adresses de DeepL appeler ; l'abri, le dossier de sauvegarde ;
+Remarque : le vocabulaire donné à Whisper ; la configuration faite : son écran s'est ouvert une première fois.
+Un réglage, conservé, a :
+    une clé deepl (secret), facultative,
+    un compte gratuit (vrai ou faux), facultatif,
+    une clé google (secret), facultative,
+    un abri (texte), facultatif,
+    une dernière sauvegarde (date), facultative,
+    un vocabulaire (texte), facultatif,
+    une configuration faite (vrai ou faux), facultative.
+
+Remarque : le feuillet montré à l'écran (absent : un feuillet neuf, pas encore transcrit) ; celui que l'historique rend ; le
+Remarque : numéro au-dessus duquel un feuillet compte parmi les cinq derniers.
+Le folio vaut absent.
+Le voulu vaut absent.
+Le plancher vaut 0.
+Remarque : pendant « Transcrire » : le rang du dernier passage versé.
+Le rang courant vaut 0.
+Remarque : la traduction : qui a traduit le dernier texte, « DeepL » ou « Google ».
+Le traducteur vaut « ».
+Remarque : la sauvegarde : une copie automatique ratée, que l'écran montre ; le tout premier lancement.
+L'échec de sauvegarde vaut absent.
+Le premier lancement vaut faux.
+
+Remarque : un nombre écrit avec un point (« 3.75 »), comme les segments l'écrivent ; absent ou vide : absent.
+Le nombre lu d'un écrit :
+    Si l'écrit est absent, rendre absent.
+    Si l'écrit = « », rendre absent.
+    Rendre (l'écrit en remplaçant « . » par « , ») en nombre.
+
+Remarque : un texte sans espaces en trop, aux bords comme entre les mots ; absent : « ».
+L'épuré d'un texte :
+    Si le texte est absent, rendre « ».
+    Le r vaut « ».
+    Pour chaque m parmi les mots du texte :
+        Si le r ≠ « », le r devient le r suivi de " ".
+        Le r devient le r suivi du m.
+    Rendre le r.
+
+Remarque : le code d'une langue des deux menus (ISO 639-1), celui que Whisper, DeepL et Google attendent ; « » pour « détecter ».
+Le code de langue d'un idiome :
+    Si l'idiome est absent, rendre « ».
+    Si l'idiome = « détecter », rendre « ».
+    Si l'idiome = « français », rendre « fr ».
+    Si l'idiome = « albanais », rendre « sq ».
+    Si l'idiome = « allemand », rendre « de ».
+    Si l'idiome = « anglais », rendre « en ».
+    Si l'idiome = « arabe », rendre « ar ».
+    Si l'idiome = « bosniaque », rendre « bs ».
+    Si l'idiome = « croate », rendre « hr ».
+    Si l'idiome = « espagnol », rendre « es ».
+    Si l'idiome = « italien », rendre « it ».
+    Si l'idiome = « pachto », rendre « ps ».
+    Si l'idiome = « persan », rendre « fa ».
+    Si l'idiome = « portugais », rendre « pt ».
+    Si l'idiome = « russe », rendre « ru ».
+    Si l'idiome = « serbe », rendre « sr ».
+    Si l'idiome = « somali », rendre « so ».
+    Si l'idiome = « tamoul », rendre « ta ».
+    Si l'idiome = « ukrainien », rendre « uk ».
+    Rendre « tr ».
+
+Remarque : la langue d'arrivée pour DeepL : l'anglais et le portugais y ont leur variante (EN-GB, PT-PT ; la liste de
+Remarque : « target_lang », developers.deepl.com, lue le 2 décembre 2026) ; les autres, le code en majuscules.
+La cible deepl d'un code :
+    Si le code = « en », rendre « EN-GB ».
+    Si le code = « pt », rendre « PT-PT ».
+    Rendre le code en majuscules.
+
+Remarque : un texte dans la langue cible : DeepL d'abord (le texte en liste, la clé dans l'en-tête « DeepL-Auth-Key ») ; s'il
+Remarque : refuse (456 : quota épuisé ; une langue qu'il ne traduit pas) ou ne répond pas, Google Cloud Translation, version
+Remarque : simple. Une origine « » : chaque service reconnaît lui-même la langue de départ. Sans aucune clé, ou les deux
+Remarque : muets : un refus qui dit pourquoi. « Le traducteur » retient qui a répondu.
+Pour traduire un texte et une origine et une cible :
+    Si le nombre de réglages conservés = 0, refuser "Aucune clé de traduction : « Configuration », puis « Traduction ».".
+    Le rg vaut le réglage conservé.
+    Si la clé deepl du rg est absente et la clé google du rg est absente, refuser "Aucune clé de traduction : « Configuration », puis « Traduction ».".
+    Le tort vaut « ».
+    Si la clé deepl du rg est présente :
+        L'adresse vaut « https://api.deepl.com/v2/translate ».
+        Si le compte gratuit du rg est présent :
+            Si le compte gratuit du rg est vrai, l'adresse devient « https://api-free.deepl.com/v2/translate ».
+        Les textes valent un ensemble vide.
+        Les textes gagnent texte.
+        Essayer :
+            Si l'origine = « » :
+                La r vaut l'envoi à (l'adresse) avec :
+                    l'en-tête « Authorization » : "DeepL-Auth-Key " suivi de la clé deepl du rg,
+                et de :
+                    « text » : les textes,
+                    « target_lang » : la cible deepl de la cible.
+                Le traducteur devient « DeepL ».
+                Rendre le champ « translations.0.text » de la r.
+            La r vaut l'envoi à (l'adresse) avec :
+                l'en-tête « Authorization » : "DeepL-Auth-Key " suivi de la clé deepl du rg,
+            et de :
+                « text » : les textes,
+                « source_lang » : l'origine en majuscules,
+                « target_lang » : la cible deepl de la cible.
+            Le traducteur devient « DeepL ».
+            Rendre le champ « translations.0.text » de la r.
+        En cas d'échec :
+            Le tort devient « DeepL n'a pas traduit ( » suivi du motif de l'échec suivi de "). ".
+    Si la clé google du rg est absente, refuser le tort suivi de "Pas de clé Google pour prendre le relais : « Configuration ».".
+    Essayer :
+        Si l'origine = « » :
+            La r vaut l'envoi à « https://translation.googleapis.com/language/translate/v2 » avec :
+                « key » : la clé google du rg,
+            et de :
+                « q » : texte,
+                « target » : cible,
+                « format » : « text ».
+            Le traducteur devient « Google ».
+            Rendre le champ « data.translations.0.translatedText » de la r.
+        La r vaut l'envoi à « https://translation.googleapis.com/language/translate/v2 » avec :
+            « key » : la clé google du rg,
+        et de :
+            « q » : texte,
+            « source » : origine,
+            « target » : cible,
+            « format » : « text ».
+        Le traducteur devient « Google ».
+        Rendre le champ « data.translations.0.translatedText » de la r.
+    En cas d'échec :
+        Refuser le tort suivi de "Google n'a pas traduit : " suivi du motif de l'échec.
+
+Remarque : le quota DeepL du mois : ce que DeepL a compté et sa limite, lus sur /v2/usage.
+Pour lire le quota :
+    Le rg vaut le réglage conservé.
+    Si la clé deepl du rg est absente, rendre « Aucune clé DeepL enregistrée : rien à lire. ».
+    L'adresse vaut « https://api.deepl.com/v2/usage ».
+    Si le compte gratuit du rg est présent :
+        Si le compte gratuit du rg est vrai, l'adresse devient « https://api-free.deepl.com/v2/usage ».
+    Essayer :
+        La r vaut la lecture de (l'adresse) avec :
+            l'en-tête « Authorization » : "DeepL-Auth-Key " suivi de la clé deepl du rg.
+        Rendre "DeepL ce mois : " suivi du champ « character_count » de la r suivi de " caractères traduits sur " suivi du champ « character_limit » de la r suivi de « . ».
+    En cas d'échec :
+        Rendre "DeepL n'a pas répondu : " suivi du motif de l'échec.
+
+Remarque : un poids en mégaoctets, pour un message : « 950 Mo ».
+Le poids lisible d'un nombre :
+    Rendre la partie entière de (le nombre ÷ 1000000 + 0,5) suivi de " Mo".
+
+Remarque : le son se garde en MP3 mono (environ 29 Mo par heure, grammaire 3.43), assez pour la parole et pour la
+Remarque : transcription ; un MP3 reste tel quel, et un son que la conversion n'allège pas aussi. Rend le message à montrer.
+Pour alléger un f :
+    Si l'enregistrement du f est absent, rendre « ».
+    Si le format de l'enregistrement du f = « MP3 », rendre « ».
+    L'avant vaut la taille de l'enregistrement du f.
+    Le léger vaut l'enregistrement du f en MP3.
+    Si la taille du léger ≥ l'avant, rendre « ».
+    L'enregistrement du f devient le léger.
+    Rendre " Son gardé en MP3 : " suivi du poids lisible de l'avant suivi de ", puis " suivi du poids lisible de (la taille du léger) suivi de « . ».
+
+Remarque : le numéro du prochain feuillet, et le plancher des cinq derniers pour la liste de l'écran.
+Pour numéroter :
+    Si le nombre de feuillets conservés = 0, rendre 1.
+    Rendre le numéro du feuillet conservé au plus grand numéro + 1.
+
+Pour recompter :
+    Le plancher devient 0.
+    Si le nombre de feuillets conservés > 0, le plancher devient le numéro du feuillet conservé au plus grand numéro − 5.
+
+Remarque : le nom d'un feuillet : celui du fichier choisi ; au micro, l'atelier le nomme « enregistrement-2026-12-02-1105.m4a »
+Remarque : (src/atelier/son.cpp). Sans nom : « Son 3 ».
+Le nom donné d'un son et d'un numéro :
+    Le n vaut le nom de fichier du son.
+    Si le n est présent et le n ≠ « », rendre le n.
+    Rendre "Son " suivi du numéro.
+
+Remarque : un segment de la transcription devient un passage et une ligne de la parole. Séparé de « Transcrire » : les
+Remarque : scénarios lui donnent des segments écrits à la main, Whisper ne tournant pas hors de l'application.
+Pour verser un segment et un f :
+    Le dit vaut l'épuré du champ « texte » du segment.
+    Si le dit ≠ « » :
+        Le rang courant devient le rang courant + 1.
+        Le p vaut un nouveau passage :
+            Le feuillet vaut f.
+            Le rang vaut le rang courant.
+            Le début vaut le nombre lu du champ « début » du segment.
+            La fin vaut le nombre lu du champ « fin » du segment.
+        Si le champ « langue » du segment ≠ « », la langue du p devient le champ « langue » du segment.
+        Conserver le p.
+        Si le rang courant = 1, la parole du f devient le dit.
+        Sinon, la parole du f devient la parole du f suivi d'un saut de ligne suivi du dit.
+
+Remarque : avant de verser : les passages d'avant s'effacent, la parole et la traduction aussi.
+Pour vider un f :
+    Pour chaque passage conservé dont le feuillet = le f :
+        Supprimer le passage.
+    La parole du f devient absente.
+    La traduction du f devient absente.
+    Le rang courant devient 0.
+
+Remarque : transcrire : le son devient MP3, puis chaque segment un passage, dans la langue parlée choisie (une seule : elle
+Remarque : est imposée, grammaire 3.42), ou dans celle que Whisper reconnaît, morceau par morceau (« détecter »).
+Pour dérouler un f :
+    Alléger le f, qui donne l'avis du poids.
+    Vider le f.
+    Le mots vaut « ».
+    Pour chaque réglage conservé :
+        Si le vocabulaire du réglage est présent, le mots devient le vocabulaire du réglage.
+    Le code vaut le code de langue de la langue parlée du f.
+    Si le code = « », amorcer la transcription avec le mots, en toute langue.
+    Sinon, amorcer la transcription avec le mots, en toute langue parmi (le code).
+    Pour chaque s parmi les segments de l'enregistrement du f :
+        Verser le s et le f.
+    Si le rang courant = 0, refuser « Rien n'a été transcrit : le son est muet, ou le modèle de transcription manque à cette installation. ».
+    Rendre le rang courant suivi de " passages transcrits." suivi de l'avis du poids.
+
+Remarque : un nombre sur deux et trois chiffres : « 07 », « 045 ».
+La paire de chiffres d'un nombre :
+    Si le nombre < 10, rendre « 0 » suivi du nombre.
+    Rendre « » suivi du nombre.
+
+Le triplet de chiffres d'un nombre :
+    Si le nombre < 10, rendre « 00 » suivi du nombre.
+    Si le nombre < 100, rendre « 0 » suivi du nombre.
+    Rendre « » suivi du nombre.
+
+Remarque : un moment en secondes, à la façon des sous-titres SubRip : « 01:02:05,500 ».
+L'heure srt d'une seconde :
+    Le total vaut la partie entière de (la seconde × 1000 + 0,5).
+    Le h vaut la partie entière de (le total ÷ 3600000).
+    Le reste vaut le total − le h × 3600000.
+    Le m vaut la partie entière de (le reste ÷ 60000).
+    Le reste devient le reste − le m × 60000.
+    Le s vaut la partie entière de (le reste ÷ 1000).
+    Le ms vaut le reste − le s × 1000.
+    Rendre la paire de chiffres du h suivi de « : » suivi de la paire de chiffres du m suivi de « : » suivi de la paire de chiffres du s suivi de « , » suivi du triplet de chiffres du ms.
+
+Remarque : un texte sans lignes vides : une par passage, comme la transcription les écrit.
+Le compte de lignes d'un écrit :
+    Si l'écrit est absent, rendre 0.
+    Les vers valent les lignes de l'écrit.
+    Rendre le nombre de vers.
+
+Remarque : les sous-titres (SubRip, .srt) d'un écrit : la ligne n du texte prend les heures du passage n. Le nombre de lignes
+Remarque : doit être celui des passages ; l'écran le vérifie avant.
+Le découpage srt d'un f et d'un écrit :
+    Les vers valent les lignes de l'écrit.
+    Le r vaut « ».
+    Le k vaut 0.
+    Pour chaque passage conservé dont le feuillet = le f, par rang :
+        Le k devient le k + 1.
+        Le r devient le r suivi du k suivi d'un saut de ligne.
+        Le r devient le r suivi de l'heure srt du début du passage suivi de " --> " suivi de l'heure srt de la fin du passage suivi d'un saut de ligne.
+        Le r devient le r suivi de l'élément de rang (le k) des vers suivi d'un saut de ligne suivi d'un saut de ligne.
+    Rendre le r.
+
+Remarque : le refus quand les heures ne tombent plus : le texte corrigé a gagné ou perdu des lignes.
+Le contrôle srt d'un f et d'un écrit :
+    Le p vaut le nombre de passages conservés dont le feuillet = le f.
+    Le l vaut le compte de lignes de l'écrit.
+    Si le p = 0, rendre « Pas de sous-titres : ce feuillet n'a pas d'heures (transcris-le). ».
+    Si le l ≠ le p, rendre "Pas de sous-titres : il faut une ligne de texte par passage (ici " suivi du l suivi de " pour " suivi du p suivi de « ). Rétablis les lignes, ou exporte en texte. ».
+    Rendre « ».
+
+Remarque : le texte simple : le nom, la parole, puis la traduction et sa langue.
+Le texte simple d'un f :
+    Le r vaut le nom du f suivi d'un saut de ligne suivi d'un saut de ligne.
+    Si la parole du f est présente, le r devient le r suivi de la parole du f suivi d'un saut de ligne.
+    Si la traduction du f est présente :
+        Le r devient le r suivi d'un saut de ligne suivi de « Traduction ( » suivi de la langue cible du f suivi de « ) : » suivi d'un saut de ligne suivi d'un saut de ligne.
+        Le r devient le r suivi de la traduction du f suivi d'un saut de ligne.
+    Rendre le r.
+
+Remarque : le RTF : un texte qui s'ouvre dans Word et Pages. Les caractères hors ASCII s'écrivent « \uN? » (leur numéro
+Remarque : Unicode) ; la table est celle de Drogman 0.12 (français, turc, espagnol, portugais, allemand, guillemets, euro).
+Le RTF d'un texte :
+    Le r vaut le texte en remplaçant « \ » par « \\ » en remplaçant « { » par « \{ » en remplaçant « } » par « \} ».
+    Les codes valent la table où « à » vaut 224, « â » vaut 226, « ä » vaut 228, « ç » vaut 231, « è » vaut 232, « é » vaut 233, « ê » vaut 234, « ë » vaut 235, « î » vaut 238, « ï » vaut 239, « ô » vaut 244, « ö » vaut 246, « ù » vaut 249, « û » vaut 251, « ü » vaut 252, « ÿ » vaut 255, « À » vaut 192, « Â » vaut 194, « Ç » vaut 199, « È » vaut 200, « É » vaut 201, « Ê » vaut 202, « Î » vaut 206, « Ô » vaut 212, « Ö » vaut 214, « Ù » vaut 217, « Û » vaut 219, « Ü » vaut 220, « œ » vaut 339, « Œ » vaut 338, « ğ » vaut 287, « Ğ » vaut 286, « ı » vaut 305, « İ » vaut 304, « ş » vaut 351, « Ş » vaut 350, « « » vaut 171, "»" vaut 187, « ’ » vaut 8217, « … » vaut 8230, « ° » vaut 176, « – » vaut 8211, « — » vaut 8212, « á » vaut 225, « í » vaut 237, « ó » vaut 243, « ú » vaut 250, « ñ » vaut 241, « ì » vaut 236, « ò » vaut 242, « ã » vaut 227, « õ » vaut 245, « ß » vaut 223, « æ » vaut 230, « Á » vaut 193, « Í » vaut 205, « Ó » vaut 211, « Ú » vaut 218, « Ñ » vaut 209, « Ä » vaut 196, « Ë » vaut 203, « Ï » vaut 207, « Æ » vaut 198, « ‘ » vaut 8216, « “ » vaut 8220, « ” » vaut 8221, « € » vaut 8364, « ¿ » vaut 191 et « ¡ » vaut 161.
+    L'insécable vaut le 2e caractère de « a b ».
+    La fine vaut le 2e caractère de « a b ».
+    Le r devient le r en remplaçant (l'insécable) par « \u160? » en remplaçant (la fine) par « 船? ».
+    Pour chaque c parmi les clés des codes :
+        Le r devient le r en remplaçant (c) par (« \u » suivi de la valeur de c dans les codes suivi de « ? »).
+    Rendre le r.
+
+Le paragraphe RTF d'un texte :
+    Rendre "\pard\sb0\sa120 " suivi du RTF du texte suivi de « \par » suivi d'un saut de ligne.
+
+Remarque : chaque ligne d'un écrit, un paragraphe.
+Le corps RTF d'un écrit :
+    Le r vaut « ».
+    Pour chaque ligne parmi les lignes de l'écrit :
+        Le r devient le r suivi du paragraphe RTF de la ligne.
+    Rendre le r.
+
+Remarque : le document RTF : Arial 11, le nom en gras, la parole, puis la traduction sous son titre.
+Le document RTF d'un f :
+    Le r vaut « {\rtf1\ansi\ansicpg1252\deff0{\fonttbl{\f0\fswiss Arial;}}\paperw11906\paperh16838\margl1417\margr1417\margt1417\margb1417 » suivi d'un saut de ligne.
+    Le r devient le r suivi de « \f0\fs22 » suivi d'un saut de ligne.
+    Le r devient le r suivi de "\pard\sb0\sa240 \b " suivi du RTF du nom du f suivi de « \b0\par » suivi d'un saut de ligne.
+    Si la parole du f est présente, le r devient le r suivi du corps RTF de la parole du f.
+    Si la traduction du f est présente :
+        Le r devient le r suivi de "\pard\sb240\sa120 \b " suivi du RTF de (« Traduction ( » suivi de la langue cible du f suivi de « ) ») suivi de « \b0\par » suivi d'un saut de ligne.
+        Le r devient le r suivi du corps RTF de la traduction du f.
+    Rendre le r suivi de « } ».
+
+Remarque : le nom d'un fichier exporté : celui du feuillet, sans l'extension d'un son (« réunion 2.12.m4a » donne « réunion
+Remarque : 2.12 »), sans « / » ni « : ».
+La souche d'un f :
+    Le n vaut le nom du f en remplaçant « / » par « - » en remplaçant « : » par « - ».
+    Le l vaut la longueur du n.
+    Les extensions valent la liste « .m4a », « .mp3 », « .wav », « .ogg », « .oga », « .aac », « .flac », « .webm » et « .opus ».
+    Pour chaque bout parmi les extensions :
+        Remarque : une copie nommée, pour que « la longueur du s » garde son genre au retour de la forme compacte.
+        Le s vaut le bout.
+        Le k vaut la longueur du s.
+        Si le l > le k :
+            Si les (le k) derniers caractères du n en minuscules = le s, rendre les (le l − le k) premiers caractères du n.
+    Rendre le n.
+
+Remarque : un fichier écrit dans Documents/Calepin, jamais par-dessus un autre : le second prend « (2) », le troisième « (3) »…
+Pour déposer un fichier et un nom et une extension :
+    Le n vaut 1.
+    Tant que le n < 100 :
+        Le suffixe vaut « ».
+        Si le n > 1, le suffixe devient " (" suivi du n suivi de « ) ».
+        Essayer :
+            Enregistrer le fichier dans (« ~/Documents/Calepin/ » suivi du nom suivi du suffixe suivi d'extension).
+            Rendre « ~/Documents/Calepin/ » suivi du nom suivi du suffixe suivi d'extension.
+        En cas d'échec :
+            Le n devient le n + 1.
+    Refuser « Le fichier ne s'écrit pas dans Documents/Calepin. ».
+
+Remarque : la sauvegarde (comme Drogman et Praxis) : la copie chiffrée de toute la base, sons compris, dans un dossier, une
+Remarque : par jour passé.
+Pour consigner un lieu :
+    Pour chaque réglage conservé :
+        La dernière sauvegarde du réglage devient aujourd'hui.
+    Sauvegarder la base dans (le lieu suivi de « /Calepin »), une par jour passé.
+
+Remarque : la copie automatique : une fois par jour, à l'ouverture, dans le dossier de sauvegarde s'il est choisi ; la copie
+Remarque : d'avant est d'abord vérifiée (déchiffrée, intacte) ; ratée, l'écran le dit.
+Pour archiver les données :
+    Le rg vaut le réglage conservé.
+    Si l'abri du rg est présent :
+        Le besoin vaut vrai.
+        Si la dernière sauvegarde du rg est présente :
+            Si la dernière sauvegarde du rg = aujourd'hui, le besoin devient faux.
+        Si le besoin :
+            Essayer :
+                La copie d'avant vaut la dernière sauvegarde de (l'abri du rg suivi de « /Calepin »).
+                Si la copie d'avant est présente, vérifier la sauvegarde la copie d'avant.
+            En cas d'échec :
+                L'échec de sauvegarde devient « La dernière copie ne s'ouvre pas ( » suivi du motif de l'échec suivi de « ) : vérifie le dossier de sauvegarde. ».
+            Essayer :
+                Consigner l'abri du rg.
+            En cas d'échec :
+                L'échec de sauvegarde devient le motif de l'échec.
+
+Remarque : ce que l'écran dit des sauvegardes : rien quand tout va ; une copie ratée, l'absence de dossier, ou plus de sept
+Remarque : jours sans copie.
+L'alerte de sauvegarde d'un jour et d'un échec :
+    Si l'échec est présent, rendre "⚠ La sauvegarde automatique a échoué : " suivi de l'échec.
+    Pour chaque réglage conservé :
+        Si l'abri du réglage est absent, rendre "⚠ Aucune copie automatique : choisis un dossier de sauvegarde dans « Configuration ».".
+        Si la dernière sauvegarde du réglage est présente :
+            Si le nombre de jours entre la dernière sauvegarde du réglage et le jour > 7, rendre "⚠ Dernière sauvegarde le " suivi de la dernière sauvegarde du réglage suivi de " : « Configuration », « Sauvegarder maintenant ».".
+    Rendre « ».
+
+Remarque : la phrase qui dit toujours quoi faire ensuite.
+Le conseil d'un f :
+    Si le f est absent, rendre "À faire : donne un son, « Choisir un fichier… » ou « ● Dicter » au micro, dis la langue parlée, puis « Transcrire ».".
+    Si la parole du f est absente, rendre "À faire : « Transcrire ».".
+    Si la traduction du f est absente, rendre "À faire : choisis la langue cible, puis « Traduire ». Le texte se copie déjà : clique dedans, ⌘A puis ⌘C.".
+    Rendre "Prêt : copie le texte ou la traduction (clic dedans, ⌘A, ⌘C), ou exporte-les. « Nouveau » pour un autre son.".
+
+Remarque : ce que la configuration dit de la traduction, sans jamais montrer une clé.
+Le témoin d'un titre :
+    Pour chaque réglage conservé :
+        Si la clé deepl du réglage est présente et la clé google du réglage est présente, rendre "✓ " suivi du titre suivi de " prête : DeepL d'abord, Google en relève.".
+        Si la clé deepl du réglage est présente, rendre "✓ " suivi du titre suivi de " prête : DeepL. Sans clé Google, rien ne prend le relais si DeepL refuse (quota, langue).".
+        Si la clé google du réglage est présente, rendre "✓ " suivi du titre suivi de " prête : Google seulement (pas de clé DeepL).".
+    Rendre "✗ " suivi du titre suivi de " : aucune clé. Le texte ne pourra pas être traduit.".
+
+Le témoin de sauvegarde d'un titre :
+    Pour chaque réglage conservé :
+        Si l'abri du réglage est absent, rendre "✗ " suivi du titre suivi de " : aucun dossier. Rien ne se copie de soi-même : si l'ordinateur lâche, tout est perdu.".
+        Si la dernière sauvegarde du réglage est absente, rendre "✓ " suivi du titre suivi de " : une copie chiffrée par jour dans " suivi de l'abri du réglage suivi de « . ».
+        Rendre "✓ " suivi du titre suivi de " : une copie chiffrée par jour dans " suivi de l'abri du réglage suivi de " ; la dernière, le " suivi de la dernière sauvegarde du réglage suivi de « . ».
+    Rendre « ».
+
+Remarque : l'écran unique (0.1) : en haut ce qu'on donne, au milieu le texte, en bas la traduction, puis les exports et les
+Remarque : cinq derniers feuillets ; la phrase en tête dit quoi faire ensuite.
+L'écran du calepin, « Calepin », montre :
+    le texte le conseil du folio,
+    le texte l'alerte de sauvegarde d'aujourd'hui et de l'échec de sauvegarde,
+    le groupe « 1 · Le son : un fichier, ou le micro » :
+        côte à côte :
+            un enregistrement (son), facultatif,
+            une langue parlée (« détecter », « français », « turc », « albanais », « allemand », « anglais », « arabe », « bosniaque », « croate », « espagnol », « italien », « pachto », « persan », « portugais », « russe », « serbe », « somali », « tamoul » ou « ukrainien »), « détecter » au départ, facultative, avec l'indication « Détecter : chaque passage dans sa langue »,
+            un bouton « Transcrire », principal, à confirmer par « Transcrire ce son ? Un long son prend du temps : une fenêtre montre l'avancement. »,
+    le groupe « 2 · Le texte » :
+        une parole (texte), facultative, sur plusieurs lignes, avec l'indication « Le texte transcrit, une ligne par passage. Tu peux le corriger. »,
+    le groupe « 3 · La traduction » :
+        côte à côte :
+            une langue cible (« français », « allemand », « anglais », « italien », « espagnol », « portugais », « turc », « arabe », « russe » ou « ukrainien »), « français » au départ, facultative,
+            un bouton « Traduire »,
+        une traduction (texte), facultative, sur plusieurs lignes,
+    le groupe « 4 · Exporter, dans Documents/Calepin » :
+        côte à côte :
+            un bouton « Texte (.txt) »,
+            un bouton « Word (.rtf) »,
+            un bouton « Sous-titres (.srt) »,
+    le groupe « Les derniers : double-clic pour rouvrir » :
+        la liste des feuillets conservés dont le numéro > le plancher, par numéro décroissant, avec le nom, le jour et la langue parlée,
+    côte à côte :
+        un bouton « Nouveau »,
+        un bouton « Tout l'historique »,
+        un bouton « Retirer le son », à confirmer par « Retirer le son de ce feuillet ? Le texte, la traduction et les heures restent. Les copies de sauvegarde déjà faites le gardent encore. »,
+        un bouton « Supprimer », destructif, à confirmer par « Supprimer ce feuillet, son son, son texte et sa traduction ? C'est définitif. »,
+        un bouton « Configuration »,
+        un bouton « Fermer », qui ferme l'écran.
+
+Remarque : l'historique complet ; un double-clic rend le feuillet à l'écran principal.
+L'écran de l'historique, « Tout l'historique », montre :
+    le texte « Double-clic sur une ligne : elle revient dans Calepin. »,
+    la liste des feuillets conservés, par numéro décroissant, avec le nom, le jour, la langue parlée et la langue cible,
+    un bouton « Fermer », qui ferme l'écran.
+
+Remarque : la configuration : tout ce qu'il faut pour que Calepin marche, sur une page ; elle s'ouvre d'elle-même au premier
+Remarque : lancement, puis par « Configuration ».
+L'écran des réglages, « Configuration », montre :
+    le texte "Bienvenue dans Calepin. Deux réglages, et tout est prêt : la traduction, la sauvegarde. Ils se retrouvent ensuite sous « Configuration ».", visible si le premier lancement,
+    le groupe « 1 · Traduction : DeepL d'abord, Google en relève » :
+        le texte le témoin de « Traduction »,
+        côte à côte :
+            une clé deepl (secret), facultative, avec l'indication « deepl.com, Compte, Clés d'API ; vide : celle enregistrée reste »,
+            un compte gratuit (vrai ou faux), faux au départ, en interrupteur, avec l'indication « Allumé : API Free ; éteint : API Pro »,
+        une clé google (secret), facultative, avec l'indication « Google Cloud, Cloud Translation API, clé d'API ; vide : celle enregistrée reste »,
+        le texte « DeepL API Free suit les règles du service gratuit de DeepL (textes gardés un temps pour améliorer le service, données personnelles exclues) ; DeepL API Pro efface les textes après la traduction. Pour des paroles privées : Pro. »,
+        côte à côte :
+            un bouton « Essayer la traduction »,
+            un bouton « Quota DeepL »,
+    le groupe « 2 · Sauvegarde : une copie chiffrée par jour » :
+        le texte le témoin de sauvegarde de « Sauvegarde »,
+        une destination (texte), facultative, avec le choix d'un dossier, avec l'indication « Un dossier synchronisé avec un nuage (iCloud Drive, SWITCHdrive, OneDrive…) : l'icône au bout du champ le choisit. Vide : pas de copie automatique. »,
+        un bouton « Sauvegarder maintenant »,
+        côte à côte :
+            une sauvegarde (fichier), facultative, avec l'indication « Pour restaurer : un fichier .coffre ; il remplace toutes les données à la prochaine ouverture »,
+            un ancien mot de passe (texte), facultatif, masqué, avec l'indication « Celui de cette copie, s'il a changé depuis ; vide : l'actuel »,
+            un bouton « Restaurer », destructif, à confirmer par « Remplacer toutes les données par cette copie, à la prochaine ouverture ? Les données actuelles sont gardées à côté. »,
+    le groupe « 3 · Transcription » :
+        le texte « La transcription se fait sur cet ordinateur : rien ne part sur Internet. »,
+        un vocabulaire (texte), facultatif, sur plusieurs lignes, avec l'indication « Noms propres, lieux, mots d'un métier, séparés par des virgules : la transcription les écrit juste »,
+    côte à côte :
+        un bouton « Enregistrer », principal,
+        un bouton « Fermer », qui ferme l'écran.
+
+Remarque : transcrire : le feuillet montré, ou un nouveau, reçoit le son et les langues de l'écran ; ses passages d'avant
+Remarque : s'effacent, le texte corrigé aussi.
+Quand on clique sur « Transcrire » dans l'écran du calepin :
+    Si l'enregistrement de l'écran est absent, refuser "Donne d'abord un son : « Choisir un fichier… », ou « ● Dicter » au micro.".
+    Si le folio est absent :
+        Numéroter, qui donne le numéro.
+        Le f vaut un nouveau feuillet :
+            Le nom vaut le nom donné de l'enregistrement de l'écran et du numéro.
+            Le jour vaut aujourd'hui.
+            Le numéro vaut numéro.
+        Conserver le f.
+        Le folio devient le f.
+    L'enregistrement du folio devient l'enregistrement de l'écran.
+    La langue parlée du folio devient la langue parlée de l'écran.
+    La langue cible du folio devient la langue cible de l'écran.
+    Dérouler le folio, qui donne l'avis.
+    L'enregistrement de l'écran devient l'enregistrement du folio.
+    La parole de l'écran devient la parole du folio.
+    La traduction de l'écran devient absente.
+    Recompter.
+    Signaler l'avis.
+
+Remarque : traduire : chaque ligne du texte, tel qu'il est à l'écran (corrigé ou non), dans la langue de son passage quand
+Remarque : les lignes et les passages se correspondent, sinon dans la langue parlée choisie ; une ligne déjà dans la langue
+Remarque : cible reste telle quelle, sans rien envoyer. Un service qui lâche en route : rien n'est gardé, le message dit pourquoi.
+Quand on clique sur « Traduire » dans l'écran du calepin :
+    Si le folio est absent, refuser "Rien à traduire : « Transcrire » d'abord.".
+    Si l'épuré de la parole de l'écran = « », refuser « Rien à traduire : le texte est vide. ».
+    La parole du folio devient la parole de l'écran.
+    La langue cible du folio devient la langue cible de l'écran.
+    La cible vaut le code de langue de la langue cible de l'écran.
+    Le défaut vaut le code de langue de la langue parlée du folio.
+    Les rangées valent les lignes de la parole de l'écran.
+    L'accord vaut faux.
+    Si le nombre de rangées = le nombre de passages conservés dont le feuillet = le folio, l'accord devient vrai.
+    Le r vaut « ».
+    Le k vaut 0.
+    Le n vaut 0.
+    Le compte deepl vaut 0.
+    Le pareil vaut 0.
+    Pour chaque vers parmi les rangées :
+        Le k devient le k + 1.
+        L'origine vaut le défaut.
+        Si l'accord :
+            Pour chaque passage conservé dont le feuillet = le folio et le rang = le k :
+                Si la langue du passage est présente, l'origine devient la langue du passage.
+        Le dit vaut l'épuré du vers.
+        Le rendu vaut « ».
+        Si le dit ≠ « » et l'origine = la cible :
+            Le rendu devient le dit.
+            Le pareil devient le pareil + 1.
+        Si le dit ≠ « » et l'origine ≠ la cible :
+            Traduire le dit et l'origine et la cible, qui donne le texte traduit.
+            Le rendu devient le texte traduit.
+            Le n devient le n + 1.
+            Si le traducteur = « DeepL », le compte deepl devient le compte deepl + 1.
+        Si le k > 1, le r devient le r suivi d'un saut de ligne.
+        Le r devient le r suivi du rendu.
+    La traduction du folio devient le r.
+    La traduction de l'écran devient le r.
+    Le détail vaut « ».
+    Si le n > 0, le détail devient " (" suivi du compte deepl suivi de " par DeepL, " suivi de (le n − le compte deepl) suivi de " par Google)".
+    Si le pareil > 0, le détail devient le détail suivi de " ; " suivi du pareil suivi de " déjà dans la langue cible".
+    Si le n = 0, signaler "Rien à envoyer : le texte est déjà en " suivi de la langue cible de l'écran suivi de « , recopié tel quel. ».
+    Sinon, signaler le n puis « lignes traduites » suivi du détail suivi de « . ».
+
+Quand on choisit un feuillet dans l'écran du calepin :
+    Le folio devient le feuillet.
+    L'enregistrement de l'écran devient l'enregistrement du feuillet.
+    La langue parlée de l'écran devient la langue parlée du feuillet.
+    La langue cible de l'écran devient la langue cible du feuillet.
+    La parole de l'écran devient la parole du feuillet.
+    La traduction de l'écran devient la traduction du feuillet.
+
+Remarque : l'historique s'ouvre par-dessus ; à sa fermeture, le feuillet choisi revient ici.
+Quand on clique sur « Tout l'historique » dans l'écran du calepin :
+    Le voulu devient absent.
+    Ouvrir l'écran de l'historique.
+    Si le voulu est présent :
+        Le folio devient le voulu.
+        L'enregistrement de l'écran devient l'enregistrement du voulu.
+        La langue parlée de l'écran devient la langue parlée du voulu.
+        La langue cible de l'écran devient la langue cible du voulu.
+        La parole de l'écran devient la parole du voulu.
+        La traduction de l'écran devient la traduction du voulu.
+
+Quand on choisit un feuillet dans l'écran de l'historique :
+    Le voulu devient le feuillet.
+    Fermer l'écran.
+
+Remarque : un autre son : l'écran se vide, les langues restent.
+Quand on clique sur « Nouveau » dans l'écran du calepin :
+    Le folio devient absent.
+    L'enregistrement de l'écran devient absent.
+    La parole de l'écran devient absente.
+    La traduction de l'écran devient absente.
+
+Remarque : retirer le son (0.1) : il alourdit chaque copie de sauvegarde ; le texte et les heures suffisent souvent.
+Quand on clique sur « Retirer le son » dans l'écran du calepin :
+    Si le folio est absent, refuser « Aucun son à retirer : ce feuillet n'est pas encore transcrit. ».
+    Si l'enregistrement du folio est absent, refuser « Aucun son à retirer : ce feuillet n'en a plus. ».
+    L'enregistrement du folio devient absent.
+    L'enregistrement de l'écran devient absent.
+    Signaler « Son retiré : le texte, la traduction et les heures restent. ».
+
+Quand on clique sur « Supprimer » dans l'écran du calepin :
+    Si le folio est absent, refuser « Rien à supprimer : ce feuillet n'est pas encore transcrit. ».
+    Vider le folio.
+    Supprimer le folio.
+    Le folio devient absent.
+    L'enregistrement de l'écran devient absent.
+    La parole de l'écran devient absente.
+    La traduction de l'écran devient absente.
+    Recompter.
+    Signaler « Feuillet supprimé. ».
+
+Remarque : les exports prennent le texte tel qu'il est à l'écran, corrections comprises.
+Quand on clique sur « Texte (.txt) » dans l'écran du calepin :
+    Si le folio est absent, refuser "Rien à exporter : « Transcrire » d'abord.".
+    La parole du folio devient la parole de l'écran.
+    La traduction du folio devient la traduction de l'écran.
+    Déposer ((le texte simple du folio) en fichier) et (la souche du folio) et « .txt », qui donne le chemin.
+    Signaler « Texte écrit dans » puis le chemin.
+
+Quand on clique sur « Word (.rtf) » dans l'écran du calepin :
+    Si le folio est absent, refuser "Rien à exporter : « Transcrire » d'abord.".
+    La parole du folio devient la parole de l'écran.
+    La traduction du folio devient la traduction de l'écran.
+    Déposer ((le document RTF du folio) en fichier) et (la souche du folio) et « .rtf », qui donne le chemin.
+    Signaler « Document écrit dans » puis le chemin.
+
+Remarque : deux fichiers de sous-titres quand la traduction est là : celui du texte, celui de la traduction (« … fr.srt »).
+Quand on clique sur « Sous-titres (.srt) » dans l'écran du calepin :
+    Si le folio est absent, refuser "Rien à exporter : « Transcrire » d'abord.".
+    La parole du folio devient la parole de l'écran.
+    La traduction du folio devient la traduction de l'écran.
+    Le défaut vaut le contrôle srt du folio et de la parole du folio.
+    Si le défaut ≠ « », refuser le défaut.
+    Déposer ((le découpage srt du folio et de la parole du folio) en fichier) et (la souche du folio) et « .srt », qui donne le chemin.
+    Si la traduction du folio est absente :
+        Signaler « Sous-titres écrits dans » puis le chemin.
+    Sinon :
+        Le défaut devient le contrôle srt du folio et de la traduction du folio.
+        Si le défaut ≠ « », refuser "Les sous-titres du texte s'écrivent, pas ceux de la traduction : " suivi du défaut.
+        Déposer ((le découpage srt du folio et de la traduction du folio) en fichier) et (la souche du folio suivi de " " suivi du code de langue de la langue cible du folio) et « .srt », qui donne le second.
+        Signaler « Sous-titres écrits dans » puis le chemin suivi de " et " suivi du second.
+
+Quand on clique sur « Configuration » dans l'écran du calepin :
+    Ouvrir l'écran des réglages.
+
+Remarque : la configuration : chaque bouton range d'abord ce que l'écran montre ; une clé laissée vide garde celle d'avant.
+Quand on clique sur « Enregistrer » dans l'écran des réglages :
+    Pour chaque réglage conservé :
+        Le vocabulaire du réglage devient le vocabulaire de l'écran.
+        Le compte gratuit du réglage devient le compte gratuit de l'écran.
+        L'abri du réglage devient la destination de l'écran.
+        Si la clé deepl de l'écran est présente, la clé deepl du réglage devient la clé deepl de l'écran.
+        Si la clé google de l'écran est présente, la clé google du réglage devient la clé google de l'écran.
+    Signaler « Configuration enregistrée. ».
+
+Remarque : un mot de turc, pour voir si les clés répondent ; un échec se dit sans rien défaire (les clés restent rangées).
+Quand on clique sur « Essayer la traduction » dans l'écran des réglages :
+    Faire comme un clic sur « Enregistrer ».
+    Essayer :
+        Traduire « Merhaba, nasılsınız? » et « tr » et « fr », qui donne l'essai.
+        Signaler "Traduction en ordre, par " suivi du traducteur suivi de " : « Merhaba, nasılsınız? » donne « " suivi de l'essai suivi de " ».".
+    En cas d'échec :
+        Signaler le motif de l'échec.
+
+Quand on clique sur « Quota DeepL » dans l'écran des réglages :
+    Faire comme un clic sur « Enregistrer ».
+    Lire le quota, qui donne le compte.
+    Signaler le compte.
+
+Remarque : une copie tout de suite, dans le dossier choisi, sinon dans Documents/Calepin/Sauvegardes.
+Quand on clique sur « Sauvegarder maintenant » dans l'écran des réglages :
+    Faire comme un clic sur « Enregistrer ».
+    Le lieu vaut « ~/Documents/Calepin/Sauvegardes ».
+    Si la destination de l'écran est présente, le lieu devient la destination de l'écran.
+    Essayer :
+        Consigner le lieu.
+        L'échec de sauvegarde devient absent.
+        Signaler "Copie chiffrée écrite dans " suivi du lieu suivi de « . ».
+    En cas d'échec :
+        Signaler le motif de l'échec.
+
+Remarque : la copie choisie remplace toutes les données à la prochaine ouverture ; les actuelles restent à côté.
+Quand on clique sur « Restaurer » dans l'écran des réglages :
+    Si la sauvegarde de l'écran est absente, refuser « Choisis d'abord la copie à restaurer (un fichier .coffre). ».
+    Si l'ancien mot de passe de l'écran est présent, restaurer la base depuis la sauvegarde de l'écran avec le mot de passe l'ancien mot de passe de l'écran.
+    Sinon, restaurer la base depuis la sauvegarde de l'écran.
+    Signaler « Restauration prête : ferme puis rouvre Calepin. Ce que tu saisis d'ici là sera perdu. ».
+
+Quand on ouvre l'écran des réglages :
+    Pour chaque réglage conservé :
+        Le vocabulaire de l'écran devient le vocabulaire du réglage.
+        La destination de l'écran devient l'abri du réglage.
+        Si le compte gratuit du réglage est présent, le compte gratuit de l'écran devient le compte gratuit du réglage.
+
+Remarque : la configuration vue une fois ne s'ouvre plus d'elle-même.
+Quand on ferme l'écran des réglages :
+    Le premier lancement devient faux.
+    Pour chaque réglage conservé :
+        La configuration faite du réglage devient vrai.
+
+Remarque : un seul réglage, créé au premier lancement ; la configuration s'ouvre alors d'elle-même, une fois ; puis la copie
+Remarque : du jour part dans le dossier de sauvegarde, et l'écran du calepin s'ouvre.
+Si le nombre de réglages conservés = 0 :
+    Le r vaut un nouveau réglage.
+    Conserver le r.
+Le premier lancement devient vrai.
+Pour chaque réglage conservé :
+    Si la configuration faite du réglage est présente, le premier lancement devient faux.
+Si le premier lancement, ouvrir l'écran des réglages.
+Archiver les données.
+Recompter.
+Ouvrir l'écran du calepin.

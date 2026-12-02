@@ -1,0 +1,194 @@
+Remarque : les scénarios de Calepin (2 décembre 2026), joués par « grym scenarios scenarios.grym » ; chacun sur une base neuve.
+Remarque : Whisper ne tourne pas hors de l'application : les segments sont écrits ici à la main, dans la forme que
+Remarque : « les segments de » rend (grammaire 3.39), et versés comme « Transcrire » les verse.
+Ces scénarios éprouvent « Calepin ».
+
+Remarque : un feuillet, comme « Transcrire » le crée.
+Pour poser un nom :
+    Numéroter, qui donne le numéro.
+    Le f vaut un nouveau feuillet :
+        Le nom vaut nom.
+        Le jour vaut 02.12.2026.
+        Le numéro vaut numéro.
+        La langue parlée vaut « détecter ».
+        La langue cible vaut « français ».
+    Conserver le f.
+    Recompter.
+    Rendre le f.
+
+Remarque : quatre segments : une question en français, une réponse en turc (avec des espaces en trop), une phrase à plus
+Remarque : d'une heure, un segment vide (un souffle) qui ne compte pas.
+Pour transcrire un f :
+    Vider le f.
+    Verser « {"début":"1.5","fin":"3.2","langue":"fr","texte":"Bonjour, comment allez-vous ?","mots":[]} » et le f.
+    Verser « {"début":"4","fin":"7.5","langue":"tr","texte":"  İyiyim,   teşekkür ederim. ","mots":[]} » et le f.
+    Verser « {"début":"3725.5","fin":"3727","langue":"fr","texte":"Il dit : ça va bien.","mots":[]} » et le f.
+    Verser « {"début":"3728","fin":"3729","langue":"fr","texte":"  ","mots":[]} » et le f.
+
+Remarque : deux segments en français seulement.
+Pour dicter un f :
+    Vider le f.
+    Verser « {"début":"0.5","fin":"2","langue":"fr","texte":"Rendez-vous à dix heures.","mots":[]} » et le f.
+    Verser « {"début":"2.5","fin":"4","langue":"fr","texte":"Apporte le dossier.","mots":[]} » et le f.
+
+Scénario « un segment devient un passage et une ligne du texte » :
+    Poser « réunion 2.12.m4a », qui donne le f.
+    Transcrire le f.
+    Vérifier que le nombre de passages conservés = 3.
+    Les vers valent les lignes de la parole du f.
+    Vérifier que le nombre de vers = 3.
+    Vérifier que le 1er élément des vers = « Bonjour, comment allez-vous ? ».
+    Remarque : les espaces en trop tombent.
+    Vérifier que le 2e élément des vers = « İyiyim, teşekkür ederim. ».
+    Pour chaque passage conservé dont le rang = 2 :
+        Vérifier que la langue du passage = « tr ».
+        Vérifier que le début du passage = 4.
+        Vérifier que la fin du passage = 7,5.
+
+Scénario « transcrire de nouveau efface les passages d'avant » :
+    Poser « essai.wav », qui donne le f.
+    Transcrire le f.
+    Dicter le f.
+    Vérifier que le nombre de passages conservés = 2.
+    Vérifier que le nombre de passages conservés dont la langue = « tr » = 0.
+    Vérifier que la parole du f commence par « Rendez-vous ».
+
+Scénario « les codes de langue, pour Whisper, DeepL et Google » :
+    Vérifier que le code de langue de « détecter » = « ».
+    Vérifier que le code de langue de « français » = « fr ».
+    Vérifier que le code de langue de « turc » = « tr ».
+    Vérifier que le code de langue de « ukrainien » = « uk ».
+    Vérifier que la cible deepl de « en » = « EN-GB ».
+    Vérifier que la cible deepl de « pt » = « PT-PT ».
+    Vérifier que la cible deepl de « fr » = « FR ».
+
+Scénario « l'heure des sous-titres s'écrit comme SubRip la lit » :
+    Vérifier que l'heure srt de 0 = « 00:00:00,000 ».
+    Vérifier que l'heure srt de 7,5 = « 00:00:07,500 ».
+    Vérifier que l'heure srt de 3725,5 = « 01:02:05,500 ».
+    Vérifier que l'heure srt de 1,2345 = « 00:00:01,235 ».
+
+Scénario « les sous-titres : une ligne du texte par passage, avec ses heures » :
+    Poser « réunion.m4a », qui donne le f.
+    Transcrire le f.
+    Vérifier que le contrôle srt du f et de la parole du f = « ».
+    Les vers valent les lignes de (le découpage srt du f et de la parole du f).
+    Vérifier que le 1er élément des vers = « 1 ».
+    Vérifier que le 2e élément des vers = « 00:00:01,500 --> 00:00:03,200 ».
+    Vérifier que le 3e élément des vers = « Bonjour, comment allez-vous ? ».
+    Vérifier que le 5e élément des vers = « 2 ».
+    Vérifier que le 10e élément des vers = « 01:02:05,500 --> 01:02:07,000 ».
+
+Scénario « un texte corrigé qui a perdu une ligne : pas de sous-titres, le refus le dit » :
+    Poser « réunion.m4a », qui donne le f.
+    Transcrire le f.
+    On choisit le f dans l'écran du calepin.
+    On écrit « Une seule ligne. » dans la parole de l'écran du calepin.
+    On clique sur « Sous-titres (.srt) » dans l'écran du calepin.
+    On voit l'erreur « une ligne de texte par passage (ici 1 pour 3) » dans l'écran du calepin.
+    Ouvrir l'écran du calepin.
+
+Scénario « traduire sans aucune clé : un refus qui le dit, rien n'est gardé » :
+    Poser « réunion.m4a », qui donne le f.
+    Transcrire le f.
+    On choisit le f dans l'écran du calepin.
+    On clique sur « Traduire » dans l'écran du calepin.
+    On voit l'erreur « Aucune clé de traduction » dans l'écran du calepin.
+    Ouvrir l'écran du calepin.
+    Vérifier que la traduction du f est absente.
+
+Scénario « une parole déjà dans la langue cible ne part pas sur Internet » :
+    Poser « dictée.m4a », qui donne le f.
+    Dicter le f.
+    On choisit le f dans l'écran du calepin.
+    On clique sur « Traduire » dans l'écran du calepin.
+    Ouvrir l'écran du calepin.
+    Vérifier que la traduction du f = la parole du f.
+
+Scénario « l'historique rend un feuillet à l'écran principal » :
+    Poser « dictée.m4a », qui donne le f.
+    Dicter le f.
+    On clique sur « Tout l'historique » dans l'écran du calepin.
+    On choisit le f dans l'écran de l'historique.
+    On clique sur « Traduire » dans l'écran du calepin.
+    Ouvrir l'écran du calepin.
+    Vérifier que la traduction du f = la parole du f.
+
+Scénario "sans son, « Transcrire » dit quoi faire" :
+    On clique sur « Transcrire » dans l'écran du calepin.
+    On confirme.
+    On voit l'erreur « Donne d'abord un son » dans l'écran du calepin.
+    Ouvrir l'écran du calepin.
+    Vérifier que le nombre de feuillets conservés = 0.
+
+Scénario "« Nouveau » vide l'écran : plus rien à traduire" :
+    Poser « dictée.m4a », qui donne le f.
+    Dicter le f.
+    On choisit le f dans l'écran du calepin.
+    On clique sur « Nouveau » dans l'écran du calepin.
+    On clique sur « Traduire » dans l'écran du calepin.
+    On voit l'erreur « Transcrire » dans l'écran du calepin.
+    Ouvrir l'écran du calepin.
+
+Scénario « retirer le son d'un feuillet qui n'en a pas : un refus » :
+    Poser « dictée.m4a », qui donne le f.
+    Dicter le f.
+    On choisit le f dans l'écran du calepin.
+    On clique sur « Retirer le son » dans l'écran du calepin.
+    On confirme.
+    On voit l'erreur « Aucun son à retirer » dans l'écran du calepin.
+    Ouvrir l'écran du calepin.
+
+Scénario « supprimer un feuillet efface ses passages » :
+    Poser « réunion.m4a », qui donne le f.
+    Transcrire le f.
+    On choisit le f dans l'écran du calepin.
+    On clique sur « Supprimer » dans l'écran du calepin.
+    On confirme.
+    Ouvrir l'écran du calepin.
+    Vérifier que le nombre de feuillets conservés = 0.
+    Vérifier que le nombre de passages conservés = 0.
+
+Scénario « l'écran principal ne montre que les cinq derniers » :
+    Le n vaut 0.
+    L'ancien vaut absent.
+    Tant que le n < 7 :
+        Le n devient le n + 1.
+        Poser ("son " suivi du n), qui donne le f.
+        Si le n = 3, l'ancien devient le f.
+    Numéroter, qui donne le prochain.
+    Vérifier que le prochain = 8.
+    Remarque : le numéro 3 est le plus ancien des cinq derniers : la liste le montre, le geste passe.
+    On choisit l'ancien dans l'écran du calepin.
+    Ouvrir l'écran du calepin.
+
+Scénario "le nom des fichiers exportés perd l'extension du son, et les « / »" :
+    Poser « réunion 2.12.M4A », qui donne le f.
+    Vérifier que la souche du f = « réunion 2.12 ».
+    Poser « a/b.mp3 », qui donne le g.
+    Vérifier que la souche du g = « a-b ».
+    Poser « notes », qui donne le h.
+    Vérifier que la souche du h = « notes ».
+
+Scénario « le texte simple : le nom, la parole, puis la traduction sous sa langue » :
+    Poser « dictée.m4a », qui donne le f.
+    Dicter le f.
+    La traduction du f devient « Meeting at ten. » suivi d'un saut de ligne suivi de « Bring the file. ».
+    La langue cible du f devient « anglais ».
+    Les vers valent les lignes de (le texte simple du f).
+    Vérifier que le 1er élément des vers = « dictée.m4a ».
+    Vérifier que le 3e élément des vers = « Rendez-vous à dix heures. ».
+    Vérifier que le 6e élément des vers = « Traduction (anglais) : ».
+    Vérifier que le 8e élément des vers = « Meeting at ten. ».
+
+Scénario « le RTF : le nom en gras, les lettres hors ASCII en \u, la traduction sous son titre » :
+    Poser « réunion.m4a », qui donne le f.
+    Transcrire le f.
+    La traduction du f devient « Bonjour. ».
+    Le d vaut le document RTF du f.
+    Vérifier que le d commence par « {\rtf1\ansi ».
+    Vérifier que le d contient « \b r\u233?union.m4a\b0\par ».
+    Vérifier que le d contient « \u304?yiyim, te\u351?ekk\u252?r ederim.\par ».
+    Vérifier que le d contient « Traduction (fran\u231?ais) ».
+    Vérifier que le d finit par « } ».
+    Vérifier que le d ne contient pas « teşekkür ».

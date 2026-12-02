@@ -177,6 +177,8 @@ test: grym grym-arbre test_lexeur test_analyseur test_machine test_imprimeur tes
 	sh tests/ecoutille-veille
 	sh tests/drogman-scenarios
 	sh tests/drogman
+	sh tests/calepin-scenarios
+	sh tests/calepin
 	sh tests/balayer
 
 clean:
