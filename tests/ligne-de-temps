@@ -46,10 +46,11 @@ Pour poser un nom et une piste et un début et une durée :
     Conserver le p.
 
 FIN
-scenarios() { cp base.grym s.grym; cat >> s.grym; rm -f s.grymd; "$grym" scenarios s.grym 2>&1; }
+# bash 3.2 (macOS) ne lit pas un document en ligne dans « $( ) » quand il porte une apostrophe : le texte passe par un fichier
+scenarios() { cat base.grym ajout.txt > s.grym; rm -f s.grymd; "$grym" scenarios s.grym 2>&1; }
 
 # 1. un plan se déplace : la règle du programme écrit la piste et le début
-r=$(scenarios <<'FIN'
+cat > ajout.txt <<'FIN'
 
 Scénario « un plan change de piste et de début » :
     Poser « Ouverture » et 1 et 0 et 90.
@@ -90,11 +91,11 @@ Scénario « un déplacement s'annule » :
     Vérifier que le début du plan conservé dont le nom est « Entretien » = 90.
     Vérifier que la durée du plan conservé dont le nom est « Entretien » = 300.
 FIN
-)
+r=$(scenarios)
 contient "$r" "4 scénarios, 4 réussis" "déplacer, retailler, refuser, annuler"
 
 # 2. ce qui arrête un scénario : un écran sans ligne de temps, un nombre qui n'est pas entier
-r=$(scenarios <<'FIN'
+cat > ajout.txt <<'FIN'
 
 Scénario « sans ligne de temps » :
     Poser « Ouverture » et 1 et 0 et 90.
@@ -102,9 +103,9 @@ Scénario « sans ligne de temps » :
     On déplace le plan conservé dont le nom est « Entretien » à l'image 1 de la piste 1 dans l'écran sans piste.
     Ouvrir l'écran sans piste.
 FIN
-)
+r=$(scenarios)
 contient "$r" "L'écran sans piste n'a pas de ligne de temps." "un écran sans ligne de temps"
-r=$(scenarios <<'FIN'
+cat > ajout.txt <<'FIN'
 
 Scénario « une demi-image » :
     Poser « Ouverture » et 1 et 0 et 90.
@@ -112,47 +113,47 @@ Scénario « une demi-image » :
     On déplace le plan conservé dont le nom est « Entretien » à l'image 1,5 de la piste 1 dans l'écran du montage.
     Ouvrir l'écran du montage.
 FIN
-)
+r=$(scenarios)
 contient "$r" "Sur une ligne de temps, une image et une piste sont des nombres entiers" "une demi-image"
 
 # 3. l'analyse : une seule présentation ; un événement sans ligne de temps ; les valeurs d'arrivée sont des entiers
-analyse() { cat > a.grym; "$grym" verifier a.grym 2>&1; }
-contient "$(analyse <<'FIN'
+analyse() { "$grym" verifier a.grym 2>&1; }
+cat > a.grym <<'FIN'
 Un plan, conservé, a : un nom (texte), une piste (nombre entier), un début (nombre entier), une durée (nombre entier).
 L'écran du montage montre :
     la liste des plans conservés, avec la piste, le début, la durée et le nom, en cartes, en ligne de temps.
 FIN
-)" "Une liste n'a qu'une présentation : en cartes, en agenda ou en ligne de temps." "en cartes et en ligne de temps"
-contient "$(analyse <<'FIN'
+contient "$(analyse)" "Une liste n'a qu'une présentation : en cartes, en agenda ou en ligne de temps." "en cartes et en ligne de temps"
+cat > a.grym <<'FIN'
 Un plan, conservé, a : un nom (texte), une piste (nombre entier), un début (nombre entier), une durée (nombre entier).
 L'écran du montage montre :
     la liste des plans conservés, avec la piste et le début, en ligne de temps.
 FIN
-)" "Une ligne de temps place par ses trois premières colonnes : la piste, le début et la durée." "moins de trois colonnes"
-contient "$(analyse <<'FIN'
+contient "$(analyse)" "Une ligne de temps place par ses trois premières colonnes : la piste, le début et la durée." "moins de trois colonnes"
+cat > a.grym <<'FIN'
 Un plan, conservé, a : un nom (texte), une piste (nombre entier), un début (nombre entier), une durée (nombre entier).
 L'écran du montage montre :
     la liste des plans conservés, avec le nom.
 Quand on retaille un plan dans l'écran du montage :
     Afficher 1.
 FIN
-)" "L'écran « du montage » n'a pas de ligne de temps de « plan »." "retailler sans ligne de temps"
-contient "$(analyse <<'FIN'
+contient "$(analyse)" "L'écran « du montage » n'a pas de ligne de temps de « plan »." "retailler sans ligne de temps"
+cat > a.grym <<'FIN'
 Un plan, conservé, a : un nom (texte), une piste (nombre entier), un début (nombre entier), une durée (nombre entier).
 L'écran du montage montre :
     la liste des plans conservés, avec la piste, le début, la durée et le nom, en ligne de temps.
 Quand on déplace un plan dans l'écran du montage :
     Le nom du plan devient la piste d'arrivée de l'écran.
 FIN
-)" "avertissement" "la piste d'arrivée est un nombre entier"
-contient "$(analyse <<'FIN'
+contient "$(analyse)" "avertissement" "la piste d'arrivée est un nombre entier"
+cat > a.grym <<'FIN'
 Un plan, conservé, a : un nom (texte), une piste (nombre entier), un début (nombre entier), une durée (nombre entier).
 L'écran du montage montre :
     la liste des plans conservés, avec la piste, le début, la durée et le nom, en ligne de temps.
 Quand on déplace un plan dans l'écran du montage :
     Afficher la date d'arrivée de l'écran.
 FIN
-)" "erreur" "une ligne de temps n'a pas de date d'arrivée"
+contient "$(analyse)" "erreur" "une ligne de temps n'a pas de date d'arrivée"
 
 # 4. en console, la ligne de temps est une liste : le programme se lance, l'écran s'ouvre et se ferme
 verifier "$("$grym" verifier base.grym 2>&1)" "« base.grym » : rien à signaler." "le programme s'analyse"
