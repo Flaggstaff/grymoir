@@ -59,12 +59,12 @@ contient "$("$grym" scenarios refus.grym 2>&1)" "n'est pas un nombre" "une caden
 cat > refus.grym <<'FIN'
 Ces scénarios éprouvent « Montage ».
 
-Scénario « un son sur V1 » :
+Scénario « un son sur V2 » :
     Créer le projet de « Faux » et « 30 », qui donne le p.
     Inscrire le média du p et « musique.wav » et « son » et 600, qui donne le m.
-    Ajouter au montage le m et 0 et 300.
+    Poser le m et 2 et 0 et 0 et 300.
 FIN
-contient "$("$grym" scenarios refus.grym 2>&1)" "Un son se pose sur une piste son." "un son ne va pas sur V1"
+contient "$("$grym" scenarios refus.grym 2>&1)" "Un son se pose sur une piste son." "un son ne va pas sur V2"
 cat > refus.grym <<'FIN'
 Ces scénarios éprouvent « Montage ».
 

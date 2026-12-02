@@ -4,6 +4,22 @@ Utiliser « règles ».
 Utiliser « import ».
 Utiliser « export ».
 
+L'écran de la médiathèque, « Médiathèque », pour un projet, montre :
+    la liste des médias conservés dont le projet est le projet de l'écran, par nom, avec le nom, le genre et la durée,
+    un bouton « Ajouter au montage »,
+    un bouton « Retirer », à confirmer par « Retirer ce média ? Il sera retiré de la médiathèque et de chaque endroit du montage où il sert. Ton fichier d'origine n'est pas touché. »,
+    un bouton « Fermer », qui ferme l'écran.
+
+Remarque : Ajouter au montage pose le média entier, comme le double-clic de Le Clap sans extrait choisi.
+
+Quand on clique sur « Ajouter au montage » dans l'écran de la médiathèque :
+    Si le média choisi de l'écran est absent, refuser « Choisis d'abord un média. ».
+    Ajouter au montage le média choisi de l'écran et 0 et la durée du média choisi de l'écran.
+
+Quand on clique sur « Retirer » dans l'écran de la médiathèque :
+    Si le média choisi de l'écran est absent, refuser « Choisis d'abord un média. ».
+    Retirer le média choisi de l'écran.
+
 L'écran du montage, « Montage », pour un projet, montre :
     la liste des plans conservés dont le projet de la piste est le projet de l'écran, par début, avec le rang de la piste, le début, la durée et le nom, en ligne de temps,
     une tête de lecture (nombre entier), 0 au départ,
@@ -11,6 +27,7 @@ L'écran du montage, « Montage », pour un projet, montre :
     un bouton « Dupliquer »,
     un bouton « Enlever »,
     un bouton « Détacher le son »,
+    un bouton « Médiathèque »,
     un bouton « Fondu enchaîné »,
     un bouton « Fondu au noir »,
     un bouton « Repère »,
@@ -44,6 +61,9 @@ Quand on clique sur « Enlever » dans l'écran du montage :
 Quand on clique sur « Détacher le son » dans l'écran du montage :
     Si le plan choisi de l'écran est absent, refuser « Choisis d'abord un plan dans la ligne de temps. ».
     Détacher le son du plan choisi de l'écran.
+
+Quand on clique sur « Médiathèque » dans l'écran du montage :
+    Ouvrir l'écran de la médiathèque pour le projet de l'écran.
 
 Quand on clique sur « Fondu enchaîné » dans l'écran du montage :
     Si le plan choisi de l'écran est absent, refuser « Choisis d'abord un plan dans la ligne de temps. ».

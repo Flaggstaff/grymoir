@@ -1,6 +1,7 @@
 // La référence des scénarios de projets/Montage (chantier 9, étape H7 ; 2 décembre 2026) : les fonctions de Le Clap 1.0
 // qui placent les plans (disposer, versV1, versV2, planV1Sous, lier), les commandes couper, supprimer, dupliquer,
-// detacherSon, fonduEnchaine, fonduNoir et celles des marqueurs (marqueur, marqPrec, marqSuiv) sont lues dans le fichier de Le Clap, à
+// detacherSon, fonduEnchaine, fonduNoir, celles des marqueurs (marqueur, marqPrec, marqSuiv), ajouterAuMontage et
+// retirerMedia sont lues dans le fichier de Le Clap, à
 // l'exécution, et jouées sur les montages des scénarios. Rien de Le Clap n'est recopié ici : son code reste à son auteur
 // (« tous droits réservés »), hors de ce dépôt.
 //
@@ -44,10 +45,12 @@ function ligne(nom) {
 const code = [ligne('media'), fonction('estVideo'), ligne('vit'), fonction('longueur'), fonction('disposer'),
   fonction('versV1'), fonction('versV2'), fonction('planV1Sous'), fonction('lier'), ligne('longP'), fonction('trouver'),
   fonction('plansSousTete'), fonction('couper'), fonction('supprimer'), fonction('dupliquer'), fonction('detacherSon'),
-  fonction('fonduEnchaine'), fonction('fonduNoir'), commandeMenu('marqueur'), commandeMenu('marqPrec'), commandeMenu('marqSuiv')].join('\n')
+  fonction('fonduEnchaine'), fonction('fonduNoir'), commandeMenu('marqueur'), commandeMenu('marqPrec'), commandeMenu('marqSuiv'), ligne('extrait'),
+  fonction('planV2'), fonction('ajouterAuMontage'), fonction('retirerMedia')].join('\n')
   + '\nthis.disposer = disposer; this.versV1 = versV1; this.versV2 = versV2; this.lier = lier;'
   + ' this.couper = couper; this.supprimer = supprimer; this.dupliquer = dupliquer; this.detacherSon = detacherSon;'
-  + ' this.fonduEnchaine = fonduEnchaine; this.fonduNoir = fonduNoir;';
+  + ' this.fonduEnchaine = fonduEnchaine; this.fonduNoir = fonduNoir; this.ajouterAuMontage = ajouterAuMontage;'
+  + ' this.retirerMedia = retirerMedia;';
 
 const FPS = 30, s = images => images / FPS, img = secondes => Math.round(secondes * FPS);
 let compte = 0;
@@ -57,7 +60,8 @@ const ecarts = [];
    le carton « Fin » 90 images ; w.mkv (120 images) dans la médiathèque */
 function banc() {
   const ctx = { P: null, SEL: null, TETE: 0, PREP: new Map(), toast() { }, memo() { }, changement() { }, arreter() { }, signal() { },
-    attendre: () => Promise.resolve(), uid: () => 'n' + (++compte), tc: () => '', allerA(t) { ctx.TETE = t; } };
+    attendre: () => Promise.resolve(), uid: () => 'n' + (++compte), tc: () => '', allerA(t) { ctx.TETE = t; },
+    REG: { mode: 'simple' }, SELMED: null, confirmer: () => Promise.resolve(true), esc: x => x };
   vm.createContext(ctx);
   vm.runInContext(code, ctx);
   ctx.P = {
@@ -187,7 +191,23 @@ c.TETE = s(100); c.marqPrec(); if (img(c.TETE) !== 40) ecarts.push('repère pré
 c.TETE = 0; c.marqSuiv(); if (img(c.TETE) !== 40) ecarts.push('repère suivant : ' + img(c.TETE));
 c.TETE = s(40); c.marqSuiv(); if (img(c.TETE) !== 40) ecarts.push('pas de repère après 40 : ' + img(c.TETE));
 
+/* la médiathèque : un son ajouté au montage (extraits 0 à 300, puis 100 à 200), une image ajoutée */
+c = banc();
+{ const mm = c.P.medias.find(m => m.id === 'mm'); mm.selIn = 0; mm.selOut = s(300); c.ajouterAuMontage(mm);
+  mm.selIn = s(100); mm.selOut = s(200); c.ajouterAuMontage(mm);
+  const [m1, m2] = c.P.m, vu = [img(m1.debut), m1.vol, img(m1.fIn), img(m1.fOut), img(m2.debut), img(m2.in)].join();
+  if (vu !== '0,0.6,30,60,300,100') ecarts.push('un son ajouté au montage : Le Clap donne ' + vu);
+  c.ajouterAuMontage(c.P.medias.find(m => m.id === 'mb'));
+  if (c.P.v[c.P.v.length - 1].zoom !== true) ecarts.push('une image ajoutée au montage : pas de zoom'); }
+
 (async () => {
+  /* retirer C.mkv, posé aussi sur V2, un titre lié au plan C */
+  c = banc(); c.P.w.push({ id: 'w', type: 'media', mid: 'mc', debut: s(400), in: 0, out: s(60), dur: 0 }); c.disposer();
+  { const t = { id: 't', debut: s(200), dur: s(90) }; c.P.t.push(t); c.lier('t', t, true); }
+  await c.retirerMedia('mc'); c.disposer();
+  attendre('retirer un média', c, [['e', 'debut', 150], ['t', 'lien', 'absent'], ['t', 'debut', 200]]);
+  if (c.P.v.length !== 3 || c.P.w.length !== 0 || c.P.medias.some(m => m.id === 'mc')) ecarts.push('retirer un média : ce qui reste');
+
   c = banc(); c.SEL = { p: 'v', id: 'a' }; c.disposer(); await c.detacherSon(); n = c.SEL.id;
   attendre('détacher le son de A', c, [[n, 'debut', 0], [n, 'in', 0], [n, 'out', 90], [n, 'vol', 0.5], [n, 'lien', 'a'], [n, 'ecart', 0], ['a', 'muet', true]]);
   c.SEL = { p: 'v', id: 'a' }; await c.detacherSon();

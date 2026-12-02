@@ -693,6 +693,49 @@ Scénario « l'écran du montage enchaîne, assombrit et pose des repères » :
     Vérifier que l'ouverture au noir de la pièce de « a.mkv » = 30.
     Vérifier que l'image du marqueur conservé dont le projet est le p = 200.
 
+Scénario « un son ajouté au montage va au bout de la piste Musique, à 60 % et en fondus » :
+    Préparer le banc, qui donne le p.
+    Ajouter au montage la source de « musique.wav » et 0 et 300, qui donne le m.
+    Vérifier que le rang de la piste du m = 4.
+    Vérifier que le début du m = 0.
+    Vérifier que le volume du m = 0,6.
+    Vérifier que le fondu entrant du m = 30.
+    Vérifier que le fondu sortant du m = 60.
+    Ajouter au montage la source de « musique.wav » et 100 et 200, qui donne le n.
+    Vérifier que le début du n = 300.
+    Vérifier que l'entrée du n = 100.
+    Vérifier que le zoom de la pièce de « b.png » est vrai.
+
+Scénario « retirer un média : de la médiathèque et de chaque endroit du montage où il sert » :
+    Préparer le banc, qui donne le p.
+    Poser la source de « c.mkv » et 2 et 400 et 0 et 60.
+    Ajouter le titre du p et « Bonjour » et 200, qui donne le t.
+    Lier le t.
+    Le verrou de la ligne du p et de 3 devient vrai.
+    Retirer la source de « c.mkv », qui donne le compte.
+    Vérifier que compte = 2.
+    Vérifier que le nombre de médias conservés dont le nom est « c.mkv » = 0.
+    Vérifier que le nombre de plans conservés dont le nom est « c.mkv » = 0.
+    Vérifier que le début de la pièce de « Fin » = 150.
+    Vérifier que le lien du t est absent.
+    Vérifier que le début du t = 200.
+
+Scénario « l'écran de la médiathèque ajoute au montage et retire, après confirmation » :
+    Préparer le banc, qui donne le p.
+    On choisit la source de « musique.wav » dans l'écran de la médiathèque.
+    On clique sur « Ajouter au montage » dans l'écran de la médiathèque.
+    On choisit la source de « w.mkv » dans l'écran de la médiathèque.
+    On clique sur « Retirer » dans l'écran de la médiathèque.
+    On renonce.
+    On clique sur « Retirer » dans l'écran de la médiathèque.
+    On confirme.
+    On clique sur « Retirer » dans l'écran de la médiathèque.
+    On confirme.
+    On voit l'erreur « Choisis d'abord un média. » dans l'écran de la médiathèque.
+    Ouvrir l'écran de la médiathèque pour le p.
+    Vérifier que la sortie de la pièce de « musique.wav » = 600.
+    Vérifier que le nombre de médias conservés dont le projet est le p = 4.
+
 Scénario « à 30000/1001 images par seconde, 0,1 seconde vaut aussi 3 images » :
     Créer le projet de « NTSC » et « 30000/1001 », qui donne le p.
     Inscrire le média du p et « a.mkv » et « vidéo » et 300, qui donne le ma.

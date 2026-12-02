@@ -211,11 +211,37 @@ Le dernier ordre d'une principale :
     S'il n'existe aucun plan conservé dont la piste est principale, rendre 0.
     Rendre le plus grand ordre des plans conservés dont la piste est principale.
 
-Remarque : Ajouter au montage : au bout de V1, comme le double-clic sur un média de la médiathèque dans Le Clap ; une image y dure 4 secondes.
+Remarque : Ajouter au montage : au bout de V1, comme le double-clic sur un média de la médiathèque dans Le Clap (ajouterAuMontage()) ; une image y dure 4 secondes et s'anime (le zoom). Un son va au bout de la piste Musique (la piste son au plus petit rang), à 60 %, avec une seconde de fondu entrant et deux de fondu sortant.
 
 Pour ajouter au montage un média et une entrée et une sortie :
-    Si le genre du média = « son », refuser « Un son se pose sur une piste son. ».
     Le montage vaut le projet du média.
+    Si le genre du média = « son » :
+        S'il n'existe aucune piste conservée dont le projet est le montage et le genre est « sons » :
+            Refuser « Ce montage n'a pas de piste son. ».
+        La musique vaut la piste conservée au plus petit rang dont le projet est le montage et le genre est « sons ».
+        La fin vaut 0.
+        Pour chaque plan conservé dont la piste est la musique :
+            La fin devient le plus grand de fin et de (le début du plan + la sortie du plan − l'entrée du plan).
+        Le son vaut un nouveau plan :
+            La piste vaut la musique.
+            La sorte vaut « média ».
+            Le nom vaut le nom du média.
+            L'ordre vaut 0.
+            Le début vaut fin.
+            La durée vaut 0.
+            Le décalage vaut 0.
+            La transition vaut 0.
+            Le média vaut le média.
+            L'entrée vaut l'entrée.
+            La sortie vaut la sortie.
+            La vitesse vaut 1.
+            L'écart vaut 0.
+        Le volume du son devient 0,6.
+        Le fondu entrant du son devient le compte d'images de la cadence du montage et de 10.
+        Le fondu sortant du son devient le compte d'images de la cadence du montage et de 20.
+        Conserver le son.
+        Disposer le montage.
+        Rendre le son.
     La principale vaut la piste conservée dont le projet est le montage et le genre est « principale ».
     Le nouveau vaut un nouveau plan :
         La piste vaut la principale.
@@ -235,6 +261,7 @@ Pour ajouter au montage un média et une entrée et une sortie :
         La durée du nouveau devient le compte d'images de la cadence du montage et de 40.
         L'entrée du nouveau devient 0.
         La sortie du nouveau devient 0.
+        Le zoom du nouveau devient vrai.
     Conserver le nouveau.
     Disposer le montage.
     Rendre le nouveau.
@@ -793,3 +820,26 @@ Le repère avant d'un montage et d'un instant :
 Le repère après d'un montage et d'un instant :
     S'il n'existe aucun marqueur conservé dont le projet est le montage et l'image > instant, rendre absent.
     Rendre le marqueur conservé à la plus petite image dont le projet est le montage et l'image > instant.
+
+Remarque : Retirer un média (retirerMedia() de Le Clap) : de la médiathèque, et chaque plan qui s'en sert avec lui, pistes verrouillées comprises ; un plan qui suivait l'un d'eux perd son lien et reste où il est. Le fichier d'origine n'est pas touché. Rend le nombre de plans enlevés.
+
+Remarque : Libérer un plan : chaque plan lié à lui perd son lien et reste où il est.
+
+Pour libérer un plan meneur :
+    Pour chaque plan conservé dont le lien est le plan meneur :
+        Délier le plan.
+
+Pour retirer un média ôté :
+    Le montage vaut le projet du média ôté.
+    Disposer le montage.
+    Le compte vaut 0.
+    La source vaut le média ôté.
+    Pour chaque plan conservé dont le média est la source :
+        Libérer le plan.
+        L'écrit vaut le titre du plan.
+        Supprimer le plan.
+        Si l'écrit est présent, supprimer l'écrit.
+        Le compte devient compte + 1.
+    Supprimer le média ôté.
+    Disposer le montage.
+    Rendre le compte.
