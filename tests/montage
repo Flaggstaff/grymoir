@@ -1,0 +1,80 @@
+#!/bin/sh
+# projets/Montage, l'application de démonstration de L'HyperClap (chantier 9, étape H7 ; 2 décembre 2026) : les entités
+# d'un montage (projet, médias, pistes, plans, titres, marqueurs), l'écran du montage avec sa ligne de temps et
+# « permet d'annuler », et les règles de Le Clap 1.0 écrites en GrymoiR dans les deux événements de la ligne de temps :
+# V1 aimantée, plans liés, décalage, transitions, refus des gestes impossibles. Les parcours sont les scénarios de
+# projets/Montage/scenarios.grym ; tests/montage-reference.js recalcule leurs positions avec disposer() de Le Clap.
+racine=$(cd "$(dirname "$0")/.." && pwd)
+grym="$racine/grym"
+d=$(cd "$(mktemp -d)" && pwd -P)
+trap 'rm -rf "$d"' EXIT
+cd "$d" || exit 1
+cp "$racine/projets/Montage/"*.grym .
+total=0; echecs=0
+verifier() { total=$((total + 1)); if [ "$1" != "$2" ]; then echecs=$((echecs + 1)); echo "ÉCHEC : $3 (attendu « $2 », obtenu « $1 »)"; fi; }
+contient() { total=$((total + 1)); case "$1" in *"$2"*) ;; *) echecs=$((echecs + 1)); echo "ÉCHEC : $3 (« $2 » attendu dans « $1 »)";; esac; }
+
+# 1. chaque fichier s'analyse sans avertissement
+for f in Montage règles convertir clap scenarios; do
+    verifier "$("$grym" verifier $f.grym 2>&1)" "« $f.grym » : rien à signaler." "$f.grym s'analyse"
+done
+
+# 2. les scénarios des règles (un fichier utilisé n'a pas d'exemples : les calculs s'éprouvent aussi en scénario)
+n=$(grep -c '^Scénario «' scenarios.grym)
+r=$("$grym" scenarios scenarios.grym 2>&1)
+contient "$r" "$n scénarios, $n réussis" "les scénarios de projets/Montage"
+printf '%s\n' "$r" | grep '^✗' | head -5
+
+# 3. la forme canonique : les fichiers sont déjà écrits comme « grym formater » les écrit
+for f in Montage règles scenarios; do
+    "$grym" formater $f.grym > canon.grym 2>&1
+    verifier "$(cat canon.grym)" "$(cat $f.grym)" "$f.grym est sous sa forme canonique"
+done
+
+# 4. ce qui arrête un scénario : un plan d'un autre montage n'est pas sur la ligne de temps de celui-ci
+cat > autre.grym <<'FIN'
+Ces scénarios éprouvent « Montage ».
+
+Scénario « un plan d'un autre montage » :
+    Créer le projet de « Un » et « 30 », qui donne le p.
+    Créer le projet de « Deux » et « 30 », qui donne le q.
+    Inscrire le média du q et « a.mkv » et « vidéo » et 300, qui donne le m.
+    Ajouter au montage le m et 0 et 90, qui donne le a.
+    On déplace le a à l'image 10 de la piste 3 dans l'écran du montage.
+    Ouvrir l'écran du montage pour le p.
+FIN
+contient "$("$grym" scenarios autre.grym 2>&1)" "n'est pas sur la ligne de temps de l'écran" "un plan d'un autre montage"
+
+# 5. les refus du modèle, hors des gestes
+cat > refus.grym <<'FIN'
+Ces scénarios éprouvent « Montage ».
+
+Scénario « une cadence illisible » :
+    Créer le projet de « Faux » et « trente », qui donne le p.
+FIN
+contient "$("$grym" scenarios refus.grym 2>&1)" "n'est pas un nombre" "une cadence qui n'est pas un nombre"
+cat > refus.grym <<'FIN'
+Ces scénarios éprouvent « Montage ».
+
+Scénario « un son sur V1 » :
+    Créer le projet de « Faux » et « 30 », qui donne le p.
+    Inscrire le média du p et « musique.wav » et « son » et 600, qui donne le m.
+    Ajouter au montage le m et 0 et 300.
+FIN
+contient "$("$grym" scenarios refus.grym 2>&1)" "Un son se pose sur une piste son." "un son ne va pas sur V1"
+cat > refus.grym <<'FIN'
+Ces scénarios éprouvent « Montage ».
+
+Scénario « un genre inconnu » :
+    Créer le projet de « Faux » et « 30 », qui donne le p.
+    Inscrire le média du p et « a.txt » et « texte » et 0.
+FIN
+contient "$("$grym" scenarios refus.grym 2>&1)" "texte" "un genre de média inconnu"
+
+# 6. la référence : les positions attendues sont celles que calcule disposer() de Le Clap 1.0
+if command -v node > /dev/null 2>&1 && [ -f "$racine/tests/montage-reference.js" ] && [ -f "$GRYM_LE_CLAP" ]; then
+    contient "$(node "$racine/tests/montage-reference.js" "$GRYM_LE_CLAP" 2>&1)" "Le Clap est d'accord" "disposer() de Le Clap"
+fi
+
+echo "$((total - echecs))/$total tests réussis"
+[ "$echecs" -eq 0 ]

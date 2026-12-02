@@ -174,9 +174,44 @@ elle, rien ne change : aucun programme accepté ne change de sens (charte, art. 
 | H4 | L'annulation. **Fait : grammaire 3.67, § 22.30.** | Ici (cœur et atelier sans écran) |
 | H5 | L'aperçu ; le moteur derrière son interface. | Atelier ; à l'œil sur une vraie machine |
 | H6 | `, en ligne de temps` et ses événements. **Le cœur est fait : grammaire 3.69, § 22.31** (la présentation, `Quand on déplace`, `Quand on retaille`, les valeurs d'arrivée, les gestes de scénario). `retaille` remplace le `raccourcit` de la proposition : un bord tiré allonge aussi. Reste l'élément dessiné, dans l'atelier : partout, la ligne de temps se montre encore en liste. | Atelier ; à l'œil |
-| H7 | `projets/Montage`, puis l'application, dans son dépôt. | Avec le monteur |
+| H7 | `projets/Montage`, puis l'application, dans son dépôt. **`projets/Montage` est une application GrymoiR depuis le 2 décembre 2026** (§ 6.1) : les entités d'un montage, l'écran du montage en ligne de temps qui permet d'annuler, les règles de Le Clap dans les deux événements, 32 scénarios (`tests/montage`). Reste : l'import d'un `.clap` version 2 dans ces entités, puis l'application dans son dépôt. | Ici, par des scénarios ; avec le monteur |
 | H8 | Les streams : pistes son multiples, longs rushes, calage par le son, correction de dérive. | Avec ses rushes |
 | H9 | macOS et Linux. | Sur chaque système |
+
+### 6.1 `projets/Montage` (H7, 2 décembre 2026)
+
+Trois fichiers GrymoiR, sans rien changer au langage ni au cœur :
+
+- `règles.grym`, des déclarations : six entités (`projet`, `média`, `piste`, `plan`, `titre`, `marqueur`), et les
+  règles, en actions. `Montage.grym`, le programme : la liste des montages, l'écran du montage (`, en ligne de temps`,
+  `permet d'annuler`) et ses deux événements, qui appellent `Déplacer` et `Retailler`. `scenarios.grym` : 32 scénarios.
+  Le convertisseur du `.clap` (H2) devient `convertir.grym`, toujours en console.
+- **Le modèle.** Un projet a sa cadence (`« 30 »`, `« 30000/1001 »`) et ses pistes, rangées de 1 (en haut) à 5 : les
+  titres, V2, V1 (la piste principale), A1 Musique, A2 Voix, comme Le Clap les montre. Un plan est tout ce qui se pose
+  sur une piste : un média, un carton ou un titre (le texte d'un carton et d'un titre est un objet `titre`). La ligne
+  de temps montre les plans du projet de l'écran, avec `le rang de la piste` pour première colonne.
+- **Les règles, lues dans Le Clap 1.0** (`disposer()`, les gestes de la ligne de temps, `versV1()`, `versV2()`,
+  `lier()`), en images : V1 aimantée (chaque plan part à la fin la plus tardive des plans d'avant, moins sa transition,
+  plus son décalage, jamais avant le début du précédent plus 0,1 seconde) ; le décalage (glisser à droite : un noir ;
+  à gauche : par-dessus le précédent ; avant le début du précédent : le plan change de place) ; les transitions (au
+  plus la moitié du plus court des deux plans, annulées par un décalage positif) ; les plans liés, qui suivent leur
+  plan de V1 à leur écart ; V1 vers V2 (la suite garde sa place) et V2 vers V1 (le trou se comble, la suite ne bouge
+  que si le plan déborde) ; les bornes d'une retaille (le rush, 0,1 seconde, 0,2 seconde, une heure).
+- **Les secondes de Le Clap** (0,1 s, 0,2 s, 3 s, 4 s, 3600 s) deviennent des images à la cadence du projet, à
+  l'image la plus proche (`le compte d'images`). Une demi-durée de transition se compte en partie entière.
+- **Écarts voulus avec Le Clap** (choix du 2 décembre 2026, à confirmer) : (1) un plan lâché sur une piste d'un autre
+  genre est refusé, avec une phrase ; Le Clap ignore la piste et ne garde que le temps. (2) Le changement de place se
+  décide sur le début lâché ; Le Clap regarde la position du pointeur, que la ligne de temps ne donne pas au programme.
+  (3) Le seuil « avant le début du précédent » est strict, sans la tolérance de 0,05 seconde de Le Clap. (4) Une
+  retaille qui change le début tire le bord gauche. (5) Un carton s'ajoute au bout de V1 ; Le Clap le place à la tête
+  de lecture.
+- **Contre-vérifié** par `tests/montage-reference.js` : il lit `disposer()`, `versV1()`, `versV2()` et `lier()` dans
+  le fichier de Le Clap, à l'exécution (rien n'en est recopié dans ce dépôt), et rejoue les montages des scénarios :
+  mêmes positions, image pour image (25 montages). Les gestes à la souris de Le Clap vivent dans ses événements, pas dans
+  des fonctions : pour eux, la référence vérifie la disposition de l'état écrit par la règle, pas la décision du
+  geste. `tests/montage` le lance si `GRYM_LE_CLAP` désigne le fichier.
+- **Pas encore** : supprimer, couper, dupliquer, détacher le son ; la médiathèque ; l'import d'un `.clap` version 2.
+  Partout, la ligne de temps se montre encore en liste (H6).
 
 **Critères de l'éprouvette (H1), fixés avant de la lancer.** Un `.clap` réel du monteur rendu sans plan manquant ;
 deux pistes vidéo en 1080p à 60 images par seconde lues sans image sautée ; un export plus rapide que la durée du

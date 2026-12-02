@@ -6,7 +6,7 @@ Toute modification passe par une révision numérotée.
 Un `.clap` garde un montage de Le Clap : le montage seul, jamais les vidéos. C'est un JSON en UTF-8. La version 1 est
 celle qu'écrit Le Clap 1.0 (toucheatout.ch/logiciels/le-clap/). La version 2 est celle de L'HyperClap.
 
-**État.** Le programme `projets/Montage` lit la version 1 et écrit la version 2 (`tests/clap-conversion`). Rien n'écrit
+**État.** Le programme `projets/Montage/convertir.grym` lit la version 1 et écrit la version 2 (`tests/clap-conversion`). Rien n'écrit
 encore la version 2 autrement, et rien ne la relit : ce document peut changer tant que L'HyperClap n'existe pas. Aucun
 `.clap` exporté par Le Clap n'a encore été converti : l'exemple des essais est écrit à la main d'après son code.
 

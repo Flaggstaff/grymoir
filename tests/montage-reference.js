@@ -1,0 +1,118 @@
+// La référence des scénarios de projets/Montage (chantier 9, étape H7 ; 2 décembre 2026) : les fonctions de Le Clap 1.0
+// qui placent les plans (disposer, versV1, versV2, planV1Sous, lier) sont lues dans le fichier de Le Clap, à
+// l'exécution, et jouées sur les montages des scénarios. Rien de Le Clap n'est recopié ici : son code reste à son auteur
+// (« tous droits réservés »), hors de ce dépôt.
+//
+//   node tests/montage-reference.js chemin/vers/le-clap.html
+//
+// tests/montage l'appelle si la variable GRYM_LE_CLAP désigne ce fichier. Le Clap compte en secondes ; les scénarios,
+// en images à 30 images par seconde : chaque position est convertie à l'image la plus proche avant d'être comparée.
+// Les gestes de la souris (glisser, réordonner, retailler) vivent dans les événements de la page, pas dans des
+// fonctions : ici, la référence reçoit l'état que la règle GrymoiR a écrit (ordre, décalage, entrée, sortie) et
+// vérifie que Le Clap le dispose aux mêmes images.
+'use strict';
+const fs = require('fs');
+const vm = require('vm');
+
+const chemin = process.argv[2];
+if (!chemin) { console.error('Usage : node tests/montage-reference.js le-clap.html'); process.exit(2); }
+const page = fs.readFileSync(chemin, 'utf8');
+
+/* une déclaration « function nom( » et son corps, accolades équilibrées (le code lu n'a pas d'accolade dans ses textes) */
+function fonction(nom) {
+  const debut = page.indexOf('function ' + nom + '(');
+  if (debut < 0) throw new Error('fonction « ' + nom + ' » introuvable dans ' + chemin);
+  let i = page.indexOf('{', debut), n = 0;
+  for (; i < page.length; i++) { if (page[i] === '{') n++; else if (page[i] === '}' && --n === 0) break; }
+  return page.slice(debut, i + 1);
+}
+/* une ligne « const nom = … ; » */
+function ligne(nom) {
+  const m = page.match(new RegExp('^const ' + nom + ' = .*$', 'm'));
+  if (!m) throw new Error('« const ' + nom + ' » introuvable dans ' + chemin);
+  return m[0];
+}
+
+const code = [ligne('media'), fonction('estVideo'), ligne('vit'), fonction('longueur'), fonction('disposer'),
+  fonction('versV1'), fonction('versV2'), fonction('planV1Sous'), fonction('lier')].join('\n')
+  + '\nthis.disposer = disposer; this.versV1 = versV1; this.versV2 = versV2; this.lier = lier;';
+
+const FPS = 30, s = images => images / FPS, img = secondes => Math.round(secondes * FPS);
+let compte = 0;
+const ecarts = [];
+
+/* un montage neuf, à la manière du banc des scénarios : sur V1, a.mkv de 0 à 90, b.png 60 images, c.mkv de 30 à 150,
+   le carton « Fin » 90 images ; w.mkv (120 images) dans la médiathèque */
+function banc() {
+  const ctx = { P: null, SEL: null, toast() { }, memo() { }, changement() { }, uid: () => 'n' + (++compte) };
+  vm.createContext(ctx);
+  vm.runInContext(code, ctx);
+  ctx.P = {
+    fps: FPS, medias: [
+      { id: 'ma', kind: 'video', dur: s(300) }, { id: 'mb', kind: 'image', dur: 0 }, { id: 'mc', kind: 'video', dur: s(300) },
+      { id: 'mw', kind: 'video', dur: s(120) }, { id: 'mm', kind: 'audio', dur: s(600) }],
+    v: [
+      { id: 'a', type: 'media', mid: 'ma', in: 0, out: s(90), dur: 0 },
+      { id: 'b', type: 'media', mid: 'mb', in: 0, out: 0, dur: s(60) },
+      { id: 'c', type: 'media', mid: 'mc', in: s(30), out: s(150), dur: 0 },
+      { id: 'e', type: 'carton', dur: s(90), carton: {} }],
+    w: [], t: [], m: [], x: []
+  };
+  return ctx;
+}
+const plan = (ctx, id) => [...ctx.P.v, ...ctx.P.w, ...ctx.P.t, ...ctx.P.m].find(c => c.id === id);
+function attendre(titre, ctx, attendus) {
+  ctx.disposer();
+  for (const [id, quoi, valeur] of attendus) {
+    const c = plan(ctx, id);
+    const vu = quoi === 'debut' ? img(c._d !== undefined && ctx.P.v.includes(c) ? c._d : c.debut)
+      : quoi === 'ordre' ? ctx.P.v.indexOf(c) + 1
+      : quoi === 'decal' ? img(c.decal || 0)
+      : quoi === 'lien' ? (c.lien ? c.lien.id : 'absent')
+      : quoi === 'ecart' ? img(c.lien.dec) : undefined;
+    if (vu !== valeur) ecarts.push(`${titre} : ${id}, ${quoi} : Le Clap donne ${vu}, le scénario attend ${valeur}`);
+  }
+}
+
+let c;
+c = banc(); attendre('le banc', c, [['a', 'debut', 0], ['b', 'debut', 90], ['c', 'debut', 150], ['e', 'debut', 270]]);
+c = banc(); plan(c, 'a').out = s(60); attendre('raccourcir A', c, [['b', 'debut', 60], ['c', 'debut', 120], ['e', 'debut', 240]]);
+c = banc(); plan(c, 'c').in = s(60); plan(c, 'a').in = s(87); attendre("rogner l'entrée", c, [['c', 'debut', 63], ['b', 'debut', 3]]);
+c = banc(); plan(c, 'c').out = s(300); attendre('allonger C', c, [['e', 'debut', 420]]);
+c = banc(); plan(c, 'b').dur = s(6); attendre('une image de 6 images', c, [['c', 'debut', 96]]);
+c = banc(); plan(c, 'b').decal = s(10); attendre('un noir avant B', c, [['b', 'debut', 100], ['c', 'debut', 160]]);
+c = banc(); plan(c, 'c').decal = s(-20); attendre('C sur la fin de B', c, [['c', 'debut', 130], ['e', 'debut', 250]]);
+c = banc(); plan(c, 'c').decal = s(-57); attendre('C à 0,1 s de B', c, [['c', 'debut', 93], ['e', 'debut', 213]]);
+c = banc(); plan(c, 'c').decal = s(-500); attendre('C retenu à 0,1 s de B', c, [['c', 'debut', 93]]);
+c = banc(); plan(c, 'b').dur = s(200); plan(c, 'c').decal = s(-190); attendre('la fin la plus tardive', c, [['c', 'debut', 100], ['e', 'debut', 290]]);
+c = banc(); { const v = c.P.v; c.P.v = [v[0], v[2], v[1], v[3]]; } attendre('C avant B', c, [['c', 'debut', 90], ['b', 'debut', 210], ['e', 'debut', 270]]);
+c = banc(); { const v = c.P.v; c.P.v = [v[3], v[0], v[1], v[2]]; } attendre('le carton en tête', c, [['e', 'debut', 0], ['a', 'debut', 90], ['b', 'debut', 180], ['c', 'debut', 240]]);
+c = banc(); plan(c, 'b').trans = s(100); attendre('transition 100', c, [['b', 'debut', 60], ['c', 'debut', 120]]);
+c = banc(); plan(c, 'b').trans = s(20); attendre('transition 20', c, [['b', 'debut', 70], ['c', 'debut', 130]]);
+c = banc(); plan(c, 'b').trans = s(30); plan(c, 'b').decal = s(10); attendre('transition et décalage positif', c, [['b', 'debut', 100]]);
+c = banc(); plan(c, 'a').vitesse = 2; attendre('vitesse 2', c, [['b', 'debut', 45]]);
+c = banc(); plan(c, 'a').vitesse = 2; plan(c, 'a').out = s(60); attendre('vitesse 2, sortie 60', c, [['b', 'debut', 30]]);
+/* lier : le titre à l'image 100 suit B, à 10 images ; A raccourci, il est à 70 */
+c = banc(); c.disposer(); { const t = { id: 't', debut: s(100), dur: s(90) }; c.P.t.push(t); c.lier('t', t, true); }
+attendre('lier', c, [['t', 'lien', 'b'], ['t', 'ecart', 10]]);
+plan(c, 'a').out = s(60); attendre('le titre suit B', c, [['t', 'debut', 70]]);
+c = banc(); c.disposer(); { const t = { id: 't', debut: s(100), dur: s(90) }; c.P.t.push(t); c.lier('t', t, true); t.lien.dec = s(-200); delete t._ld; }
+attendre('jamais avant zéro', c, [['t', 'debut', 0]]);
+/* un son à 160 suit C ; C passe en tête */
+c = banc(); c.disposer(); { const m = { id: 'm', mid: 'mm', debut: s(160), in: 0, out: s(300) }; c.P.m.push(m); c.lier('m', m, true); }
+attendre('lier un son', c, [['m', 'lien', 'c'], ['m', 'ecart', 10]]);
+{ const v = c.P.v; c.P.v = [v[2], v[0], v[1], v[3]]; } attendre('le son suit C', c, [['c', 'debut', 0], ['m', 'debut', 10]]);
+/* B monte sur V2 à 100 : C garde sa place, le titre lié à B se délie */
+c = banc(); c.disposer(); { const t = { id: 't', debut: s(100), dur: s(90) }; c.P.t.push(t); c.lier('t', t, true); }
+c.versV2(plan(c, 'b'), s(100));
+attendre('B sur V2', c, [['b', 'debut', 100], ['c', 'decal', 60], ['c', 'debut', 150], ['e', 'debut', 270], ['t', 'lien', 'absent'], ['t', 'debut', 100]]);
+/* W descend de V2 sur V1 à 90 : il pousse la suite */
+c = banc(); { const w = { id: 'w', type: 'media', mid: 'mw', debut: s(400), in: 0, out: s(60), dur: 0 }; c.P.w.push(w); c.versV1(w, s(90)); }
+attendre('W sur V1', c, [['w', 'ordre', 2], ['w', 'debut', 90], ['w', 'decal', 0], ['b', 'debut', 150], ['c', 'debut', 210], ['e', 'debut', 330]]);
+/* W comble le trou devant C (décalé de 100) : C ne bouge pas */
+c = banc(); plan(c, 'c').decal = s(100); c.disposer();
+{ const w = { id: 'w', type: 'media', mid: 'mw', debut: s(400), in: 0, out: s(60), dur: 0 }; c.P.w.push(w); c.versV1(w, s(150)); }
+attendre('W dans le trou', c, [['w', 'debut', 150], ['c', 'decal', 40], ['c', 'debut', 250], ['e', 'debut', 370]]);
+
+if (ecarts.length) { for (const e of ecarts) console.log('ÉCART : ' + e); process.exit(1); }
+console.log("Le Clap est d'accord : toutes les positions des scénarios sont celles que donne son code.");

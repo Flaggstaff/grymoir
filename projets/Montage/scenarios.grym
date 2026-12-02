@@ -1,0 +1,453 @@
+Ces scénarios éprouvent « Montage ».
+
+Remarque : Les règles de montage de L'HyperClap, reprises de Le Clap 1.0 (fonction disposer() et gestes de la ligne de temps). Chantier 9, étape H7.
+Remarque : Le banc d'essai, à 30 images par seconde : sur V1 (la piste 3), « a.mkv » de 0 à 90, « b.png » (une image, 60 images), « c.mkv » de 30 à 150, puis le carton « Fin » (90 images).
+Remarque : 0,1 seconde vaut ici 3 images, 0,2 seconde 6 images. Les positions attendues sont recalculées par tests/montage-reference.js, qui exécute disposer() de Le Clap.
+
+Pour préparer le banc :
+    Créer le projet de « Essai » et « 30 », qui donne le p.
+    Inscrire le média du p et « a.mkv » et « vidéo » et 300, qui donne le ma.
+    Inscrire le média du p et « b.png » et « image » et 0, qui donne le mb.
+    Inscrire le média du p et « c.mkv » et « vidéo » et 300, qui donne le mc.
+    Inscrire le média du p et « w.mkv » et « vidéo » et 120.
+    Inscrire le média du p et « musique.wav » et « son » et 600.
+    Ajouter au montage le ma et 0 et 90.
+    Ajouter au montage le mb et 0 et 0, qui donne le b.
+    La durée du b devient 60.
+    Ajouter au montage le mc et 30 et 150.
+    Ajouter le carton du p et « Fin ».
+    Disposer le p.
+    Rendre le p.
+
+La pièce d'un libellé vaut le plan conservé dont le nom est libellé.
+La source d'un libellé vaut le média conservé dont le nom est libellé.
+La ligne d'un montage et d'un numéro vaut la piste conservée dont le projet est montage et le rang est numéro.
+
+Scénario « des secondes aux images, et le cadrage » :
+    Vérifier que le compte d'images de « 30 » et de 1 = 3.
+    Vérifier que le compte d'images de « 25 » et de 1 = 3.
+    Vérifier que le compte d'images de « 30000/1001 » et de 1 = 3.
+    Vérifier que le compte d'images de « 24000/1001 » et de 1 = 2.
+    Vérifier que le compte d'images de « 25 » et de 40 = 100.
+    Vérifier que le compte d'images de « 30 » et de 36000 = 108000.
+    Vérifier que le cadrage de 5 et de 0 et de 3 = 3.
+    Vérifier que le cadrage de −20 et de −30 et de 57 = −20.
+    Vérifier que le cadrage de −40 et de −30 et de 57 = −30.
+
+Scénario « le banc : sur V1, les plans se suivent sans trou » :
+    Préparer le banc, qui donne le p.
+    Le a vaut la pièce de « a.mkv ».
+    Le b vaut la pièce de « b.png ».
+    Le c vaut la pièce de « c.mkv ».
+    Le e vaut la pièce de « Fin ».
+    Vérifier que le nombre de pistes conservées dont le projet est le p = 5.
+    Vérifier que le nom de la ligne du p et de 3 = « V1 Vidéo ».
+    Vérifier que le genre de la piste du a = « principale ».
+    Vérifier que le début du a = 0.
+    Vérifier que la durée du a = 90.
+    Vérifier que le début du b = 90.
+    Vérifier que la durée du b = 60.
+    Vérifier que le début du c = 150.
+    Vérifier que la durée du c = 120.
+    Vérifier que le début du e = 270.
+    Vérifier que la durée du e = 90.
+    Vérifier que l'ordre du e = 4.
+
+Scénario « raccourcir un plan de V1 resserre toute la suite » :
+    Préparer le banc, qui donne le p.
+    Le a vaut la pièce de « a.mkv ».
+    On retaille le a à l'image 0 pour 60 images dans l'écran du montage.
+    Ouvrir l'écran du montage pour le p.
+    Vérifier que la sortie du a = 60.
+    Vérifier que la durée du a = 60.
+    Vérifier que le début de la pièce de « b.png » = 60.
+    Vérifier que le début de la pièce de « c.mkv » = 120.
+    Vérifier que le début de la pièce de « Fin » = 240.
+
+Scénario « rogner l'entrée d'un plan de V1 ne le déplace pas » :
+    Préparer le banc, qui donne le p.
+    Le a vaut la pièce de « a.mkv ».
+    Le c vaut la pièce de « c.mkv ».
+    On retaille le c à l'image 180 pour 90 images dans l'écran du montage.
+    On retaille le a à l'image 100 pour 1 images dans l'écran du montage.
+    Ouvrir l'écran du montage pour le p.
+    Vérifier que l'entrée du c = 60.
+    Vérifier que le début du c = 3 + 60.
+    Vérifier que la durée du c = 90.
+    Vérifier que l'entrée du a = 87.
+    Vérifier que la durée du a = 3.
+    Vérifier que le début de la pièce de « b.png » = 3.
+
+Scénario « allonger un plan au-delà de son rush s'arrête à la fin du rush » :
+    Préparer le banc, qui donne le p.
+    Le c vaut la pièce de « c.mkv ».
+    On retaille le c à l'image 150 pour 1000 images dans l'écran du montage.
+    Ouvrir l'écran du montage pour le p.
+    Vérifier que la sortie du c = 300.
+    Vérifier que la durée du c = 270.
+    Vérifier que le début de la pièce de « Fin » = 420.
+
+Scénario « une image de V1 se retaille, jamais sous 0,2 seconde » :
+    Préparer le banc, qui donne le p.
+    Le b vaut la pièce de « b.png ».
+    On retaille le b à l'image 90 pour 90 images dans l'écran du montage.
+    Ouvrir l'écran du montage pour le p.
+    Vérifier que la durée du b = 90.
+    Vérifier que le début de la pièce de « c.mkv » = 180.
+    On retaille le b à l'image 90 pour 1 images dans l'écran du montage.
+    Ouvrir l'écran du montage pour le p.
+    Vérifier que la durée du b = 6.
+    Vérifier que le début de la pièce de « c.mkv » = 96.
+
+Scénario « glisser un plan de V1 vers la droite laisse un noir avant lui » :
+    Préparer le banc, qui donne le p.
+    Le b vaut la pièce de « b.png ».
+    On déplace le b à l'image 100 de la piste 3 dans l'écran du montage.
+    Ouvrir l'écran du montage pour le p.
+    Vérifier que le décalage du b = 10.
+    Vérifier que le début du b = 100.
+    Vérifier que le début de la pièce de « c.mkv » = 160.
+
+Scénario « glisser un plan de V1 vers la gauche le fait passer sur la fin du précédent » :
+    Préparer le banc, qui donne le p.
+    Le c vaut la pièce de « c.mkv ».
+    On déplace le c à l'image 130 de la piste 3 dans l'écran du montage.
+    Ouvrir l'écran du montage pour le p.
+    Vérifier que le décalage du c = −20.
+    Vérifier que le début du c = 130.
+    Vérifier que le début de la pièce de « Fin » = 250.
+    Vérifier que l'ordre du c = 3.
+
+Scénario « un plan de V1 part au plus tôt 0,1 seconde après le début du précédent » :
+    Préparer le banc, qui donne le p.
+    Le c vaut la pièce de « c.mkv ».
+    On déplace le c à l'image 92 de la piste 3 dans l'écran du montage.
+    Ouvrir l'écran du montage pour le p.
+    Vérifier que le début du c = 93.
+    Vérifier que le décalage du c = −57.
+    Vérifier que le début de la pièce de « Fin » = 213.
+    Le décalage du c devient −500.
+    Disposer le p.
+    Vérifier que le début du c = 93.
+
+Scénario « le plan suivant part après la fin la plus tardive » :
+    Préparer le banc, qui donne le p.
+    La durée de la pièce de « b.png » devient 200.
+    Disposer le p.
+    Le c vaut la pièce de « c.mkv ».
+    Vérifier que le début du c = 290.
+    On déplace le c à l'image 100 de la piste 3 dans l'écran du montage.
+    Ouvrir l'écran du montage pour le p.
+    Vérifier que le début du c = 100.
+    Vérifier que le décalage du c = −190.
+    Vérifier que le début de la pièce de « Fin » = 290.
+
+Scénario « tiré avant le début du précédent, un plan change de place » :
+    Préparer le banc, qui donne le p.
+    Le c vaut la pièce de « c.mkv ».
+    Le décalage du c devient 10.
+    Disposer le p.
+    On déplace le c à l'image 50 de la piste 3 dans l'écran du montage.
+    Ouvrir l'écran du montage pour le p.
+    Vérifier que l'ordre de la pièce de « a.mkv » = 1.
+    Vérifier que l'ordre du c = 2.
+    Vérifier que l'ordre de la pièce de « b.png » = 3.
+    Vérifier que l'ordre de la pièce de « Fin » = 4.
+    Vérifier que le décalage du c = 0.
+    Vérifier que le début du c = 90.
+    Vérifier que le début de la pièce de « b.png » = 210.
+    Vérifier que le début de la pièce de « Fin » = 270.
+
+Scénario « le carton de fin passe en tête du film » :
+    Préparer le banc, qui donne le p.
+    Le e vaut la pièce de « Fin ».
+    On déplace le e à l'image 0 de la piste 3 dans l'écran du montage.
+    Ouvrir l'écran du montage pour le p.
+    Vérifier que l'ordre du e = 1.
+    Vérifier que le début du e = 0.
+    Vérifier que le début de la pièce de « a.mkv » = 90.
+    Vérifier que le début de la pièce de « b.png » = 180.
+    Vérifier que le début de la pièce de « c.mkv » = 240.
+
+Scénario « une transition fait passer le plan sur la fin du précédent, au plus la moitié du plus court » :
+    Préparer le banc, qui donne le p.
+    Le b vaut la pièce de « b.png ».
+    La transition du b devient 100.
+    Disposer le p.
+    Vérifier que le début du b = 60.
+    Vérifier que le début de la pièce de « c.mkv » = 120.
+    La transition du b devient 20.
+    Disposer le p.
+    Vérifier que le début du b = 70.
+    Vérifier que le début de la pièce de « c.mkv » = 130.
+
+Scénario « un décalage positif annule la transition, comme dans Le Clap » :
+    Préparer le banc, qui donne le p.
+    Le b vaut la pièce de « b.png ».
+    La transition du b devient 30.
+    Disposer le p.
+    Vérifier que le début du b = 60.
+    On déplace le b à l'image 70 de la piste 3 dans l'écran du montage.
+    Ouvrir l'écran du montage pour le p.
+    Vérifier que le décalage du b = 10.
+    Vérifier que le début du b = 100.
+
+Scénario « un titre lié suit son plan de V1 » :
+    Préparer le banc, qui donne le p.
+    Le a vaut la pièce de « a.mkv ».
+    Le b vaut la pièce de « b.png ».
+    Ajouter le titre du p et « Bonjour » et 100, qui donne le t.
+    Lier le t.
+    Vérifier que le lien du t = le b.
+    Vérifier que l'écart du t = 10.
+    Vérifier que la durée du t = 90.
+    On retaille le a à l'image 0 pour 60 images dans l'écran du montage.
+    Ouvrir l'écran du montage pour le p.
+    Vérifier que le début du b = 60.
+    Vérifier que le début du t = 70.
+
+Scénario « déplacer un plan lié change son écart, pas son lien » :
+    Préparer le banc, qui donne le p.
+    Le a vaut la pièce de « a.mkv ».
+    Ajouter le titre du p et « Bonjour » et 100, qui donne le t.
+    Lier le t.
+    On déplace le t à l'image 200 de la piste 1 dans l'écran du montage.
+    On retaille le a à l'image 0 pour 60 images dans l'écran du montage.
+    Ouvrir l'écran du montage pour le p.
+    Vérifier que l'écart du t = 110.
+    Vérifier que le lien du t = la pièce de « b.png ».
+    Vérifier que le début du t = 170.
+
+Scénario « un plan lié ne part jamais avant le début du film » :
+    Préparer le banc, qui donne le p.
+    Ajouter le titre du p et « Bonjour » et 100, qui donne le t.
+    Lier le t.
+    L'écart du t devient −200.
+    Disposer le p.
+    Vérifier que le début du t = 0.
+
+Scénario « un son lié suit son plan quand celui-ci change de place » :
+    Préparer le banc, qui donne le p.
+    Poser la source de « musique.wav » et 4 et 160 et 0 et 300, qui donne le m.
+    Lier le m.
+    Vérifier que le lien du m = la pièce de « c.mkv ».
+    Vérifier que l'écart du m = 10.
+    On déplace la pièce de « c.mkv » à l'image 0 de la piste 3 dans l'écran du montage.
+    Ouvrir l'écran du montage pour le p.
+    Vérifier que le début de la pièce de « c.mkv » = 0.
+    Vérifier que le début du m = 10.
+
+Scénario « un plan de V1 monte sur V2 : la suite reste en place, les plans liés se détachent » :
+    Préparer le banc, qui donne le p.
+    Le b vaut la pièce de « b.png ».
+    Ajouter le titre du p et « Bonjour » et 100, qui donne le t.
+    Lier le t.
+    On déplace le b à l'image 100 de la piste 2 dans l'écran du montage.
+    Ouvrir l'écran du montage pour le p.
+    Vérifier que le rang de la piste du b = 2.
+    Vérifier que le début du b = 100.
+    Vérifier que le décalage de la pièce de « c.mkv » = 60.
+    Vérifier que le début de la pièce de « c.mkv » = 150.
+    Vérifier que le début de la pièce de « Fin » = 270.
+    Vérifier que le lien du t est absent.
+    Vérifier que le début du t = 100.
+
+Scénario « un plan de V2 descend sur V1 et pousse la suite » :
+    Préparer le banc, qui donne le p.
+    Poser la source de « w.mkv » et 2 et 400 et 0 et 60, qui donne le w.
+    On déplace le w à l'image 90 de la piste 3 dans l'écran du montage.
+    Ouvrir l'écran du montage pour le p.
+    Vérifier que le rang de la piste du w = 3.
+    Vérifier que l'ordre du w = 2.
+    Vérifier que le début du w = 90.
+    Vérifier que le décalage du w = 0.
+    Vérifier que l'ordre de la pièce de « b.png » = 3.
+    Vérifier que le début de la pièce de « b.png » = 150.
+    Vérifier que le début de la pièce de « c.mkv » = 210.
+    Vérifier que le début de la pièce de « Fin » = 330.
+
+Scénario « un plan de V2 comble un trou de V1 sans bouger la suite » :
+    Préparer le banc, qui donne le p.
+    Le c vaut la pièce de « c.mkv ».
+    Le décalage du c devient 100.
+    Disposer le p.
+    Vérifier que le début du c = 250.
+    Poser la source de « w.mkv » et 2 et 400 et 0 et 60, qui donne le w.
+    On déplace le w à l'image 150 de la piste 3 dans l'écran du montage.
+    Ouvrir l'écran du montage pour le p.
+    Vérifier que le début du w = 150.
+    Vérifier que le décalage du c = 40.
+    Vérifier que le début du c = 250.
+    Vérifier que le début de la pièce de « Fin » = 370.
+
+Scénario « un plan de V2 se déplace et se retaille dans les bornes de son rush » :
+    Préparer le banc, qui donne le p.
+    Poser la source de « w.mkv » et 2 et 400 et 30 et 90, qui donne le w.
+    On déplace le w à l'image 30 de la piste 2 dans l'écran du montage.
+    On retaille le w à l'image 10 pour 80 images dans l'écran du montage.
+    Ouvrir l'écran du montage pour le p.
+    Vérifier que le début du w = 10.
+    Vérifier que l'entrée du w = 10.
+    Vérifier que la durée du w = 80.
+    On retaille le w à l'image 10 pour 1000 images dans l'écran du montage.
+    On retaille le w à l'image 0 pour 2000 images dans l'écran du montage.
+    Ouvrir l'écran du montage pour le p.
+    Vérifier que la sortie du w = 120.
+    Vérifier que l'entrée du w = 0.
+    Vérifier que le début du w = 0.
+    Vérifier que la durée du w = 120.
+
+Scénario « un son se retaille, et passe d'une piste son à l'autre » :
+    Préparer le banc, qui donne le p.
+    Poser la source de « musique.wav » et 4 et 20 et 100 et 200, qui donne le m.
+    On retaille le m à l'image 0 pour 120 images dans l'écran du montage.
+    On déplace le m à l'image 40 de la piste 5 dans l'écran du montage.
+    Ouvrir l'écran du montage pour le p.
+    Vérifier que l'entrée du m = 80.
+    Vérifier que la durée du m = 120.
+    Vérifier que le début du m = 40.
+    Vérifier que le nom de la piste du m = « A2 Voix ».
+    On retaille le m à l'image 40 pour 3 images dans l'écran du montage.
+    Ouvrir l'écran du montage pour le p.
+    Vérifier que la sortie du m = 83.
+    On retaille le m à l'image (0 − 30) pour 73 images dans l'écran du montage.
+    Ouvrir l'écran du montage pour le p.
+    Vérifier que le début du m = 0.
+    Vérifier que l'entrée du m = 40.
+
+Scénario « un titre se retaille par ses deux bords, jamais sous 0,2 seconde » :
+    Préparer le banc, qui donne le p.
+    Ajouter le titre du p et « Bonjour » et 100, qui donne le t.
+    On retaille le t à l'image 150 pour 40 images dans l'écran du montage.
+    Ouvrir l'écran du montage pour le p.
+    Vérifier que le début du t = 150.
+    Vérifier que la durée du t = 40.
+    On retaille le t à l'image 150 pour 1 images dans l'écran du montage.
+    On retaille le t à l'image 189 pour 1 images dans l'écran du montage.
+    Ouvrir l'écran du montage pour le p.
+    Vérifier que la durée du t = 6.
+    Vérifier que le début du t = 150.
+
+Scénario « un plan deux fois plus rapide dure deux fois moins » :
+    Préparer le banc, qui donne le p.
+    Le a vaut la pièce de « a.mkv ».
+    La vitesse du a devient 2.
+    Disposer le p.
+    Vérifier que la durée du a = 45.
+    Vérifier que le début de la pièce de « b.png » = 45.
+    On retaille le a à l'image 0 pour 30 images dans l'écran du montage.
+    Ouvrir l'écran du montage pour le p.
+    Vérifier que la sortie du a = 60.
+    Vérifier que la durée du a = 30.
+
+Scénario « les gestes impossibles sont refusés, et rien ne bouge » :
+    Préparer le banc, qui donne le p.
+    Le a vaut la pièce de « a.mkv ».
+    Ajouter le titre du p et « Bonjour » et 100, qui donne le t.
+    Poser la source de « musique.wav » et 4 et 0 et 0 et 300, qui donne le m.
+    On déplace le a à l'image 0 de la piste 9 dans l'écran du montage.
+    On voit l'erreur « Il n'y a pas de piste à cet endroit. » dans l'écran du montage.
+    On déplace la pièce de « Fin » à l'image 0 de la piste 2 dans l'écran du montage.
+    On voit l'erreur « Un carton reste sur V1. » dans l'écran du montage.
+    On déplace le a à l'image 0 de la piste 4 dans l'écran du montage.
+    On voit l'erreur « Ce plan ne va que sur la piste principale ou sur une piste d'images. » dans l'écran du montage.
+    On déplace le t à l'image 0 de la piste 3 dans l'écran du montage.
+    On voit l'erreur « Un titre reste sur la piste des titres. » dans l'écran du montage.
+    On déplace le m à l'image 0 de la piste 3 dans l'écran du montage.
+    On voit l'erreur « Un son reste sur une piste son. » dans l'écran du montage.
+    Ouvrir l'écran du montage pour le p.
+    Vérifier que le rang de la piste du a = 3.
+    Vérifier que le début du a = 0.
+    Vérifier que le rang de la piste de la pièce de « Fin » = 3.
+    Vérifier que le rang de la piste du t = 1.
+    Vérifier que le rang de la piste du m = 4.
+
+Scénario « une piste verrouillée refuse les gestes, d'où qu'ils partent et où qu'ils aillent » :
+    Préparer le banc, qui donne le p.
+    Le a vaut la pièce de « a.mkv ».
+    Le b vaut la pièce de « b.png ».
+    Le verrou de la ligne du p et de 2 devient vrai.
+    On déplace le b à l'image 100 de la piste 2 dans l'écran du montage.
+    On voit l'erreur « La piste V2 est verrouillée. » dans l'écran du montage.
+    Ouvrir l'écran du montage pour le p.
+    Le verrou de la ligne du p et de 3 devient vrai.
+    On déplace le a à l'image 50 de la piste 3 dans l'écran du montage.
+    On voit l'erreur « La piste V1 Vidéo est verrouillée. » dans l'écran du montage.
+    On retaille le a à l'image 0 pour 60 images dans l'écran du montage.
+    On voit l'erreur « La piste V1 Vidéo est verrouillée. » dans l'écran du montage.
+    Ouvrir l'écran du montage pour le p.
+    Vérifier que le rang de la piste du b = 3.
+    Vérifier que le décalage du a = 0.
+    Vérifier que la durée du a = 90.
+
+Scénario « annuler défait tout le geste, plans voisins compris, et refaire le rejoue » :
+    Préparer le banc, qui donne le p.
+    Le a vaut la pièce de « a.mkv ».
+    Le c vaut la pièce de « c.mkv ».
+    On retaille le a à l'image 0 pour 60 images dans l'écran du montage.
+    On déplace le c à l'image 0 de la piste 3 dans l'écran du montage.
+    On annule dans l'écran du montage.
+    On annule dans l'écran du montage.
+    Ouvrir l'écran du montage pour le p.
+    Vérifier que la durée du a = 90.
+    Vérifier que l'ordre du c = 3.
+    Vérifier que le début du c = 150.
+    Vérifier que le début de la pièce de « b.png » = 90.
+    On retaille le a à l'image 0 pour 60 images dans l'écran du montage.
+    On annule dans l'écran du montage.
+    On refait dans l'écran du montage.
+    Ouvrir l'écran du montage pour le p.
+    Vérifier que le début de la pièce de « b.png » = 60.
+    Vérifier que le début du c = 120.
+
+Scénario « un plan de V1 ne se lie pas ; un plan délié ne suit plus » :
+    Préparer le banc, qui donne le p.
+    Le a vaut la pièce de « a.mkv ».
+    Ajouter le titre du p et « Bonjour » et 100, qui donne le t.
+    Le refus vaut « ».
+    Essayer :
+        Lier le a.
+    En cas d'échec :
+        Le refus devient le motif de l'échec.
+    Vérifier que le refus = « Un plan de V1 ne se lie pas : ce sont les autres qui le suivent. ».
+    Lier le t.
+    Délier le t.
+    Vérifier que le lien du t est absent.
+    On retaille le a à l'image 0 pour 60 images dans l'écran du montage.
+    Ouvrir l'écran du montage pour le p.
+    Vérifier que le début du t = 100.
+
+Scénario « à 30000/1001 images par seconde, 0,1 seconde vaut aussi 3 images » :
+    Créer le projet de « NTSC » et « 30000/1001 », qui donne le p.
+    Inscrire le média du p et « a.mkv » et « vidéo » et 300, qui donne le ma.
+    Ajouter au montage le ma et 0 et 90.
+    Ajouter au montage le ma et 0 et 90, qui donne le deuxième.
+    On déplace le deuxième à l'image 1 de la piste 3 dans l'écran du montage.
+    Ouvrir l'écran du montage pour le p.
+    Vérifier que le début du deuxième = 3.
+
+Scénario « une image posée au montage dure 4 secondes, un carton et un titre 3 secondes » :
+    Créer le projet de « Vingt-cinq » et « 25 », qui donne le p.
+    Inscrire le média du p et « b.png » et « image » et 0, qui donne le mb.
+    Ajouter au montage le mb et 0 et 0, qui donne le b.
+    Ajouter le carton du p et « Fin », qui donne le e.
+    Ajouter le titre du p et « Bonjour » et 0, qui donne le t.
+    Vérifier que la durée du b = 100.
+    Vérifier que la durée du e = 75.
+    Vérifier que la durée du t = 75.
+    Vérifier que la sorte du e = « carton ».
+    Vérifier que le texte du titre du t = « Bonjour ».
+
+Scénario « l'écran des montages crée un montage et ses cinq pistes » :
+    On écrit « Bobine » dans le nom de l'écran des projets.
+    On clique sur « Nouveau montage » dans l'écran des projets.
+    On ferme l'écran du montage.
+    On ferme l'écran des projets.
+    Ouvrir l'écran des projets.
+    Le p vaut le projet conservé dont le nom est « Bobine ».
+    Vérifier que la cadence du p = « 30 ».
+    Vérifier que le nombre de pistes conservées dont le projet est le p = 5.
+    Vérifier que le genre de la ligne du p et de 1 = « titres ».
+    Vérifier que le genre de la ligne du p et de 2 = « images ».
+    Vérifier que le genre de la ligne du p et de 4 = « sons ».
+    Vérifier que le nom de la ligne du p et de 5 = « A2 Voix ».

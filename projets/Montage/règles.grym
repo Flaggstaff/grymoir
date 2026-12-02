@@ -1,0 +1,452 @@
+Remarque : règles.grym : le modèle de L'HyperClap (chantier 9, étape H7) : les entités d'un montage et ses règles, reprises de Le Clap 1.0.
+Remarque : Le temps se compte en images, des nombres entiers, à la cadence du projet (« 30 », « 30000/1001 »). Ce que Le Clap écrit en secondes (0,1 s, 0,2 s, 3 s, 4 s, 3600 s) passe par « le compte d'images », à l'image la plus proche.
+Remarque : Les pistes ont un rang, 1 en haut : les titres, V2, V1 (la piste principale), A1 Musique, A2 Voix, comme Le Clap les montre.
+
+Un projet, conservé, a :
+    un nom (texte), unique,
+    une cadence (texte),
+    un format (« 16:9 » ou « 9:16 »).
+
+Un média, conservé, a :
+    un projet (projet),
+    un nom (texte),
+    un genre (« vidéo », « image » ou « son »),
+    une durée (nombre entier),
+    une vidéo (vidéo), facultative.
+
+Une piste, conservée, a :
+    un projet (projet),
+    un rang (nombre entier),
+    un nom (texte),
+    un genre (« principale », « images », « titres » ou « sons »),
+    un verrou (vrai ou faux).
+
+Un titre, conservé, a :
+    un texte (texte).
+
+Remarque : Un plan, c'est tout ce qui se pose sur une piste : un média, un carton (V1) ou un titre. Sur la piste principale, il n'a pas de début à lui : son ordre et son décalage le placent, et « disposer » écrit son début.
+Remarque : Ailleurs, il a son début ; lié à un plan de V1 (son lien), il le suit, à son écart.
+
+Un plan, conservé, a :
+    une piste (piste),
+    une sorte (« média », « carton » ou « titre »),
+    un nom (texte),
+    un ordre (nombre entier),
+    un début (nombre entier),
+    une durée (nombre entier),
+    un décalage (nombre entier),
+    une transition (nombre entier),
+    un média (média), facultatif,
+    une entrée (nombre entier),
+    une sortie (nombre entier),
+    une vitesse (nombre),
+    un titre (titre), facultatif,
+    un lien (plan), facultatif,
+    un écart (nombre entier).
+
+Un marqueur, conservé, a :
+    un projet (projet),
+    une image (nombre entier),
+    un nom (texte).
+
+Remarque : Des secondes aux images, pour une cadence écrite « 30 » ou « 30000/1001 » ; la moitié monte.
+
+Le compte d'images d'une cadence et d'un nombre de dixièmes :
+    Si la cadence contient « / » :
+        Rendre l'arrondi de nombre de dixièmes × ((la cadence avant « / ») en nombre) ÷ (10 × ((la cadence après « / ») en nombre)) à 1.
+    Rendre l'arrondi de nombre de dixièmes × (la cadence en nombre) ÷ 10 à 1.
+
+Le dixième d'un montage vaut le compte d'images de la cadence du montage et de 1.
+
+Le cinquième d'un montage vaut le compte d'images de la cadence du montage et de 2.
+
+La pose maximale d'un montage vaut le compte d'images de la cadence du montage et de 36000.
+
+Le cadrage d'un nombre et d'un bas et d'un haut vaut le plus grand de bas et de (le plus petit de nombre et de haut).
+
+Remarque : L'étendue d'un plan, en images : sur une piste son, sa sortie moins son entrée ; une vidéo ailleurs, la même chose divisée par sa vitesse (au moins une image) ; une image, un carton, un titre, sa durée.
+
+L'étendue d'un plan :
+    Si le genre de la piste du plan = « sons », rendre la sortie du plan − l'entrée du plan.
+    Si la sorte du plan = « média » :
+        Si le genre du média du plan = « vidéo », rendre le plus grand de 1 et de (l'arrondi de (la sortie du plan − l'entrée du plan) ÷ la vitesse du plan à 1).
+    Rendre la durée du plan.
+
+Remarque : Disposer, la règle de Le Clap (disposer()) : sur la piste principale, chaque plan part à la fin la plus tardive des plans d'avant, moins sa transition (au plus la moitié du plus court des deux, et seulement sans décalage positif), plus son décalage ; jamais avant le début du précédent plus 0,1 seconde.
+Remarque : Puis chaque plan lié suit son plan de V1, à son écart, jamais avant le début du film ; un plan lié à un plan qui a quitté la piste principale perd son lien.
+
+Pour disposer un montage :
+    La principale vaut la piste conservée dont le projet est le montage et le genre est « principale ».
+    Le minimum vaut le dixième du montage.
+    La fin atteinte vaut 0.
+    Le précédent vaut absent.
+    Pour chaque plan de la principale, par ordre :
+        La durée du plan devient l'étendue du plan.
+        Le fondu vaut 0.
+        Si le précédent est présent et le décalage du plan ≤ 0 :
+            Le fondu devient le plus grand de 0 et de (le plus petit de la transition du plan, de la partie entière de (la durée du plan ÷ 2) et de la partie entière de (la durée du précédent ÷ 2)).
+        La place vaut la fin atteinte − le fondu + le décalage du plan.
+        Si le précédent est présent :
+            La place devient le plus grand de place et de (le début du précédent + le minimum).
+        Sinon :
+            La place devient le plus grand de 0 et de place.
+        Le début du plan devient place.
+        La fin atteinte devient le plus grand de fin atteinte et de (place + la durée du plan).
+        Le précédent devient le plan.
+    Pour chaque plan conservé dont le projet de la piste est le montage et le genre de la piste n'est pas « principale » :
+        La durée du plan devient l'étendue du plan.
+        Si le lien du plan est présent :
+            Si le genre de la piste du lien du plan ≠ « principale » :
+                Le lien du plan devient absent.
+                L'écart du plan devient 0.
+            Sinon :
+                Le début du plan devient le plus grand de 0 et de (le début du lien du plan + l'écart du plan).
+
+Remarque : Fabriquer un montage, ses pistes, ses médias, ses plans.
+
+Pour ajouter la piste d'un montage et un rang et un nom et un genre :
+    La ligne vaut une nouvelle piste :
+        Le projet vaut le montage.
+        Le rang vaut le rang.
+        Le nom vaut le nom.
+        Le genre vaut le genre.
+        Le verrou vaut faux.
+    Conserver la ligne.
+
+Pour créer le projet d'un nom et une cadence :
+    Le montage vaut un nouveau projet :
+        Le nom vaut le nom.
+        La cadence vaut la cadence.
+        Le format vaut « 16:9 ».
+    Conserver le montage.
+    Si le dixième du montage < 1, refuser « Une cadence se compte en images par seconde : 30, 25 ou 30000/1001, par exemple. ».
+    Ajouter la piste du montage et 1 et « Titres » et « titres ».
+    Ajouter la piste du montage et 2 et « V2 » et « images ».
+    Ajouter la piste du montage et 3 et « V1 Vidéo » et « principale ».
+    Ajouter la piste du montage et 4 et « A1 Musique » et « sons ».
+    Ajouter la piste du montage et 5 et « A2 Voix » et « sons ».
+    Rendre le montage.
+
+Pour inscrire le média d'un montage et un nom et un genre et une durée :
+    Le fichier vaut un nouveau média :
+        Le projet vaut le montage.
+        Le nom vaut le nom.
+        Le genre vaut le genre.
+        La durée vaut la durée.
+    Conserver le fichier.
+    Rendre le fichier.
+
+Remarque : Le dernier ordre de la piste principale, 0 si elle est vide.
+
+Le dernier ordre d'une principale :
+    S'il n'existe aucun plan conservé dont la piste est principale, rendre 0.
+    Rendre le plus grand ordre des plans conservés dont la piste est principale.
+
+Remarque : Ajouter au montage : au bout de V1, comme le double-clic sur un média de la médiathèque dans Le Clap ; une image y dure 4 secondes.
+
+Pour ajouter au montage un média et une entrée et une sortie :
+    Si le genre du média = « son », refuser « Un son se pose sur une piste son. ».
+    Le montage vaut le projet du média.
+    La principale vaut la piste conservée dont le projet est le montage et le genre est « principale ».
+    Le nouveau vaut un nouveau plan :
+        La piste vaut la principale.
+        La sorte vaut « média ».
+        Le nom vaut le nom du média.
+        L'ordre vaut le dernier ordre de la principale + 1.
+        Le début vaut 0.
+        La durée vaut 0.
+        Le décalage vaut 0.
+        La transition vaut 0.
+        Le média vaut le média.
+        L'entrée vaut l'entrée.
+        La sortie vaut la sortie.
+        La vitesse vaut 1.
+        L'écart vaut 0.
+    Si le genre du média = « image » :
+        La durée du nouveau devient le compte d'images de la cadence du montage et de 40.
+        L'entrée du nouveau devient 0.
+        La sortie du nouveau devient 0.
+    Conserver le nouveau.
+    Disposer le montage.
+    Rendre le nouveau.
+
+Remarque : Un carton : un texte en plein écran, au bout de V1, 3 secondes.
+
+Pour ajouter le carton d'un montage et un texte :
+    La principale vaut la piste conservée dont le projet est le montage et le genre est « principale ».
+    L'écrit vaut un nouveau titre :
+        Le texte vaut le texte.
+    Conserver l'écrit.
+    Le nouveau vaut un nouveau plan :
+        La piste vaut la principale.
+        La sorte vaut « carton ».
+        Le nom vaut le texte.
+        L'ordre vaut le dernier ordre de la principale + 1.
+        Le début vaut 0.
+        La durée vaut le compte d'images de la cadence du montage et de 30.
+        Le décalage vaut 0.
+        La transition vaut 0.
+        L'entrée vaut 0.
+        La sortie vaut 0.
+        La vitesse vaut 1.
+        Le titre vaut l'écrit.
+        L'écart vaut 0.
+    Conserver le nouveau.
+    Disposer le montage.
+    Rendre le nouveau.
+
+Remarque : Un titre, par-dessus l'image, sur la première piste des titres, 3 secondes.
+
+Pour ajouter le titre d'un montage et un texte et un début :
+    La ligne vaut la piste conservée au plus petit rang dont le projet est le montage et le genre est « titres ».
+    L'écrit vaut un nouveau titre :
+        Le texte vaut le texte.
+    Conserver l'écrit.
+    Le nouveau vaut un nouveau plan :
+        La piste vaut la ligne.
+        La sorte vaut « titre ».
+        Le nom vaut le texte.
+        L'ordre vaut 0.
+        Le début vaut le plus grand de 0 et de début.
+        La durée vaut le compte d'images de la cadence du montage et de 30.
+        Le décalage vaut 0.
+        La transition vaut 0.
+        L'entrée vaut 0.
+        La sortie vaut 0.
+        La vitesse vaut 1.
+        Le titre vaut l'écrit.
+        L'écart vaut 0.
+    Conserver le nouveau.
+    Disposer le montage.
+    Rendre le nouveau.
+
+Remarque : Poser un média sur une piste d'images (V2) ou une piste son, à un début ; une image y dure 4 secondes.
+
+Pour poser un média et un numéro de piste et un début et une entrée et une sortie :
+    Le montage vaut le projet du média.
+    S'il n'existe aucune piste conservée dont le projet est le montage et le rang est numéro de piste :
+        Refuser « Il n'y a pas de piste à cet endroit. ».
+    La ligne vaut la piste conservée dont le projet est le montage et le rang est numéro de piste.
+    Si le genre de la ligne = « sons » :
+        Si le genre du média = « image », refuser « Ce média n'a pas de son. ».
+    Sinon si le genre de la ligne = « images » :
+        Si le genre du média = « son », refuser « Un son se pose sur une piste son. ».
+    Sinon :
+        Refuser « Un média se pose ici sur une piste d'images ou sur une piste son. ».
+    Le nouveau vaut un nouveau plan :
+        La piste vaut la ligne.
+        La sorte vaut « média ».
+        Le nom vaut le nom du média.
+        L'ordre vaut 0.
+        Le début vaut le plus grand de 0 et de début.
+        La durée vaut 0.
+        Le décalage vaut 0.
+        La transition vaut 0.
+        Le média vaut le média.
+        L'entrée vaut l'entrée.
+        La sortie vaut la sortie.
+        La vitesse vaut 1.
+        L'écart vaut 0.
+    Si le genre du média = « image » :
+        La durée du nouveau devient le compte d'images de la cadence du montage et de 40.
+        L'entrée du nouveau devient 0.
+        La sortie du nouveau devient 0.
+    Conserver le nouveau.
+    Disposer le montage.
+    Rendre le nouveau.
+
+Remarque : Lier, comme la touche L de Le Clap : l'élément suivra le plan de V1 qui est sous son début (sinon le dernier qui commence avant, sinon le premier).
+
+Pour lier un élément :
+    Si le genre de la piste de l'élément = « principale », refuser « Un plan de V1 ne se lie pas : ce sont les autres qui le suivent. ».
+    Le montage vaut le projet de la piste de l'élément.
+    La principale vaut la piste conservée dont le projet est le montage et le genre est « principale ».
+    S'il n'existe aucun plan conservé dont la piste est la principale :
+        Refuser « Il n'y a aucun plan sur V1. ».
+    Disposer le montage.
+    L'instant vaut le début de l'élément.
+    Le support vaut absent.
+    Pour chaque plan de la principale, par ordre :
+        Si le support est absent et le début du plan ≤ instant et instant < le début du plan + la durée du plan, le support devient le plan.
+    Si le support est absent :
+        Pour chaque plan de la principale, par ordre :
+            Si le début du plan ≤ instant, le support devient le plan.
+    Si le support est absent, le support devient le plan conservé au plus petit ordre dont la piste est la principale.
+    Le lien de l'élément devient le support.
+    L'écart de l'élément devient le début de l'élément − le début du support.
+
+Pour délier un élément :
+    Le lien de l'élément devient absent.
+    L'écart de l'élément devient 0.
+
+Remarque : Les gestes de la ligne de temps, au lâcher. Le geste propose une piste et un début (déplacer), ou un début et une durée (retailler) ; la règle décide, écrit ce qu'il faut, puis dispose tout le montage.
+
+Pour décaler un plan tiré et une place :
+    Le décalage du plan tiré devient place − (le début du plan tiré − le décalage du plan tiré).
+
+Remarque : Ranger un plan de la piste principale juste avant un voisin de la même piste, ou au bout si le voisin est absent ; les ordres sont réécrits de 1 en 1.
+
+Pour ranger un plan tiré et un voisin :
+    Le compteur vaut 0.
+    Pour chaque plan de la piste du plan tiré, par ordre :
+        Si le voisin est présent :
+            Si le plan = le voisin :
+                Le compteur devient compteur + 1.
+                L'ordre du plan tiré devient compteur.
+        Si le plan ≠ le plan tiré :
+            Le compteur devient compteur + 1.
+            L'ordre du plan devient compteur.
+    Si le voisin est absent :
+        L'ordre du plan tiré devient compteur + 1.
+
+Remarque : Tiré avant le début du plan précédent, un plan de V1 change de place : il va devant le premier plan dont le milieu est après le point lâché, et perd son décalage.
+
+Pour réordonner un plan tiré et un point :
+    Le voisin vaut absent.
+    Pour chaque plan de la piste du plan tiré, par ordre :
+        Si le voisin est absent et 2 × point < 2 × le début du plan + la durée du plan, le voisin devient le plan.
+    Ranger le plan tiré et le voisin.
+    Le décalage du plan tiré devient 0.
+
+Remarque : Glisser sur V1 : avant le début du précédent, le plan change de place ; sinon il prend un décalage, au plus tôt 0,1 seconde après le début du précédent.
+
+Pour glisser un plan tiré et un début visé :
+    Le montage vaut le projet de la piste du plan tiré.
+    La ligne vaut la piste du plan tiré.
+    Le rang tiré vaut l'ordre du plan tiré.
+    S'il existe un plan conservé dont la piste est la ligne et l'ordre < rang tiré :
+        Le précédent vaut le plan conservé au plus grand ordre dont la piste est la ligne et l'ordre < rang tiré.
+        Si début visé < le début du précédent :
+            Réordonner le plan tiré et le début visé.
+        Sinon :
+            Décaler le plan tiré et le plus grand de début visé et de (le début du précédent + le dixième du montage).
+    Sinon :
+        Décaler le plan tiré et le plus grand de 0 et de début visé.
+
+Remarque : Monter de V1 sur une piste d'images : le plan quitte V1 à l'endroit lâché ; le plan qui le suivait garde sa place (un trou reste).
+
+Pour monter un plan tiré et une cible et un début visé :
+    Le montage vaut le projet de la piste du plan tiré.
+    Le suivant vaut absent.
+    L'ancien début vaut 0.
+    La ligne vaut la piste du plan tiré.
+    Le rang tiré vaut l'ordre du plan tiré.
+    S'il existe un plan conservé dont la piste est la ligne et l'ordre > rang tiré :
+        Le suivant devient le plan conservé au plus petit ordre dont la piste est la ligne et l'ordre > rang tiré.
+        L'ancien début devient le début du suivant.
+    La piste du plan tiré devient la cible.
+    L'ordre du plan tiré devient 0.
+    Le décalage du plan tiré devient 0.
+    La transition du plan tiré devient 0.
+    Le début du plan tiré devient le plus grand de 0 et de début visé.
+    Disposer le montage.
+    Si le suivant est présent :
+        Le décalage du suivant devient le décalage du suivant + l'ancien début − le début du suivant.
+
+Remarque : Descendre d'une piste d'images sur V1 : le plan se glisse devant le premier plan qui commence à l'endroit lâché ou après ; il comble le trou, et la suite ne bouge que s'il déborde.
+
+Pour descendre un plan tiré et une principale et un point :
+    Le montage vaut le projet de la principale.
+    Le voisin vaut absent.
+    Pour chaque plan de la principale, par ordre :
+        Si le voisin est absent et le début du plan ≥ point, le voisin devient le plan.
+    L'ancien début vaut 0.
+    Si le voisin est présent, l'ancien début devient le début du voisin.
+    La piste du plan tiré devient la principale.
+    Le décalage du plan tiré devient 0.
+    La transition du plan tiré devient 0.
+    Le lien du plan tiré devient absent.
+    L'écart du plan tiré devient 0.
+    Ranger le plan tiré et le voisin.
+    Disposer le montage.
+    Le décalage du plan tiré devient point − le début du plan tiré.
+    Disposer le montage.
+    Si le voisin est présent :
+        Le décalage du voisin devient le plus grand de 0 et de (le décalage du voisin + l'ancien début − le début du voisin).
+
+Remarque : Hors de V1, un plan va où on le lâche, sur une piste de son genre, jamais avant le début du film ; lié, il garde son lien et son écart change.
+
+Pour replacer un plan tiré et une cible et un début visé :
+    La piste du plan tiré devient la cible.
+    Le début du plan tiré devient le plus grand de 0 et de début visé.
+    Si le lien du plan tiré est présent :
+        L'écart du plan tiré devient le début du plan tiré − le début du lien du plan tiré.
+
+Remarque : Déplacer : la règle de « Quand on déplace un plan » ; les refus d'abord (piste absente ou verrouillée, piste d'un autre genre), puis le geste, puis tout le montage disposé.
+
+Pour déplacer un plan tiré et une piste visée et un début visé :
+    Le montage vaut le projet de la piste du plan tiré.
+    La source vaut la piste du plan tiré.
+    S'il n'existe aucune piste conservée dont le projet est le montage et le rang est piste visée :
+        Refuser « Il n'y a pas de piste à cet endroit. ».
+    La cible vaut la piste conservée dont le projet est le montage et le rang est piste visée.
+    Si le verrou de la source est vrai :
+        Refuser « La piste » puis le nom de la source puis « est verrouillée. ».
+    Si le verrou de la cible est vrai :
+        Refuser « La piste » puis le nom de la cible puis « est verrouillée. ».
+    Selon le genre de la source :
+        Cas « principale » :
+            Si le genre de la cible = « principale » :
+                Glisser le plan tiré et le début visé.
+            Sinon si le genre de la cible = « images » :
+                Si la sorte du plan tiré = « carton », refuser « Un carton reste sur V1. ».
+                Monter le plan tiré et la cible et le début visé.
+            Sinon :
+                Refuser « Ce plan ne va que sur la piste principale ou sur une piste d'images. ».
+        Cas « images » :
+            Si le genre de la cible = « principale » :
+                Descendre le plan tiré et la cible et le début visé.
+            Sinon si le genre de la cible = « images » :
+                Replacer le plan tiré et la cible et le début visé.
+            Sinon :
+                Refuser « Ce plan ne va que sur la piste principale ou sur une piste d'images. ».
+        Cas « titres » :
+            Si le genre de la cible ≠ « titres », refuser « Un titre reste sur la piste des titres. ».
+            Replacer le plan tiré et la cible et le début visé.
+        Cas « sons » :
+            Si le genre de la cible ≠ « sons », refuser « Un son reste sur une piste son. ».
+            Replacer le plan tiré et la cible et le début visé.
+    Disposer le montage.
+
+Remarque : Retailler : la règle de « Quand on retaille un plan ». Le geste tire un seul bord : si le début change, c'est le bord gauche.
+Remarque : Une vidéo ou un son garde ses images dans le rush (entrée et sortie, au moins 0,1 seconde) ; une image, un carton, un titre durent de 0,2 seconde à une heure. Sur V1, le bord gauche rogne l'entrée sans déplacer le plan.
+
+Pour retailler un plan tiré et un début visé et une durée visée :
+    Le montage vaut le projet de la piste du plan tiré.
+    Si le verrou de la piste du plan tiré est vrai :
+        Refuser « La piste » puis le nom de la piste du plan tiré puis « est verrouillée. ».
+    La gauche vaut début visé − le début du plan tiré.
+    La droite vaut début visé + durée visée − le début du plan tiré − la durée du plan tiré.
+    Le minimum vaut le dixième du montage.
+    Le genre vaut le genre de la piste du plan tiré.
+    Le rush lu vaut faux.
+    Si la sorte du plan tiré = « média » :
+        Si le genre du média du plan tiré ≠ « image », le rush lu devient vrai.
+    Si le genre = « principale » :
+        Si le rush lu est vrai :
+            Si la gauche ≠ 0 :
+                L'entrée du plan tiré devient le cadrage de (l'entrée du plan tiré + l'arrondi de la gauche × la vitesse du plan tiré à 1) et de 0 et de (la sortie du plan tiré − le minimum).
+            Sinon :
+                La sortie du plan tiré devient le cadrage de (la sortie du plan tiré + l'arrondi de la droite × la vitesse du plan tiré à 1) et de (l'entrée du plan tiré + le minimum) et de (la durée du média du plan tiré).
+        Sinon :
+            La durée du plan tiré devient le cadrage de (la durée du plan tiré − la gauche + la droite) et de (le cinquième du montage) et de (la pose maximale du montage).
+    Sinon si le rush lu est faux :
+        Si la gauche ≠ 0 :
+            La place vaut le cadrage de début visé et de 0 et de (le début du plan tiré + la durée du plan tiré − le cinquième du montage).
+            La durée du plan tiré devient la durée du plan tiré + le début du plan tiré − place.
+            Le début du plan tiré devient place.
+        Sinon :
+            La durée du plan tiré devient le plus grand de (le cinquième du montage) et de (début visé + durée visée − le début du plan tiré).
+    Sinon :
+        Le rapport vaut 1.
+        Si le genre = « images », le rapport devient la vitesse du plan tiré.
+        Si la gauche ≠ 0 :
+            Le glissement vaut le cadrage de la gauche et de (0 − la partie entière de (l'entrée du plan tiré ÷ rapport)) et de la partie entière de ((la sortie du plan tiré − l'entrée du plan tiré − le minimum) ÷ rapport).
+            Le glissement devient le plus grand de glissement et de (0 − le début du plan tiré).
+            L'entrée du plan tiré devient l'entrée du plan tiré + l'arrondi de glissement × rapport à 1.
+            Le début du plan tiré devient le début du plan tiré + glissement.
+        Sinon :
+            La sortie du plan tiré devient le cadrage de (l'entrée du plan tiré + l'arrondi de (début visé + durée visée − le début du plan tiré) × rapport à 1) et de (l'entrée du plan tiré + le minimum) et de (la durée du média du plan tiré).
+    Si le lien du plan tiré est présent :
+        L'écart du plan tiré devient le début du plan tiré − le début du lien du plan tiré.
+    Disposer le montage.

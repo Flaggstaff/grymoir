@@ -1,15 +1,32 @@
-Remarque : Montage, le programme principal : convertit un montage de Le Clap de la version 1 à la version 2.
-Remarque : Premier pas du projet de démonstration du chantier 9 (docs/conceptions/9-hyperclap.md) ; les écrans viendront.
-Utiliser « clap ».
+Remarque : Montage, le programme principal de la démonstration de L'HyperClap (chantier 9, étape H7) : la liste des montages, puis l'écran du montage et sa ligne de temps.
+Remarque : Les règles de montage sont dans règles.grym ; le convertisseur du « .clap » de la version 1 à la version 2, dans convertir.grym ; les scénarios, dans scenarios.grym.
+Utiliser « règles ».
 
-Le chemin vaut la réponse à « Montage à convertir (un fichier .clap) : ».
-Le montage vaut le fichier (le chemin).
-Le souci vaut le défaut du montage.
-Si le souci ≠ « » :
-    Afficher le souci.
-Sinon :
-    La destination vaut le chemin suivi de « .v2.clap ».
-    Si le chemin finit par « .clap », la destination devient (le chemin en remplaçant « .clap » par « ») suivi de « .v2.clap ».
-    Le résultat vaut (le JSON de (le montage converti du montage)) en fichier.
-    Enregistrer le résultat dans (la destination).
-    Afficher « Converti : » puis la destination.
+L'écran du montage, « Montage », pour un projet, montre :
+    la liste des plans conservés dont le projet de la piste est le projet de l'écran, par début, avec le rang de la piste, le début, la durée et le nom, en ligne de temps,
+    un bouton « Fermer », qui ferme l'écran.
+
+L'écran du montage permet d'annuler.
+
+Quand on déplace un plan dans l'écran du montage :
+    Déplacer le plan et la piste d'arrivée de l'écran et le début d'arrivée de l'écran.
+
+Quand on retaille un plan dans l'écran du montage :
+    Retailler le plan et le début d'arrivée de l'écran et la durée d'arrivée de l'écran.
+
+L'écran des projets, « Montages », montre :
+    la liste des projets conservés, par nom, avec le nom et la cadence,
+    un nom (texte), facultatif,
+    une cadence (texte), « 30 » au départ,
+    un bouton « Nouveau montage »,
+    un bouton « Fermer », qui ferme l'écran.
+
+Quand on choisit un projet dans l'écran des projets :
+    Ouvrir l'écran du montage pour le projet.
+
+Quand on clique sur « Nouveau montage » dans l'écran des projets :
+    Si le nom de l'écran est absent, refuser « Donne un nom au montage. ».
+    Créer le projet de (le nom de l'écran) et (la cadence de l'écran), qui donne le nouveau.
+    Ouvrir l'écran du montage pour le nouveau.
+
+Ouvrir l'écran des projets.

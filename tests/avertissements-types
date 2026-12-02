@@ -245,7 +245,7 @@ FIN
 "$grym" compiler av9.grym > /dev/null 2> s9.txt
 verifier "$(grep -c avertissement s9.txt)" "1" "seul l'appel avec une vraie prise avertit"
 verifier "$(grep -c 'av9.grym:13:33 : avertissement : Ici, le champ « connectique » reçoit une prise' s9.txt)" "1" "le nom confirmé par l'appel"
-for f in "Praxis/Nicolas/Praxis.grym" "Praxis/Nicolas/actions.grym" "Praxis/Test de charge/charge.grym" "Écoutille/Écoutille.grym" "Gestion de projet/Gestion de projet.grym" "Montage/Montage.grym"; do
+for f in "Praxis/Nicolas/Praxis.grym" "Praxis/Nicolas/actions.grym" "Praxis/Test de charge/charge.grym" "Écoutille/Écoutille.grym" "Gestion de projet/Gestion de projet.grym" "Montage/Montage.grym" "Montage/convertir.grym"; do
     dir="$racine/projets/$(dirname "$f")"; b=$(basename "$f")
     mkdir -p "$d/p" && cp -R "$dir/." "$d/p/" && (cd "$d/p" && "$grym" compiler "$b" > /dev/null 2> sortie.txt)
     verifier "$(grep -c 'avertissement' "$d/p/sortie.txt")" "0" "aucun faux avertissement : $f"
