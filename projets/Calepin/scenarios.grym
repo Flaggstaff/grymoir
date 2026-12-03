@@ -192,3 +192,12 @@ Scénario « le RTF : le nom en gras, les lettres hors ASCII en \u, la traductio
     Vérifier que le d contient « Traduction (fran\u231?ais) ».
     Vérifier que le d finit par « } ».
     Vérifier que le d ne contient pas « teşekkür ».
+
+Scénario « copier : le texte part au presse-papiers ; vide, un refus » :
+    Poser « dictée.m4a », qui donne le f.
+    Dicter le f.
+    On choisit le f dans l'écran du calepin.
+    On clique sur « Copier le texte » dans l'écran du calepin.
+    On clique sur « Copier la traduction » dans l'écran du calepin.
+    On voit l'erreur « pas encore de traduction » dans l'écran du calepin.
+    Ouvrir l'écran du calepin.

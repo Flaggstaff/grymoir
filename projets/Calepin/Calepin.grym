@@ -1,4 +1,4 @@
-Remarque : Calepin 0.3 (2 décembre 2026), la version légère de Drogman. Un son ou une vidéo qu'on choisit, ou ce qu'on dicte
+Remarque : Calepin 0.4 (3 décembre 2026), la version légère de Drogman. Un son ou une vidéo qu'on choisit, ou ce qu'on dicte
 Remarque : au micro, devient un texte ; le texte se traduit ; les deux se copient et s'exportent. Ambrogio Calepino a publié en 1502 un dictionnaire
 Remarque : de plusieurs langues ; son nom est devenu celui du petit carnet où l'on note.
 Remarque : une vidéo (0.2, grammaire 3.71) : l'atelier en tire le son au moment du choix, en MP3 ; la vidéo n'entre pas dans la
@@ -413,8 +413,8 @@ Remarque : la phrase qui dit toujours quoi faire ensuite.
 Le conseil d'un f :
     Si le f est absent, rendre "À faire : donne un son ou une vidéo (« Choisir un fichier… »), ou dicte au micro (« ● Dicter »), dis la langue parlée, puis « Transcrire ».".
     Si la parole du f est absente, rendre "À faire : « Transcrire ».".
-    Si la traduction du f est absente, rendre "À faire : choisis la langue cible, puis « Traduire ». Le texte se copie déjà : clique dedans, ⌘A puis ⌘C.".
-    Rendre "Prêt : copie le texte ou la traduction (clic dedans, ⌘A, ⌘C), ou exporte-les. « Nouveau » pour un autre son.".
+    Si la traduction du f est absente, rendre "À faire : choisis la langue cible, puis « Traduire ». Le texte se copie déjà : « Copier le texte ».".
+    Rendre "Prêt : « Copier le texte », « Copier la traduction », ou exporte-les. « Nouveau » pour un autre son.".
 
 Remarque : ce que la configuration dit de la traduction, sans jamais montrer une clé.
 Le témoin d'un titre :
@@ -443,11 +443,13 @@ L'écran du calepin, « Calepin », montre :
             un bouton « Transcrire », principal, à confirmer par « Transcrire ce son ? Un long son prend du temps : une fenêtre montre l'avancement. »,
     le groupe « 2 · Le texte » :
         une parole (texte), facultative, sur plusieurs lignes, avec l'indication « Le texte transcrit, une ligne par passage. Tu peux le corriger. »,
+        un bouton « Copier le texte »,
     le groupe « 3 · La traduction » :
         côte à côte :
             une langue cible (« français », « allemand », « anglais », « italien », « espagnol », « portugais », « turc », « arabe », « russe » ou « ukrainien »), « français » au départ, facultative,
             un bouton « Traduire »,
         une traduction (texte), facultative, sur plusieurs lignes,
+        un bouton « Copier la traduction »,
     le groupe « 4 · Exporter, dans Documents/Calepin » :
         côte à côte :
             un bouton « Texte (.txt) »,
@@ -583,6 +585,17 @@ Quand on clique sur « Traduire » dans l'écran du calepin :
     Si le pareil > 0, le détail devient le détail suivi de " ; " suivi du pareil suivi de " déjà dans la langue cible".
     Si le n = 0, signaler "Rien à envoyer : le texte est déjà en " suivi de la langue cible de l'écran suivi de « , recopié tel quel. ».
     Sinon, signaler le n puis « lignes traduites » suivi du détail suivi de « . ».
+
+Remarque : copier (0.4, grammaire 3.73) : ce que l'écran montre, corrections comprises, dans le presse-papiers.
+Quand on clique sur « Copier le texte » dans l'écran du calepin :
+    Si l'épuré de la parole de l'écran = « », refuser « Rien à copier : le texte est vide. ».
+    Copier la parole de l'écran dans le presse-papiers.
+    Signaler « Texte copié : colle-le où tu veux (⌘V). ».
+
+Quand on clique sur « Copier la traduction » dans l'écran du calepin :
+    Si l'épuré de la traduction de l'écran = « », refuser "Rien à copier : pas encore de traduction (« Traduire »).".
+    Copier la traduction de l'écran dans le presse-papiers.
+    Signaler « Traduction copiée : colle-la où tu veux (⌘V). ».
 
 Quand on choisit un feuillet dans l'écran du calepin :
     Le folio devient le feuillet.
