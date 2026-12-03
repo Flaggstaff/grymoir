@@ -709,6 +709,51 @@ int main(int argc, char **argv) {
         delete v.vue;
     }
 
+    // Un son rangé dans la base, montré dans une zone (son) : ses octets arrivent, « ▶ Écouter » le joue (atelier 1.32).
+    // Avant, la zone ne recevait que sa description (« un fichier de 44 octets ») : un feuillet rouvert de Calepin ne
+    // s'écoutait plus.
+    {
+        QTemporaryDir dossier;
+        {
+            QByteArray w("RIFF");   // un WAV de 0,1 s de silence, 16 kHz mono 16 bits
+            const QByteArray d(3200, '\0');
+            auto u32 = [](quint32 x) { return QByteArray(reinterpret_cast<const char *>(&x), 4); };
+            auto u16 = [](quint16 x) { return QByteArray(reinterpret_cast<const char *>(&x), 2); };
+            w += u32(36 + d.size()) + "WAVEfmt " + u32(16) + u16(1) + u16(1) + u32(16000) + u32(32000) + u16(2) + u16(16) + "data" + u32(d.size()) + d;
+            QFile f(dossier.filePath("s.wav"));
+            VERIFIER(f.open(QIODevice::WriteOnly));
+            f.write(w);
+        }
+        const QString prog = dossier.filePath("p.grym");
+        // le premier lancement range le son ; le second rouvre la base : ses octets se lisent alors à la demande
+        for (int lancement = 0; lancement < 2; lancement++) {
+            {
+                QFile f(prog);
+                VERIFIER(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+                f.write("Une pièce, conservée, a :\n    un nom (texte),\n    un enregistrement (son), facultatif.\n"
+                        "L'écran de la pièce, « Pièce », pour une pièce, montre :\n    un nom (texte),\n    un enregistrement (son), facultatif.\n");
+                f.write(lancement == 0 ? "Le p vaut une nouvelle pièce :\n    Le nom vaut « essai ».\n    L'enregistrement vaut le fichier « s.wav ».\n"
+                                         "Conserver le p.\nOuvrir l'écran de la pièce pour le p.\n"
+                                       : "La q vaut la pièce conservée dont le nom est « essai ».\nOuvrir l'écran de la pièce pour la q.\n");
+            }
+            Execution e(prog);
+            e.show();
+            e.demarrer();
+            QElapsedTimer z;
+            z.start();
+            auto entendu = [&] {
+                for (LecteurSon *l : e.findChildren<LecteurSon *>())
+                    if (l->a_un_son()) return true;
+                return false;
+            };
+            while (z.elapsed() < 20000 && !entendu()) QApplication::processEvents(QEventLoop::AllEvents, 20);
+            VERIFIER(entendu());
+            // et rien ne le retire ensuite (le « ne redonner que s'il change » se vérifie dans test_machine)
+            QApplication::processEvents(QEventLoop::AllEvents, 200);
+            VERIFIER(entendu());
+        }
+    }
+
     // La transcription (§ 15.8) : le WAV lu sans greffon, le nettoyage, Whisper sur le modèle d'essai miniature, puis
     // une vraie exécution où « une note (texte), transcrite du mémo » se remplit
     {

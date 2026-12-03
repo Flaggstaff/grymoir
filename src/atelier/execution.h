@@ -85,6 +85,7 @@ signals:
     void ecran_choix(int element, const QStringList &choix);   // les clés d'une zone liée, changées depuis l'ouverture
     void ecran_etats(const QVector<int> &etats);      // un par élément : bit 1 inactif, bit 2 caché (§ 22.6)
     void ecran_image(int element, const QByteArray &octets);   // une image calculée, vide si absente (§ 22.8)
+    void ecran_son(int element, const QByteArray &octets, const QString &nom);   // le son d'une zone (son), vide si absent (atelier 1.32)
     void ecran_texte(int element, const QString &texte);       // un texte calculé, relu avant chaque attente (2.24)
     void ecran_erreurs_zones(const QVector<int> &elements, const QStringList &messages);   // les zones en faute (§ 22.6)
     void ecran_ferme();

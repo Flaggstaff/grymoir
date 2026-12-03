@@ -315,6 +315,10 @@ typedef struct {
     /* « Copier t dans le presse-papiers. » (3.73) : le texte, en UTF-8, dans le presse-papiers de l'ordinateur. NULL : il
      * n'y en a pas ici (la console, le navigateur) ; l'instruction échoue en le disant. */
     void (*copier)(void *contexte, const char *texte);
+    /* Avant une attente, pour une zone (son) dont la valeur a changé depuis la dernière fois : ses octets et son nom, ou
+     * NULL s'il est absent (atelier 1.32) : l'interface peut alors l'écouter. Les octets ne sont prêtés que pendant
+     * l'appel. NULL : l'interface ne reçoit que sa description (« un fichier de 64 Ko »). */
+    void (*ecran_son)(void *contexte, size_t element, const unsigned char *octets, size_t taille, const char *nom);
 } Interface;
 
 /* Forme console d'un champ : « Titre [L'Offrande musicale] (- pour vider) ? », ou la question telle quelle.

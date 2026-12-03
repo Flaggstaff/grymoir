@@ -633,6 +633,9 @@ typedef struct EcranVM {
     size_t cadre;          /* le cadre qui a ouvert l'écran : y lire une zone vide (listes, conditions) rend absent */
     Valeur *images;        /* image (§ 22.8) : le fichier lu à l'ouverture, sinon absent */
     unsigned char *calcules;   /* 1 : texte calculé (§ 22.1, 2.24), relu à chaque tour */
+    const void **sons;         /* zone (son) : le fichier dernièrement donné à l'interface (ecran_son), pour ne le redonner
+                                  que s'il change ; une adresse comparée, jamais lue (atelier 1.32) */
+    size_t *tailles_sons;
     char **grilles;            /* la grille d'un agenda (2.74), relue à chaque tour ; NULL sinon */
     int document;          /* un document (2.25) : jamais montré par l'interface, lu une fois puis rendu en PDF */
     char ***doc_cellules;  /* document : les cellules de chaque liste, ligne après ligne (possédées) */
@@ -4442,6 +4445,8 @@ static void ecran_detruire(EcranVM *e) {
     free(e->etats);
     free(e->images);
     free(e->calcules);
+    free(e->sons);
+    free(e->tailles_sons);
     for (size_t k = 0; e->grilles && k < e->n; k++) free(e->grilles[k]);
     free(e->grilles);
     for (size_t k = 0; e->doc_cellules && k < e->n; k++) {
@@ -4570,6 +4575,8 @@ static EcranVM *ecran_lire(const Machine *m, const char *desc, char **erreur) {
     for (size_t k = 0; k < t; k++) e->images[k] = vi_absent(NULL);
     e->calcules = allouer_a_zero(t);
     memset(e->calcules, 0, t);
+    e->sons = allouer_a_zero(t * sizeof *e->sons);
+    e->tailles_sons = allouer_a_zero(t * sizeof *e->tailles_sons);
     e->grilles = allouer_a_zero(t * sizeof *e->grilles);
     char *nom_classe = grym_formater("écran %s", parts[0]);
     const ClasseVM *ce = classe_vm(m, nom_classe);
@@ -8477,6 +8484,24 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
                 m->iface.ecran_valeurs(m->iface.contexte, (const char *const *)v, e->n);
                 for (size_t k = 0; k < e->n; k++) free(v[k]);
                 free(v);
+                /* les sons des zones (son), leurs octets, pour « ▶ Écouter » (atelier 1.32) : seulement ceux qui ont changé,
+                 * un MP3 d'une heure pesant 29 Mo */
+                for (size_t k = 0; m->iface.ecran_son && k < e->n; k++) {
+                    if (e->elements[k].sorte != ELEMENT_ZONE || e->champ[k] < 0 || !e->types[k] || strcmp(e->types[k], "son")) continue;
+                    const Objet *o = e->objet;
+                    const size_t q = (size_t)e->champ[k];
+                    Fichier *f = o->definis[q] && o->champs[q].type == V_FICHIER ? o->champs[q].fichier : NULL;
+                    if ((const void *)f == e->sons[k] && (!f || f->taille == e->tailles_sons[k])) continue;
+                    e->sons[k] = f;
+                    e->tailles_sons[k] = f ? f->taille : 0;
+                    if (f && !f->octets) {   /* resté en base : lu maintenant */
+                        char *err = NULL;
+                        base_fichier_lire(f, &err);
+                        free(err);
+                    }
+                    if (f && f->octets) m->iface.ecran_son(m->iface.contexte, k, f->octets, f->taille, f->nom);
+                    else m->iface.ecran_son(m->iface.contexte, k, NULL, 0, NULL);
+                }
             }
             if (!probleme && m->ecran && m->iface.ecran_choix && m->base) {
                 /* les menus des zones liées (3 novembre 2026) : un objet ajouté ou retiré par un autre écran s'y voit au

@@ -377,6 +377,12 @@ static void iface_copier(void *, const char *texte) {
     QMetaObject::invokeMethod(qApp, [t] { QGuiApplication::clipboard()->setText(t); }, Qt::QueuedConnection);
 }
 
+// le son d'une zone (son) venu de la machine (atelier 1.32) : copié, car la machine ne le prête que pendant l'appel
+static void iface_ecran_son(void *contexte, size_t k, const unsigned char *octets, size_t taille, const char *nom) {
+    emit static_cast<Travail *>(contexte)->ecran_son((int)k, octets ? QByteArray(reinterpret_cast<const char *>(octets), (qsizetype)taille) : QByteArray(),
+                                                    QString::fromUtf8(nom ? nom : ""));
+}
+
 static void iface_ouvrir_adresse(void *contexte, const char *adresse) {   // 2.41
     emit static_cast<Travail *>(contexte)->adresse(QString::fromUtf8(adresse));
 }
@@ -915,7 +921,8 @@ void Travail::run() {
                    iface_compresser,            // « x en MP3 » (3.43)
                    nullptr, nullptr,            // 3.65 : la relève se fait dans le veilleur de l'application, pas ici
                    iface_ecran_annulation,      // 3.67
-                   iface_copier};               // 3.73
+                   iface_copier,                // 3.73
+                   iface_ecran_son};            // atelier 1.32
     machine_interface(m, &i);
     machine_demande_mot_de_passe(m, atelier_demander_mot_de_passe, nullptr);   // « La base est chiffrée. » (2.37)
     // 3.64 : les échecs d'échéances que la base n'a pas encore montrés, chacun dans une fenêtre, à l'ouverture
@@ -1289,6 +1296,18 @@ Execution::Execution(const QString &chemin) : travail(chemin) {
         if (!garde.isEmpty() && m->findText(garde) < 0) m->addItem(garde);
         m->setCurrentIndex(qMax(0, m->findText(garde)));
     });
+    // le son d'une zone (son) venu de la machine (atelier 1.32) : un feuillet rouvert s'écoute. Il suit ecran_valeurs : la
+    // description qu'elle vient de montrer est celle de ce son, qu'elle ne retirera donc pas à la prochaine attente.
+    connect(&travail, &Travail::ecran_son, this, [this](int k, const QByteArray &octets, const QString &nom) {
+        if (k < 0 || k >= zones.size() || !zones[k]) return;
+        auto *bf = qobject_cast<QPushButton *>(zones[k]);
+        if (!bf) return;
+        auto *lecteur = qobject_cast<LecteurSon *>(bf->property("lecteur").value<QObject *>());
+        if (!lecteur) return;
+        lecteur->donner(octets, nom);
+        bf->setProperty("son-envoye", false);
+        bf->setProperty("valeur-son", octets.isEmpty() ? QString() : bf->property("valeur-recue").toString());
+    });
     connect(&travail, &Travail::ecran_valeurs, this, [this](const QStringList &v) {
         for (int k = 0; k < v.size() && k < zones.size(); k++) {
             QWidget *z = zones[k];
@@ -1306,6 +1325,7 @@ Execution::Execution(const QString &chemin) : travail(chemin) {
             }
             else if (auto *bf = qobject_cast<QPushButton *>(z); bf && bf->property("fichier").toBool()) {   // le fichier actuel
                 bf->setText(v[k].isEmpty() ? QString::fromUtf8("Choisir un fichier…") : v[k] + QString::fromUtf8(" (changer…)"));
+                bf->setProperty("valeur-recue", v[k]);   // atelier 1.32 : ecran_son, qui suit, la reconnaît pour sienne
                 // La machine décrit le son à sa façon (« un fichier de 44 octets ») : la première valeur après un envoi
                 // est celle du son envoyé ; une autre ensuite (vidé, ou venu d'un objet) n'est plus le son connu ici.
                 if (auto *lecteur = qobject_cast<LecteurSon *>(bf->property("lecteur").value<QObject *>())) {

@@ -1,6 +1,6 @@
 # Machine virtuelle et bytecode de GrymoiR
 
-Version 2.25 de la spécification, révisée le 3 décembre 2026.
+Version 2.26 de la spécification, révisée le 3 décembre 2026.
 Référence : Charte de GrymoiR v1.28, art. 2, 3, 7, 8, 10, 12 et 13 ; grammaire 1.36, § 3.3, § 4, § 5, § 9, § 10, § 13 à 19.
 Toute modification passe par une révision numérotée.
 
@@ -102,7 +102,7 @@ Chaque instruction commence par un octet (son code). Un opérande, s'il existe, 
 | 56 | `FICHE` | aucun | dépile un objet et affiche sa fiche (grammaire, § 20.1) : par l'interface si elle sait la montrer, sinon en colonnes |
 | 57 | `ÉCRAN_OUVRIR` | constante texte : la description de l'écran | montre l'écran (grammaire, § 22) |
 | 58 | `ÉCRAN_LISTE` | élément | dépile une liste ; la montre dans l'écran ouvert, les colonnes par défaut |
-| 59 | `ÉCRAN_ATTENDRE` | aucun | valide ce qui précède, attend un événement ; empile l'objet choisi (ou absent), puis le code : 0 fermeture, k + 1 l'élément k |
+| 59 | `ÉCRAN_ATTENDRE` | aucun | valide ce qui précède ; passe à l'interface le fichier de chaque zone (son) qui a changé depuis l'attente d'avant (`ecran_son`, 2.26) ; attend un événement ; empile l'objet choisi (ou absent), puis le code : 0 fermeture, k + 1 l'élément k |
 | 60 | `ÉCRAN_ERREUR` | aucun | dépile le motif d'un événement raté, le montre dans l'écran, qui reste ouvert même si l'événement avait demandé sa fermeture |
 | 61 | `ÉCRAN_FERMER` | aucun | ferme l'écran ouvert |
 | 62 | `FERMER_ÉCRAN` | aucun | « Fermer l'écran. » : l'attente suivante rend la fermeture sans attendre |
@@ -535,3 +535,4 @@ Tout ce qui touche l'utilisateur passe par une interface (`src/interface.h`), qu
 | 2.23 | 2026-12-01 | La ligne de temps (grammaire 3.69, § 22.31). Aucune instruction nouvelle. La description d'un écran porte « ␕t » sur une liste en ligne de temps (`ElementEcran.ligne_de_temps`, `src/interface.h`). `EVENEMENT_DEPLACEMENT` y porte « piste\|début » ; nouvel `EVENEMENT_RETAILLE`, « début\|durée » ; la machine range ces entiers dans `piste d'arrivée`, `début d'arrivée`, `durée d'arrivée` de l'écran, puis appelle l'événement (codes 10001 + k et 40001 + k). `GESTE` 18 (déplacer) et 19 (retailler) dépilent l'objet et deux entiers |
 | 2.24 | 2026-12-02 | `CONVERTIR` 16 et 17 : un texte ou un fichier en JSON lu en table ou en liste (grammaire 3.70, § 13.11 bis), en profondeur. Aucune instruction nouvelle ni format nouveau |
 | 2.25 | 2026-12-03 | Instruction `COPIER` (156) ; `src/interface.h` : `copier` (grammaire 3.73). Un bytecode qui l'emploie est refusé par un grym plus ancien (instruction inconnue) ; le format du `.grymb` ne change pas. L'en-tête de ce document disait encore 2.23 : remis à jour |
+| 2.26 | 2026-12-03 | `src/interface.h` : `ecran_son` (atelier 1.32). `ÉCRAN_ATTENDRE`, après `ecran_valeurs`, donne à l'interface les octets du fichier de chaque zone (son) qui a changé depuis l'attente d'avant (un autre fichier, ou sa taille), lus dans la base au besoin ; absent : un appel sans octets. Un fichier inchangé n'est pas redonné. Aucune instruction nouvelle ni format nouveau ; une interface sans ce rappel (la console, le serveur) n'en reçoit rien |

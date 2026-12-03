@@ -302,7 +302,7 @@ static void page_effacer(void *contexte, Chaine *sortie) { (void)sortie; ((Page 
 /* Exécute src avec l'interface page ; rend la sortie suivie du journal (à libérer). */
 static char *avec_page(const char *src, const char *const *reponses, size_t n, int *effacements) {
     Page pg = { reponses, n, 0, {0}, 0 };
-    Interface i = { &pg, page_disponible, page_formulaire, page_effacer, 0, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL };
+    Interface i = { &pg, page_disponible, page_formulaire, page_effacer, 0, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL };
     Portee *p = portee_creer();
     Machine *m = machine_creer();
     machine_interface(m, &i);
@@ -1225,6 +1225,14 @@ static void scene_copier(void *contexte, const char *texte) {   /* 3.73 */
     chaine_ajouter(&s->page.journal, "]\n");
 }
 
+static void scene_son(void *contexte, size_t k, const unsigned char *octets, size_t taille, const char *nom) {   /* atelier 1.32 */
+    Scene *s = contexte;
+    char *x = octets ? grym_formater("[son %lu : %lu octets, %s]\n", (unsigned long)k, (unsigned long)taille, nom ? nom : "?")
+                     : grym_formater("[son %lu retiré]\n", (unsigned long)k);
+    chaine_ajouter(&s->page.journal, x);
+    free(x);
+}
+
 static void scene_fermer(void *contexte, Chaine *sortie) {
     Scene *s = contexte;
     if (sortie->n) {
@@ -1407,11 +1415,12 @@ static char *avec_ecrans(const char *src, const char *const *ev, size_t nev, con
                     scene_ouvrir, scene_lignes, scene_attendre, scene_erreur, scene_fermer, scene_valeurs,
                     scene_apparence, scene_etats, scene_image, NULL, NULL, NULL, NULL, scene_theme, scene_signature,
                     NULL, NULL, NULL, NULL, NULL, 1, scene_signaler, scene_amorcer, NULL, NULL, scene_minuterie, NULL, NULL, NULL, NULL, NULL,
-                    NULL, NULL, NULL, NULL };
+                    NULL, NULL, NULL, NULL, NULL };
     Portee *p = portee_creer();
     Machine *m = machine_creer();
     if (transcrire_vraiment) i.transcrire = scene_transcrire;
     i.copier = scene_copier;   /* 3.73 */
+    i.ecran_son = scene_son;   /* atelier 1.32 */
     machine_interface(m, &i);
     char *r = executer_source(p, m, src, 0);
     machine_detruire(m);
@@ -1601,6 +1610,39 @@ static void essais_copier(void) {   /* 3.73 : « Copier t dans le presse-papiers
     PROG("Copier « x » dans le presse-papiers.", "~Le presse-papiers se remplit depuis l'atelier");
     PROG("Pour copier la base :\n    Afficher « à soi ».\nCopier la base.", "à soi");
     PROG("Le mot d'un nombre :\n    Copier « x » dans le presse-papiers.\n    Rendre « y ».\nAfficher le mot de 2.", "~Un calcul ne copie rien");
+}
+
+static void essais_ecran_son(void) {   /* atelier 1.32 : le son d'une zone (son) va à l'interface, et seulement quand il change */
+    char chemin[64];
+    snprintf(chemin, sizeof chemin, "/tmp/grym-son-%ld.wav", (long)getpid());
+    FILE *f = fopen(chemin, "wb");
+    if (!f) return;
+    static const unsigned char wav[48] = { 'R', 'I', 'F', 'F', 40, 0, 0, 0, 'W', 'A', 'V', 'E', 'f', 'm', 't', ' ', 16, 0, 0, 0,
+                                           1, 0, 1, 0, 0x80, 0x3e, 0, 0, 0, 0x7d, 0, 0, 2, 0, 16, 0, 'd', 'a', 't', 'a', 4, 0, 0, 0 };
+    fwrite(wav, 1, sizeof wav, f);
+    fclose(f);
+    char *src = grym_formater(
+        "L'écran de note montre :\n    un mémo (son), facultatif,\n    un bouton « Charger »,\n    un bouton « Rien »,\n"
+        "    un bouton « Vider »,\n    un bouton « Fermer ».\n"
+        "Quand on clique sur « Charger » dans l'écran de note :\n    Le mémo de l'écran devient le fichier « %s ».\n"
+        "Quand on clique sur « Rien » dans l'écran de note :\n    Afficher « rien ».\n"
+        "Quand on clique sur « Vider » dans l'écran de note :\n    Le mémo de l'écran devient absent.\n"
+        "Quand on clique sur « Fermer » dans l'écran de note :\n    Fermer l'écran.\n"
+        "Ouvrir l'écran de note.\n", chemin);
+    const char *ev[] = { "clic Charger", "clic Rien", "clic Vider", "clic Rien", "clic Fermer" };
+    const char *rep[] = { "" };
+    total++;
+    char *r = avec_ecrans(src, ev, sizeof ev / sizeof *ev, rep, sizeof rep / sizeof *rep);
+    char *att = grym_formater("[ouvrir Note ; zone Mémo (son, facultatif) ; bouton Charger ; bouton Rien ; bouton Vider ; bouton Fermer]\n"
+                              "[valeurs Mémo=]\n[valeurs Mémo=un fichier de 48 octets]\n[son 0 : 48 octets, %s]\n"
+                              "[valeurs Mémo=un fichier de 48 octets]\nrien\n"   /* inchangé : rien de redonné */
+                              "[valeurs Mémo=]\n[son 0 retiré]\n[valeurs Mémo=]\nrien\n[valeurs Mémo=]\n[fermer]\n",
+                              strrchr(chemin, '/') + 1);
+    if (strcmp(r, att) != 0) signaler(__LINE__, src, att, r);
+    free(att);
+    free(r);
+    free(src);
+    unlink(chemin);
 }
 
 static void essais_second_tri(void) {   /* 2.73 : « puis heure décroissant », le plus récent d'abord dans le jour aussi */
@@ -6651,6 +6693,7 @@ int main(void) {
     essais_signaler();
     essais_amorcer();
     essais_copier();
+    essais_ecran_son();
     essais_mots();
     essais_ports();
     essais_second_tri();
