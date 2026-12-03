@@ -1,5 +1,5 @@
 #!/bin/sh
-# Drogman (17 novembre 2026) : l'application lancée par l'atelier sans écran. La liste des entretiens ; un entretien et ses
+# Drogman (17 novembre 2026 ; 0.13, 3 décembre : le cadre théorique et l'étude) : l'application lancée par l'atelier sans écran. La liste des entretiens ; un entretien et ses
 # tours, posés par un programme de console sur la base de l'application ; l'écran de l'entretien, celui d'un tour ; les
 # exports COREL et NVivo écrits dans Documents/Drogman ; « Transcrire » avec le modèle d'essai de whisper.cpp, qui ne
 # reconnaît rien : le refus annule, les tours d'avant restent. Sans atelier, l'essai se dit sauté.
@@ -114,6 +114,17 @@ Pour chaque tour conservé dont le rang = 2 :
 verifier "$(cat "$d/analyse-pose.txt")" "" "un thème et un codage posés"
 lancer analyse "Analyse;ligne:accueil"
 verifier "$(grep -c 'erreur' "$d/analyse.txt")" "0" "l'écran de l'analyse et celui du thème s'ouvrent sans erreur"
+# le cadre théorique (0.13) : posé de lui-même au premier lancement, dix-huit sections ; l'étude d'un entretien, son
+# quatrième document : l'extrait rangé sous « accueil », et les sections du cadre restées vides, dites
+verifier "$(jouer 'Afficher le nombre de thèmes conservés dont la partie est présente.')" "18" "le cadre théorique est posé au premier lancement : dix-huit sections"
+lancer etude "ligne:EensA1_20130306_Ens_01;Exporter l'étude"
+verifier "$(grep -c 'erreur' "$d/etude.txt")" "0" "l'étude s'exporte sans erreur"
+verifier "$(grep -c 'accueil.b0  (1)' "$d/maison/Documents/Drogman/EensA1_20130306_Ens_01 étude.rtf")" "1" "l'étude : le thème et son compte"
+verifier "$(grep -c 'Je vais bien, merci.' "$d/maison/Documents/Drogman/EensA1_20130306_Ens_01 étude.rtf")" "1" "l'étude : l'extrait rangé"
+verifier "$(grep -c 'Partie 3. Ce que les devoirs font' "$d/maison/Documents/Drogman/EensA1_20130306_Ens_01 étude.rtf")" "1" "l'étude : le titre d'une partie du cadre"
+verifier "$(grep -c 'Rien de cod' "$d/maison/Documents/Drogman/EensA1_20130306_Ens_01 étude.rtf")" "18" "l'étude : les dix-huit sections sans extrait le disent"
+lancer cadre "Analyse;Remettre le cadre;confirmer"
+verifier "$(jouer 'Afficher le nombre de thèmes conservés.')" "19" "Remettre le cadre ne double rien (dix-huit sections et « accueil »)"
 lancer analyse2 "Analyse;Exporter l'analyse;Exporter les extraits en CSV"
 verifier "$(ls "$d/maison/Documents/Drogman/" | grep -c '^Analyse .*\.rtf$')" "1" "l'analyse en RTF est écrite"
 verifier "$(grep -c 'ACCUEIL' "$d"/maison/Documents/Drogman/Analyse*.rtf)" "1" "le thème dans l'analyse"

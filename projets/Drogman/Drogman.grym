@@ -1,4 +1,4 @@
-Remarque : Drogman 0.12 (18 novembre 2026), la transcription d'entretiens de Dilan. Un entretien enregistré devient une suite
+Remarque : Drogman 0.13 (3 décembre 2026), la transcription d'entretiens de Dilan. Un entretien enregistré devient une suite
 Remarque : de tours de parole : chacun garde sa version de base (la parole transcrite dans sa langue), sa traduction en français
 Remarque : quand la parole n'est pas française, et sa version COREL, celle que l'université demande (modèle « Résumé pour
 Remarque : transcription COREL », Université de Fribourg, Département des sciences de l'éducation et de la formation). Le drogman
@@ -76,14 +76,20 @@ Un réglage, conservé, a :
     un abri (texte), facultatif,
     une dernière sauvegarde (date), facultative,
     un intervieweur habituel (texte), facultatif,
-    une configuration faite (vrai ou faux), facultative.
+    une configuration faite (vrai ou faux), facultative,
+    un cadre posé (vrai ou faux), facultatif.
 
 Remarque : l'analyse (0.7), à la manière des logiciels d'analyse qualitative (NVivo, que Dilan n'a pas) : des thèmes, et des
 Remarque : codages, chacun posant un thème sur un tour de parole, avec l'extrait retenu et une note. L'origine dit d'où vient
 Remarque : l'extrait (« EensA1_20130306_Ens_01, 00:01:22, PA »), écrite au moment du codage.
+Remarque : le cadre théorique (0.13) : le rapport de Dilan (« Ce que les devoirs font à la maison, et ce que la maison fait
+Remarque : aux devoirs », V2, décembre 2026) sert de grille de codage. Chacune de ses dix-huit sections est un thème, nommé
+Remarque : par son numéro (« 2.2 Formes d'accompagnement… » : l'ordre des noms est l'ordre du plan), rangé sous sa partie ; la
+Remarque : description dit ce qu'on y cherche dans un entretien. Tout se retouche : la grille est celle de Dilan.
 Un thème, conservé, a :
     un nom (texte), unique,
-    une description (texte), facultative.
+    une description (texte), facultative,
+    une partie (texte), facultative.
 
 Un codage, conservé, a :
     un thème (thème),
@@ -523,7 +529,8 @@ Remarque : un document par étape (0.6, Dilan, 18 novembre 2026), tous trois ave
 Remarque : « base », la transcription d'origine, chaque tour dans sa langue ; « traduction », tout en français (la parole des
 Remarque : tours français, la traduction des autres ; un tour pas encore traduit garde sa parole d'origine) ; « corel », la
 Remarque : transcription COREL décrite plus haut.
-Le document d'un e et d'une étape :
+Remarque : l'en-tête du modèle COREL, le même pour chaque document d'un entretien (0.13 : sorti du document, pour l'étude).
+L'entame RTF d'un e et d'une étape :
     Le r vaut « {\rtf1\ansi\ansicpg1252\deff0{\fonttbl{\f0\fswiss Arial;}}\paperw11906\paperh16838\margl1417\margr1417\margt1417\margb1417 » suivi d'un saut de ligne.
     Le r devient le r suivi de « {\footer\pard\qr\f0\fs20\chpgn\par} » suivi de « \f0\fs20 » suivi d'un saut de ligne.
     Le r devient le r suivi du paragraphe RTF de « Université de Fribourg, Département des Sciences de l'éducation et de la formation, Prof. Tania Ogay ».
@@ -543,6 +550,11 @@ Le document d'un e et d'une étape :
     Si la durée du e est présente, le r devient le r suivi du paragraphe RTF de ("Durée : " suivi de la durée du e).
     Si l'étape = « base », le r devient le r suivi du paragraphe RTF de « Transcription d'origine, chaque tour dans sa langue ».
     Si l'étape = « traduction », le r devient le r suivi du paragraphe RTF de « Traduction en français ».
+    Si l'étape = « étude », le r devient le r suivi du paragraphe RTF de « Étude selon le cadre théorique : les extraits codés, dans l'ordre du plan ».
+    Rendre le r.
+
+Le document d'un e et d'une étape :
+    Le r vaut l'entame RTF du e et de l'étape.
     Le r devient le r suivi du paragraphe RTF de « ».
     Remarque : la traduction jointe, absente : jointe (les entretiens d'avant la 0.3).
     Le joint vaut vrai.
@@ -598,6 +610,90 @@ Le texte nvivo d'un e :
     Rendre le r.
 
 Remarque : un fichier écrit dans Documents/Drogman, jamais par-dessus un autre : le second prend « (2) », le troisième « (3) »…
+Remarque : le quatrième document d'un entretien (0.13) : son étude selon le cadre théorique. Chaque section du cadre, dans
+Remarque : l'ordre du plan, sous le titre de sa partie : ce qu'on y cherche, puis les extraits que Dilan y a rangés dans cet
+Remarque : entretien, avec l'heure, le sigle et sa note. Une section sans extrait le dit : ce que l'entretien ne dit pas compte
+Remarque : aussi. Rien n'est écrit que Dilan n'ait codé : Drogman range, il n'interprète pas.
+Le document d'étude d'un e :
+    Le r vaut l'entame RTF du e et de « étude ».
+    Le n vaut le nombre de tours conservés dont l'entretien = le e.
+    Le codé vaut 0.
+    Pour chaque tour conservé dont l'entretien = le e :
+        Le t vaut le tour.
+        Si le nombre de codages conservés dont le tour = le t > 0, le codé devient le codé + 1.
+    Le r devient le r suivi du paragraphe RTF de ("Tours de parole : " suivi du n suivi de " ; tours codés : " suivi du codé suivi de « . »).
+    La partie d'avant vaut « ».
+    Pour chaque thème conservé, par nom :
+        Le th vaut le thème.
+        La sienne vaut « ».
+        Si la partie du thème est présente, la sienne devient la partie du thème.
+        Si la sienne ≠ la partie d'avant :
+            Le r devient le r suivi du paragraphe RTF de « ».
+            Si la sienne ≠ « », le r devient le r suivi de "\pard\sb240\sa120\b\fs24 " suivi du RTF de la sienne suivi de « \b0\fs20\par » suivi d'un saut de ligne.
+            La partie d'avant devient la sienne.
+        Le m vaut le nombre de codages conservés dont le thème = le th et l'entretien du tour = le e.
+        Le compte vaut « » suivi du m.
+        Le r devient le r suivi de "\pard\sb180\sa60\b " suivi du RTF du nom du thème suivi de « \b0  ( » suivi du RTF du compte suivi de « )\par » suivi d'un saut de ligne.
+        Si la description du thème est présente, le r devient le r suivi de "\pard\sb0\sa80\i " suivi du RTF de la description du thème suivi de « \i0\par » suivi d'un saut de ligne.
+        Si le m = 0, le r devient le r suivi de "\pard\li567\sb0\sa120 " suivi du RTF de « Rien de codé dans cet entretien. » suivi de « \par » suivi d'un saut de ligne.
+        Pour chaque codage conservé dont le thème = le th et l'entretien du tour = le e, par origine :
+            Le dit vaut « ».
+            Si l'extrait du codage est présent, le dit devient l'extrait du codage.
+            Le où vaut l'horodatage du début du tour du codage suivi de ", " suivi du sigle du tour du codage.
+            Le r devient le r suivi de "\pard\li567\sb0\sa40\i " suivi du RTF du où suivi de « \i0\par » suivi d'un saut de ligne.
+            Le r devient le r suivi de "\pard\li567\sb0\sa80 " suivi du RTF du dit suivi de « \par » suivi d'un saut de ligne.
+            Si la note du codage est présente, le r devient le r suivi de « \pard\li567\sb0\sa120 [ » suivi du RTF de la note du codage suivi de « ]\par » suivi d'un saut de ligne.
+    Rendre le r suivi de « } ».
+
+Remarque : où en est l'étude d'un entretien, pour son onglet.
+Le bilan d'étude d'un e :
+    Si le e est absent, rendre "Nouvel entretien : commence par l'onglet « 1 · Fiche et enregistrement ».".
+    Le n vaut le nombre de tours conservés dont l'entretien = le e.
+    Si le n = 0, rendre "Pas encore transcrit : onglet « 2 · Transcrire ».".
+    Le posé vaut le nombre de codages conservés dont l'entretien du tour = le e.
+    Le touché vaut 0.
+    Pour chaque thème conservé :
+        Le th vaut le thème.
+        Si le nombre de codages conservés dont le thème = le th et l'entretien du tour = le e > 0, le touché devient le touché + 1.
+    Rendre "Extraits rangés dans le cadre : " suivi du posé suivi de " ; sections du cadre touchées : " suivi du touché suivi de " sur " suivi du nombre de thèmes conservés suivi de « . ».
+
+Remarque : une section du cadre : créée si son nom n'existe pas ; une section retouchée ou renommée par Dilan reste la sienne.
+Pour inscrire un titre et un volet et une portée :
+    Si le nombre de thèmes conservés dont le nom = le titre = 0 :
+        Le th vaut un nouveau thème :
+            Le nom vaut le titre.
+            La partie vaut le volet.
+            La description vaut la portée.
+        Conserver le th.
+
+Remarque : le cadre théorique de Dilan (V2, décembre 2026) : cinq parties, dix-huit sections. Les titres sont ceux du
+Remarque : rapport ; chaque description reprend ce que le rapport dit vouloir chercher (« Dans le cadre de cette recherche… »,
+Remarque : « Pour l'enquête… », la synthèse), en une phrase : à relire par Dilan.
+Pour poser le cadre :
+    La p1 vaut « Partie 1. Ce que l'école envoie à la maison : les devoirs ».
+    La p2 vaut « Partie 2. Ce que la maison fait aux devoirs : l'accompagnement familial ».
+    La p3 vaut « Partie 3. Ce que les devoirs font à la maison : charge, relations et vécu de l'adolescent ».
+    La p4 vaut « Partie 4. Entre l'école et la maison : les devoirs dans la relation école-familles ».
+    La p5 vaut « Partie 5. Ce que la migration ajoute : culture, communauté et parcours des familles ».
+    Inscrire « 1.1 Définition et types de devoirs à domicile » et la p1 et « Ce que le parent appelle des devoirs : les tâches prescrites par l'école ou les exercices ajoutés par la famille ; le type de tâche, sa forme (écrite, orale, de mémorisation), les ressources qu'elle demande ; les devoirs de préparation. ».
+    Inscrire « 1.2 Fonctions attribuées aux devoirs » et la p1 et « À quoi les devoirs servent selon le parent, au regard des buts que les Instructions leur donnent : consolider, réactiver, favoriser le travail individuel, renforcer le lien entre l'école et la famille. ».
+    Inscrire « 1.3 Attentes et prescriptions de l'école » et la p1 et « Ce que l'école demande à l'élève et aux parents (encourager, s'intéresser, aménager les conditions, aider à planifier, communiquer, sans faire les devoirs), et ce que le parent en sait ou en a reçu. ».
+    Inscrire « 1.4 Effets des devoirs et de l'aide parentale » et la p1 et « Ce que le parent pense que les devoirs et son aide apportent ; la quantité d'aide, sa qualité perçue, le soutien à l'autonomie. ».
+    Inscrire « 1.5 Faire les devoirs à l'école ? » et la p1 et « Ce que représenterait pour le parent un travail personnel davantage pris en charge par l'école ; ses arguments pour et contre. ».
+    Inscrire « 2.1 Formes d'implication parentale » et la p2 et « Les conduites par lesquelles le parent soutient le travail scolaire : organisation, soutien affectif, vérification, explication, recours à un tiers, communication avec l'école ; la valeur accordée à la scolarité. ».
+    Inscrire « 2.2 Accompagnement et organisation, vus par les parents » et la p2 et « Le déroulement d'une séance récente : son démarrage, le lieu, les personnes présentes, les interruptions, les blocages ; qui prend l'initiative, qui connaît les échéances, ce qui se passe quand le travail n'est pas fini. Séparer les souvenirs du primaire de l'organisation au CO. ».
+    Inscrire « 2.3 Rôles de l'adolescent, des parents et des tiers » et la p2 et « Qui fait quoi à la maison : l'autonomie laissée à l'adolescent, la part des parents, celle des aînés et des cours d'appui. ».
+    Inscrire « 2.4 Ressources et obstacles familiaux » et la p2 et « Ce qui aide ou empêche à la maison : la langue, la scolarité des parents, le temps, l'espace, les conditions de vie. ».
+    Inscrire « 3.1 Une charge : temps, espace, rôles familiaux » et la p3 et « La charge de travail et d'organisation que les devoirs amènent, sur qui elle repose, ce qu'elle déplace dans le temps, l'espace et les rôles de la famille. ».
+    Inscrire « 3.2 Attitudes des parents et relation parents-enfants » et la p3 et « Les réactions et les émotions du parent en situation de devoirs ; notes, pression, récompenses, sanctions ; ce que cela fait à la relation. Une pression sur le travail n'est pas ramenée d'emblée à une autorité culturelle. ».
+    Inscrire « 3.3 L'adolescent face aux devoirs » et la p3 et « L'adolescent et ses devoirs, tels que le parent les rapporte. Trois niveaux à séparer : le comportement observé, les paroles rapportées, le sens que le parent leur donne. ».
+    Inscrire « 4.1 Modèles de la relation école-familles » et la p4 et « Pourquoi le parent participe, avec quelles ressources, dans quelle relation avec l'école, avec quel pouvoir de discussion. ».
+    Inscrire « 4.2 Asymétries, implicites et malentendus » et la p4 et « Ce qui reste implicite ou mal compris entre l'école et la famille à propos des devoirs ; la relation inégale entre l'institution et les parents. ».
+    Inscrire « 4.3 Les devoirs comme interface école-familles » et la p4 et « Ce qui circule par les devoirs : les tâches, l'agenda, les signatures, les notes (le matériel) ; les personnes et leurs échanges (le relationnel). ».
+    Inscrire « 5.1 Ethnothéories et acculturation » et la p5 et « Ce que le parent pense qu'un adolescent doit apprendre, comment il apprend, qui est responsable de quoi entre la famille, l'adolescent et l'école. Ni culture d'origine figée, ni oubli de la condition sociale. ».
+    Inscrire « 5.2 Parcours, aspirations, générations, langues, réseaux » et la p5 et « Le parcours de migration et de scolarité des parents, leurs aspirations pour l'adolescent, les langues de la maison, les générations, les réseaux. ».
+    Inscrire « 5.3 Au regard des études sur des familles de Turquie » et la p5 et « Ce qui recoupe, nuance ou contredit les études menées auprès de familles originaires de Turquie. ».
+
 Pour déposer un fichier et un nom et une extension :
     Le n vaut 1.
     Tant que le n < 100 :
@@ -621,8 +717,8 @@ L'état d'un e :
     Le reste vaut le nombre de tours conservés dont l'entretien = le e et la langue ≠ « fr » et la traduction est absente.
     Rendre "Tours de parole : " suivi du n suivi de " ; à vérifier : " suivi du flou suivi de " ; sans sigle : " suivi du sans suivi de " ; dans une autre langue que le français : " suivi de l'étranger suivi de ", dont à traduire : " suivi du reste suivi de « . ».
 
-Remarque : où en est un entretien (0.11), en cinq étapes : la fiche et l'enregistrement, la transcription, la relecture
-Remarque : (des mots peu sûrs, des tours sans sigle), la traduction, les documents. Le stade est court, pour la liste de
+Remarque : où en est un entretien (0.11 ; 0.13 : six étapes) : la fiche et l'enregistrement, la transcription, la relecture
+Remarque : (des mots peu sûrs, des tours sans sigle), la traduction, l'étude selon le cadre théorique, les documents. Le stade est court, pour la liste de
 Remarque : l'accueil ; le conseil dit quoi faire, en tête de l'écran de l'entretien.
 Le stade d'un e :
     Le n vaut le nombre de tours conservés dont l'entretien = le e.
@@ -632,7 +728,8 @@ Le stade d'un e :
     Le sans vaut le nombre de tours conservés dont l'entretien = le e et le sigle = « ? ».
     Si le flou + le sans > 0, rendre « 3 · à relire ».
     Si le nombre de tours conservés dont l'entretien = le e et la langue ≠ « fr » et la traduction est absente > 0, rendre « 4 · à traduire ».
-    Rendre « 5 · prêt à exporter ».
+    Si le nombre de codages conservés dont l'entretien du tour = le e = 0, rendre « 5 · à étudier ».
+    Rendre « 6 · prêt à exporter ».
 
 Le conseil d'un e :
     Si le e est absent, rendre "À faire maintenant, étape 1 : écris le code et le jour, choisis la langue étrangère et l'enregistrement, puis « Enregistrer ».".
@@ -644,7 +741,8 @@ Le conseil d'un e :
     Si le flou + le sans > 0, rendre "À faire maintenant, étape 3 : onglet « 3 · Relire » : " suivi du flou suivi de " à vérifier, " suivi du sans suivi de " sans sigle. Un clic sur un tour l'ouvre et le fait entendre.".
     Le reste vaut le nombre de tours conservés dont l'entretien = le e et la langue ≠ « fr » et la traduction est absente.
     Si le reste > 0, rendre "À faire maintenant, étape 4 : onglet « 4 · Traduire » : " suivi du reste suivi de " à traduire.".
-    Rendre "Tout est relu et traduit : étape 5, onglet « 5 · Exporter ».".
+    Si le nombre de codages conservés dont l'entretien du tour = le e = 0, rendre "À faire maintenant, étape 5 : onglet « 5 · Étudier » : range les passages qui comptent dans le cadre théorique.".
+    Rendre "Relu, traduit, étudié : étape 6, onglet « 6 · Exporter ». L'étude peut se poursuivre (onglet 5).".
 
 Pour situer un dossier :
     L'étape du dossier devient le stade du dossier.
@@ -767,7 +865,7 @@ La mention de voix d'un tour :
     Rendre ", voix " suivi de la voix du tour.
 
 L'écran des entretiens, « Drogman », montre :
-    le texte "Un entretien passe par cinq étapes : 1 la fiche et l'enregistrement, 2 la transcription, 3 la relecture, 4 la traduction, 5 les documents. La colonne « Étape » dit où en est chacun ; son écran dit quoi faire.",
+    le texte "Un entretien passe par six étapes : 1 la fiche et l'enregistrement, 2 la transcription, 3 la relecture, 4 la traduction, 5 l'étude selon le cadre théorique, 6 les documents. La colonne « Étape » dit où en est chacun ; son écran dit quoi faire.",
     le texte l'alerte de sauvegarde d'aujourd'hui et de l'échec de sauvegarde,
     le texte « Entretiens », en petites capitales,
     la liste des entretiens conservés, par jour décroissant, avec le code, le jour, le lieu, la langue étrangère et l'étape,
@@ -825,13 +923,21 @@ L'écran de l'entretien, « Entretien », pour un entretien, montre :
             le texte « Chaque tour qui n'est pas en français reçoit sa traduction, par DeepL d'abord, par Google si DeepL refuse. Seul le texte de ces tours part sur Internet. Une traduction déjà là, ou corrigée à la main, n'est jamais remplacée. Les clés se rangent à l'accueil, sous Configuration. »,
             le texte le témoin de « Traduction »,
             un bouton « Traduire », actif si l'entretien de l'écran est présent,
-        l'onglet « 5 · Exporter » :
-            le texte « Quatre documents, écrits dans Documents/Drogman ; les noms de la table d'anonymisation y sont remplacés. La transcription : la parole d'origine, chaque tour dans sa langue. La traduction : tout en français. COREL : la version à rendre, avec les notations. NVivo : un texte simple, une ligne par tour, pour un logiciel d'analyse. »,
+        l'onglet « 5 · Étudier » :
+            le texte « Le cadre théorique sert de grille. Ouvre un tour (onglet 3), bouton Coder ce tour : choisis la section du cadre, garde l'extrait qui compte, écris ta note. Les extraits rangés pour cet entretien sont listés ici ; un clic en ouvre un. Drogman range, il n'interprète pas : l'étude est la tienne. »,
+            le texte le bilan d'étude de l'entretien de l'écran,
+            la liste des codages conservés dont le code de l'entretien du tour = le code ouvert, par origine, avec le thème, l'origine, l'extrait et la note,
+            côte à côte :
+                un bouton « Voir le cadre théorique »,
+                un bouton « Exporter l'étude », actif si l'entretien de l'écran est présent,
+        l'onglet « 6 · Exporter » :
+            le texte « Quatre documents, écrits dans Documents/Drogman ; les noms de la table d'anonymisation y sont remplacés. La transcription : la parole d'origine, chaque tour dans sa langue. La traduction : tout en français. COREL : la version à rendre, avec les notations. L'étude : les extraits rangés dans le cadre théorique, dans l'ordre du plan. NVivo, en plus : un texte simple, une ligne par tour, pour un logiciel d'analyse. »,
             une traduction jointe (vrai ou faux), vrai au départ, facultative, avec l'indication « Dans la transcription COREL, entre crochets sous chaque tour non français »,
             côte à côte :
                 un bouton « Exporter la transcription », actif si l'entretien de l'écran est présent,
                 un bouton « Exporter la traduction », actif si l'entretien de l'écran est présent,
                 un bouton « Exporter COREL », actif si l'entretien de l'écran est présent,
+                un bouton « Exporter l'étude du cadre », actif si l'entretien de l'écran est présent,
                 un bouton « Exporter NVivo », actif si l'entretien de l'écran est présent,
     côte à côte :
         un bouton « Supprimer l'entretien », à confirmer par « Supprimer cet entretien, son enregistrement et tous ses tours de parole ? C'est définitif. », actif si l'entretien de l'écran est présent,
@@ -865,11 +971,13 @@ L'écran du tour, « Tour de parole », pour un tour, montre :
             un bouton « Couper au / »,
             un bouton « Supprimer ce tour », à confirmer par « Supprimer ce tour de parole ? ».
 
-L'écran de l'analyse, « Analyse », montre :
-    le texte « Thèmes », en petites capitales,
-    la liste des thèmes conservés, par nom, avec le nom et la description,
+L'écran de l'analyse, « Cadre théorique et analyse », montre :
+    le texte « Le cadre théorique : la grille de codage », en petites capitales,
+    le texte « Chaque section du cadre est un thème où ranger des extraits d'entretien. La grille se retouche : un clic sur une section l'ouvre, avec ses extraits de tous les entretiens. »,
+    la liste des thèmes conservés, par nom, avec le nom, la partie et la description,
     côte à côte :
         un bouton « Nouveau thème », principal,
+        un bouton « Remettre le cadre », à confirmer par « Recréer les sections du cadre théorique qui manquent ? Celles qui existent ne changent pas ; une section renommée revient sous son nom d'origine, à côté de la tienne. »,
         un bouton « Exporter l'analyse »,
         un bouton « Exporter les extraits en CSV »,
     le texte « Chercher dans tous les entretiens », en petites capitales,
@@ -881,13 +989,14 @@ L'écran de l'analyse, « Analyse », montre :
         un bouton « Fermer », qui ferme l'écran.
 
 L'écran du thème, « Thème », pour un thème, montre :
-    un nom (texte), avec l'indication « L'accueil à l'école, la langue à la maison… »,
-    une description (texte), facultative, sur plusieurs lignes, avec l'indication « Ce que le thème couvre, et ce qu'il ne couvre pas »,
+    un nom (texte), avec l'indication « Le numéro d'abord : il range les sections dans l'ordre du plan (2.2 Formes d'accompagnement…) »,
+    une partie (texte), facultative, avec l'indication « La partie du cadre : son titre coiffe ses sections dans l'étude »,
+    une description (texte), facultative, sur plusieurs lignes, avec l'indication « Ce qu'on cherche dans l'entretien pour cette section, et ce qu'elle ne couvre pas »,
     le texte « Extraits », en petites capitales,
     la liste des codages conservés dont le nom du thème = le sujet ouvert, par origine, avec l'origine, l'extrait et la note,
     côte à côte :
         un bouton « Enregistrer », principal,
-        un bouton « Supprimer le thème », à confirmer par « Supprimer ce thème et tous ses codages ? Les tours de parole restent. », actif si le thème de l'écran est présent,
+        un bouton « Supprimer le thème », à confirmer par « Supprimer ce thème et tous ses codages ? C'est définitif. Les tours de parole restent. », actif si le thème de l'écran est présent,
         un bouton « Fermer », qui ferme l'écran.
 
 L'écran du codage, « Codage », pour un codage, montre :
@@ -1009,9 +1118,11 @@ Quand on clique sur « Enregistrer » dans l'écran du thème :
 
 Quand on clique sur « Supprimer le thème » dans l'écran du thème :
     Le th vaut le thème de l'écran.
+    Remarque : effacés pour de bon (0.13) : dans la corbeille, le thème garderait son nom, et ni « Remettre le cadre » ni
+    Remarque : « Nouveau thème » ne pourraient le reprendre.
     Pour chaque codage conservé dont le thème = le th :
-        Supprimer le codage.
-    Supprimer le th.
+        Supprimer le codage définitivement.
+    Supprimer le th définitivement.
     Le sujet ouvert devient « ».
     Fermer l'écran.
 
@@ -1025,7 +1136,7 @@ Quand on clique sur « Supprimer ce codage » dans l'écran du codage :
 Remarque : coder un tour (0.7) : un codage nouveau, sur ce tour, l'extrait proposé (ce que le tour dit en français) ; il
 Remarque : reste à choisir le thème.
 Quand on clique sur « Coder ce tour » dans l'écran du tour :
-    Si le nombre de thèmes conservés = 0, refuser "Crée d'abord un thème : écran « Drogman », « Analyse », « Nouveau thème ».".
+    Si le nombre de thèmes conservés = 0, refuser "Le cadre est vide : écran « Drogman », « Analyse », puis « Remettre le cadre » ou « Nouveau thème ».".
     Le t vaut le tour de l'écran.
     Le repère courant devient la provenance du t.
     Ouvrir l'écran du codage pour un nouveau codage :
@@ -1188,6 +1299,30 @@ Quand on clique sur « Poser le sigle » dans l'écran de l'entretien :
             Le sigle du tour devient le sigle à poser de l'écran en majuscules.
             Le n devient le n + 1.
     Signaler « Sigle posé sur » puis le n puis « tours. ».
+
+Remarque : l'étude d'un entretien (0.13) : le quatrième document, depuis l'onglet 5 ou l'onglet 6.
+Pour étudier un e :
+    Si le nombre de codages conservés dont l'entretien du tour = le e = 0, refuser "Rien à écrire : aucun extrait de cet entretien n'est rangé dans le cadre. Ouvre un tour (onglet 3), « Coder ce tour ».".
+    Déposer ((le document d'étude du e) en fichier) et (le code du e suivi de " étude") et « .rtf », qui donne le chemin.
+    Signaler « Étude selon le cadre théorique écrite dans » puis la mention d'anonymat du chemin.
+
+Quand on clique sur « Exporter l'étude » dans l'écran de l'entretien :
+    Étudier l'entretien de l'écran.
+
+Quand on clique sur « Exporter l'étude du cadre » dans l'écran de l'entretien :
+    Étudier l'entretien de l'écran.
+
+Quand on clique sur « Voir le cadre théorique » dans l'écran de l'entretien :
+    Ouvrir l'écran de l'analyse.
+
+Quand on choisit un codage dans l'écran de l'entretien :
+    Le repère courant devient « ».
+    Si l'origine du codage est présente, le repère courant devient l'origine du codage.
+    Ouvrir l'écran du codage pour le codage.
+
+Quand on clique sur « Remettre le cadre » dans l'écran de l'analyse :
+    Poser le cadre.
+    Signaler le nombre de thèmes conservés puis « sections et thèmes dans la grille. ».
 
 Quand on clique sur « Exporter COREL » dans l'écran de l'entretien :
     Le e vaut l'entretien de l'écran.
@@ -1510,5 +1645,10 @@ Remarque : les entretiens d'avant la 0.11 : le turc pour langue étrangère ; l'
 Pour chaque entretien conservé :
     Si la langue étrangère de l'entretien est absente, la langue étrangère de l'entretien devient « turc ».
     Situer l'entretien.
+Remarque : le cadre théorique se pose de lui-même, une fois (0.13) ; ensuite la grille est à Dilan, qui peut tout y changer.
+Pour chaque réglage conservé :
+    Si le cadre posé du réglage est absent :
+        Poser le cadre.
+        Le cadre posé du réglage devient vrai.
 
 Ouvrir l'écran des entretiens.

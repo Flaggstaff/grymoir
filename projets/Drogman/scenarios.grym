@@ -582,7 +582,7 @@ Scénario « coder sans aucun thème : un refus qui dit où en créer » :
         Le premier devient le tour.
     On choisit le premier dans l'écran de l'entretien.
     On clique sur « Coder ce tour » dans l'écran du tour.
-    On voit l'erreur « Crée d'abord un thème » dans l'écran du tour.
+    On voit l'erreur « Le cadre est vide » dans l'écran du tour.
     On ferme l'écran du tour.
     On ferme l'écran de l'entretien.
     On ferme l'écran des entretiens.
@@ -863,6 +863,7 @@ Scénario « un entretien avance d'étape en étape : le stade, le conseil, l'é
     Pour chaque tour conservé :
         Le sigle du tour devient « INT ».
         Le doute du tour devient absent.
+    Le sujet vaut absent.
     Vérifier que le stade du e = « 4 · à traduire ».
     Vérifier que le conseil du e contient "étape 4 : onglet « 4 · Traduire » : 1 à traduire".
     On choisit le e dans l'écran des entretiens.
@@ -872,8 +873,20 @@ Scénario « un entretien avance d'étape en étape : le stade, le conseil, l'é
     Vérifier que l'étape du e = « 4 · à traduire ».
     Pour chaque tour conservé dont le rang = 2 :
         La traduction du tour devient « Je vais bien, merci. ».
-    Vérifier que le stade du e = « 5 · prêt à exporter ».
-    Vérifier que le conseil du e contient « étape 5 ».
+    Vérifier que le stade du e = « 5 · à étudier ».
+    Vérifier que le conseil du e contient "étape 5 : onglet « 5 · Étudier »".
+    Remarque : un extrait rangé dans le cadre (0.13), et l'entretien est prêt à exporter.
+    Poser le cadre.
+    Pour chaque thème conservé dont le nom = « 2.4 Ressources et obstacles familiaux » :
+        Le sujet devient le thème.
+    Pour chaque tour conservé dont le rang = 2 :
+        Le c vaut un nouveau codage :
+            Le thème vaut le sujet.
+            Le tour vaut le tour.
+            L'extrait vaut « Je vais bien, merci. ».
+        Conserver le c.
+    Vérifier que le stade du e = « 6 · prêt à exporter ».
+    Vérifier que le conseil du e contient « étape 6 ».
 
 Remarque : la configuration (0.11) : les clés (jamais montrées), le dossier de sauvegarde, le vocabulaire, l'intervieweur
 Remarque : habituel, proposé au nouvel entretien. Le réglage, que le programme crée à son premier lancement, est posé ici ;
@@ -924,3 +937,63 @@ Scénario « Traduire sans rien à traduire : un refus qui le dit » :
     On ferme l'écran des entretiens.
     Ouvrir l'écran des entretiens.
     Vérifier que le nombre de tours conservés dont la traduction est présente = 1.
+
+Remarque : le cadre théorique (0.13) : dix-huit sections en cinq parties, posées une fois ; reposé, rien ne double ; une
+Remarque : section supprimée revient, une section retouchée reste telle que Dilan l'a laissée.
+Scénario « le cadre théorique se pose : dix-huit sections, cinq parties, sans doublon » :
+    Poser le cadre.
+    Vérifier que le nombre de thèmes conservés = 18.
+    Vérifier que le nombre de thèmes conservés dont la partie contient « Partie 1. » = 5.
+    Vérifier que le nombre de thèmes conservés dont la partie contient « Partie 2. » = 4.
+    Vérifier que le nombre de thèmes conservés dont la partie contient « Partie 5. » = 3.
+    Pour chaque thème conservé dont le nom = « 3.3 L'adolescent face aux devoirs » :
+        La description du thème devient « La mienne. ».
+    Pour chaque thème conservé dont le nom = « 1.5 Faire les devoirs à l'école ? » :
+        Supprimer le thème définitivement.
+    Vérifier que le nombre de thèmes conservés = 17.
+    Poser le cadre.
+    Vérifier que le nombre de thèmes conservés = 18.
+    Pour chaque thème conservé dont le nom = « 3.3 L'adolescent face aux devoirs » :
+        Vérifier que la description du thème = « La mienne. ».
+
+Remarque : le quatrième document (0.13) : l'étude d'un entretien selon le cadre, dans l'ordre du plan, sous le titre des
+Remarque : parties ; une section sans extrait le dit ; rien n'y figure que Dilan n'ait rangé.
+Scénario « l'étude d'un entretien : les extraits rangés dans le cadre, les sections vides dites » :
+    Poser « EensA1_20130306_Ens_60 », qui donne le e.
+    Transcrire le e.
+    Poser le cadre.
+    Vérifier que le bilan d'étude du e = « Extraits rangés dans le cadre : 0 ; sections du cadre touchées : 0 sur 18. ».
+    Le sujet vaut absent.
+    Pour chaque thème conservé dont le nom = « 2.2 Accompagnement et organisation, vus par les parents » :
+        Le sujet devient le thème.
+    Pour chaque tour conservé dont le rang = 2 :
+        Le sigle du tour devient « PA ».
+        Le c vaut un nouveau codage :
+            Le thème vaut le sujet.
+            Le tour vaut le tour.
+            L'origine vaut « EensA1_20130306_Ens_60, 00:00:04, PA ».
+            L'extrait vaut « Je vais bien, merci. ».
+            La note vaut « Le père ouvre la séance. ».
+        Conserver le c.
+    Vérifier que le bilan d'étude du e = « Extraits rangés dans le cadre : 1 ; sections du cadre touchées : 1 sur 18. ».
+    Le d vaut le document d'étude du e.
+    Vérifier que le d contient « Nom du fichier : EensA1_20130306_Ens_60 ».
+    Vérifier que le d contient « tours cod\u233?s : 1. ».
+    Vérifier que le d contient « Partie 2. Ce que la maison fait aux devoirs ».
+    Vérifier que le d contient « 2.2 Accompagnement et organisation, vus par les parents\b0  (1) ».
+    Vérifier que le d contient « 00:00:04, PA ».
+    Vérifier que le d contient « Je vais bien, merci. ».
+    Vérifier que le d contient « [Le p\u232?re ouvre la s\u233?ance.] ».
+    Vérifier que le d contient « 5.3 Au regard des \u233?tudes sur des familles de Turquie\b0  (0) ».
+    Vérifier que le d contient « Rien de cod\u233? dans cet entretien. ».
+
+Scénario « Exporter l'étude sans extrait rangé : un refus qui dit quoi faire » :
+    Poser « EensA1_20130306_Ens_61 », qui donne le e.
+    Transcrire le e.
+    On choisit le e dans l'écran des entretiens.
+    On clique sur « Exporter l'étude » dans l'écran de l'entretien.
+    On voit l'erreur « aucun extrait de cet entretien n'est rangé dans le cadre » dans l'écran de l'entretien.
+    On ferme l'écran de l'entretien.
+    On ferme l'écran des entretiens.
+    Ouvrir l'écran des entretiens.
+    Vérifier que le nombre de tours conservés = 3.
