@@ -22,17 +22,19 @@ Quand on clique sur « Retirer » dans l'écran de la médiathèque :
 
 L'écran du montage, « Montage », pour un projet, montre :
     la liste des plans conservés dont le projet de la piste est le projet de l'écran, par début, avec le rang de la piste, le début, la durée et le nom, en ligne de temps,
-    une tête de lecture (nombre entier), 0 au départ,
-    un bouton « Couper »,
-    un bouton « Dupliquer »,
-    un bouton « Enlever »,
-    un bouton « Détacher le son »,
-    un bouton « Médiathèque »,
-    un bouton « Fondu enchaîné »,
+    le groupe « Le plan choisi » :
+        un bouton « Couper »,
+        un bouton « Dupliquer »,
+        un bouton « Enlever »,
+        un bouton « Détacher le son »,
+        un bouton « Fondu enchaîné »,
+    le groupe « La tête de lecture » :
+        une tête de lecture (nombre entier), 0 au départ,
+        un bouton « Repère »,
+        un bouton « Repère précédent »,
+        un bouton « Repère suivant »,
     un bouton « Fondu au noir »,
-    un bouton « Repère »,
-    un bouton « Repère précédent »,
-    un bouton « Repère suivant »,
+    un bouton « Médiathèque »,
     un bouton « Exporter »,
     un bouton « Fermer », qui ferme l'écran.
 
