@@ -108,6 +108,7 @@ Un plan, conservé, a :
     une incrustation (texte), facultative,
     un réglage du son (texte), facultatif,
     une suite d'images clés (texte), facultative,
+    une nature (« vidéo » en bleu, « image » en turquoise, « carton » en violet, « titre » en orange, « musique » en vert ou « voix » en rouge), facultative,
     un surplus (texte), facultatif.
 
 Un marqueur, conservé, a :
@@ -140,6 +141,23 @@ L'étendue d'un plan :
         Si le genre du média du plan = « vidéo », rendre le plus grand de 1 et de (l'arrondi de (la sortie du plan − l'entrée du plan) ÷ la vitesse du plan à 1).
     Rendre la durée du plan.
 
+Remarque : La nature d'un plan lui donne sa couleur dans la ligne de temps, comme Le Clap colore les siens : sur une piste son, la musique (la piste « m ») ou la voix ; ailleurs un carton, un titre, une image ou une vidéo. « Disposer » la tient à jour.
+
+Pour teinter un plan :
+    Si le genre de la piste du plan = « sons » :
+        Si la clé de la piste du plan = « m » :
+            La nature du plan devient « musique ».
+        Sinon :
+            La nature du plan devient « voix ».
+    Sinon si la sorte du plan = « carton » :
+        La nature du plan devient « carton ».
+    Sinon si la sorte du plan = « titre » :
+        La nature du plan devient « titre ».
+    Sinon si le média du plan est présent et le genre du média du plan = « image » :
+        La nature du plan devient « image ».
+    Sinon :
+        La nature du plan devient « vidéo ».
+
 Remarque : Disposer, la règle de Le Clap (disposer()) : sur la piste principale, chaque plan part à la fin la plus tardive des plans d'avant, moins sa transition (au plus la moitié du plus court des deux, et seulement sans décalage positif), plus son décalage ; jamais avant le début du précédent plus 0,1 seconde.
 Remarque : Puis chaque plan lié suit son plan de V1, à son écart, jamais avant le début du film ; un plan lié à un plan qui a quitté la piste principale perd son lien.
 
@@ -150,6 +168,7 @@ Pour disposer un montage :
     Le précédent vaut absent.
     Pour chaque plan de la principale, par ordre :
         La durée du plan devient l'étendue du plan.
+        Teinter le plan.
         Le fondu vaut 0.
         Si le précédent est présent et le décalage du plan ≤ 0 :
             Le fondu devient le plus grand de 0 et de (le plus petit de la transition du plan, de la partie entière de (la durée du plan ÷ 2) et de la partie entière de (la durée du précédent ÷ 2)).
@@ -163,6 +182,7 @@ Pour disposer un montage :
         Le précédent devient le plan.
     Pour chaque plan conservé dont le projet de la piste est le montage et le genre de la piste n'est pas « principale » :
         La durée du plan devient l'étendue du plan.
+        Teinter le plan.
         Si le lien du plan est présent :
             Si le genre de la piste du lien du plan ≠ « principale » :
                 Le lien du plan devient absent.

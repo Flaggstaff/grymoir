@@ -1946,6 +1946,24 @@ int main(void) {
         liberer(&sc);
     }
 
+    {   /* 3.97 : les couleurs selon un champ ; dans le navigateur, la nature est la dernière colonne, en étiquette */
+        const char *src = "Un plan, conservé, a : une piste (nombre entier), un début (nombre entier), une durée (nombre entier), un nom (texte), "
+                          "une nature (« vidéo » en bleu ou « image » en turquoise).\n"
+                          "Le p vaut un nouveau plan :\n    La piste vaut 1.\n    Le début vaut 0.\n    La durée vaut 30.\n"
+                          "    Le nom vaut « photo ».\n    La nature vaut « image ».\nConserver le p.\n"
+                          "L'écran du montage montre :\n"
+                          "    la liste des plans conservés, avec la piste, le début, la durée et le nom, en ligne de temps, "
+                          "les couleurs selon la nature,\n"
+                          "    un bouton « Fermer ».\n"
+                          "Quand on clique sur « Fermer » dans l'écran du montage :\n    Fermer l'écran.\nOuvrir l'écran du montage.\n";
+        memset(&sc, 0, sizeof sc);
+        REQUETES(get("/"));
+        servir(src, &sc);
+        CONTIENT(sc.reponses[0], "photo");
+        CONTIENT(sc.reponses[0], "image");
+        liberer(&sc);
+    }
+
     {   /* 2.17 : un bouton à côté du titre, dans l'en-tête, avant la croix ; pas une seconde fois plus bas */
         const char *src = "L'écran d'accueil, « Bonjour » en grand, montre :\n    un bouton « Nouvelle », principal, à côté du titre,\n"
                           "    un bouton « Fermer ».\n"

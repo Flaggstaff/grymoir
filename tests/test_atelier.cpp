@@ -1770,6 +1770,52 @@ int main(int argc, char **argv) {
         while (z.elapsed() < 500) QApplication::processEvents(QEventLoop::AllEvents, 20);
     }
 
+    // Les couleurs selon un champ (3.97) : chaque plan prend la couleur de sa valeur, aux teintes de Le Clap ; un plan
+    // sans valeur garde la couleur de sa piste ; ni le nom de la piste ni la nature ne s'écrivent sur le plan
+    {
+        QTemporaryDir dossier;
+        const QString prog = dossier.filePath("couleurs.grym");
+        {
+            QFile f(prog);
+            VERIFIER(f.open(QIODevice::WriteOnly));
+            f.write("Une piste, conservée, a : un rang (nombre entier), un nom (texte).\n"
+                    "Un plan, conservé, a : une piste (piste), un début (nombre entier), une durée (nombre entier), un nom (texte), "
+                    "une nature (« vidéo » en bleu, « image » en turquoise ou « carton » en violet), facultative.\n"
+                    "La v vaut une nouvelle piste :\n    Le rang vaut 1.\n    Le nom vaut « V1 Vidéo ».\nConserver la v.\n"
+                    "Le p vaut un nouveau plan :\n    La piste vaut la v.\n    Le début vaut 0.\n    La durée vaut 30.\n"
+                    "    Le nom vaut « photo ».\n    La nature vaut « image ».\nConserver le p.\n"
+                    "Le q vaut un nouveau plan :\n    La piste vaut la v.\n    Le début vaut 30.\n    La durée vaut 30.\n"
+                    "    Le nom vaut « rush ».\nConserver le q.\n"
+                    "L'écran du montage montre :\n"
+                    "    la liste des plans conservés, par début, avec le rang de la piste, le début, la durée et le nom, en ligne de "
+                    "temps, les pistes nommées par le nom de la piste, les couleurs selon la nature,\n"
+                    "    un bouton « Fermer ».\n"
+                    "Quand on clique sur « Fermer » dans l'écran du montage :\n    Fermer l'écran.\nOuvrir l'écran du montage.\n");
+        }
+        Execution e(prog);
+        e.resize(1100, 700);
+        e.show();
+        e.demarrer();
+        QElapsedTimer z;
+        z.start();
+        LigneDeTemps *lt = nullptr;
+        while (z.elapsed() < 15000 && !(lt && !lt->place(1).isNull())) {
+            QApplication::processEvents(QEventLoop::AllEvents, 20);
+            lt = e.findChild<LigneDeTemps *>();
+        }
+        VERIFIER(lt && !lt->place(1).isNull());
+        if (lt) {
+            VERIFIER(lt->couleur_de(0) == QColor("#3AB3A2"));   // une image : le turquoise de Le Clap
+            VERIFIER(lt->couleur_de(1) == lt->couleur_de_piste(1));   // sans nature : la couleur de sa piste
+            VERIFIER(lt->nom_de_piste(1) == QString::fromUtf8("V1 Vidéo"));
+            VERIFIER(lt->textes_de(0) == QStringList{"photo"});
+        }
+        for (QPushButton *x : e.findChildren<QPushButton *>())
+            if (x->text() == "Fermer" && x->isVisible() && x->isEnabled()) { x->click(); break; }
+        z.restart();
+        while (z.elapsed() < 500) QApplication::processEvents(QEventLoop::AllEvents, 20);
+    }
+
     // L'aperçu (3.76, chantier 9, H5, 3 décembre 2026) : l'image du montage à la tête de lecture. Deux images fixes sur la
     // piste 1, rouge de 0 à 60, bleue de 60 à 120 ; la zone de la tête mène l'aperçu, dès sa valeur de départ. Sans GES, il le dit.
     {

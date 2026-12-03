@@ -544,6 +544,19 @@ Scénario « dupliquer : sur V1, la copie suit l'original sans décalage ; aille
     Vérifier que le début du s = 120.
     Vérifier que l'entrée du s = 100.
 
+Scénario « la nature d'un plan, qui lui donne sa couleur : comme Le Clap colore les siens » :
+    Préparer le banc, qui donne le p.
+    Vérifier que la nature de la pièce de « a.mkv » = « vidéo ».
+    Vérifier que la nature de la pièce de « b.png » = « image ».
+    Vérifier que la nature de la pièce de « Fin » = « carton ».
+    Ajouter le titre du p et « Bonjour » et 100, qui donne le t.
+    Ajouter au montage la source de « musique.wav » et 0 et 600, qui donne le m.
+    Détacher le son de la pièce de « a.mkv », qui donne le d.
+    Disposer le p.
+    Vérifier que la nature du t = « titre ».
+    Vérifier que la nature du m = « musique ».
+    Vérifier que la nature du d = « voix ».
+
 Scénario « détacher le son d'une vidéo : un son lié sur A2, la vidéo devient muette » :
     Préparer le banc, qui donne le p.
     Le a vaut la pièce de « a.mkv ».

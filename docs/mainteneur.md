@@ -339,3 +339,4 @@ Le reste du vocabulaire (mots de construction, synonymes) est encore dans le cod
 | 1.34 | 2026-12-03 | `projets/Montage` : l'accent passe au jaune de Le Clap, « Les écrans ont la couleur « #E5B12E ». » (grammaire 3.88) |
 | 1.35 | 2026-12-03 | `projets/Montage` : la ligne de temps du montage nomme ses pistes (« V1 Vidéo », « A1 Musique »…), `les pistes nommées par le nom de la piste` (grammaire 3.91) |
 | 1.36 | 2026-12-03 | `projets/Montage` : Suppr enlève le plan choisi, la virgule et le point-virgule mènent au repère précédent et au suivant, comme dans Le Clap (grammaire 3.94) |
+| 1.37 | 2026-12-03 | `projets/Montage` : un plan a une nature (vidéo, image, carton, titre, musique, voix), que « Disposer » tient à jour et qui lui donne sa couleur, comme dans Le Clap (grammaire 3.97) ; 67 scénarios |

@@ -25,6 +25,22 @@ inline QColor plan(int piste) {
     static const char *const C[] = { "#E29B34", "#9E70DC", "#6E7DF0", "#3BA56B", "#D9678D", "#3AB3A2" };
     return QColor(C[((piste > 0 ? piste : 1) - 1) % 6]);
 }
+// La couleur d'un plan selon une valeur colorée (grammaire 3.97, § 16.15) : la lettre de l'étiquette, aux teintes des
+// plans de Le Clap en thème sombre (bleu : une vidéo ; turquoise : une image ; violet : un carton ; orange : un titre ;
+// vert : la musique ; rouge : la voix). Une lettre inconnue, ou aucune : une couleur invalide, et le plan garde celle de sa
+// piste.
+inline QColor plan_selon(QChar lettre) {
+    switch (lettre.unicode()) {
+    case 'b': return QColor("#6E7DF0");
+    case 't': return QColor("#3AB3A2");
+    case 'p': return QColor("#9E70DC");
+    case 'o': return QColor("#E29B34");
+    case 'v': return QColor("#3BA56B");
+    case 'r': return QColor("#D9678D");
+    case 'g': return QColor("#8A8399");
+    default: return QColor();
+    }
+}
 // Le temps comme Le Clap l'écrit (tc()) : minutes, secondes, images, « 1:07.12 ».
 inline QString temps(long image, int num, int den) {
     if (image < 0) image = 0;

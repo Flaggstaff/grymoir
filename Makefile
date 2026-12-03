@@ -144,6 +144,7 @@ test: grym grym-arbre test_lexeur test_analyseur test_machine test_imprimeur tes
 	sh tests/eprouvette
 	sh tests/ligne-de-temps
 	sh tests/pistes-nommees
+	sh tests/couleurs-ligne-de-temps
 	sh tests/apercu
 	sh tests/film
 	sh tests/ecrans-sombres

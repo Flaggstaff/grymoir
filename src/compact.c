@@ -2404,19 +2404,38 @@ static void instruction(Reecriture *r, size_t d, size_t f) {
                 mot(r, "ligne", &r->e[cartes]);
                 mot(r, "de", &r->e[cartes]);
                 mot(r, "temps", &r->e[cartes]);
-                if (cartes + 1 < places && est_cle(&r->e[cartes + 1], "pistes")) {   /* « _pistes piste.nom » → « , les pistes nommées par le nom de la piste » (3.91) */
-                    if (cartes + 2 >= places) {
-                        echouer(r, &r->e[cartes + 1], grym_dupliquer("« _pistes » attend un champ : « _pistes piste.nom »."));
+                /* « _pistes piste.nom » → « , les pistes nommées par le nom de la piste » (3.91), puis « _couleurs nature »
+                   → « , les couleurs selon la nature » (3.97) */
+                size_t q = cartes + 1;
+                if (q < places && est_cle(&r->e[q], "pistes")) {
+                    size_t f = q + 1;
+                    while (f < places && !est_cle(&r->e[f], "couleurs")) f++;
+                    if (f == q + 1) {
+                        echouer(r, &r->e[q], grym_dupliquer("« _pistes » attend un champ : « _pistes piste.nom »."));
                         return;
                     }
-                    emettre(r, J_VIRGULE, NULL, &r->e[cartes + 1], 1);
-                    mot(r, "les", &r->e[cartes + 1]);
-                    mot(r, "pistes", &r->e[cartes + 1]);
-                    mot(r, "nommées", &r->e[cartes + 1]);
-                    mot(r, "par", &r->e[cartes + 1]);
-                    expression(r, cartes + 2, places);
-                } else if (cartes + 1 < places) {
-                    echouer(r, &r->e[cartes + 1], grym_dupliquer("Après « _ligne_de_temps », seulement « _pistes piste.nom »."));
+                    emettre(r, J_VIRGULE, NULL, &r->e[q], 1);
+                    mot(r, "les", &r->e[q]);
+                    mot(r, "pistes", &r->e[q]);
+                    mot(r, "nommées", &r->e[q]);
+                    mot(r, "par", &r->e[q]);
+                    expression(r, q + 1, f);
+                    q = f;
+                }
+                if (q < places && est_cle(&r->e[q], "couleurs")) {
+                    if (q + 1 >= places) {
+                        echouer(r, &r->e[q], grym_dupliquer("« _couleurs » attend un champ : « _couleurs nature »."));
+                        return;
+                    }
+                    emettre(r, J_VIRGULE, NULL, &r->e[q], 1);
+                    mot(r, "les", &r->e[q]);
+                    mot(r, "couleurs", &r->e[q]);
+                    mot(r, "selon", &r->e[q]);
+                    expression(r, q + 1, places);
+                    q = places;
+                }
+                if (q < places) {
+                    echouer(r, &r->e[q], grym_dupliquer("Après « _ligne_de_temps », seulement « _pistes piste.nom » puis « _couleurs nature »."));
                     return;
                 }
             } else if (cartes < places) {   /* « _cartes » → « , en cartes » (2.19) */

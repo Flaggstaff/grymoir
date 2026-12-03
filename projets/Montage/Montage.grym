@@ -52,7 +52,7 @@ Remarque : Le banc de montage, à la façon de Le Clap : l'aperçu en haut, la l
 
 L'écran du montage, « Montage », pour un projet, montre :
     l'aperçu de la ligne de temps, avec le chemin du média, l'entrée, la vitesse et la cadence du projet de la piste, à la tête de lecture,
-    la liste des plans conservés dont le projet de la piste est le projet de l'écran, par début, avec le rang de la piste, le début, la durée et le nom, en ligne de temps, les pistes nommées par le nom de la piste,
+    la liste des plans conservés dont le projet de la piste est le projet de l'écran, par début, avec le rang de la piste, le début, la durée et le nom, en ligne de temps, les pistes nommées par le nom de la piste, les couleurs selon la nature,
     côte à côte :
         le groupe « Le plan choisi » :
             un bouton « Couper », au clavier « K »,

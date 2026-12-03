@@ -8,6 +8,7 @@
 #ifndef GRYM_ATELIER_LIGNE_TEMPS_H
 #define GRYM_ATELIER_LIGNE_TEMPS_H
 
+#include <QColor>
 #include <QMap>
 #include <QStringList>
 #include <QVector>
@@ -34,6 +35,10 @@ public:
     int x_de_image(int image) const { return x_de(image); }
     // les pistes nommées (grammaire 3.91) : la dernière colonne de chaque ligne nomme sa piste, et n'est pas un texte du plan
     void nommer_pistes(bool oui) { nommees_ = oui; }
+    // les couleurs selon un champ (grammaire 3.97) : la toute dernière colonne, à valeurs colorées, colore chaque objet
+    void colorer_selon(bool oui) { colorees_ = oui; }
+    QColor couleur_de(int rang) const;          // la couleur d'un objet : celle de sa valeur, sinon celle de sa piste
+    QColor couleur_de_piste(int piste) const;
     QString nom_de_piste(int piste) const;      // le nom écrit en tête de la piste : son nom donné, sinon son numéro
     QStringList textes_de(int rang) const;      // pour les essais : ce qu'un objet écrit sur lui
 
@@ -51,7 +56,7 @@ protected:
     void wheelEvent(QWheelEvent *e) override;
 
 private:
-    struct Bloc { int piste = 1; int debut = 0; int duree = 1; QStringList textes; int rang = -1; };
+    struct Bloc { int piste = 1; int debut = 0; int duree = 1; QStringList textes; int rang = -1; QChar teinte; };
     enum Geste { AUCUN, DEPLACER, BORD_GAUCHE, BORD_DROIT };
     QVector<Bloc> blocs_;
     int pistes_ = 1;
@@ -65,6 +70,7 @@ private:
     bool regle_ = false;       // la règle tenue : la tête suit la souris
     bool glisse_ = false;
     bool nommees_ = false;     // 3.91 : la dernière colonne nomme les pistes
+    bool colorees_ = false;    // 3.97 : la toute dernière colonne colore les objets
     QMap<int, QString> noms_;  // le nom de chaque piste qui a un objet
     int largeur_noms_ = 44;    // la colonne des pistes : assez large pour leurs noms, 150 pixels au plus
     QPoint depart_, courant_;

@@ -245,7 +245,7 @@ static void iface_ecran_ouvrir(void *contexte, Chaine *sortie, const char *titre
                              : QVector<int>());
         t->places << (el[k].place ? QVector<int>{el[k].gauche, el[k].haut, el[k].largeur, el[k].hauteur} : QVector<int>());
         // un graphique : sa forme ; l'aperçu (3.76) : −(sa tête + 2), un nombre négatif que nul graphique ne prend
-        t->pistes_nommees << (el[k].ligne_de_temps == 2 ? 1 : 0);   // 3.91
+        t->pistes_nommees << el[k].ligne_de_temps;   // 3.91, 3.97 : ses drapeaux (2 : les pistes nommées, 4 : les couleurs)
         t->graphiques << (el[k].sorte == ELEMENT_GRAPHIQUE ? el[k].graphique : el[k].apercu ? -(int)(el[k].tete + 2) : 0);
         t->images << (el[k].octets ? QByteArray(reinterpret_cast<const char *>(el[k].octets), (qsizetype)el[k].taille) : QByteArray());
         t->types_zones << (el[k].sorte == ELEMENT_ZONE ? QString::fromUtf8(el[k].type) : QString());
@@ -1966,7 +1966,7 @@ void Execution::montrer_ecran(const QString &titre, const QVector<int> &sortes, 
         elements[k].objets = o & 32768;      // 3 novembre 2026
         elements[k].largeur_caracteres = (o >> 16) & 0xFF;   // 2.34
         elements[k].raccourci = (char)((o >> 24) & 0x7F);       // 2.68
-        elements[k].ligne_de_temps = ((unsigned)o & 0x80000000u) != 0 ? (travail.pistes_nommees.value(k) ? 2 : 1) : 0;   // 3.69 (H6), 3.91
+        elements[k].ligne_de_temps = ((unsigned)o & 0x80000000u) != 0 ? qMax(1, travail.pistes_nommees.value(k)) : 0;   // 3.69 (H6), 3.91
         elements[k].graphique = qMax(0, travail.graphiques.value(k));   // § 22.11
         elements[k].apercu = travail.graphiques.value(k) < 0;           // 3.76
         elements[k].tete = elements[k].apercu ? -travail.graphiques.value(k) - 2 : -1;

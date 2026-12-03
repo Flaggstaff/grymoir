@@ -44,10 +44,17 @@ void LigneDeTemps::donner_lignes(const QStringList &cellules, int nb_lignes, int
         if (!entier_lu(c(2), &b.duree) || b.duree < 1) b.duree = 1;
         b.piste = qBound(1, b.piste, 64);
         b.debut = qMax(0, b.debut);
-        const int textes_jusqu_a = nommees_ && nb_colonnes > 3 ? nb_colonnes - 1 : nb_colonnes;   // 3.91 : la dernière nomme la piste
-        for (int k = 3; k < textes_jusqu_a; k++) if (!c(k).isEmpty()) b.textes << c(k);
-        if (textes_jusqu_a < nb_colonnes && !c(nb_colonnes - 1).trimmed().isEmpty() && !noms_.contains(b.piste))
-            noms_[b.piste] = c(nb_colonnes - 1).trimmed();   // le premier objet de la piste la nomme
+        // les colonnes de fin : le nom de la piste (3.91), puis la valeur colorée qui donne sa couleur à l'objet (3.97)
+        int reste = nb_colonnes;
+        const int col_couleur = colorees_ && reste > 3 ? --reste : -1;
+        const int col_nom = nommees_ && reste > 3 ? --reste : -1;
+        for (int k = 3; k < reste; k++) if (!c(k).isEmpty()) b.textes << c(k);
+        if (col_nom >= 0 && !c(col_nom).trimmed().isEmpty() && !noms_.contains(b.piste))
+            noms_[b.piste] = c(col_nom).trimmed();   // le premier objet de la piste la nomme
+        if (col_couleur >= 0) {   // « ␝ lettre valeur » : l'étiquette d'une valeur colorée (§ 16.15)
+            const QString &x = cellules[r * nb_colonnes + col_couleur];
+            if (x.size() > 1 && x[0] == QChar(0x1d)) b.teinte = x[1];
+        }
         b.rang = r;
         blocs_.append(b);
     }
@@ -55,6 +62,15 @@ void LigneDeTemps::donner_lignes(const QStringList &cellules, int nb_lignes, int
 }
 
 QString LigneDeTemps::nom_de_piste(int piste) const { return noms_.value(piste, QString::number(piste)); }
+
+QColor LigneDeTemps::couleur_de_piste(int piste) const { return Banc::plan(piste); }
+
+QColor LigneDeTemps::couleur_de(int rang) const {
+    const Bloc *b = bloc(rang);
+    if (!b) return QColor();
+    const QColor c = Banc::plan_selon(b->teinte);
+    return c.isValid() ? c : Banc::plan(b->piste);
+}
 
 QStringList LigneDeTemps::textes_de(int rang) const {
     const Bloc *b = bloc(rang);
@@ -265,7 +281,7 @@ void LigneDeTemps::paintEvent(QPaintEvent *) {
         if (glisse_ && b.rang == saisi_) p.setOpacity(0.35);
         const bool sel = b.rang == choisi_;
         p.setPen(QPen(sel ? Banc::accent() : QColor(0, 0, 0, 90), sel ? 2.5 : 1.5));
-        p.setBrush(Banc::plan(b.piste));
+        p.setBrush(couleur_de(b.rang));
         p.drawRoundedRect(r, 6, 6);
         // les poignées des bords, un reflet clair, comme sur un plan de Le Clap
         if (r.width() > 28) {

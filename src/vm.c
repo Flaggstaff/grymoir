@@ -4586,7 +4586,7 @@ static EcranVM *ecran_lire(const Machine *m, const char *desc, char **erreur) {
         char *nak = strchr(parts[k + 2], '\x15');   /* « … ␕ c » : une liste en cartes (2.19), lue puis retirée */
         const int cartes = nak && nak[1] == 'c';
         const int agenda = nak && nak[1] == 'a';                  /* « ␕ a » : une liste en agenda (2.74) */
-        const int en_temps = nak && nak[1] == 't' ? (nak[2] == 'n' ? 2 : 1) : 0;
+        const int en_temps = nak && nak[1] == 't' ? 1 + (nak[2] == 'n' ? 2 : 0) + (nak[2] == 'c' || (nak[2] == 'n' && nak[3] == 'c') ? 4 : 0) : 0;   /* 3.97 : des drapeaux, 2 les pistes nommées, 4 les couleurs */
         const int apercu = nak && nak[1] == 'p';                  /* « ␕ p tête » : l'aperçu, et sa zone (3.76) */
         e->elements[k].tete = -1;
         const int ecoutes = nak && nak[1] == 'u';                 /* « ␕ u 3000 » : des écoutes, le silence en ms (2.70) */

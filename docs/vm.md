@@ -1,6 +1,6 @@
 # Machine virtuelle et bytecode de GrymoiR
 
-Version 2.43 de la spécification, révisée le 3 décembre 2026.
+Version 2.46 de la spécification, révisée le 3 décembre 2026.
 Référence : Charte de GrymoiR v1.28, art. 2, 3, 7, 8, 10, 12 et 13 ; grammaire 1.36, § 3.3, § 4, § 5, § 9, § 10, § 13 à 19.
 Toute modification passe par une révision numérotée.
 
@@ -542,3 +542,4 @@ Tout ce qui touche l'utilisateur passe par une interface (`src/interface.h`), qu
 | 2.37 | 2026-12-03 | `APPARENCE` avec le drapeau 0x400 (« Les écrans sont sombres. ») : les jetons d'une couleur libre se calculent sans la mesure sur le fond clair (`teinte_theme_mode`, grammaire 3.88) ; l'accent sombre est la couleur telle quelle si elle se lit sur le fond sombre, éclaircie sinon. Aucune instruction nouvelle, aucun format changé. Les numéros 2.35 et 2.36 appartiennent aux autres sessions. Essai : `tests/test_machine.c` |
 | 2.40 | 2026-12-03 | La description d'un écran : une liste en ligne de temps dont les pistes sont nommées (grammaire 3.91) porte « ␕ tn » au lieu de « ␕ t » ; sa dernière colonne est le nom de la piste, et l'élément passé à l'interface a `ligne_de_temps` à 2. Une machine plus ancienne lit « ␕ tn » comme « ␕ t » et montre le nom comme une colonne de plus. Aucune instruction nouvelle. Les numéros 2.38 et 2.39 appartiennent aux autres sessions. Essais : `tests/test_serveur.c`, `tests/test_atelier.cpp` |
 | 2.43 | 2026-12-03 | Le raccourci d'un bouton (« ␗ N », 2.68) peut être une touche seule (grammaire 3.94) : « , », « ; », « . », ou 0x7F pour Suppr ; l'interface la reçoit telle quelle dans `raccourci`, une lettre ou un chiffre restant Ctrl+lettre. Aucune instruction nouvelle. Les numéros 2.41 et 2.42 appartiennent aux autres sessions. Essais : `tests/test_atelier.cpp` |
+| 2.46 | 2026-12-03 | La description d'un écran : « ␕ tc » et « ␕ tnc », une ligne de temps dont la toute dernière colonne colore les objets (grammaire 3.97). `ligne_de_temps` devient une somme de drapeaux : 1, plus 2 pour les pistes nommées (2.40 passait 2, jamais publié seul), plus 4 pour les couleurs. Aucune instruction nouvelle. Les numéros 2.44 et 2.45 appartiennent aux autres sessions. Essais : `tests/test_serveur.c`, `tests/test_atelier.cpp` |

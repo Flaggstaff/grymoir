@@ -10787,6 +10787,12 @@ static Noeud *declaration_ecran(Analyse *a, const Jeton *t) {
                     size_t d = a->i, k = d;
                     while (k < a->n && a->j[k].type != J_VIRGULE && a->j[k].type != J_POINT && a->j[k].type != J_FIN
                            && !est_mot(&a->j[k], "et")) k++;
+                    if (est_mot(&a->j[d], "les") && est_mot(voir(a, 1), "couleurs") && est_mot(voir(a, 2), "selon")) {   /* 3.97 */
+                        erreur(a, &a->j[d], grym_dupliquer("Les couleurs se disent sur une ligne de temps : « …, avec la piste, le "
+                                                            "début, la durée et le nom, en ligne de temps, les couleurs selon la "
+                                                            "nature »."));
+                        break;
+                    }
                     if (est_mot(&a->j[d], "les") && est_mot(voir(a, 1), "pistes") && est_mot(voir(a, 2), "nommées")) {   /* 3.91 */
                         erreur(a, &a->j[d], grym_dupliquer("Les pistes se nomment sur une ligne de temps : « …, avec la piste, le "
                                                             "début, la durée et le nom, en ligne de temps, les pistes nommées par "
@@ -10913,6 +10919,13 @@ static Noeud *declaration_ecran(Analyse *a, const Jeton *t) {
                 classe_ajouter_zone(&a->portee->classes[ic], "date d'arrivée", GENRE_FEMININ, "date", 1, NULL);
                 classe_ajouter_zone(&a->portee->classes[ic], "heure d'arrivée", GENRE_FEMININ, "heure", 1, NULL);
             }
+            if (!graph && !ecoutes && cour(a)->type == J_VIRGULE && est_mot(voir(a, 1), "les") && est_mot(voir(a, 2), "couleurs")
+                && est_mot(voir(a, 3), "selon")) {   /* 3.97 */
+                noeud_liberer(el);
+                erreur(a, voir(a, 1), grym_dupliquer("Les couleurs se disent sur une ligne de temps : « …, avec la piste, le début, la "
+                                                     "durée et le nom, en ligne de temps, les couleurs selon la nature »."));
+                break;
+            }
             if (!graph && !ecoutes && cour(a)->type == J_VIRGULE && est_mot(voir(a, 1), "les") && est_mot(voir(a, 2), "pistes")
                 && est_mot(voir(a, 3), "nommées")) {   /* 3.91 : nommer les pistes d'une liste qui n'est pas en ligne de temps */
                 noeud_liberer(el);
@@ -10944,18 +10957,36 @@ static Noeud *declaration_ecran(Analyse *a, const Jeton *t) {
                 /* « , les pistes nommées par le nom de la piste » (3.91) : un champ, écrit comme une colonne, ajouté en
                    dernière colonne ; la ligne de temps l'écrit en tête de chaque piste qui a un objet */
                 int nommees_ko = 0;
-                while (cour(a)->type == J_VIRGULE && est_mot(voir(a, 1), "les") && est_mot(voir(a, 2), "pistes")
-                       && est_mot(voir(a, 3), "nommées")) {
-                    if (el->pistes_nommees) {
+                /* « , les couleurs selon la nature » (3.97) : de même, un champ à valeurs colorées (§ 16.15), ajouté en toute
+                   dernière colonne ; chaque objet prend la couleur de sa valeur */
+                for (;;) {
+                    if (cour(a)->type != J_VIRGULE || !est_mot(voir(a, 1), "les")) break;
+                    const int pistes = est_mot(voir(a, 2), "pistes") && est_mot(voir(a, 3), "nommées");
+                    const int couleurs = est_mot(voir(a, 2), "couleurs");
+                    if (!pistes && !couleurs) break;
+                    if (pistes && el->pistes_nommees) {
                         erreur(a, voir(a, 1), grym_dupliquer("Les pistes se nomment une seule fois."));
                         nommees_ko = 1;
                         break;
                     }
-                    const size_t d = a->i + 5;
+                    if (pistes && el->couleurs_selon) {
+                        erreur(a, voir(a, 1), grym_dupliquer("Les pistes se nomment avant les couleurs : « …, en ligne de temps, les pistes "
+                                                             "nommées par le nom de la piste, les couleurs selon la nature »."));
+                        nommees_ko = 1;
+                        break;
+                    }
+                    if (couleurs && el->couleurs_selon) {
+                        erreur(a, voir(a, 1), grym_dupliquer("Les couleurs se disent une seule fois."));
+                        nommees_ko = 1;
+                        break;
+                    }
+                    const size_t lien = pistes ? 4 : 3;   /* « par », « selon » */
+                    const size_t d = a->i + lien + 1;
                     size_t k = d;
                     while (k < a->n && a->j[k].type != J_VIRGULE && a->j[k].type != J_POINT && a->j[k].type != J_FIN) k++;
-                    if (!est_mot(voir(a, 4), "par") || k == d) {
-                        erreur(a, voir(a, 4), grym_dupliquer("Forme attendue : « , les pistes nommées par le nom de la piste »."));
+                    if (!est_mot(voir(a, lien), pistes ? "par" : "selon") || k == d) {
+                        erreur(a, voir(a, lien), grym_dupliquer(pistes ? "Forme attendue : « , les pistes nommées par le nom de la piste »."
+                                                                       : "Forme attendue : « , les couleurs selon la nature »."));
                         nommees_ko = 1;
                         break;
                     }
@@ -10974,7 +11005,7 @@ static Noeud *declaration_ecran(Analyse *a, const Jeton *t) {
                     el->texte3 = t3;
                     free(ecrit);
                     free(chemin);
-                    el->pistes_nommees = 1;
+                    if (pistes) el->pistes_nommees = 1; else el->couleurs_selon = 1;
                     a->i = k;
                     el->fin = fin_jeton(&a->j[a->i - 1]);
                 }
