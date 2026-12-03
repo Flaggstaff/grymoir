@@ -635,6 +635,7 @@ static void decrire_noeud(const Noeud *n, Chaine *c) {
         return;
     case P_APPARENCE: {   /* (apparence verte « logo.png ») */
         static const char *const C[] = { "bleue", "verte", "turquoise", "violette", "grise" };
+        if (n->forme == 1) { chaine_ajouter(c, "(apparence sombre)"); return; }   /* 3.85 */
         chaine_ajouter(c, "(apparence");
         if (n->entier >= 0 && n->entier < 5) { chaine_ajouter(c, " "); chaine_ajouter(c, C[n->entier]); }
         if (n->texte2) { chaine_ajouter(c, " couleur « "); chaine_ajouter(c, n->texte2); chaine_ajouter(c, " »"); }

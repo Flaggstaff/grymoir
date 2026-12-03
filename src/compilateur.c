@@ -942,6 +942,16 @@ static int ecran_annulable(Noeud *const *ph, size_t nb, const char *nom) {
     return 0;
 }
 
+/* Le programme, fichiers utilisés compris, a-t-il une phrase d'apparence de cette forme ? 0 : « Les écrans ont … » ;
+ * 1 : « Les écrans sont sombres. » (3.85). */
+static int apparence_dans(Noeud *const *ph, size_t nb, int forme) {
+    for (size_t k = 0; k < nb; k++) {
+        if (ph[k]->type == P_UTILISER && apparence_dans(ph[k]->enfants, ph[k]->nb_enfants, forme)) return 1;
+        if (ph[k]->type == P_APPARENCE && ph[k]->forme == forme) return 1;
+    }
+    return 0;
+}
+
 static const Noeud *trouver_quand(Noeud *const *ph, size_t nb, const char *ecran, int forme, const char *objet) {
     for (size_t k = 0; k < nb; k++) {
         if (ph[k]->type == P_UTILISER) {
@@ -1591,7 +1601,16 @@ static void phrase(Compilation *c, const Noeud *ph) {
         for (size_t e = 0; e < ph->nb_enfants; e++) expression(c, ph->enfants[e]);
         emettre(c, ph->type == P_SIGNALER ? I_SIGNALER : I_REFUSER, (long)ph->nb_enfants, ph->ligne, ph->colonne);
         return;
-    case P_APPARENCE:   /* « Les écrans ont la couleur verte et le logo « … ». » (§ 22.5) : le logo lu, ou absent */
+    case P_APPARENCE: {   /* « Les écrans ont la couleur verte et le logo « … ». » (§ 22.5) : le logo lu, ou absent */
+        /* 3.85 : « Les écrans sont sombres. » (forme 1) se joint à « Les écrans ont … », où qu'elle soit écrite : le drapeau
+         * 0x400 de son instruction. Seule dans le programme, elle émet l'instruction elle-même, sans réglage. */
+        const int sombre = apparence_dans(c->programme->phrases, c->programme->nb, 1);
+        if (ph->forme == 1) {
+            if (apparence_dans(c->programme->phrases, c->programme->nb, 0)) return;
+            for (int r = 0; r < 4; r++) emettre(c, I_ABSENT, 0, ph->ligne, ph->colonne);   /* le logo, la police, la couleur, le fond */
+            emettre(c, I_APPARENCE, 0x100 | 0x400, ph->ligne, ph->colonne);
+            return;
+        }
         if (apparence_expression(ph, 'L')) {   /* 2.33 : le logo calculé, une image ou absent */
             expression(c, apparence_expression(ph, 'L'));
         } else if (ph->texte) {
@@ -1602,7 +1621,7 @@ static void phrase(Compilation *c, const Noeud *ph) {
         } else {
             emettre(c, I_ABSENT, 0, ph->ligne, ph->colonne);
         }
-        if (ph->texte2 || ph->texte3 || ph->nb_enfants) {   /* 2.13 : la police, la couleur libre, le fond, ou absents ;
+        if (ph->texte2 || ph->texte3 || ph->nb_enfants || sombre) {   /* 2.13 : la police, la couleur libre, le fond, ou absents ;
                                                                  2.16 : puis la signature, si elle est écrite (0x200) */
             const char *signature = apparence_reglage(ph, 1);
             const Noeud *signature_calculee = apparence_expression(ph, 'S');   /* 2.33 */
@@ -1616,11 +1635,12 @@ static void phrase(Compilation *c, const Noeud *ph) {
                 emettre(c, I_CONSTANTE, k, ph->ligne, ph->colonne);
                 if (r == 0 || r == 3) emettre(c, I_LIRE_FICHIER, 0, ph->ligne, ph->colonne);
             }
-            emettre(c, I_APPARENCE, (ph->entier + 1) | 0x100 | (avec_signature ? 0x200 : 0), ph->ligne, ph->colonne);
+            emettre(c, I_APPARENCE, (ph->entier + 1) | 0x100 | (avec_signature ? 0x200 : 0) | (sombre ? 0x400 : 0), ph->ligne, ph->colonne);
             return;
         }
         emettre(c, I_APPARENCE, ph->entier + 1, ph->ligne, ph->colonne);
         return;
+    }
     case P_AFFICHAGE:
         if (ph->nb_enfants > 0xFFFF) { trop_grand(c, ph); return; }
         for (size_t e = 0; e < ph->nb_enfants; e++) expression(c, ph->enfants[e]);

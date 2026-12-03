@@ -260,7 +260,7 @@ static void iface_ecran_theme(void *contexte, const char *const *noms, const cha
         lc << QString::fromUtf8(clair[k]);
         ls << (sombre[k] ? QString::fromUtf8(sombre[k]) : QString());
     }
-    emit t->theme(ln, lc, ls, clair_impose != 0,
+    emit t->theme(ln, lc, ls, clair_impose,   // 0 : le système ; 1 : clair imposé ; 2 : sombre imposé (3.85)
                   police ? QByteArray(reinterpret_cast<const char *>(police), (qsizetype)taille_police) : QByteArray());
 }
 
@@ -1174,7 +1174,7 @@ Execution::Execution(const QString &chemin) : travail(chemin) {
         signature = QPixmap::fromImage(image);
     });
     connect(&travail, &Travail::theme, this, [](const QStringList &noms, const QStringList &clair, const QStringList &sombre,
-                                                bool clair_impose, const QByteArray &police) {
+                                                int clair_impose, const QByteArray &police) {
         // le thème libre (§ 22.5, 2.13), pour ce processus seul : l'atelier qui a lancé le programme garde le sien
         QMap<QString, QString> c, s;
         for (int k = 0; k < noms.size(); k++) {

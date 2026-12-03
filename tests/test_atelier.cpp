@@ -268,6 +268,7 @@ static void essai_du_film() {
         };
         // un montage neuf : la première zone de texte de l'écran des projets est son nom
         VERIFIER(attendre([&] { return bouton("Nouveau montage") != nullptr; }));
+        VERIFIER(Theme::courant().mode() == Theme::Sombre);   // « Les écrans sont sombres. » (3.85) : quel que soit le système
         QLineEdit *nom = nullptr;   // les valeurs de départ arrivent après les boutons : la cadence montre « 30 », le nom est vide
         VERIFIER(attendre([&] {
             bool cadence = false;

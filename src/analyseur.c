@@ -637,6 +637,8 @@ typedef struct {
     int bibliotheque_vue;    /* « Cette bibliothèque est … » : une seule fois (2.61) */
     int interne_vu;          /* « Ce fichier est interne à sa bibliothèque. » : une seule fois (2.62) */
     int apparence_declaree;   /* « Les écrans ont … » : une seule fois (§ 22.5) */
+    int sombres_declares;     /* « Les écrans sont sombres. » (3.85) : une seule fois */
+    int fond_declare;         /* « le fond « … » » est écrit : les écrans restent clairs, « sombres » ne va pas avec (3.85) */
     int site_vu;              /* « Le site montre l'écran … » : une seule fois (3.55, § 24) */
     int site_ligne;           /* sa ligne, pour dire « déjà » à la seconde */
     int site_l, site_c;       /* où l'écran est nommé, pour dire qu'il n'existe pas : l'écran se cherche une fois tout lu */
@@ -9225,6 +9227,30 @@ static int fichier_svg(const char *chemin) {
     return (!strncmp(p, "<?xml", 5) || !strncmp(p, "<!--", 4)) && strstr(p, "<svg") != NULL;
 }
 
+/* « Les écrans sont sombres. » (3.85, § 22.5) : les écrans restent sombres, quel que soit le réglage du système. Une fois,
+ * au premier niveau, avant le premier « Ouvrir », avant ou après « Les écrans ont … » ; jamais avec un fond, qui est clair.
+ * Un P_APPARENCE de forme 1. */
+static Noeud *ecrans_sombres(Analyse *a, const Jeton *t) {
+    a->i += 3;   /* les écrans sont */
+    attendre_ici(a, "sombres");
+    if (!est_mot(cour(a), "sombres"))
+        return erreur(a, cour(a), grym_dupliquer("Forme attendue : « Les écrans sont sombres. » Sans elle, les écrans suivent le réglage "
+                                                 "du système, ou restent clairs avec un fond (« Les écrans ont le fond « #E8E2D6 ». »)."));
+    avancer(a);
+    if (!fin_phrase(a, 0)) return NULL;
+    if (a->formule || a->niveau) return erreur(a, t, grym_dupliquer("L'apparence des écrans se déclare au premier niveau du programme."));
+    if (a->sombres_declares) return erreur(a, t, grym_dupliquer("« Les écrans sont sombres. » se dit une seule fois."));
+    if (a->ouvrir_vu) return erreur(a, t, grym_dupliquer("L'apparence des écrans se déclare avant le premier « Ouvrir »."));
+    if (a->fond_declare)
+        return erreur(a, t, grym_dupliquer("Un fond est clair : il ne va pas avec « Les écrans sont sombres. ». Garde l'un des deux."));
+    a->sombres_declares = 1;
+    Noeud *n = noeud_creer(P_APPARENCE, t->ligne, t->colonne, t->debut);
+    n->entier = -1;
+    n->forme = 1;
+    n->fin = fin_jeton(&a->j[a->i - 1]);
+    return n;
+}
+
 /* « Les écrans ont la couleur verte et le logo « logo.png ». » (§ 22.5) ; et, depuis 2.13, une couleur libre, un
  * fond, une police : « Les écrans ont la couleur « #46433B », le fond « #E8E2D6 », la police « Outfit.ttf » et le
  * logo « logo.svg ». » Une fois, au premier niveau, avant le premier « Ouvrir ». Les réglages dans cet ordre, au
@@ -9353,6 +9379,9 @@ static Noeud *apparence(Analyse *a, const Jeton *t) {
         echec = 1, erreur(a, t, grym_dupliquer("L'apparence des écrans se déclare une seule fois."));
     if (!echec && a->ouvrir_vu)
         echec = 1, erreur(a, t, grym_dupliquer("L'apparence des écrans se déclare avant le premier « Ouvrir »."));
+    if (!echec && textes[1] && a->sombres_declares)   /* 3.85 */
+        echec = 1, erreur(a, jetons[1] ? jetons[1] : t, grym_dupliquer("Un fond est clair : il ne va pas avec « Les écrans sont sombres. ». "
+                                                                      "Garde l'un des deux."));
     if (!echec && (textes[0] || textes[1])) {   /* les contrastes, dès l'analyse (teinte.c) */
         TeinteTheme th;
         char *probleme = NULL;
@@ -9382,6 +9411,7 @@ static Noeud *apparence(Analyse *a, const Jeton *t) {
         return NULL;
     }
     a->apparence_declaree = 1;
+    a->fond_declare = textes[1] != NULL;
     Noeud *n = noeud_creer(P_APPARENCE, t->ligne, t->colonne, t->debut);
     n->entier = couleur;
     n->texte = textes[3];     /* le logo */
@@ -14216,6 +14246,7 @@ static Noeud *phrase(Analyse *a, int colonne) {
     }
     if (est_mot(t, "les") && est_mot(voir(a, 1), "nombres")) return style_des_nombres(a, t);
     if (est_mot(t, "les") && est_mot(voir(a, 1), "écrans") && est_mot(voir(a, 2), "ont")) return apparence(a, t);
+    if (est_mot(t, "les") && est_mot(voir(a, 1), "écrans") && est_mot(voir(a, 2), "sont")) return ecrans_sombres(a, t);   /* 3.85 */
     if (est_mot(t, "exemple") && voir(a, 1)->type == J_DEUX_POINTS) return exemple(a, t);   /* § 9.6 */
     if (est_mot(t, "scénario") && voir(a, 1)->type == J_TEXTE && voir(a, 2)->type == J_DEUX_POINTS) return scenario(a, t, colonne);   /* § 9.7 */
     if (est_mot(t, "on") && (est_mot(voir(a, 1), "écrit") || est_mot(voir(a, 1), "choisit") || est_mot(voir(a, 1), "clique")
@@ -15170,6 +15201,8 @@ static int analyser_interne(const char *source, size_t taille, Portee *portee, i
     a.interne_vu = 0;
     a.affichage_vu = 0;
     a.apparence_declaree = 0;
+    a.sombres_declares = 0;
+    a.fond_declare = 0;
     a.site_vu = a.site_ligne = a.site_l = a.site_c = a.site_document = 0;
     a.site_nom = NULL;
     a.ouvrir_vu = 0;

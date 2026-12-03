@@ -1852,6 +1852,25 @@ int main(void) {
     }
 
 
+    {   /* 3.85 : « Les écrans sont sombres. » : la feuille n'a que les jetons sombres, sans attendre le système */
+        const char *src = "Les écrans ont la couleur verte.\nLes écrans sont sombres.\n"
+                          "L'écran d'accueil montre :\n    un bouton « Fermer ».\n"
+                          "Quand on clique sur « Fermer » dans l'écran d'accueil :\n    Fermer l'écran.\n"
+                          "Ouvrir l'écran d'accueil.\n";
+        memset(&sc, 0, sizeof sc);
+        REQUETES(get("/"), get("/style.css"), evenement("q=1&clic=0"), get("/"));
+        servir(src, &sc);
+        char *clair = grym_formater("--accent:%s;", serveur_jeton(0, 1, "accent"));
+        char *sombre = grym_formater("--accent:%s;", serveur_jeton(1, 1, "accent"));
+        CONTIENT(sc.reponses[1], sombre);
+        NE_CONTIENT_PAS(sc.reponses[1], clair);
+        NE_CONTIENT_PAS(sc.reponses[1], "prefers-color-scheme");
+        CONTIENT(sc.reponses[1], "color-scheme:dark}");
+        free(clair);
+        free(sombre);
+        liberer(&sc);
+    }
+
     {   /* Le thème libre (2.13) : les jetons dérivés dans la feuille, sans mode sombre (un fond est donné), la police
            servie à /police et déclarée, le logo SVG servi en image/svg+xml, les polices permises par la CSP */
         const char *src = "Les écrans ont la couleur « #46433B », le fond « #E8E2D6 », la police "

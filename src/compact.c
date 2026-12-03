@@ -3535,6 +3535,13 @@ static void instruction(Reecriture *r, size_t d, size_t f) {
                 debut = k + 1;
             }
             point(r, f);
+        } else if (!strcmp(c, "écrans_sombres")) {   /* _écrans_sombres → Les écrans sont sombres. (3.85) */
+            if (d + 1 != f) { echouer(r, t, grym_dupliquer("Forme attendue : « _écrans_sombres », seul sur sa ligne.")); return; }
+            mot(r, "les", t);
+            mot(r, "écrans", t);
+            mot(r, "sont", t);
+            mot(r, "sombres", t);
+            point(r, f);
         } else if (!strcmp(c, "écrans")) {
             /* _écrans _couleur _verte|« #… » _fond « … » _police « … » _logo « … » → Les écrans ont … (§ 22.5) */
             static const char *const CLE[] = { "couleur", "fond", "police", "logo", "signature" };

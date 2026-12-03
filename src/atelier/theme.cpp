@@ -182,7 +182,7 @@ void Theme::installer(QApplication &app) {
     appliquer(m, accent_);
 }
 
-QString Theme::personnaliser(const QMap<QString, QString> &clair, const QMap<QString, QString> &sombre, bool clair_impose,
+QString Theme::personnaliser(const QMap<QString, QString> &clair, const QMap<QString, QString> &sombre, int clair_impose,
                              const QByteArray &police) {
     perso_clair_ = clair;
     perso_sombre_ = sombre;
@@ -194,12 +194,13 @@ QString Theme::personnaliser(const QMap<QString, QString> &clair, const QMap<QSt
     }
     for (Mode m : {Clair, Sombre}) preparer_icones(m, "libre");
     if (auto *app = qobject_cast<QApplication *>(QCoreApplication::instance())) app->setFont(police_interface());
-    appliquer(clair_impose_ ? Clair : mode_, "libre");
+    appliquer(clair_impose_ == 2 ? Sombre : clair_impose_ ? Clair : mode_, "libre");
     return famille_;
 }
 
 void Theme::appliquer(Mode mode, const QString &accent) {
-    if (clair_impose_) mode = Clair;   // un fond donné (2.13) : les écrans restent clairs
+    if (clair_impose_ == 2) mode = Sombre;   // « Les écrans sont sombres. » (3.85)
+    else if (clair_impose_) mode = Clair;   // un fond donné (2.13) : les écrans restent clairs
     mode_ = mode;
     if (accents().contains(accent) || (accent == "libre" && (!perso_clair_.isEmpty() || !famille_.isEmpty()))) accent_ = accent;
     if (auto *app = qobject_cast<QApplication *>(QCoreApplication::instance())) {

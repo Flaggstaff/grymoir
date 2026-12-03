@@ -515,7 +515,7 @@ static void variables(Chaine *c, int sombre, int accent, const Serveur *s) {
 static char *feuille_de_style(const Serveur *s, const char *police) {
     Chaine c = {0};
     int a = s->accent >= 0 && s->accent < 5 ? s->accent : 0;
-    variables(&c, 0, a, s);
+    variables(&c, s->clair_impose == 2, a, s);   /* 3.85 : « Les écrans sont sombres. » : les jetons sombres, seuls */
     if (!s->clair_impose) {   /* un fond donné (2.13) : les écrans restent clairs */
         chaine_ajouter(&c, "@media (prefers-color-scheme:dark){");
         variables(&c, 1, a, s);

@@ -1268,7 +1268,7 @@ static void scene_theme(void *contexte, const char *const *noms, const char *con
         chaine_ajouter(&s->page.journal, x);
         free(x);
     }
-    char *x = grym_formater("%s police %lu]\n", clair_impose ? " clair-imposé" : "", (unsigned long)taille_police);
+    char *x = grym_formater("%s police %lu]\n", clair_impose == 2 ? " sombre-imposé" : clair_impose ? " clair-imposé" : "", (unsigned long)taille_police);
     chaine_ajouter(&s->page.journal, x);
     free(x);
 }
@@ -2461,6 +2461,25 @@ static void essais_ecrans(void) {
             || !strstr(r, "]\n[ouvrir"))
             signaler(__LINE__, src3, "[apparence -1 SVG …]\n[thème fond=#E8E2D6 … clair-imposé police …]\n[ouvrir …", r);
         free(r);
+        /* 3.85 : « Les écrans sont sombres. », seule, avec une couleur nommée, avec une couleur libre, dans les deux ordres */
+        const char *suite = "L'écran d'accueil montre :\n    un bouton « Fermer ».\n"
+                            "Quand on clique sur « Fermer » dans l'écran d'accueil :\n    Fermer l'écran.\n"
+                            "Ouvrir l'écran d'accueil.\n";
+        static const struct { const char *tete, *attendu, *suivi; } SOMBRES[] = {
+            { "Les écrans sont sombres.\n", "[apparence -1 0]\n[thème sombre-imposé police 0]\n[ouvrir", NULL },
+            { "Les écrans ont la couleur violette.\nLes écrans sont sombres.\n", "[apparence 3 0]\n[thème sombre-imposé police 0]\n[ouvrir", NULL },
+            { "Les écrans sont sombres.\nLes écrans ont la couleur violette.\n", "[apparence 3 0]\n[thème sombre-imposé police 0]\n[ouvrir", NULL },
+            { "Les écrans ont la couleur « #46433B ».\nLes écrans sont sombres.\n", "[apparence -1 0]\n[thème accent=#46433B/", " sombre-imposé police 0]\n[ouvrir" },
+        };
+        for (size_t q = 0; q < sizeof SOMBRES / sizeof *SOMBRES; q++) {
+            char *srcs = grym_formater("%s%s", SOMBRES[q].tete, suite);
+            r = avec_ecrans(srcs, ev, 1, rep, 1);
+            total++;
+            if (strncmp(r, SOMBRES[q].attendu, strlen(SOMBRES[q].attendu)) != 0 || (SOMBRES[q].suivi && !strstr(r, SOMBRES[q].suivi)))
+                signaler(__LINE__, srcs, SOMBRES[q].attendu, r);
+            free(r);
+            free(srcs);
+        }
         /* 2.16 : la signature, après le thème */
         const char *src5 = "Les écrans ont la couleur « #46433B », le logo « vendor/lucide/check.svg » et la signature « exemples/pixel.png ».\n"
                            "L'écran d'accueil montre :\n    un bouton « Fermer ».\n"

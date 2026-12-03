@@ -91,7 +91,7 @@ signals:
     void ecran_ferme();
     void apparence(int couleur, const QByteArray &logo);   // « Les écrans ont … » (grammaire, § 22.5)
     // le thème libre (2.13) : noms, valeurs claires, sombres (vides : celles du thème), le clair imposé, la police
-    void theme(const QStringList &noms, const QStringList &clair, const QStringList &sombre, bool clair_impose,
+    void theme(const QStringList &noms, const QStringList &clair, const QStringList &sombre, int clair_impose,
                const QByteArray &police);
     void signature(const QByteArray &octets);   // l'image du bandeau (2.16)
     void reponses(const QString &echo);   // les réponses acceptées, recopiées dans le fil comme en console

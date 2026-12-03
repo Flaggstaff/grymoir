@@ -10820,7 +10820,8 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
                     clairs[k] = th.clair[k];
                     sombres[k] = th.sombre[k][0] ? th.sombre[k] : NULL;
                 }
-                m->iface.ecran_theme(m->iface.contexte, noms, clairs, sombres, th.n, th.clair_impose,
+                /* 3.85 : « Les écrans sont sombres. » (0x400) : 2, le sombre imposé ; 1, le clair imposé par un fond */
+                m->iface.ecran_theme(m->iface.contexte, noms, clairs, sombres, th.n, (op & 0x400) ? 2 : th.clair_impose,
                                      vpol.type == V_FICHIER ? vpol.fichier->octets : NULL,
                                      vpol.type == V_FICHIER ? vpol.fichier->taille : 0);
             }

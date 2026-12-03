@@ -1,0 +1,52 @@
+#!/bin/sh
+# « Les écrans sont sombres. » (grammaire 3.85, § 22.5 ; demandé le 3 décembre 2026 pour le banc de montage) : les écrans
+# du programme restent sombres, quel que soit le réglage du système. Une fois, au premier niveau, avant le premier
+# « Ouvrir » ; avant ou après « Les écrans ont … » ; jamais avec un fond, qui est clair.
+racine=$(cd "$(dirname "$0")/.." && pwd)
+grym="$racine/grym"
+d=$(cd "$(mktemp -d)" && pwd -P)
+trap 'rm -rf "$d"' EXIT
+cd "$d" || exit 1
+total=0; echecs=0
+verifier() { total=$((total + 1)); if [ "$1" != "$2" ]; then echecs=$((echecs + 1)); echo "ÉCHEC : $3 (attendu « $2 », obtenu « $1 »)"; fi; }
+contient() { total=$((total + 1)); case "$1" in *"$2"*) ;; *) echecs=$((echecs + 1)); echo "ÉCHEC : $3 (« $2 » attendu dans « $1 »)";; esac; }
+ecran='L'"'"'écran x montre :
+    un bouton « Fermer », qui ferme l'"'"'écran.
+Ouvrir l'"'"'écran x.'
+essai() { printf '%s\n%s\n' "$1" "$ecran" > a.grym; "$grym" verifier a.grym 2>&1; }
+
+# 1. la phrase s'analyse, seule, avant ou après « Les écrans ont … »
+verifier "$(essai 'Les écrans sont sombres.')" "« a.grym » : rien à signaler." "la phrase seule"
+verifier "$(essai 'Les écrans sont sombres.
+Les écrans ont la couleur violette.')" "« a.grym » : rien à signaler." "avant « Les écrans ont »"
+verifier "$(essai 'Les écrans ont la couleur « #46433B ».
+Les écrans sont sombres.')" "« a.grym » : rien à signaler." "après « Les écrans ont », avec une couleur libre"
+
+# 2. ce que l'analyse refuse
+contient "$(essai 'Les écrans sont sombres.
+Les écrans sont sombres.')" "« Les écrans sont sombres. » se dit une seule fois." "deux fois"
+contient "$(essai 'Les écrans ont la couleur « #46433B » et le fond « #E8E2D6 ».
+Les écrans sont sombres.')" "Un fond est clair : il ne va pas avec « Les écrans sont sombres. »" "après un fond"
+contient "$(essai 'Les écrans sont sombres.
+Les écrans ont la couleur « #46433B » et le fond « #E8E2D6 ».')" "Un fond est clair : il ne va pas avec « Les écrans sont sombres. »" "avant un fond"
+contient "$(essai 'Les écrans sont clairs.')" "Forme attendue : « Les écrans sont sombres. »" "une autre teinte"
+contient "$(essai 'Les écrans sont sombres et grands.')" "attendu" "une suite"
+printf '%s\nLes écrans sont sombres.\n' "$ecran" > a.grym
+contient "$("$grym" verifier a.grym 2>&1)" "L'apparence des écrans se déclare avant le premier « Ouvrir »." "après un « Ouvrir »"
+printf 'Pour faire :\n    Les écrans sont sombres.\n%s\n' "$ecran" > a.grym
+contient "$("$grym" verifier a.grym 2>&1)" "L'apparence des écrans se déclare au premier niveau du programme." "dans une action"
+
+# 3. la forme canonique, la forme compacte, l'aller-retour
+printf 'Les écrans ont la couleur violette.\nLes écrans sont sombres.\n%s\n' "$ecran" > p.grym
+"$grym" formater p.grym > p2.grym 2>&1
+contient "$(cat p2.grym)" "Les écrans sont sombres." "la phrase se réimprime"
+"$grym" formater p2.grym > p3.grym 2>&1
+verifier "$(cat p3.grym)" "$(cat p2.grym)" "forme canonique stable"
+"$grym" traduire p2.grym > /dev/null 2>&1
+contient "$(cat p2.grymc 2>/dev/null)" "_écrans_sombres" "la forme compacte"
+mkdir retour && cp p2.grymc retour/p.grymc
+(cd retour && "$grym" traduire p.grymc > /dev/null 2>&1)
+verifier "$(cat retour/p.grym 2>/dev/null)" "$(cat p2.grym)" "aller-retour par la forme compacte"
+
+echo "$((total - echecs))/$total tests réussis"
+[ "$echecs" = 0 ]

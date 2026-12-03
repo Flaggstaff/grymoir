@@ -52,7 +52,7 @@ public:
     // dérivés (src/teinte.c), en clair et en sombre (une valeur vide garde celle du thème) ; clair_impose : un fond
     // est donné, le mode reste clair quel que soit le système ; la police, ses octets (TrueType ou OpenType) ou vide.
     // Rend la famille de la police installée, ou vide.
-    QString personnaliser(const QMap<QString, QString> &clair, const QMap<QString, QString> &sombre, bool clair_impose,
+    QString personnaliser(const QMap<QString, QString> &clair, const QMap<QString, QString> &sombre, int clair_impose,
                           const QByteArray &police);
     // Polices du thème : l'interface et le code (taille en pixels, comme les jetons).
     QFont police_interface(int pixels = 14) const;
@@ -74,7 +74,7 @@ private:
     void preparer_icones(Mode mode, const QString &accent);
 
     QMap<QString, QString> perso_clair_, perso_sombre_;   // le thème libre (2.13) ; vides : celui de GrymoiR
-    bool clair_impose_ = false;
+    int clair_impose_ = 0;   // 1 : un fond, les écrans restent clairs ; 2 : « Les écrans sont sombres. » (3.85)
     QString famille_;                                     // la police du programme, ou vide
 
     Mode mode_ = Clair;
