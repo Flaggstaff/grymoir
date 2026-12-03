@@ -1,5 +1,6 @@
 // GrymoiR : l'atelier, la liste en ligne de temps (grammaire 3.69, § 22.31). Voir ligne_temps.h.
 #include "ligne_temps.h"
+#include "palette_montage.h"
 #include "theme.h"
 
 #include <QMouseEvent>
@@ -26,6 +27,7 @@ static bool entier_lu(QString x, int *n) {
 LigneDeTemps::LigneDeTemps(QWidget *parent) : QWidget(parent) {
     setObjectName("ligne-de-temps");
     setMouseTracking(true);
+    setFocusPolicy(Qt::ClickFocus);   // un clic sur la ligne de temps quitte la zone de saisie : les touches du banc répondent
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     setAccessibleName(QString::fromUtf8("Ligne de temps"));
     recalculer();
@@ -145,48 +147,122 @@ void LigneDeTemps::arrivee(int *piste, int *debut, int *duree) const {
     }
 }
 
+void LigneDeTemps::placer_tete(long image) {
+    if (image == tete_) return;
+    tete_ = image;
+    // la tête sortie du cadre l'y ramène : pendant la lecture, la ligne de temps défile avec elle
+    if (auto *defile = qobject_cast<QScrollArea *>(parentWidget() ? parentWidget()->parentWidget() : nullptr); defile && image >= 0)
+        defile->ensureVisible(x_de((int)image), height() / 2, 80, 0);
+    update();
+}
+
+void LigneDeTemps::donner_cadence(int num, int den) {
+    if (num == num_ && den == den_) return;
+    num_ = num;
+    den_ = den > 0 ? den : 1;
+    update();
+}
+
+void LigneDeTemps::zoomer(bool plus) {
+    const double avant = ppi_;
+    ppi_ = qBound(0.05, ppi_ * (plus ? 1.25 : 0.8), 24.0);
+    if (ppi_ != avant) recalculer();
+}
+
+// Le dessin est celui de Le Clap, thème sombre (palette_montage.h) : des pistes noires, une règle en secondes, des plans
+// pleins à la couleur de leur piste, le plan choisi cerclé de jaune, la tête de lecture en rose.
 void LigneDeTemps::paintEvent(QPaintEvent *) {
-    const Theme &t = Theme::courant();
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing);
-    p.fillRect(rect(), t.couleur("surface"));
+    p.fillRect(rect(), Banc::piste());
     QFont f = font();
     QFont petite = f;   // le thème donne ses polices en pixels, où pointSizeF() vaut -1
     if (f.pixelSize() > 0) petite.setPixelSize(qMax(10, f.pixelSize() - 2));
     else petite.setPointSizeF(qMax(7.0, f.pointSizeF() - 2));
-    // les bandes des pistes, une sur deux plus sombre, et leur numéro à gauche
+    QFont grasse = petite;
+    grasse.setBold(true);
+    // la colonne des pistes et la règle, sur le fond des en-têtes
+    p.fillRect(QRect(0, 0, largeur_noms(), height()), Banc::entete());
+    p.fillRect(QRect(0, 0, width(), haut_regle()), Banc::entete());
     for (int k = 1; k <= pistes_ + 1; k++) {
         const int y = haut_regle() + (k - 1) * haut_piste();
-        if (k % 2 == 0) p.fillRect(QRect(largeur_noms(), y, width(), haut_piste()), t.couleur("surface-alt"));
-        p.setPen(t.couleur("separateur"));
+        p.setPen(Banc::bord());
         p.drawLine(0, y, width(), y);
-        p.setPen(t.couleur("texte-2"));
-        p.setFont(petite);
-        if (k <= pistes_) p.drawText(QRect(0, y, largeur_noms() - 6, haut_piste()), Qt::AlignRight | Qt::AlignVCenter, QString::number(k));
+        if (k > pistes_) continue;
+        p.fillRect(QRect(8, y + haut_piste() / 2 - 5, 10, 10), Banc::plan(k));   // la pastille de la piste
+        p.setPen(Banc::encre());
+        p.setFont(grasse);
+        p.drawText(QRect(22, y, largeur_noms() - 26, haut_piste()), Qt::AlignLeft | Qt::AlignVCenter, QString::number(k));
     }
-    // la règle : un trait toutes les 10 images, un nombre là où il tient
-    p.setPen(t.couleur("separateur"));
-    p.drawLine(largeur_noms(), haut_regle() - 1, width(), haut_regle() - 1);
-    static const int PAS[] = {5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000, 25000, 50000, 100000};
-    int pas = PAS[0];   // le plus petit pas qui laisse 60 pixels entre deux nombres
-    for (int q : PAS) { pas = q; if (q * ppi_ >= 60) break; }
-    for (int i = 0; x_de(i) < width(); i += pas) {
-        p.setPen(t.couleur("separateur"));
-        p.drawLine(x_de(i), haut_regle() - 6, x_de(i), haut_regle() - 1);
-        p.setPen(t.couleur("texte-2"));
-        p.drawText(QRect(x_de(i) + 3, 2, 80, haut_regle() - 6), Qt::AlignLeft | Qt::AlignVCenter, QString::number(i));
+    p.setPen(Banc::bord());
+    p.drawLine(0, haut_regle() + (pistes_ + 1) * haut_piste(), width(), haut_regle() + (pistes_ + 1) * haut_piste());
+    // la règle : en secondes si la cadence est connue (le pas qui laisse 70 pixels, comme Le Clap), sinon en images
+    p.setFont(petite);
+    if (num_ > 0) {
+        const double ips = (double)num_ / den_;
+        static const double PAS[] = {0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1800, 3600};
+        double pas = PAS[0];
+        for (double q : PAS) { pas = q; if (q * ips * ppi_ >= 70) break; }
+        for (int n = 0;; n++) {
+            const double t = n * pas;
+            const int x = x_de((int)std::lround(t * ips));
+            if (x >= width()) break;
+            p.setPen(Banc::pale());
+            p.drawLine(x, 14, x, haut_regle() - 1);
+            for (int k = 1; k < 5; k++) {
+                const int xx = x_de((int)std::lround((t + pas * k / 5) * ips));
+                p.drawLine(xx, 21, xx, haut_regle() - 1);
+            }
+            p.setPen(Banc::encre());
+            const long s = (long)t;
+            const QString ecrit = pas < 1 ? Banc::temps((long)std::lround(t * ips), num_, den_)
+                                          : QString("%1:%2").arg(s / 60).arg(s % 60, 2, 10, QChar('0'));
+            p.drawText(QRect(x + 3, 1, 90, 14), Qt::AlignLeft | Qt::AlignVCenter, ecrit);
+        }
+    } else {
+        static const int PAS[] = {5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000, 25000, 50000, 100000};
+        int pas = PAS[0];   // le plus petit pas qui laisse 60 pixels entre deux nombres
+        for (int q : PAS) { pas = q; if (q * ppi_ >= 60) break; }
+        for (int i = 0; x_de(i) < width(); i += pas) {
+            p.setPen(Banc::pale());
+            p.drawLine(x_de(i), 14, x_de(i), haut_regle() - 1);
+            p.setPen(Banc::encre());
+            p.drawText(QRect(x_de(i) + 3, 1, 90, 14), Qt::AlignLeft | Qt::AlignVCenter, QString::number(i));
+        }
     }
+    p.setPen(Banc::bord());
     p.drawLine(largeur_noms(), 0, largeur_noms(), height());
-    // les objets
-    p.setFont(f);
+    // les objets : pleins, à la couleur de leur piste ; celui qu'on a choisi, cerclé de la couleur d'accent
+    p.setFont(grasse);
+    p.setClipRect(QRect(largeur_noms() + 1, haut_regle(), width(), height()));
     for (const Bloc &b : blocs_) {
         const QRect r = place(b.rang);
         if (glisse_ && b.rang == saisi_) p.setOpacity(0.35);
-        p.setPen(QPen(t.couleur("accent"), b.rang == choisi_ ? 3 : 1));
-        p.setBrush(t.couleur("fond"));
-        p.drawRoundedRect(r, 4, 4);
-        p.setPen(t.couleur("texte"));
-        p.drawText(r.adjusted(5, 2, -5, -2), Qt::AlignLeft | Qt::AlignVCenter, b.textes.join(QString::fromUtf8(" · ")));
+        const bool sel = b.rang == choisi_;
+        p.setPen(QPen(sel ? Banc::accent() : QColor(0, 0, 0, 90), sel ? 2.5 : 1.5));
+        p.setBrush(Banc::plan(b.piste));
+        p.drawRoundedRect(r, 6, 6);
+        // les poignées des bords, un reflet clair, comme sur un plan de Le Clap
+        if (r.width() > 28) {
+            QLinearGradient g(r.left(), 0, r.left() + 9, 0), d(r.right() - 9, 0, r.right(), 0);
+            g.setColorAt(0, QColor(255, 255, 255, 90)); g.setColorAt(1, QColor(255, 255, 255, 0));
+            d.setColorAt(0, QColor(255, 255, 255, 0)); d.setColorAt(1, QColor(255, 255, 255, 90));
+            p.setPen(Qt::NoPen);
+            p.setBrush(g); p.drawRoundedRect(QRect(r.left() + 1, r.top() + 1, 9, r.height() - 2), 5, 5);
+            p.setBrush(d); p.drawRoundedRect(QRect(r.right() - 9, r.top() + 1, 9, r.height() - 2), 5, 5);
+        }
+        const QString nom = b.textes.join(QString::fromUtf8(" · "));
+        const QRect ou = r.adjusted(12, 3, -12, -3);
+        p.setPen(QColor(0, 0, 0, 150));   // l'ombre du texte
+        p.drawText(ou.translated(0, 1), Qt::AlignLeft | Qt::AlignTop, p.fontMetrics().elidedText(nom, Qt::ElideRight, ou.width()));
+        p.setPen(Qt::white);
+        p.drawText(ou, Qt::AlignLeft | Qt::AlignTop, p.fontMetrics().elidedText(nom, Qt::ElideRight, ou.width()));
+        if (num_ > 0 && ou.width() > 70) {   // sa durée, en petit, sous son nom
+            p.setFont(petite);
+            p.setPen(QColor(255, 255, 255, 215));
+            p.drawText(ou, Qt::AlignLeft | Qt::AlignBottom, Banc::temps(b.duree, num_, den_));
+            p.setFont(grasse);
+        }
         p.setOpacity(1.0);
     }
     // l'objet qu'on glisse ou qu'on retaille, à son arrivée
@@ -194,24 +270,46 @@ void LigneDeTemps::paintEvent(QPaintEvent *) {
         int piste = 1, debut = 0, duree = 1;
         arrivee(&piste, &debut, &duree);
         const QRect r(x_de(debut), haut_regle() + (piste - 1) * haut_piste() + 3, qMax(3, (int)(duree * ppi_)), haut_piste() - 6);
-        p.setPen(QPen(t.couleur("accent"), 2, Qt::DashLine));
-        p.setBrush(t.couleur("accent-doux"));
-        p.drawRoundedRect(r, 4, 4);
-        p.setPen(t.couleur("texte"));
+        p.setPen(QPen(Banc::accent(), 2, Qt::DashLine));
+        QColor voile = Banc::accent();
+        voile.setAlpha(60);
+        p.setBrush(voile);
+        p.drawRoundedRect(r, 6, 6);
+        p.setPen(Banc::encre());
         p.setFont(petite);
-        p.drawText(r.adjusted(5, 2, -5, -2), Qt::AlignLeft | Qt::AlignVCenter,
-                   QString::fromUtf8("%1 → %2").arg(debut).arg(debut + duree));
+        p.drawText(r.adjusted(8, 2, -5, -2), Qt::AlignLeft | Qt::AlignVCenter,
+                   num_ > 0 ? QString::fromUtf8("%1 → %2").arg(Banc::temps(debut, num_, den_), Banc::temps(debut + duree, num_, den_))
+                            : QString::fromUtf8("%1 → %2").arg(debut).arg(debut + duree));
+    }
+    p.setClipping(false);
+    // la tête de lecture : un trait sur toute la hauteur, et son onglet dans la règle
+    if (tete_ >= 0 && x_de((int)tete_) >= largeur_noms()) {
+        const int x = x_de((int)tete_);
+        p.setPen(QPen(Banc::tete(), 2));
+        p.drawLine(x, haut_regle() - 2, x, height());
+        p.setPen(Qt::NoPen);
+        p.setBrush(Banc::tete());
+        QPolygon onglet;
+        onglet << QPoint(x - 6, 10) << QPoint(x + 6, 10) << QPoint(x + 6, 18) << QPoint(x, 25) << QPoint(x - 6, 18);
+        p.drawPolygon(onglet);
     }
 }
 
 void LigneDeTemps::mousePressEvent(QMouseEvent *e) {
     if (e->button() != Qt::LeftButton) return;
+    if (tete_ >= 0 && e->position().y() < haut_regle() && e->position().x() >= largeur_noms()) {   // la règle : la tête y vient
+        regle_ = true;
+        saisi_ = -1;
+        emit tete_voulue(qMax(0, image_de(e->position().toPoint().x())));
+        return;
+    }
     geste_ = geste_sous(e->position().toPoint(), &saisi_);
     depart_ = courant_ = e->position().toPoint();
     glisse_ = false;
 }
 
 void LigneDeTemps::mouseMoveEvent(QMouseEvent *e) {
+    if (regle_) { emit tete_voulue(qMax(0, image_de(e->position().toPoint().x()))); return; }
     if (saisi_ < 0) {
         int rang = -1;
         const Geste g = geste_sous(e->position().toPoint(), &rang);
@@ -227,6 +325,7 @@ void LigneDeTemps::mouseMoveEvent(QMouseEvent *e) {
 }
 
 void LigneDeTemps::mouseReleaseEvent(QMouseEvent *e) {
+    if (regle_) { regle_ = false; return; }
     if (e->button() != Qt::LeftButton || saisi_ < 0) return;
     courant_ = e->position().toPoint();
     const int rang = saisi_;
@@ -250,7 +349,7 @@ void LigneDeTemps::mouseReleaseEvent(QMouseEvent *e) {
 void LigneDeTemps::wheelEvent(QWheelEvent *e) {
     if (!(e->modifiers() & Qt::ControlModifier)) { e->ignore(); return; }   // la molette seule fait défiler
     const double avant = ppi_;
-    ppi_ = qBound(0.05, ppi_ * (e->angleDelta().y() > 0 ? 1.25 : 0.8), 24.0);
-    if (ppi_ != avant) recalculer();
+    (void)avant;
+    zoomer(e->angleDelta().y() > 0);
     e->accept();
 }

@@ -885,6 +885,7 @@ static Issue sim_attendre(void *c, Chaine *sortie, Evenement *e) {
                                                 "(« dans le pays de l'écran … »).", g->ligne));
         for (k = 0; k < ec->n; k++) {
             if (ec->elements[k].sorte != ELEMENT_LISTE || ec->listes[k].type != V_LISTE) continue;
+            if (ec->elements[k].apercu) continue;   /* 2.31 : un aperçu montre les plans, on n'y choisit rien (3.82 : il peut venir avant la liste) */
             const Liste *l = ec->listes[k].liste;
             for (size_t r = 0; r < l->n; r++)
                 if (l->ids[r] == g->v.objet->id && strcmp(l->classes[r], g->v.objet->classe->nom) == 0) {

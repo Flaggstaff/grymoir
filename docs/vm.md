@@ -1,6 +1,6 @@
 # Machine virtuelle et bytecode de GrymoiR
 
-Version 2.28 de la spécification, révisée le 3 décembre 2026.
+Version 2.31 de la spécification, révisée le 3 décembre 2026.
 Référence : Charte de GrymoiR v1.28, art. 2, 3, 7, 8, 10, 12 et 13 ; grammaire 1.36, § 3.3, § 4, § 5, § 9, § 10, § 13 à 19.
 Toute modification passe par une révision numérotée.
 
@@ -537,3 +537,4 @@ Tout ce qui touche l'utilisateur passe par une interface (`src/interface.h`), qu
 | 2.25 | 2026-12-03 | Instruction `COPIER` (156) ; `src/interface.h` : `copier` (grammaire 3.73). Un bytecode qui l'emploie est refusé par un grym plus ancien (instruction inconnue) ; le format du `.grymb` ne change pas. L'en-tête de ce document disait encore 2.23 : remis à jour |
 | 2.26 | 2026-12-03 | `src/interface.h` : `ecran_son` (atelier 1.32). `ÉCRAN_ATTENDRE`, après `ecran_valeurs`, donne à l'interface les octets du fichier de chaque zone (son) qui a changé depuis l'attente d'avant (un autre fichier, ou sa taille), lus dans la base au besoin ; absent : un appel sans octets. Un fichier inchangé n'est pas redonné. Aucune instruction nouvelle ni format nouveau ; une interface sans ce rappel (la console, le serveur) n'en reçoit rien |
 | 2.28 | 2026-12-03 | L'aperçu (grammaire 3.76) : la description d'une liste d'écran reçoit le drapeau « ␕ p », suivi du nom de la zone de la tête ; `src/interface.h` : `ElementEcran` reçoit `apercu` et `tete` (le rang de cette zone). Une liste aperçu ne pose pas « … choisi ». Aucune instruction nouvelle ; le format du bytecode ne change pas. Le numéro 2.27 appartient à une autre session |
+| 2.31 | 2026-12-03 | Scénarios : « On choisit un plan dans l'écran X » ne s'adresse plus à l'aperçu, qui montre les mêmes objets que la ligne de temps et peut désormais la précéder (grammaire 3.82) ; sans cela le choix se perdait. Aucune instruction nouvelle ; le format du bytecode ne change pas. Les numéros 2.29 et 2.30 appartiennent aux autres sessions |

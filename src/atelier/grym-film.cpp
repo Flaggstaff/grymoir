@@ -13,6 +13,7 @@
 // dossier de travail : celui du programme, que l'atelier donne à la commande. Code de sortie : 0 tout va, 1 un refus
 // (sa phrase en première ligne des erreurs), 2 un appel mal écrit.
 #include "moteur_film.h"
+#include "palette_montage.h"
 
 #include <QApplication>
 #include <QDesktopServices>
@@ -84,6 +85,18 @@ static int fenetre(const QString &montage, const QString &sortie, const QString 
     v->addWidget(detail);
     v->addLayout(boutons);
     w.setMinimumWidth(480);
+    // les couleurs du banc de montage (palette_montage.h) : la fenêtre du rendu est de la même maison que la ligne de temps
+    w.setStyleSheet(QString(
+        "QWidget { background: %1; color: %2; }"
+        "QProgressBar { background: %3; border: 1px solid %4; border-radius: 6px; min-height: 14px; max-height: 14px; }"
+        "QProgressBar::chunk { background: %5; border-radius: 5px; }"
+        "QPushButton { background: %6; border: 1px solid %4; border-radius: 7px; padding: 6px 14px; font-weight: 600; }"
+        "QPushButton:hover { border-color: %5; }"
+        "QPushButton:disabled { color: %4; }")
+        .arg(Banc::fond().name(), Banc::encre().name(), Banc::piste().name(), Banc::bord().name(), Banc::accent().name(), Banc::blanc().name()));
+    barre->setTextVisible(false);
+    v->setContentsMargins(18, 16, 18, 14);
+    v->setSpacing(10);
     enum { ATTENTE, RENDU, FIN } etape = ATTENTE;
     int code = 0;
     QString quoi;

@@ -25,11 +25,18 @@ public:
     int pistes() const { return pistes_; }
     double pixels_par_image() const { return ppi_; }
     int choisi() const { return choisi_; }
+    // la tête de lecture (atelier 1.40) : dessinée si elle est donnée ; un clic ou un glisser sur la règle la demande
+    void placer_tete(long image);
+    long tete() const { return tete_; }
+    void donner_cadence(int num, int den);   // la règle compte alors en secondes, comme Le Clap
+    void zoomer(bool plus);                  // les touches + et -
+    int x_de_image(int image) const { return x_de(image); }
 
 signals:
     void choisir(int rang);
     void deplacer(int rang, const QString &arrivee);   // « piste|début »
     void retailler(int rang, const QString &arrivee);  // « début|durée »
+    void tete_voulue(long image);                      // la règle cliquée ou parcourue
 
 protected:
     void paintEvent(QPaintEvent *e) override;
@@ -48,12 +55,15 @@ private:
     int saisi_ = -1;           // le rang de l'objet sous la souris au clic
     int choisi_ = -1;          // le dernier objet touché : son bord est plus épais
     Geste geste_ = AUCUN;
+    long tete_ = -1;           // -1 : pas de tête de lecture
+    int num_ = 0, den_ = 1;    // la cadence ; 0 : inconnue, la règle compte en images
+    bool regle_ = false;       // la règle tenue : la tête suit la souris
     bool glisse_ = false;
     QPoint depart_, courant_;
     void recalculer();
     int largeur_noms() const { return 44; }
-    int haut_regle() const { return 22; }
-    int haut_piste() const { return 40; }
+    int haut_regle() const { return 26; }
+    int haut_piste() const { return 46; }
     int x_de(int image) const { return largeur_noms() + (int)(image * ppi_); }
     int image_de(int x) const { return (int)((x - largeur_noms()) / ppi_ + (x >= largeur_noms() ? 0.5 : -0.5)); }
     int piste_de(int y) const;

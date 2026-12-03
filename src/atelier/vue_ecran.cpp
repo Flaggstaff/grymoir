@@ -800,6 +800,8 @@ VueEcran dessiner_ecran(const QString &titre, const QVector<ElementVue> &element
                 defile->setWidgetResizable(true);
                 defile->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
                 defile->setFrameShape(QFrame::NoFrame);
+                // le cadre est celui du banc de montage, sombre comme les pistes (palette_montage.h)
+                defile->setStyleSheet("QScrollArea#ligne-de-temps-defile, QScrollArea#ligne-de-temps-defile > QWidget { background: #0F0C16; }");
                 defile->setFixedHeight(lt->sizeHint().height() + 20);   // la ligne de temps la suit quand ses pistes changent
                 poser(defile);
             } else if (e.cartes) {   // 2.19 : la table garde les lignes, cachée ; les cartes se dessinent à chaque relecture

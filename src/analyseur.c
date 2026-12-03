@@ -10194,6 +10194,94 @@ static void lier_zones(Analyse *a, Noeud *ecran) {
     }
 }
 
+/* « l'aperçu de la ligne de temps, avec …, à … » (3.76, § 22.32), à partir de « l' » : ses champs, sa tête. `temps` est la
+ * ligne de temps de son écran, qu'il copie (mêmes objets, même filtre, même tri). NULL et l'erreur sinon. */
+static Noeud *apercu_lire(Analyse *a, const Jeton *u, const Noeud *temps) {
+    Noeud *el = NULL;
+    const Classe *ct = classe_de(a->portee, temps->texte);
+    a->i += 7;
+    if (!ct || cour(a)->type != J_VIRGULE || !est_mot(voir(a, 1), "avec")) {
+        erreur(a, cour(a), grym_dupliquer("L'aperçu nomme ses champs : « , avec le chemin du média et l'entrée »."));
+        return NULL;
+    }
+    a->i += 2;
+    Chaine cols = {0};
+    int nb = 0, apres_et = 0;
+    for (;;) {   /* « avec a, b, c et d » : la virgule qui suit le dernier passe à la tête */
+        size_t dc = a->i, k = dc;
+        while (k < a->n && a->j[k].type != J_VIRGULE && a->j[k].type != J_POINT && a->j[k].type != J_FIN
+               && !est_mot(&a->j[k], "et")) k++;
+        char *chemin = chemin_colonne(a, dc, k, ct);
+        if (!chemin) {
+            char *x = k > dc ? nom_ecran(a, dc, k) : grym_dupliquer("");
+            erreur(a, &a->j[dc], grym_formater("« %s » : un champ de « %s », ou le champ d'un objet qu'il désigne "
+                                              "(« le chemin du média »).", x, ct->nom));
+            free(x);
+            break;
+        }
+        char *ecrit = nom_ecran(a, dc, k);
+        chaine_ajouter(&cols, "");
+        chaine_ajouter(&cols, ecrit);
+        chaine_ajouter(&cols, "");
+        chaine_ajouter(&cols, chemin);
+        free(ecrit);
+        free(chemin);
+        nb++;
+        a->i = k;
+        if (est_mot(cour(a), "et") && !apres_et) { apres_et = 1; avancer(a); continue; }
+        if (cour(a)->type == J_VIRGULE && !apres_et && !est_mot(voir(a, 1), "à")) { avancer(a); continue; }
+        break;
+    }
+    if (a->echec) { free(chaine_rendre(&cols)); return NULL; }
+    if (nb < 2 || nb > 4) {
+        free(chaine_rendre(&cols));
+        erreur(a, u, grym_dupliquer("L'aperçu lit de deux à quatre champs de chaque plan : le fichier, l'entrée, puis la "
+                                    "vitesse et la cadence, s'il les faut. « , avec le chemin du média, l'entrée, la "
+                                    "vitesse et la cadence du projet »."));
+        return NULL;
+    }
+    if (cour(a)->type != J_VIRGULE || !est_mot(voir(a, 1), "à")) {
+        free(chaine_rendre(&cols));
+        erreur(a, cour(a), grym_dupliquer("L'aperçu se règle sur une zone de l'écran : « , à la tête de lecture »."));
+        return NULL;
+    }
+    a->i += 2;
+    size_t dz = a->i, kz = dz;
+    while (kz < a->n && a->j[kz].type != J_VIRGULE && a->j[kz].type != J_POINT && a->j[kz].type != J_FIN) kz++;
+    if (kz == dz) {
+        free(chaine_rendre(&cols));
+        erreur(a, cour(a), grym_dupliquer("L'aperçu se règle sur une zone de l'écran : « , à la tête de lecture »."));
+        return NULL;
+    }
+    /* les trois premières colonnes de la ligne de temps (la piste, le début, la durée), puis les champs de l'aperçu */
+    char *trois = NULL;
+    {
+        const char *q = temps->texte3;
+        for (int c3 = 0; q && *q && c3 < 3; c3++) {
+            const char *f3 = strchr(q, '');
+            q = f3 ? f3 + 1 : q + strlen(q);
+        }
+        trois = grym_formater("%.*s", (int)(q && *q ? q - 1 - temps->texte3 : (long)strlen(temps->texte3)), temps->texte3);
+    }
+    char *champs = chaine_rendre(&cols);
+    el = noeud_copier(temps);
+    el->ligne = u->ligne;
+    el->colonne = u->colonne;
+    el->debut = u->debut;
+    el->agenda = 0;
+    el->entier &= ~2;
+    el->apercu = 1;
+    free(el->texte3);
+    el->texte3 = grym_formater("%s%s", trois, champs);
+    free(trois);
+    free(champs);
+    free(el->indication);
+    el->indication = nom_ecran(a, dz, kz);
+    a->i = kz;
+    el->fin = fin_jeton(&a->j[a->i - 1]);
+    return el;
+}
+
 static Noeud *definition_adjectif(Analyse *a, size_t k, size_t q);
 
 static Noeud *declaration_ecran(Analyse *a, const Jeton *t) {
@@ -10330,6 +10418,8 @@ static Noeud *declaration_ecran(Analyse *a, const Jeton *t) {
         a->i = garde;
     }
     int blocs[16], nb_blocs = 0;   /* colonnes des blocs « côte à côte » et « l'un sous l'autre » ouverts (§ 22.1) */
+    Noeud *apercu_attente = NULL;   /* 3.82 : un aperçu écrit avant sa ligne de temps, lu une fois l'écran connu */
+    size_t apercu_attente_i = 0;
     int formes[16];                /* la forme de chaque bloc ouvert : 4 en position libre (§ 22.9), 5 les onglets (§ 22.10) */
     for (;;) {
         const Jeton *u = cour(a);
@@ -10438,6 +10528,7 @@ static Noeud *declaration_ecran(Analyse *a, const Jeton *t) {
                     break;
                 }
             }
+            if (!a->echec && apercu_attente) erreur(a, u, grym_dupliquer("Un écran n'a qu'un aperçu."));
             if (a->echec) break;
             if (!est_mot(voir(a, 2), "de") || !est_mot(voir(a, 3), "la") || !est_mot(voir(a, 4), "ligne") || !est_mot(voir(a, 5), "de")
                 || !est_mot(voir(a, 6), "temps")) {
@@ -10446,91 +10537,28 @@ static Noeud *declaration_ecran(Analyse *a, const Jeton *t) {
                 break;
             }
             if (!temps) {
-                erreur(a, u, grym_dupliquer("L'aperçu montre la ligne de temps de son écran : elle vient avant lui, « la liste des "
-                                            "plans conservés, avec la piste, le début et la durée, en ligne de temps »."));
-                break;
-            }
-            const Classe *ct = classe_de(a->portee, temps->texte);
-            a->i += 7;
-            if (!ct || cour(a)->type != J_VIRGULE || !est_mot(voir(a, 1), "avec")) {
-                erreur(a, cour(a), grym_dupliquer("L'aperçu nomme ses champs : « , avec le chemin du média et l'entrée »."));
-                break;
-            }
-            a->i += 2;
-            Chaine cols = {0};
-            int nb = 0, apres_et = 0;
-            for (;;) {   /* « avec a, b, c et d » : la virgule qui suit le dernier passe à la tête */
-                size_t dc = a->i, k = dc;
-                while (k < a->n && a->j[k].type != J_VIRGULE && a->j[k].type != J_POINT && a->j[k].type != J_FIN
-                       && !est_mot(&a->j[k], "et")) k++;
-                char *chemin = chemin_colonne(a, dc, k, ct);
-                if (!chemin) {
-                    char *x = k > dc ? nom_ecran(a, dc, k) : grym_dupliquer("");
-                    erreur(a, &a->j[dc], grym_formater("« %s » : un champ de « %s », ou le champ d'un objet qu'il désigne "
-                                                      "(« le chemin du média »).", x, ct->nom));
-                    free(x);
+                /* 3.82 : l'aperçu écrit avant sa ligne de temps (il se montre au-dessus d'elle) se lit une fois l'écran
+                 * entier connu ; d'ici là, un élément vide tient sa place. On passe ses champs et sa tête sans les lire. */
+                size_t k = a->i + 7;
+                while (k < a->n && a->j[k].type != J_POINT && a->j[k].type != J_FIN
+                       && !(a->j[k].type == J_VIRGULE && k + 1 < a->n && est_mot(&a->j[k + 1], "à"))) k++;
+                if (k >= a->n || a->j[k].type != J_VIRGULE) {
+                    erreur(a, u, grym_dupliquer("Forme attendue : « l'aperçu de la ligne de temps, avec le chemin du média et "
+                                                "l'entrée, à la tête de lecture »."));
                     break;
                 }
-                char *ecrit = nom_ecran(a, dc, k);
-                chaine_ajouter(&cols, "");
-                chaine_ajouter(&cols, ecrit);
-                chaine_ajouter(&cols, "");
-                chaine_ajouter(&cols, chemin);
-                free(ecrit);
-                free(chemin);
-                nb++;
+                k += 2;
+                while (k < a->n && a->j[k].type != J_VIRGULE && a->j[k].type != J_POINT && a->j[k].type != J_FIN) k++;
+                apercu_attente_i = a->i;
                 a->i = k;
-                if (est_mot(cour(a), "et") && !apres_et) { apres_et = 1; avancer(a); continue; }
-                if (cour(a)->type == J_VIRGULE && !apres_et && !est_mot(voir(a, 1), "à")) { avancer(a); continue; }
-                break;
+                el = noeud_creer(N_TEXTE_ECRAN, u->ligne, u->colonne, u->debut);
+                el->texte = grym_dupliquer("");
+                el->fin = fin_jeton(&a->j[a->i - 1]);
+                apercu_attente = el;
+            } else {
+                el = apercu_lire(a, u, temps);
+                if (!el) break;
             }
-            if (a->echec) { free(chaine_rendre(&cols)); break; }
-            if (nb < 2 || nb > 4) {
-                free(chaine_rendre(&cols));
-                erreur(a, u, grym_dupliquer("L'aperçu lit de deux à quatre champs de chaque plan : le fichier, l'entrée, puis la "
-                                            "vitesse et la cadence, s'il les faut. « , avec le chemin du média, l'entrée, la "
-                                            "vitesse et la cadence du projet »."));
-                break;
-            }
-            if (cour(a)->type != J_VIRGULE || !est_mot(voir(a, 1), "à")) {
-                free(chaine_rendre(&cols));
-                erreur(a, cour(a), grym_dupliquer("L'aperçu se règle sur une zone de l'écran : « , à la tête de lecture »."));
-                break;
-            }
-            a->i += 2;
-            size_t dz = a->i, kz = dz;
-            while (kz < a->n && a->j[kz].type != J_VIRGULE && a->j[kz].type != J_POINT && a->j[kz].type != J_FIN) kz++;
-            if (kz == dz) {
-                free(chaine_rendre(&cols));
-                erreur(a, cour(a), grym_dupliquer("L'aperçu se règle sur une zone de l'écran : « , à la tête de lecture »."));
-                break;
-            }
-            /* les trois premières colonnes de la ligne de temps (la piste, le début, la durée), puis les champs de l'aperçu */
-            char *trois = NULL;
-            {
-                const char *q = temps->texte3;
-                for (int c3 = 0; q && *q && c3 < 3; c3++) {
-                    const char *f3 = strchr(q, '');
-                    q = f3 ? f3 + 1 : q + strlen(q);
-                }
-                trois = grym_formater("%.*s", (int)(q && *q ? q - 1 - temps->texte3 : (long)strlen(temps->texte3)), temps->texte3);
-            }
-            char *champs = chaine_rendre(&cols);
-            el = noeud_copier(temps);
-            el->ligne = u->ligne;
-            el->colonne = u->colonne;
-            el->debut = u->debut;
-            el->agenda = 0;
-            el->entier &= ~2;
-            el->apercu = 1;
-            free(el->texte3);
-            el->texte3 = grym_formater("%s%s", trois, champs);
-            free(trois);
-            free(champs);
-            free(el->indication);
-            el->indication = nom_ecran(a, dz, kz);
-            a->i = kz;
-            el->fin = fin_jeton(&a->j[a->i - 1]);
         } else {
         const int graph = est_mot(u, "le") && est_mot(voir(a, 1), "graphique") && est_mot(voir(a, 2), "des");   /* § 22.11 */
         /* « les écoutes des postes conservés dont la veille est vraie, par nom » (2.70) : une écoute par objet */
@@ -11276,6 +11304,28 @@ static Noeud *declaration_ecran(Analyse *a, const Jeton *t) {
             break;
         }
         avancer(a);
+    }
+    if (!a->echec && apercu_attente) {   /* 3.82 : l'écran est connu ; l'aperçu écrit avant sa ligne de temps se lit maintenant */
+        const Noeud *temps = NULL;
+        size_t place = n->nb_enfants;
+        for (size_t q = 0; q < n->nb_enfants; q++) {
+            if (n->enfants[q]->type == N_CHERCHER && n->enfants[q]->agenda == 2) temps = n->enfants[q];
+            if (n->enfants[q] == apercu_attente) place = q;
+        }
+        if (!temps || place == n->nb_enfants)
+            erreur_a(a, apercu_attente->ligne, apercu_attente->colonne,
+                     grym_dupliquer("L'aperçu montre la ligne de temps de son écran : il lui en faut une, « la liste des plans "
+                                    "conservés, avec la piste, le début et la durée, en ligne de temps »."));
+        else {
+            const size_t ici = a->i;
+            a->i = apercu_attente_i;
+            Noeud *vrai = apercu_lire(a, &a->j[apercu_attente_i], temps);
+            a->i = ici;
+            if (vrai) {
+                noeud_liberer(n->enfants[place]);
+                n->enfants[place] = vrai;
+            }
+        }
     }
     a->libre = 0;
     a->document = 0;

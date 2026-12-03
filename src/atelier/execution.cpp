@@ -2024,6 +2024,25 @@ void Execution::montrer_ecran(const QString &titre, const QVector<int> &sortes, 
                     if (ok && i != ap->position()) ap->aller_a(i);
                 });
                 connect(ap, &Apercu::tete_changee, zone, [zone](long i) { zone->setText(QString::number(i)); });
+                // atelier 1.40 : la ligne de temps du même écran dessine la tête, à la cadence de l'aperçu ; sa règle,
+                // cliquée ou parcourue, mène la tête par la zone ; + et - la resserrent ou l'étirent
+                LigneDeTemps *lt = nullptr;
+                for (QTableWidget *t2 : v.tables)
+                    if (t2)
+                        if (auto *x = qobject_cast<LigneDeTemps *>(t2->property("ligne_de_temps").value<QObject *>())) lt = x;
+                if (lt) {
+                    const auto suivre = [lt, ap](long i) {
+                        lt->donner_cadence(ap->cadence_num(), ap->cadence_den());
+                        lt->placer_tete(i);
+                    };
+                    suivre(ap->position());
+                    connect(ap, &Apercu::tete_montree, lt, suivre);
+                    connect(lt, &LigneDeTemps::tete_voulue, zone, [zone](long i) {
+                        zone->setText(QString::number(i));
+                        zone->setModified(true);
+                    });
+                    connect(ap, &Apercu::zoom_voulu, lt, &LigneDeTemps::zoomer);
+                }
             }
         }
         if (auto *tab = v.tables[k]) {

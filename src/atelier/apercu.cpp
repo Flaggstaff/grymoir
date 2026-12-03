@@ -7,8 +7,12 @@
 
 #include "apercu.h"
 #include "gst_environnement.h"
+#include "palette_montage.h"
 #include "theme.h"
 
+#include <QApplication>
+#include <QKeyEvent>
+#include <functional>
 #include <QFileInfo>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -57,19 +61,46 @@ Apercu::Apercu(QWidget *parent) : QWidget(parent), m_(new Moteur) {
     setAccessibleName(QString::fromUtf8("Aperçu"));
     setMinimumSize(320, 220);
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+    // la barre de transport, sur le fond sombre du banc (palette_montage.h) : début, image d'avant, lire, image d'après, fin
     auto *barre = new QHBoxLayout;
-    barre->setContentsMargins(6, 0, 6, 4);
+    barre->setContentsMargins(8, 4, 8, 6);
+    barre->setSpacing(6);
+    auto petit = [this, barre](const char *texte, const char *bulle, std::function<void()> f) {
+        auto *b = new QPushButton(QString::fromUtf8(texte));
+        b->setToolTip(QString::fromUtf8(bulle));
+        b->setFocusPolicy(Qt::NoFocus);
+        b->setFixedWidth(38);
+        connect(b, &QPushButton::clicked, this, f);
+        barre->addWidget(b);
+    };
+    barre->addStretch(1);
+    petit("⏮", "Au début (Début)", [this] { pas(-tete_); });
+    petit("◀", "Une image avant (flèche gauche ; Maj : une seconde)", [this] { pas(-1); });
     bouton_ = new QPushButton(QString::fromUtf8("Lire"));
     bouton_->setObjectName("apercu-lire");
+    bouton_->setToolTip(QString::fromUtf8("Lire ou arrêter (espace)"));
+    bouton_->setFocusPolicy(Qt::NoFocus);
+    bouton_->setMinimumWidth(86);
+    barre->addWidget(bouton_);
+    petit("▶", "Une image après (flèche droite ; Maj : une seconde)", [this] { pas(1); });
+    petit("⏭", "À la fin (Fin)", [this] { pas(fin_ - tete_); });
     temps_ = new QLabel;
     temps_->setObjectName("apercu-temps");
-    barre->addWidget(bouton_);
+    barre->addSpacing(10);
     barre->addWidget(temps_);
     barre->addStretch(1);
+    setStyleSheet(QString(
+        "QPushButton { background: %1; color: %2; border: 1px solid %3; border-radius: 7px; padding: 5px 8px; font-weight: 600; min-height: 22px; }"
+        "QPushButton:hover { border-color: %4; }"
+        "QPushButton:disabled { color: %3; }"
+        "QPushButton#apercu-lire { background: %4; color: #231C3A; border-color: %4; }"
+        "QLabel#apercu-temps { color: %2; font-family: monospace; font-weight: 600; }")
+        .arg(Banc::blanc().name(), Banc::encre().name(), Banc::bord().name(), Banc::accent().name()));
     auto *pile = new QVBoxLayout(this);
     pile->setContentsMargins(0, 0, 0, 0);
     pile->addStretch(1);
     pile->addLayout(barre);
+    qApp->installEventFilter(this);
     horloge_ = new QTimer(this);
     horloge_->setInterval(15);
     connect(horloge_, &QTimer::timeout, this, &Apercu::tic);
@@ -101,10 +132,49 @@ bool Apercu::moteur() const {
 
 long Apercu::position() const { return tete_; }
 
+QString Apercu::temps_ecrit() const {
+    return Banc::temps(tete_, num_, den_) + QString::fromUtf8("  /  ") + Banc::temps(fin_, num_, den_);
+}
+
 void Apercu::ecrire_temps() {
-    const double s = num_ > 0 ? (double)tete_ * den_ / num_ : 0;
-    const int min = (int)(s / 60);
-    temps_->setText(QString("%1:%2  ·  image %3").arg(min).arg(s - min * 60, 5, 'f', 2, QChar('0')).arg(tete_));
+    temps_->setText(temps_ecrit());
+    temps_->setToolTip(QString::fromUtf8("Image %1 sur %2").arg(tete_).arg(fin_));
+    emit tete_montree(tete_);
+}
+
+void Apercu::pas(long images) {
+    if (lecture_) arreter();
+    const long cible = qBound(0L, tete_ + images, qMax(0L, fin_));
+    if (cible == tete_) return;
+    aller_a(cible);
+    emit tete_changee(tete_);
+}
+
+// Les raccourcis de Le Clap, tant que l'écran de l'aperçu est dessus et qu'on n'écrit pas dans une zone : espace lit et
+// arrête ; les flèches avancent d'une image, d'une seconde avec Maj ; Début et Fin ; + et - pour la ligne de temps. La
+// zone de la tête de lecture, où l'on ne tape que des chiffres, les laisse passer aussi.
+bool Apercu::eventFilter(QObject *o, QEvent *e) {
+    if (e->type() != QEvent::KeyPress || !isVisible()) return QWidget::eventFilter(o, e);
+    if (QWidget *modale = QApplication::activeModalWidget(); modale && modale != window()) return false;
+    if (QWidget *active = QApplication::activeWindow(); active && active != window()) return false;
+    auto *k = static_cast<QKeyEvent *>(e);
+    if (k->modifiers() & (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier)) return false;
+    QWidget *f = QApplication::focusWidget();
+    const bool tete = f && f == qobject_cast<QWidget *>(property("zone-tete").value<QObject *>());
+    if (f && !tete && (f->inherits("QLineEdit") || f->inherits("QTextEdit") || f->inherits("QPlainTextEdit")
+                       || f->inherits("QAbstractSpinBox") || f->inherits("QComboBox"))) return false;
+    const long seconde = qMax(1L, (long)((num_ + den_ / 2) / den_));
+    const bool maj = k->modifiers() & Qt::ShiftModifier;
+    switch (k->key()) {
+    case Qt::Key_Space: if (!bouton_->isEnabled()) return false; lecture_ ? arreter() : lire(); return true;
+    case Qt::Key_Left: if (tete) return false; pas(maj ? -seconde : -1); return true;
+    case Qt::Key_Right: if (tete) return false; pas(maj ? seconde : 1); return true;
+    case Qt::Key_Home: if (tete) return false; pas(-tete_); return true;
+    case Qt::Key_End: if (tete) return false; pas(fin_ - tete_); return true;
+    case Qt::Key_Plus: case Qt::Key_Equal: if (tete) return false; emit zoom_voulu(true); return true;
+    case Qt::Key_Minus: if (tete) return false; emit zoom_voulu(false); return true;
+    default: return false;
+    }
 }
 
 void Apercu::donner_lignes(const QStringList &cellules, int nb_lignes, int nb_colonnes) {
@@ -270,14 +340,15 @@ void Apercu::tic() {
 
 void Apercu::paintEvent(QPaintEvent *) {
     QPainter p(this);
-    const QRect cadre = rect().adjusted(0, 0, 0, -(bouton_->sizeHint().height() + 8));
-    p.fillRect(cadre, Qt::black);
+    const QRect cadre = rect().adjusted(0, 0, 0, -(bouton_->sizeHint().height() + 14));
+    p.fillRect(rect(), Banc::barre());
+    p.fillRect(cadre, Banc::ecran());
     if (!image_.isNull()) {
         const QSize t = image_.size().scaled(cadre.size(), Qt::KeepAspectRatio);
         p.drawImage(QRect(cadre.center().x() - t.width() / 2, cadre.center().y() - t.height() / 2, t.width(), t.height()), image_);
         return;
     }
-    p.setPen(Theme::courant().couleur("texte-2"));
+    p.setPen(Banc::pale());
     p.drawText(cadre.adjusted(12, 12, -12, -12), Qt::AlignCenter | Qt::TextWordWrap,
                moteur() ? (introuvables_ ? QString::fromUtf8("Aperçu : %1 fichier(s) introuvable(s).").arg(introuvables_)
                                          : QString::fromUtf8("Aperçu"))

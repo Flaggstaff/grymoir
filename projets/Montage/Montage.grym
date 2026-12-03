@@ -43,24 +43,27 @@ Quand on clique sur « Retirer » dans l'écran de la médiathèque :
     Si le média choisi de l'écran est absent, refuser « Choisis d'abord un média. ».
     Retirer le média choisi de l'écran.
 
+Remarque : Le banc de montage, à la façon de Le Clap : l'aperçu en haut, la ligne de temps dessous, puis les commandes. Les raccourcis sont ceux de Le Clap (Ctrl+K couper, Ctrl+D dupliquer, Ctrl+E le film, Ctrl+S le « .clap », Ctrl+B un repère) ; l'espace, les flèches, Début et Fin mènent la tête de lecture, dans l'atelier.
+
 L'écran du montage, « Montage », pour un projet, montre :
-    la liste des plans conservés dont le projet de la piste est le projet de l'écran, par début, avec le rang de la piste, le début, la durée et le nom, en ligne de temps,
     l'aperçu de la ligne de temps, avec le chemin du média, l'entrée, la vitesse et la cadence du projet de la piste, à la tête de lecture,
-    le groupe « Le plan choisi » :
-        un bouton « Couper »,
-        un bouton « Dupliquer »,
-        un bouton « Enlever »,
-        un bouton « Détacher le son »,
-        un bouton « Fondu enchaîné »,
-    le groupe « La tête de lecture » :
-        une tête de lecture (nombre entier), 0 au départ,
-        un bouton « Repère »,
-        un bouton « Repère précédent »,
-        un bouton « Repère suivant »,
+    la liste des plans conservés dont le projet de la piste est le projet de l'écran, par début, avec le rang de la piste, le début, la durée et le nom, en ligne de temps,
+    côte à côte :
+        le groupe « Le plan choisi » :
+            un bouton « Couper », au clavier « K »,
+            un bouton « Dupliquer », au clavier « D »,
+            un bouton « Enlever »,
+            un bouton « Détacher le son »,
+            un bouton « Fondu enchaîné »,
+        le groupe « La tête de lecture » :
+            une tête de lecture (nombre entier), 0 au départ,
+            un bouton « Repère », au clavier « B »,
+            un bouton « Repère précédent »,
+            un bouton « Repère suivant »,
     un bouton « Fondu au noir »,
     un bouton « Médiathèque »,
-    un bouton « Exporter »,
-    un bouton « Film »,
+    un bouton « Exporter », au clavier « S »,
+    un bouton « Film », au clavier « E »,
     un bouton « Fermer », qui ferme l'écran.
 
 L'écran du montage permet d'annuler.

@@ -51,14 +51,22 @@ L'écran du montage montre :
     la liste des plans conservés, avec la piste, le début et la durée, en ligne de temps,
     une tête (nombre entier).
 FIN2
-contient "$(analyse)" "L'aperçu montre la ligne de temps de son écran : elle vient avant lui" "l'aperçu avant la ligne de temps"
+verifier "$(analyse)" "« a.grym » : rien à signaler." "l'aperçu se place aussi avant la ligne de temps, pour se montrer au-dessus d'elle (3.82)"
+"$grym" formater a.grym > avant.grym 2>&1
+contient "$(cat avant.grym)" "    l'aperçu de la ligne de temps, avec le chemin du média et l'entrée, à la tête,
+    la liste des plans conservés, avec la piste, le début et la durée, en ligne de temps," "la forme canonique garde l'aperçu avant la ligne de temps"
+verifier "$("$grym" verifier avant.grym 2>&1)" "« avant.grym » : rien à signaler." "et se relit"
+"$grym" traduire avant.grym > /dev/null 2>&1
+mkdir retour-avant && cp avant.grymc retour-avant/p.grymc
+(cd retour-avant && "$grym" traduire p.grymc > /dev/null 2>&1)
+verifier "$(cat retour-avant/p.grym 2>/dev/null)" "$(cat avant.grym)" "aller-retour par la forme compacte, l'aperçu avant la ligne de temps"
 cat > e.txt <<'FIN2'
 L'écran du montage montre :
     la liste des plans conservés, avec la piste, le début et la durée,
     l'aperçu de la ligne de temps, avec le chemin du média et l'entrée, à la tête,
     une tête (nombre entier).
 FIN2
-contient "$(analyse)" "L'aperçu montre la ligne de temps de son écran : elle vient avant lui" "sans ligne de temps"
+contient "$(analyse)" "L'aperçu montre la ligne de temps de son écran : il lui en faut une" "sans ligne de temps"
 cat > e.txt <<'FIN2'
 L'écran du montage montre :
     la liste des plans conservés, avec la piste, le début et la durée, en ligne de temps,
@@ -141,6 +149,11 @@ Scénario « le choix tient » :
     Ouvrir l'écran du montage.
 FIN2
 contient "$("$grym" scenarios c.grym 2>&1)" "1 scénario, 1 réussi" "le choix de la ligne de temps tient, malgré l'aperçu"
+# l'aperçu écrit avant la ligne de temps (3.82) : « On choisit » s'adresse toujours à la ligne de temps (vm 2.31)
+awk '/en ligne de temps,$/ { garde = $0; next } { print } /aperçu de la ligne de temps/ && garde != "" { print garde; garde = "" }' c.grym > c2.grym
+grep -n "aperçu de la ligne de temps" c2.grym | cut -d: -f1 > la.txt; grep -n "en ligne de temps,$" c2.grym | cut -d: -f1 > lt.txt
+[ "$(cat la.txt)" -lt "$(cat lt.txt)" ] 2>/dev/null; verifier "$?" "0" "dans l'essai, l'aperçu précède bien la ligne de temps"
+contient "$("$grym" scenarios c2.grym 2>&1)" "1 scénario, 1 réussi" "le choix tient aussi quand l'aperçu précède la ligne de temps"
 
 # 4. la forme canonique est stable, l'aller-retour par la forme compacte rend le même programme
 "$grym" formater base.grym > p2.grym 2>&1

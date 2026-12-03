@@ -44,6 +44,7 @@ QString texte_avancement(int fait, int total, qint64 passe_ms);   // src/atelier
 #include "agenda.h"
 #include "ligne_temps.h"
 #include "apercu.h"
+#include "palette_montage.h"
 extern "C" {
 #include "morse.h"
 #include "texte.h"
@@ -1770,6 +1771,46 @@ int main(int argc, char **argv) {
             if (tete) tete->setText("10");   // la zone tapée mène la tête : à l'image 10, le rouge
             VERIFIER(attendre([&] { return teinte().red() > 150 && teinte().blue() < 100; }));
             VERIFIER(ap->position() == 10);
+            // atelier 1.40 : le banc de montage, à la façon de Le Clap. La ligne de temps dessine la tête ; sa règle
+            // la mène ; le temps s'écrit en minutes, secondes, images ; les flèches, Début, Fin et l'espace commandent
+            auto *lt = e.findChild<LigneDeTemps *>();
+            VERIFIER(lt != nullptr);
+            if (lt && tete) {
+                VERIFIER(attendre([&] { return lt->tete() == 10; }));
+                VERIFIER(ap->temps_ecrit() == QString::fromUtf8("0:00.10  /  0:04.00"));   // 120 images, à 30 par seconde
+                const QPoint ou(lt->x_de_image(40), 6);   // dans la règle, à l'image 40
+                QMouseEvent presse(QEvent::MouseButtonPress, QPointF(ou), QPointF(lt->mapToGlobal(ou)), Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+                QApplication::sendEvent(lt, &presse);
+                QMouseEvent lache(QEvent::MouseButtonRelease, QPointF(ou), QPointF(lt->mapToGlobal(ou)), Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+                QApplication::sendEvent(lt, &lache);
+                VERIFIER(attendre([&] { return tete->text() == "40" && ap->position() == 40 && lt->tete() == 40; }));
+                lt->setFocus();   // hors d'une zone de saisie : les touches sont celles du banc
+                auto touche = [&](int cle, Qt::KeyboardModifiers m = Qt::NoModifier) {
+                    QKeyEvent k(QEvent::KeyPress, cle, m);
+                    QApplication::sendEvent(lt, &k);
+                };
+                touche(Qt::Key_Right);
+                VERIFIER(attendre([&] { return ap->position() == 41 && tete->text() == "41" && lt->tete() == 41; }));
+                touche(Qt::Key_Left, Qt::ShiftModifier);   // une seconde en arrière
+                VERIFIER(attendre([&] { return ap->position() == 11 && tete->text() == "11"; }));
+                touche(Qt::Key_End);
+                VERIFIER(attendre([&] { return ap->position() == 120 && tete->text() == "120"; }));
+                touche(Qt::Key_Home);
+                VERIFIER(attendre([&] { return ap->position() == 0 && tete->text() == "0"; }));
+                touche(Qt::Key_Space);
+                VERIFIER(ap->en_lecture());
+                touche(Qt::Key_Space);
+                VERIFIER(!ap->en_lecture());
+                const double avant = lt->pixels_par_image();
+                touche(Qt::Key_Plus);
+                VERIFIER(lt->pixels_par_image() > avant);
+                touche(Qt::Key_Minus);
+                // les couleurs de Le Clap, thème sombre : la piste noire, le plan de la piste 1 orange
+                const QImage vue = lt->grab().toImage();
+                const QRect plan = lt->place(0);
+                VERIFIER(vue.pixelColor(plan.right() - 20, plan.bottom() - 5) == Banc::plan(1));
+                VERIFIER(vue.pixelColor(lt->x_de_image(300), plan.center().y() + 46) == Banc::piste());
+            }
         } else if (ap) {
             VERIFIER(!ap->moteur());   // construit sans GES : l'aperçu le dit
         }

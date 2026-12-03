@@ -78,7 +78,7 @@ grym-film rendre montage.clap sortie « réglages » [--attendre] [--feuille]
 - `sortie` est le nom du film. L'extension suit le format : `film`, `film.mp4` et `film.mov` rendus en WebM donnent
   `film.webm`. **Un film n'est jamais écrasé** : `film (2).mp4`. Le film s'écrit sous un nom provisoire
   (`.partiel`), et ne prend le sien qu'une fois entier ; un rendu arrêté ne laisse rien.
-- Sans option, la commande vérifie tout, lance le rendu **dans sa propre fenêtre** (l'avancement, le temps restant,
+- Sans option, la commande vérifie tout, lance le rendu **dans sa propre fenêtre**, aux couleurs du banc de montage (l'avancement, le temps restant,
   « Annuler », puis « Ouvrir le dossier ») et rend la main : la commande d'un programme GrymoiR a trente secondes
   (§ 15.10), un film en demande davantage, et le montage reste libre pendant ce temps.
 - `--attendre` rend sans fenêtre et ne revient qu'à la fin (les essais, un script).

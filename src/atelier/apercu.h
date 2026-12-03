@@ -27,6 +27,11 @@ public:
     void aller_a(long image);          // la tête de lecture, en images du montage
     long position() const;             // la tête, en images
     bool en_lecture() const { return lecture_; }
+    int cadence_num() const { return num_; }
+    int cadence_den() const { return den_; }
+    long fin() const { return fin_; }  // la dernière image du montage
+    QString temps_ecrit() const;       // ce que montre la barre : « 0:06.20 / 0:25.08 »
+    void pas(long images);             // avance ou recule la tête, à l'arrêt, et le dit (les flèches)
     bool moteur() const;               // vrai si l'atelier a été construit avec GES
     int plans_rendus() const { return rendus_; }
     int fichiers_introuvables() const { return introuvables_; }
@@ -38,10 +43,13 @@ public slots:
     void arreter();
 
 signals:
-    void tete_changee(long image);     // à l'arrêt de la lecture : la zone de la tête suit
+    void tete_changee(long image);     // à l'arrêt de la lecture, ou sur un pas : la zone de la tête suit
+    void tete_montree(long image);     // à chaque image montrée, lecture comprise : la ligne de temps suit
+    void zoom_voulu(bool plus);        // les touches + et - : la ligne de temps se resserre ou s'étire
 
 protected:
     void paintEvent(QPaintEvent *e) override;
+    bool eventFilter(QObject *o, QEvent *e) override;   // les raccourcis de Le Clap : espace, flèches, début, fin
 
 private:
     struct Moteur;
