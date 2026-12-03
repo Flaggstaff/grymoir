@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# GrymoiR : mettre GStreamer à côté d'un exécutable Windows (chantier 9 ; docs/film.md, § 6). Se lance dans MSYS2
+# (UCRT64), après la construction, par ./paquet-windows et outils/fabriquer-ci :
+#   outils/windows/embarquer-gstreamer dossier-de-l-executable
+# Il y pose grym-film.exe (le moteur du film), gst-plugin-scanner.exe et, dans lib/gstreamer-1.0, tous les greffons
+# de GStreamer installés dans MSYS2 : c'est là que l'atelier et grym-film les cherchent (src/atelier/gst_environnement.h).
+# Les bibliothèques dont les greffons dépendent sont recopiées ensuite par l'appelant, qui suit déjà les dépendances.
+# Tous les greffons, et non une liste choisie : un greffon oublié ne se verrait que chez l'utilisateur, par un format
+# qui ne se lit pas. Sans GES dans la construction (grym-film.exe absent), le script ne fait rien et le dit.
+set -euo pipefail
+[ $# -eq 1 ] || { echo "Usage : outils/windows/embarquer-gstreamer dossier-de-l-executable" >&2; exit 1; }
+cible="$1"
+depot="$(cd "$(dirname "$0")/../.." && pwd)"
+if [ ! -f "$depot/construction/grym-film.exe" ]; then
+    echo "   sans GStreamer : grym-film n'est pas construit (paquets mingw-w64-ucrt-x86_64-gst-editing-services et greffons)."
+    exit 0
+fi
+greffons="/ucrt64/lib/gstreamer-1.0"
+[ -d "$greffons" ] || { echo "Greffons de GStreamer introuvables dans $greffons." >&2; exit 1; }
+cp "$depot/construction/grym-film.exe" "$cible/"
+mkdir -p "$cible/lib/gstreamer-1.0"
+cp "$greffons"/*.dll "$cible/lib/gstreamer-1.0/"
+analyseur="/ucrt64/libexec/gstreamer-1.0/gst-plugin-scanner.exe"
+if [ -f "$analyseur" ]; then cp "$analyseur" "$cible/"; else echo "   gst-plugin-scanner.exe absent : GStreamer lira ses greffons lui-même." >&2; fi
+# les greffons que tout repose dessus : absents, l'installateur ne servirait à rien
+for g in libgstges.dll libgstnle.dll libgstcoreelements.dll libgstplayback.dll libgstisomp4.dll libgstlibav.dll libgstx264.dll; do
+    [ -f "$cible/lib/gstreamer-1.0/$g" ] || { echo "Greffon manquant : $g (un paquet gst-plugins de MSYS2 n'est pas installé)." >&2; exit 1; }
+done
+echo "   GStreamer embarqué : $(ls "$cible/lib/gstreamer-1.0" | wc -l) greffons."

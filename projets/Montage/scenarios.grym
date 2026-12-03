@@ -1064,3 +1064,60 @@ Scénario « exporter deux fois ne change pas les clés déjà données » :
     Exporter le p, qui donne le premier.
     Exporter le p, qui donne le second.
     Vérifier que le premier = le second.
+
+Remarque : film.grym : les fichiers du disque entrent dans la médiathèque, mesurés par grym-film (docs/film.md) ; le relevé est son JSON.
+
+Scénario « un fichier mesuré entre dans la médiathèque, une seule fois » :
+    Préparer le banc, qui donne le p.
+    L'avant vaut le nombre de médias conservés dont le projet est le p.
+    Ranger le fichier du p et « D:\Rushes\plan 1.mov » et « {"cadence":"60","codec_image":"H.264","codec_son":"MPEG-4 AAC","genre":"vidéo","hauteur":1080,"images":3601,"largeur":1920,"millisecondes":120024,"nom":"plan 1.mov","pistes_son":2,"taille":734003200} », qui donne le m.
+    Vérifier que le nom du m = « plan 1.mov ».
+    Vérifier que le genre du m = « vidéo ».
+    Vérifier que la durée du m = 3601.
+    Vérifier que le chemin du m = « D:\Rushes\plan 1.mov ».
+    Vérifier que la largeur du m = 1920.
+    Vérifier que la hauteur du m = 1080.
+    Vérifier que le son du m est vrai.
+    Vérifier que le compte de pistes son du m = 2.
+    Vérifier que la taille du m = 734003200.
+    Ranger le fichier du p et « D:\Rushes\plan 1.mov » et « {"genre":"vidéo","images":10,"nom":"plan 1.mov","pistes_son":0} ».
+    Vérifier que le nombre de médias conservés dont le projet est le p = avant + 1.
+    Vérifier que la durée du m = 3601.
+    Ajouter au montage le m et 0 et la durée du m, qui donne le plan.
+    Vérifier que la durée du plan = 3601.
+
+Scénario « un son et une image mesurés » :
+    Préparer le banc, qui donne le p.
+    Ranger le fichier du p et « /home/j/voix.wav » et « {"genre":"son","images":758,"largeur":0,"hauteur":0,"nom":"voix.wav","pistes_son":1,"taille":100} », qui donne le s.
+    Vérifier que le genre du s = « son ».
+    Vérifier que la durée du s = 758.
+    Vérifier que le son du s est vrai.
+    Ranger le fichier du p et « /home/j/logo.png » et « {"genre":"image","images":0,"largeur":800,"hauteur":600,"nom":"logo.png","pistes_son":0,"taille":100} », qui donne le i.
+    Vérifier que le genre du i = « image ».
+    Vérifier que la durée du i = 0.
+    Vérifier que le son du i est faux.
+
+Scénario « un relevé qui n'est pas celui d'un média est refusé » :
+    Préparer le banc, qui donne le p.
+    Essayer :
+        Ranger le fichier du p et « /x/note.txt » et « {"genre":"texte","images":0,"nom":"note.txt"} ».
+        Vérifier que 1 = 2.
+    En cas d'échec :
+        Vérifier que le motif de l'échec = « Ni une vidéo, ni une image, ni un son : /x/note.txt ».
+
+Scénario « relier un média importé : son chemin part dans l'export » :
+    Préparer le banc, qui donne le p.
+    Vérifier que le nombre de médias à relier du p = 5.
+    Relier la source de « a.mkv » et « /rushes/a.mkv ».
+    Vérifier que le chemin de la source de « a.mkv » = « /rushes/a.mkv ».
+    Vérifier que le nombre de médias à relier du p = 4.
+    Exporter le p, qui donne le texte.
+    Vérifier que le texte contient « /rushes/a.mkv ».
+
+Scénario « le réglage du film s'écrit en mots, pour grym-film » :
+    Vérifier que le réglage de « MP4 H.264 » et de « 1080p » et de « haute » et de faux = « MP4 H.264,1080p,haute ».
+    Vérifier que le réglage de « MOV ProRes » et de « 2160p » et de « maître » et de vrai = « MOV ProRes,2160p,maître, logiciel ».
+
+Scénario « le nom du film : celui du montage, sans ce qu'un système refuse » :
+    Créer le projet de « Bobine : "stream" » et « 30 », qui donne le p.
+    Vérifier que le nom du film du p = « Bobine - -stream- ».

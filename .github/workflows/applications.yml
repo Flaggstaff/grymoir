@@ -80,6 +80,9 @@ jobs:
           install: >-
             make zip mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja
             mingw-w64-ucrt-x86_64-qt6-base mingw-w64-ucrt-x86_64-qt6-svg mingw-w64-ucrt-x86_64-qt6-multimedia mingw-w64-ucrt-x86_64-qt6-tools
+            mingw-w64-ucrt-x86_64-pkgconf mingw-w64-ucrt-x86_64-gst-editing-services mingw-w64-ucrt-x86_64-gst-plugins-base
+            mingw-w64-ucrt-x86_64-gst-plugins-good mingw-w64-ucrt-x86_64-gst-plugins-bad mingw-w64-ucrt-x86_64-gst-plugins-ugly
+            mingw-w64-ucrt-x86_64-gst-libav
       - name: Fabrication des applications
         # un projet est un dossier qui a son projet.grymatelier : projets/Praxis n'en est pas un, ses versions oui
         # (11 novembre 2026 : « Programme principal inconnu » sur projets/Praxis). « Test de charge » ne se fabrique pas.

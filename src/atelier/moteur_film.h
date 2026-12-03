@@ -1,0 +1,87 @@
+// GrymoiR : le moteur du film (chantier 9 ; docs/film.md). Il lit un « .clap » version 2 (docs/clap-2.md), place ses plans
+// comme projets/Montage (« disposer »), les confie à GES (GStreamer Editing Services) et rend le film dans le format
+// demandé. Il mesure aussi un média (vidéo, image, son). C'est le moteur de l'éprouvette (outils/eprouvette-montage),
+// devenu celui de l'application ; grym-film (src/atelier/grym-film.cpp) est sa ligne de commande.
+#ifndef GRYMOIR_MOTEUR_FILM_H
+#define GRYMOIR_MOTEUR_FILM_H
+
+#include <QByteArray>
+#include <QString>
+#include <QStringList>
+
+namespace Film {
+
+void initialiser();   // GStreamer et GES, une fois ; à appeler après la création de l'application Qt
+
+// Un média mesuré par GStreamer : tout ce qu'il sait lire.
+struct Mesures {
+    QString genre;              // « vidéo », « image » ou « son »
+    qint64 millisecondes = 0;   // 0 pour une image
+    int largeur = 0, hauteur = 0;
+    QString cadence;            // « 30 », « 30000/1001 » ; vide pour un son
+    int pistes_son = 0;
+    QString codec_image, codec_son;
+    qint64 taille = 0;          // octets
+};
+bool mesurer(const QString &fichier, Mesures *m, QString *erreur);
+// La durée comptée en images à une cadence écrite « 30 » ou « 30000/1001 » ; la moitié monte.
+qint64 en_images(qint64 millisecondes, const QString &cadence);
+
+// Les réglages d'une sortie, écrits en mots : « MP4 H.264, 1080p, haute », « WAV », « MOV ProRes, 2160p, maître, logiciel ».
+struct Reglages {
+    QString format = QStringLiteral("MP4 H.264");
+    int hauteur = 1080;                             // le petit côté du film, en lignes
+    QString qualite = QStringLiteral("standard");   // légère, standard, haute, maître
+    bool logiciel = false;                          // sans l'encodeur de la carte graphique
+};
+QStringList formats();             // tous les formats connus
+QStringList formats_possibles();   // ceux dont les encodeurs sont sur cette machine
+QString encodeur_de(const QString &format, bool logiciel);   // l'encodeur d'images qui servirait ; vide : aucun, ou son seul
+bool lire_reglages(const QString &texte, Reglages *r, QString *erreur);
+QString extension(const QString &format);
+
+struct PlanPlace {
+    QString cle, piste;
+    qint64 debut = 0, duree = 0;
+};
+
+struct Bilan {
+    QString nom;
+    int plans = 0, medias = 0, rendus = 0;
+    QString cadence;
+    int largeur = 0, hauteur = 0;
+    qint64 images = 0;                 // la durée du film
+    QList<PlanPlace> places;
+    QStringList medias_a_relier;       // un média sans chemin, ou dont le fichier manque
+    QStringList refuses;               // les plans que GES n'a pas pris
+    QStringList pas_rendus;            // ce que le moteur ne rend pas encore, compté
+    QString encodeur, fichier;         // remplis au rendu
+};
+
+// Un rendu : préparé (le montage lu, placé, confié à GES), démarré, puis mené pas à pas jusqu'au bout.
+class Rendu {
+public:
+    Rendu();
+    ~Rendu();
+    Rendu(const Rendu &) = delete;
+    Rendu &operator=(const Rendu &) = delete;
+    // Le montage : le texte d'un « .clap » version 2 ; `dossier` est celui d'où partent les chemins relatifs des médias.
+    // `hauteur` 0 : celle des réglages par défaut. `son_seul` : sans piste d'images.
+    bool lire(const QByteArray &clap, const QString &dossier, QString *erreur);
+    const Bilan &bilan() const;
+    // Confie le montage à GES et prépare la sortie. Le fichier n'écrase jamais : « film (2).mp4 ».
+    bool preparer(const QString &sortie, const Reglages &r, QString *erreur);
+    bool demarrer(QString *erreur);
+    enum Etat { EN_COURS, FINI, ERREUR };
+    Etat avancer(int attente_ms);   // attend au plus ce temps un message du tuyau
+    double part() const;            // de 0 à 1
+    QString erreur() const;
+    void arreter();                 // arrête, et retire le fichier inachevé
+private:
+    struct Prive;
+    Prive *p_;
+};
+
+}   // namespace Film
+
+#endif

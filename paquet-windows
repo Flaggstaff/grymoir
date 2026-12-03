@@ -2,7 +2,9 @@
 # GrymoiR : fabriquer GrymoiR-installation.exe, l'installateur pour Windows. Se lance dans MSYS2 (UCRT64), depuis
 # le dépôt ; c'est ce que fait l'intégration continue (.github/workflows/installateur-windows.yml) :
 #   ./paquet-windows
-# Il faut Qt 6 de MSYS2 (mingw-w64-ucrt-x86_64-qt6-base, -qt6-svg, -qt6-tools), cmake, ninja, et Inno Setup 6
+# Il faut Qt 6 de MSYS2 (mingw-w64-ucrt-x86_64-qt6-base, -qt6-svg, -qt6-tools), cmake, ninja, pkgconf, GStreamer
+# (mingw-w64-ucrt-x86_64-gst-editing-services, -gst-plugins-base, -good, -bad, -ugly, -gst-libav : l'aperçu et le film
+# du chantier 9 ; sans eux, l'atelier se construit quand même, sans aperçu ni film), et Inno Setup 6
 # (https://jrsoftware.org/isinfo.php) ; ISCC=chemin/ISCC.exe si le script ne le trouve pas.
 # L'installateur pose, pour l'utilisateur seul et sans droits d'administrateur, dans %LOCALAPPDATA%\Programs\GrymoiR :
 #   bin\grym-atelier.exe, l'atelier, avec ses bibliothèques Qt et MSYS2 ; bin\grym.exe, l'outil en ligne de commande ;
@@ -60,12 +62,14 @@ mkdir -p "$dossier/Resources/modeles"
 cp "$(outils/modele-transcription)" "$dossier/Resources/modeles/"
 
 echo "3. Bibliothèques Qt et MSYS2…"
+# GStreamer et grym-film (chantier 9 : l'aperçu, le film), avant de suivre les dépendances : celles des greffons en sont
+outils/windows/embarquer-gstreamer "$dossier/bin"
 deploy="$(command -v windeployqt6 || command -v windeployqt || true)"
 [ -n "$deploy" ] || { echo "windeployqt introuvable (paquet mingw-w64-ucrt-x86_64-qt6-tools)." >&2; exit 1; }
 "$deploy" --release --no-translations "$dossier/bin/grym-atelier.exe" > /dev/null
 # Le Qt de MSYS2 dépend d'autres bibliothèques de /ucrt64/bin (ICU, zstd, freetype…), que windeployqt ne recopie
 # pas : on suit les dépendances jusqu'à ce qu'il n'en manque plus aucune (comme outils/fabriquer-ci).
-for tour in 1 2 3 4 5 6; do
+for tour in 1 2 3 4 5 6 7 8; do
     manquantes="$(find "$dossier/bin" -name '*.exe' -o -name '*.dll' | while read -r f; do ldd "$f"; done \
         | awk '$3 ~ /^\/ucrt64\/bin\// {print $3}' | sort -u \
         | while read -r d; do [ -e "$dossier/bin/$(basename "$d")" ] || echo "$d"; done)"
@@ -78,6 +82,12 @@ echo "4. Vérifications…"
 for e in grym.exe grym-atelier.exe; do
     grep -aq "activeCodePage" "$dossier/bin/$e" || { echo "$e n'a pas son manifeste UTF-8." >&2; exit 1; }
 done
+# GStreamer embarqué répond, sans celui de MSYS2 : grym-film liste ses sorties avec le seul dossier installé dans le PATH
+if [ -f "$dossier/bin/grym-film.exe" ]; then
+    sorties="$(PATH="$dossier/bin:/c/Windows/System32" "$dossier/bin/grym-film.exe" sorties | tr -d '\r' || true)"
+    case "$sorties" in *"MP4 H.264"*) echo "   grym-film : $(printf '%s' "$sorties" | tr '\n' ',' | sed 's/,$//; s/,/, /g')" ;;
+        *) echo "grym-film ne trouve pas ses encodeurs dans le dossier installé (sorties : « $sorties »)." >&2; exit 1 ;; esac
+fi
 # Et il marche : un programme, un fichier utilisé et une base, dans un dossier accentué.
 essai="$(mktemp -d)/Essai à Noé"
 mkdir -p "$essai"

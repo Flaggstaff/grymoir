@@ -3,10 +3,15 @@ Remarque : Les règles de montage sont dans règles.grym ; le convertisseur du �
 Utiliser « règles ».
 Utiliser « import ».
 Utiliser « export ».
+Utiliser « film ».
 
 L'écran de la médiathèque, « Médiathèque », pour un projet, montre :
     la liste des médias conservés dont le projet est le projet de l'écran, par nom, avec le nom, le genre et la durée,
     un bouton « Ajouter au montage »,
+    un lot de fichiers (texte), facultatif, sur plusieurs lignes, avec l'indication « Glisse ici tes vidéos, tes images et tes sons, ou écris leur chemin, un par ligne. »,
+    un bouton « Ajouter les fichiers »,
+    un dossier des rushes (texte), facultatif, avec le choix d'un dossier, avec l'indication « Pour relier un montage importé : le dossier où sont ses fichiers. »,
+    un bouton « Relier »,
     un bouton « Retirer », à confirmer par « Retirer ce média ? Il sera retiré de la médiathèque et de chaque endroit du montage où il sert. Ton fichier d'origine n'est pas touché. »,
     un bouton « Fermer », qui ferme l'écran.
 
@@ -15,6 +20,24 @@ Remarque : Ajouter au montage pose le média entier, comme le double-clic de Le 
 Quand on clique sur « Ajouter au montage » dans l'écran de la médiathèque :
     Si le média choisi de l'écran est absent, refuser « Choisis d'abord un média. ».
     Ajouter au montage le média choisi de l'écran et 0 et la durée du média choisi de l'écran.
+
+Remarque : Ajouter les fichiers : chaque ligne du lot est un chemin ; grym-film le mesure, puis il entre dans la médiathèque. Un fichier absent, ou qui n'est pas un média, arrête tout, par sa phrase : rien n'est ajouté.
+
+Quand on clique sur « Ajouter les fichiers » dans l'écran de la médiathèque :
+    Si le lot de fichiers de l'écran est absent, refuser « Glisse d'abord des fichiers dans le lot, ou écris leur chemin. ».
+    Pour chaque ligne parmi les lignes du lot de fichiers de l'écran :
+        Si ligne ≠ « » :
+            Mesurer ligne et la cadence du projet de l'écran, qui donne le relevé.
+            Ranger le fichier du projet de l'écran et ligne et le relevé.
+    Le lot de fichiers de l'écran devient absent.
+
+Remarque : Relier : les médias sans chemin (un montage venu de Le Clap) retrouvent leur fichier, à leur nom, dans le dossier donné.
+
+Quand on clique sur « Relier » dans l'écran de la médiathèque :
+    Si le dossier des rushes de l'écran est absent, refuser « Choisis d'abord le dossier où sont les fichiers. ».
+    Relier les fichiers du projet de l'écran et le dossier des rushes de l'écran, qui donne le compte.
+    Le reste vaut le nombre de médias à relier du projet de l'écran.
+    Signaler « Médias reliés : » puis le compte puis « ; encore à relier : » puis le reste.
 
 Quand on clique sur « Retirer » dans l'écran de la médiathèque :
     Si le média choisi de l'écran est absent, refuser « Choisis d'abord un média. ».
@@ -37,6 +60,7 @@ L'écran du montage, « Montage », pour un projet, montre :
     un bouton « Fondu au noir »,
     un bouton « Médiathèque »,
     un bouton « Exporter »,
+    un bouton « Film »,
     un bouton « Fermer », qui ferme l'écran.
 
 L'écran du montage permet d'annuler.
@@ -97,6 +121,33 @@ Quand on clique sur « Exporter » dans l'écran du montage :
     Le nom donné vaut le nom d'export du projet de l'écran.
     Enregistrer (le texte en fichier) dans (le nom donné).
     Signaler « Exporté dans » puis le nom donné.
+
+Remarque : Le film : le format (nommé « format de film » : dans l'écran d'un projet, une zone « format » serait celle du projet, « 16:9 »), la définition (les lignes du petit côté), la qualité (le débit), et où l'écrire. grym-film le rend dans sa propre fenêtre : le montage reste libre pendant ce temps. Sans dossier choisi, le film va dans « Films », à côté du programme (dans Documents/Montage pour l'application fabriquée). Un film n'est jamais écrasé.
+
+L'écran du film, « Exporter le film », pour un projet, montre :
+    un format de film (« MP4 H.264 », « MP4 H.265 », « MP4 AV1 », « MOV ProRes », « WebM VP9 », « WAV », « MP3 » ou « FLAC »), « MP4 H.264 » au départ,
+    une définition (« 2160p », « 1440p », « 1080p », « 720p » ou « 480p »), « 1080p » au départ,
+    une qualité (« légère », « standard », « haute » ou « maître »), « standard » au départ,
+    un encodeur logiciel (vrai ou faux), avec l'indication « Sans la carte graphique : plus lent, pour comparer ou dépanner. »,
+    un dossier de sortie (texte), facultatif, avec le choix d'un dossier,
+    un bouton « Lancer le rendu »,
+    un bouton « Fermer », qui ferme l'écran.
+
+Remarque : La feuille de rendu : le montage en « .clap », écrit à la fin de l'événement ; grym-film, lancé avant, l'attend, la lit et la retire (docs/film.md).
+
+Quand on clique sur « Lancer le rendu » dans l'écran du film :
+    Si le nombre de médias à relier du projet de l'écran > 0, refuser « Des médias sont à relier : ouvre la médiathèque, et relie-les. ».
+    Exporter le projet de l'écran, qui donne le texte.
+    La sortie voulue vaut « Films/ » suivi du nom du film du projet de l'écran.
+    Si le dossier de sortie de l'écran est présent, la sortie voulue devient le dossier de sortie de l'écran suivi de « / » suivi du nom du film du projet de l'écran.
+    Le réglage voulu vaut le réglage du format de film de l'écran et de la définition de l'écran et de la qualité de l'écran et de l'encodeur logiciel de l'écran.
+    Les arguments valent la liste « rendre », « feuille-de-rendu.clap », la sortie voulue, le réglage voulu et « --feuille ».
+    Le compte rendu vaut la sortie de la commande « grym-film » avec les arguments.
+    Enregistrer (le texte en fichier) dans « feuille-de-rendu.clap ».
+    Signaler « Le rendu est lancé, dans sa fenêtre. ».
+
+Quand on clique sur « Film » dans l'écran du montage :
+    Ouvrir l'écran du film pour le projet de l'écran.
 
 L'écran des projets, « Montages », montre :
     la liste des projets conservés, par nom, avec le nom et la cadence,

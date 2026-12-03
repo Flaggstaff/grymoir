@@ -1,0 +1,66 @@
+Remarque : film.grym : les fichiers du disque entrent dans la médiathèque, et le montage sort en film (chantier 9). grym-film (docs/film.md) mesure les fichiers et rend le film ; ce fichier garde les règles.
+Utiliser « règles ».
+Utiliser « import ».
+Utiliser « export ».
+
+Remarque : Mesurer un fichier : grym-film le lit et rend son relevé, un JSON (genre, images à la cadence donnée, largeur, hauteur, pistes_son, taille, nom). Un fichier absent, ou qui n'est pas un média, fait échouer la commande, par une phrase.
+
+Pour mesurer un endroit et une cadence :
+    Les arguments valent la liste « mesurer », endroit et cadence.
+    Rendre la sortie de la commande « grym-film » avec les arguments.
+
+Remarque : Ranger un fichier mesuré dans la médiathèque : son chemin, ce que le relevé en dit. Un fichier déjà rangé n'entre pas deux fois : son média est rendu tel qu'il est.
+
+Pour ranger le fichier d'un montage et un endroit et un relevé :
+    S'il existe un média conservé dont le projet est le montage et le chemin est endroit :
+        Rendre le média conservé dont le projet est le montage et le chemin est endroit.
+    La nature vaut le champ « genre » du relevé.
+    Si la nature ≠ « vidéo » et la nature ≠ « image » et la nature ≠ « son » :
+        Refuser « Ni une vidéo, ni une image, ni un son : » puis endroit.
+    Le fichier vaut un nouveau média :
+        Le projet vaut le montage.
+        Le nom vaut le champ « nom » du relevé.
+        Le genre vaut la nature.
+        La durée vaut l'entier lu du champ « images » du relevé.
+    Le chemin du fichier devient endroit.
+    La largeur du fichier devient l'entier lu du champ « largeur » du relevé.
+    La hauteur du fichier devient l'entier lu du champ « hauteur » du relevé.
+    Le compte de pistes son du fichier devient l'entier lu du champ « pistes_son » du relevé.
+    Le son du fichier devient faux.
+    Si le compte de pistes son du fichier > 0, le son du fichier devient vrai.
+    La taille du fichier devient l'entier lu du champ « taille » du relevé.
+    Conserver le fichier.
+    Rendre le fichier.
+
+Remarque : Un média à relier : il n'a pas de chemin (un montage venu de Le Clap, qui ne garde que les noms). Relier lui donne son fichier.
+
+Le nombre de médias à relier d'un montage vaut le nombre de médias conservés dont le projet est le montage et le chemin est absent.
+
+Pour relier un média et un endroit :
+    Le chemin du média devient endroit.
+
+Remarque : Relier depuis un dossier : chaque média sans chemin dont le fichier, à son nom, est dans le dossier. Rend le nombre de médias reliés.
+
+Pour relier les fichiers d'un montage et un dossier :
+    Le compte vaut 0.
+    Pour chaque média conservé dont le projet est le montage et le chemin est absent :
+        L'endroit vaut dossier suivi de « / » suivi du nom du média.
+        Le trouvé vaut vrai.
+        Essayer :
+            Mesurer l'endroit et la cadence du montage.
+        En cas d'échec :
+            Le trouvé devient faux.
+        Si le trouvé est vrai :
+            Relier le média et l'endroit.
+            Le compte devient compte + 1.
+    Rendre le compte.
+
+Remarque : Le réglage d'une sortie, en mots, comme grym-film les lit : le format, les lignes, la qualité, et « logiciel » pour se passer de la carte graphique.
+
+Le réglage d'un format et d'une définition et d'une qualité et d'un choix :
+    Si le choix est vrai, rendre format suivi de « , » suivi de définition suivi de « , » suivi de qualité suivi de « , logiciel ».
+    Rendre format suivi de « , » suivi de définition suivi de « , » suivi de qualité.
+
+Remarque : Le nom du film : celui du montage, sans ce qu'un système refuse ; grym-film y met l'extension du format, et n'écrase jamais.
+
+Le nom du film d'un montage vaut (le nom d'export du montage) avant « .clap ».

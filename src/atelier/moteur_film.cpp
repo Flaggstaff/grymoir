@@ -1,0 +1,767 @@
+// GrymoiR : le moteur du film (chantier 9 ; docs/film.md). Voir moteur_film.h.
+// Les en-têtes de GStreamer d'abord : leurs macros (« signals ») ne supportent pas celles de Qt.
+#include <ges/ges.h>
+#include <gst/controller/gstdirectcontrolbinding.h>
+#include <gst/controller/gstinterpolationcontrolsource.h>
+#include <gst/pbutils/pbutils.h>
+
+#include "moteur_film.h"
+
+#include "gst_environnement.h"
+
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QMap>
+#include <QRegularExpression>
+#include <QSet>
+#include <QUrl>
+
+#include <algorithm>
+#include <cmath>
+
+namespace Film {
+
+void initialiser() {
+    static bool fait = false;
+    if (fait) return;
+    fait = true;
+    gst_environnement_embarque();
+    gst_init(nullptr, nullptr);
+    ges_init();
+}
+
+static bool present(const char *fabrique) {
+    GstElementFactory *f = gst_element_factory_find(fabrique);
+    if (!f) return false;
+    gst_object_unref(f);
+    return true;
+}
+
+// ---------- la cadence, le temps ----------
+
+static void lire_cadence(const QString &ecrit, int *num, int *den) {
+    const QStringList f = ecrit.trimmed().split('/');
+    const int a = f.value(0).toInt(), b = f.size() > 1 ? f.value(1).toInt() : 1;
+    *num = 30;
+    *den = 1;
+    if (a > 0 && b > 0 && a / b <= 240) { *num = a; *den = b; }
+}
+
+qint64 en_images(qint64 millisecondes, const QString &cadence) {
+    int num, den;
+    lire_cadence(cadence, &num, &den);
+    return (qint64)std::floor((double)millisecondes * num / (1000.0 * den) + 0.5);
+}
+
+// ---------- mesurer un média ----------
+
+static QString fraction_reduite(int n, int d) {
+    if (n <= 0 || d <= 0) return QString();
+    int a = n, b = d;
+    while (b) { const int r = a % b; a = b; b = r; }
+    n /= a;
+    d /= a;
+    return d == 1 ? QString::number(n) : QString("%1/%2").arg(n).arg(d);
+}
+
+bool mesurer(const QString &fichier, Mesures *m, QString *erreur) {
+    initialiser();
+    const QFileInfo i(fichier);
+    const QString nom = i.fileName();
+    if (!i.isFile()) { *erreur = QString::fromUtf8("« %1 » est introuvable.").arg(nom); return false; }
+    const QString ni = QString::fromUtf8("« %1 » n'est ni une vidéo, ni une image, ni un son que GStreamer sache lire.").arg(nom);
+    GError *e = nullptr;
+    GstDiscoverer *d = gst_discoverer_new(20 * GST_SECOND, &e);
+    if (!d) { g_clear_error(&e); *erreur = QString::fromUtf8("GStreamer ne peut pas mesurer de média sur cet ordinateur."); return false; }
+    const QByteArray uri = QUrl::fromLocalFile(i.absoluteFilePath()).toEncoded();
+    GstDiscovererInfo *info = gst_discoverer_discover_uri(d, uri.constData(), &e);
+    g_clear_error(&e);
+    bool ok = false;
+    if (info && (gst_discoverer_info_get_result(info) == GST_DISCOVERER_OK
+                 || gst_discoverer_info_get_result(info) == GST_DISCOVERER_MISSING_PLUGINS)) {
+        GList *images = gst_discoverer_info_get_video_streams(info), *sons = gst_discoverer_info_get_audio_streams(info);
+        *m = Mesures();
+        m->taille = i.size();
+        m->pistes_son = (int)g_list_length(sons);
+        m->millisecondes = (qint64)(gst_discoverer_info_get_duration(info) / GST_MSECOND);
+        auto codec = [](GstDiscovererStreamInfo *s) {
+            GstCaps *c = gst_discoverer_stream_info_get_caps(s);
+            QString t;
+            if (c) {
+                gchar *x = gst_pb_utils_get_codec_description(c);
+                if (x) { t = QString::fromUtf8(x); g_free(x); }
+                gst_caps_unref(c);
+            }
+            return t;
+        };
+        if (images) {
+            GstDiscovererVideoInfo *v = GST_DISCOVERER_VIDEO_INFO(images->data);
+            m->largeur = (int)gst_discoverer_video_info_get_width(v);
+            m->hauteur = (int)gst_discoverer_video_info_get_height(v);
+            m->codec_image = codec(GST_DISCOVERER_STREAM_INFO(v));
+            if (gst_discoverer_video_info_is_image(v)) {
+                m->genre = QString::fromUtf8("image");
+                m->millisecondes = 0;
+            } else {
+                m->genre = QString::fromUtf8("vidéo");
+                m->cadence = fraction_reduite((int)gst_discoverer_video_info_get_framerate_num(v),
+                                              (int)gst_discoverer_video_info_get_framerate_denom(v));
+            }
+            ok = true;
+        } else if (sons) {
+            m->genre = QString::fromUtf8("son");
+            ok = true;
+        }
+        if (sons) m->codec_son = codec(GST_DISCOVERER_STREAM_INFO(sons->data));
+        gst_discoverer_stream_info_list_free(images);
+        gst_discoverer_stream_info_list_free(sons);
+    }
+    if (info) gst_discoverer_info_unref(info);
+    g_object_unref(d);
+    if (!ok) *erreur = ni;
+    return ok;
+}
+
+// ---------- les sorties ----------
+
+struct Format {
+    const char *nom, *extension;
+    const char *conteneur;          // nullptr : pas de conteneur (MP3, FLAC)
+    const char *image;              // nullptr : le son seul
+    const char *son;
+    const char *encodeurs[10];      // des images, la carte graphique d'abord ; le premier présent sert
+    const char *logiciels[4];       // ceux qui n'emploient pas la carte graphique
+    const char *encodeurs_son[6];   // l'un d'eux doit être là ; vide : rien à encoder
+    double poids;                   // le débit, par rapport au H.264
+};
+
+static const Format FORMATS[] = {
+    { "MP4 H.264", "mp4", "video/quicktime,variant=iso", "video/x-h264", "audio/mpeg,mpegversion=4",
+      { "nvh264enc", "nvautogpuh264enc", "amfh264enc", "qsvh264enc", "vah264enc", "x264enc", "mfh264enc", "openh264enc", nullptr },
+      { "x264enc", "openh264enc", nullptr }, { "avenc_aac", "fdkaacenc", "voaacenc", "faac", "mfaacenc", nullptr }, 1.0 },
+    { "MP4 H.265", "mp4", "video/quicktime,variant=iso", "video/x-h265", "audio/mpeg,mpegversion=4",
+      { "nvh265enc", "nvautogpuh265enc", "amfh265enc", "qsvh265enc", "vah265enc", "x265enc", "mfh265enc", nullptr },
+      { "x265enc", nullptr }, { "avenc_aac", "fdkaacenc", "voaacenc", "faac", "mfaacenc", nullptr }, 0.7 },
+    { "MP4 AV1", "mp4", "video/quicktime,variant=iso", "video/x-av1", "audio/mpeg,mpegversion=4",
+      { "nvav1enc", "nvautogpuav1enc", "amfav1enc", "qsvav1enc", "vaav1enc", "svtav1enc", nullptr },
+      { "svtav1enc", nullptr }, { "avenc_aac", "fdkaacenc", "voaacenc", "faac", "mfaacenc", nullptr }, 0.6 },
+    { "MOV ProRes", "mov", "video/quicktime,variant=apple", "video/x-prores", "audio/x-raw,format=S16LE,layout=interleaved",
+      { "avenc_prores_ks", nullptr }, { "avenc_prores_ks", nullptr }, { nullptr }, 0 },
+    { "WebM VP9", "webm", "video/webm", "video/x-vp9", "audio/x-opus",
+      { "vp9enc", nullptr }, { "vp9enc", nullptr }, { "opusenc", nullptr }, 0.7 },
+    { "WAV", "wav", "audio/x-wav", nullptr, "audio/x-raw,format=S16LE,layout=interleaved", { nullptr }, { nullptr }, { "wavenc", nullptr }, 0 },
+    { "MP3", "mp3", nullptr, nullptr, "audio/mpeg,mpegversion=1,layer=3", { nullptr }, { nullptr }, { "lamemp3enc", nullptr }, 0 },
+    { "FLAC", "flac", nullptr, nullptr, "audio/x-flac", { nullptr }, { nullptr }, { "flacenc", nullptr }, 0 },
+};
+
+static const Format *format_nomme(const QString &nom) {
+    for (const Format &f : FORMATS)
+        if (nom.compare(QString::fromUtf8(f.nom), Qt::CaseInsensitive) == 0) return &f;
+    return nullptr;
+}
+
+QStringList formats() {
+    QStringList l;
+    for (const Format &f : FORMATS) l << QString::fromUtf8(f.nom);
+    return l;
+}
+
+static const char *encodeur_images(const Format &f, bool logiciel) {
+    for (const char *const *e = logiciel ? f.logiciels : f.encodeurs; *e; e++)
+        if (present(*e)) return *e;
+    return nullptr;
+}
+
+QString encodeur_de(const QString &format, bool logiciel) {
+    initialiser();
+    const Format *f = format_nomme(format);
+    const char *e = f && f->image ? encodeur_images(*f, logiciel) : nullptr;
+    return e ? QString::fromUtf8(e) : QString();
+}
+
+static bool possible(const Format &f) {
+    if (f.image && !encodeur_images(f, false)) return false;
+    if (!f.encodeurs_son[0]) return true;
+    for (const char *const *e = f.encodeurs_son; *e; e++)
+        if (present(*e)) return true;
+    return false;
+}
+
+QStringList formats_possibles() {
+    initialiser();
+    QStringList l;
+    for (const Format &f : FORMATS)
+        if (possible(f)) l << QString::fromUtf8(f.nom);
+    return l;
+}
+
+QString extension(const QString &format) {
+    const Format *f = format_nomme(format);
+    return f ? QString::fromUtf8(f->extension) : QString();
+}
+
+bool lire_reglages(const QString &texte, Reglages *r, QString *erreur) {
+    *r = Reglages();
+    bool format_dit = false;
+    for (const QString &brut : texte.split(',', Qt::SkipEmptyParts)) {
+        const QString mot = brut.trimmed();
+        const QString bas = mot.toLower();
+        static const QRegularExpression lignes(QStringLiteral("^(\\d{3,4}) ?p$"));
+        const QRegularExpressionMatch l = lignes.match(bas);
+        if (mot.isEmpty()) continue;
+        if (l.hasMatch()) {
+            r->hauteur = l.captured(1).toInt();
+            if (r->hauteur < 120 || r->hauteur > 4320) {
+                *erreur = QString::fromUtf8("Un film a de 120 à 4320 lignes : « %1 » n'en est pas.").arg(mot);
+                return false;
+            }
+        } else if (bas == "4k") r->hauteur = 2160;
+        else if (bas == QString::fromUtf8("légère") || bas == "standard" || bas == "haute" || bas == QString::fromUtf8("maître")) r->qualite = bas;
+        else if (bas == "logiciel") r->logiciel = true;
+        else if (const Format *f = format_nomme(mot)) { r->format = QString::fromUtf8(f->nom); format_dit = true; }
+        else {
+            *erreur = QString::fromUtf8("Format de sortie inconnu : « %1 ». Les formats : %2 ; puis, au choix, les lignes (« 1080p »), "
+                                        "la qualité (légère, standard, haute, maître) et « logiciel ».").arg(mot, formats().join(", "));
+            return false;
+        }
+    }
+    (void)format_dit;
+    r->hauteur &= ~1;
+    return true;
+}
+
+// Le débit des images, en kilobits par seconde. Les valeurs de « standard » sont celles que YouTube recommande pour un
+// envoi en H.264 (Aide YouTube, « Paramètres d'encodage recommandés », citées de mémoire le 3 décembre 2026).
+static int debit_kbit(const Format &f, const Reglages &r, int num, int den) {
+    const int h = r.hauteur;
+    double base = h <= 480 ? 2500 : h <= 720 ? 5000 : h <= 1080 ? 8000 : h <= 1440 ? 16000 : 40000;
+    if ((double)num / den > 30.5) base *= 1.5;
+    const double q = r.qualite == QString::fromUtf8("légère") ? 0.6 : r.qualite == "haute" ? 2 : r.qualite == QString::fromUtf8("maître") ? 4 : 1;
+    return (int)std::lround(base * q * (f.poids > 0 ? f.poids : 1));
+}
+
+// Les réglages de l'encodeur : chacun nomme son débit à sa façon.
+static GstStructure *proprietes_encodeur(const char *enc, int kbit, int num, int den) {
+    const QByteArray e(enc);
+    const int deux_secondes = (int)std::lround(2.0 * num / den);
+    if (e == "x264enc") return gst_structure_new("element-properties", "bitrate", G_TYPE_UINT, (guint)kbit, "key-int-max", G_TYPE_UINT, (guint)deux_secondes, nullptr);
+    if (e == "openh264enc") return gst_structure_new("element-properties", "bitrate", G_TYPE_UINT, (guint)kbit * 1000u, nullptr);
+    if (e == "vp9enc")
+        return gst_structure_new("element-properties", "target-bitrate", G_TYPE_INT, kbit * 1000, "deadline", G_TYPE_INT64, (gint64)1,
+                                 "cpu-used", G_TYPE_INT, 4, "keyframe-max-dist", G_TYPE_INT, deux_secondes, nullptr);
+    if (e == "svtav1enc") return gst_structure_new("element-properties", "target-bitrate", G_TYPE_UINT, (guint)kbit, "preset", G_TYPE_UINT, 8u, nullptr);
+    if (e == "avenc_prores_ks") return nullptr;   // le débit d'un ProRes vient de son profil
+    return gst_structure_new("element-properties", "bitrate", G_TYPE_UINT, (guint)kbit, nullptr);   // x265enc, nv*, amf*, qsv*, va*, mf*
+}
+
+// ---------- le montage lu ----------
+
+struct Media {
+    QString id, nom, genre, chemin;   // chemin : absolu, vide s'il manque
+};
+struct Piste {
+    QString id, genre;
+    bool muet = false, cache = false;
+    double volume = 1;
+};
+struct Plan {
+    QJsonObject j;
+    int piste = 0, media = -1;
+    QString cle, type;   // media, carton, titre
+    qint64 debut = 0, duree = 0, entree = 0, sortie = 0;
+    double vitesse = 1;
+};
+
+struct Rendu::Prive {
+    Bilan bilan;
+    QList<Media> medias;
+    QList<Piste> pistes;
+    QList<Plan> plans;
+    int num = 30, den = 1;
+    bool vertical = false;
+    GESPipeline *tuyau = nullptr;
+    GstClockTime duree = 0;
+    QString erreur, partiel, fichier;
+    bool son_seul = false;
+    QMap<QString, int> manques;
+
+    GstClockTime temps(qint64 images) const {
+        return images <= 0 ? 0 : gst_util_uint64_scale((guint64)images, (guint64)GST_SECOND * (guint64)den, (guint64)num);
+    }
+    qint64 dixiemes(int n) const { return (qint64)std::floor((double)n * num / (10.0 * den) + 0.5); }
+    void noter(const char *quoi) { manques[QString::fromUtf8(quoi)]++; }
+    void fermer() {
+        if (tuyau) {
+            gst_element_set_state(GST_ELEMENT(tuyau), GST_STATE_NULL);
+            gst_object_unref(tuyau);
+            tuyau = nullptr;
+        }
+    }
+};
+
+Rendu::Rendu() : p_(new Prive) {}
+Rendu::~Rendu() {
+    p_->fermer();
+    delete p_;
+}
+const Bilan &Rendu::bilan() const { return p_->bilan; }
+QString Rendu::erreur() const { return p_->erreur; }
+
+static qint64 entier(const QJsonObject &o, const char *cle, qint64 defaut = 0) {
+    const QJsonValue v = o.value(QLatin1String(cle));
+    return v.isDouble() ? (qint64)std::floor(v.toDouble() + 0.5) : defaut;
+}
+
+bool Rendu::lire(const QByteArray &clap, const QString &dossier, QString *erreur) {
+    Prive &p = *p_;
+    QJsonParseError mal;
+    const QJsonDocument doc = QJsonDocument::fromJson(clap, &mal);
+    if (!doc.isObject()) { *erreur = QString::fromUtf8("Ce fichier n'est pas un montage : son JSON ne se lit pas (%1).").arg(mal.errorString()); return false; }
+    const QJsonObject racine = doc.object();
+    if (racine.value("app").toString() != "le-clap") { *erreur = QString::fromUtf8("Ce fichier n'est pas un montage de Le Clap."); return false; }
+    const int version = racine.value("version").toInt(0);
+    if (version != 2) {
+        *erreur = version == 1 ? QString::fromUtf8("Ce montage est en version 1, celle de Le Clap : importe-le d'abord dans l'application, qui l'écrit en version 2.")
+                               : QString::fromUtf8("Ce montage est en version %1 : le moteur ne lit que la version 2.").arg(version);
+        return false;
+    }
+    const QJsonObject projet = racine.value("projet").toObject();
+    if (projet.isEmpty()) { *erreur = QString::fromUtf8("Ce montage n'a pas de projet."); return false; }
+    p.bilan = Bilan();
+    p.bilan.nom = projet.value("nom").toString();
+    p.bilan.cadence = projet.value("cadence").toString("30");
+    lire_cadence(p.bilan.cadence, &p.num, &p.den);
+    p.vertical = projet.value("format").toString() == "9:16";
+
+    // les médias : un chemin relatif part du dossier donné, « ~/ » du dossier de l'utilisateur
+    const QDir base(dossier);
+    for (const QJsonValue &v : projet.value("medias").toArray()) {
+        const QJsonObject o = v.toObject();
+        Media m;
+        m.id = o.value("id").toString();
+        m.nom = o.value("nom").toString();
+        m.genre = o.value("genre").toString();
+        QString ecrit = o.value("chemin").toString();
+        if (!ecrit.isEmpty()) {
+            if (ecrit.startsWith("~/")) ecrit = QDir::homePath() + ecrit.mid(1);
+            const QString absolu = QDir::isAbsolutePath(ecrit) ? ecrit : base.absoluteFilePath(ecrit);
+            if (QFileInfo(absolu).isFile()) m.chemin = QFileInfo(absolu).absoluteFilePath();
+        }
+        p.medias << m;
+    }
+    p.bilan.medias = p.medias.size();
+
+    // les pistes, dans l'ordre de l'écran : les titres dessus, puis les images, la principale, les sons
+    auto rang_genre = [](const QString &g) { return g == "titres" ? 0 : g == "images" ? 1 : g == "principale" ? 2 : 3; };
+    QList<QJsonObject> lues;
+    for (const QJsonValue &v : projet.value("pistes").toArray()) lues << v.toObject();
+    std::stable_sort(lues.begin(), lues.end(), [&](const QJsonObject &a, const QJsonObject &b) {
+        return rang_genre(a.value("genre").toString()) < rang_genre(b.value("genre").toString());
+    });
+    QMap<QString, qint64> debuts_principale;
+    QSet<int> utiles;
+    for (int passe = 0; passe < 2; passe++) {   // la principale d'abord : les plans liés la suivent
+        for (int k = 0; k < lues.size(); k++) {
+            const QJsonObject &lp = lues[k];
+            const QString genre = lp.value("genre").toString();
+            if ((genre == "principale") != (passe == 0)) continue;
+            while (p.pistes.size() < lues.size()) p.pistes << Piste();
+            Piste &pi = p.pistes[k];
+            pi.id = lp.value("id").toString();
+            pi.genre = genre;
+            pi.muet = lp.value("muet").toBool();
+            pi.cache = lp.value("cache").toBool();
+            pi.volume = lp.value("volume").isDouble() ? lp.value("volume").toDouble() : 1;
+            qint64 fin = 0, debut_precedent = 0, duree_precedent = 0;
+            bool premier = true;
+            for (const QJsonValue &v : lp.value("plans").toArray()) {
+                Plan pl;
+                pl.j = v.toObject();
+                pl.piste = k;
+                pl.cle = pl.j.value("id").toString();
+                pl.type = genre == "titres" ? QStringLiteral("titre") : pl.j.value("type").toString("media");
+                pl.entree = entier(pl.j, "entree");
+                pl.sortie = entier(pl.j, "sortie");
+                pl.vitesse = pl.j.value("vitesse").isDouble() && pl.j.value("vitesse").toDouble() > 0 ? pl.j.value("vitesse").toDouble() : 1;
+                pl.duree = entier(pl.j, "duree");
+                if (pl.type == "media") {
+                    const QString mid = pl.j.value("media").toString();
+                    for (int m = 0; m < p.medias.size(); m++)
+                        if (p.medias[m].id == mid) pl.media = m;
+                    // l'étendue (règles.grym) : sur une piste son, la sortie moins l'entrée ; une vidéo, la même chose
+                    // divisée par sa vitesse, une image au moins ; une image, sa durée
+                    const QString gm = pl.media >= 0 ? p.medias[pl.media].genre : QString();
+                    if (genre == "sons") { pl.duree = pl.sortie - pl.entree; pl.vitesse = 1; }
+                    else if (gm == QString::fromUtf8("vidéo"))
+                        pl.duree = qMax<qint64>(1, (qint64)std::floor((double)(pl.sortie - pl.entree) / pl.vitesse + 0.5));
+                    else pl.vitesse = 1;
+                    if (pl.media >= 0) utiles << pl.media;
+                }
+                if (genre == "principale") {   // disposer (règles.grym), en images
+                    const qint64 decalage = entier(pl.j, "decalage");
+                    qint64 fondu = 0;
+                    if (!premier && decalage <= 0)
+                        fondu = qMax<qint64>(0, qMin(entier(pl.j, "transition"), qMin(pl.duree / 2, duree_precedent / 2)));
+                    qint64 place = fin - fondu + decalage;
+                    place = premier ? qMax<qint64>(0, place) : qMax(place, debut_precedent + p.dixiemes(1));
+                    pl.debut = place;
+                    fin = qMax(fin, place + pl.duree);
+                    debut_precedent = place;
+                    duree_precedent = pl.duree;
+                    premier = false;
+                    debuts_principale[pl.cle] = place;
+                } else {
+                    pl.debut = qMax<qint64>(0, entier(pl.j, "debut"));
+                    const QJsonObject lien = pl.j.value("lien").toObject();
+                    const QString vers = lien.value("plan").toString();
+                    if (!vers.isEmpty() && debuts_principale.contains(vers))
+                        pl.debut = qMax<qint64>(0, debuts_principale[vers] + entier(lien, "decalage"));
+                }
+                p.plans << pl;
+            }
+        }
+    }
+    for (const Plan &pl : p.plans) {
+        p.bilan.images = qMax(p.bilan.images, pl.debut + pl.duree);
+        PlanPlace pp;
+        pp.cle = pl.cle;
+        pp.piste = p.pistes[pl.piste].id;
+        pp.debut = pl.debut;
+        pp.duree = pl.duree;
+        p.bilan.places << pp;
+    }
+    p.bilan.plans = p.plans.size();
+    for (int m = 0; m < p.medias.size(); m++)
+        if (utiles.contains(m) && p.medias[m].chemin.isEmpty()) p.bilan.medias_a_relier << p.medias[m].nom;
+    return true;
+}
+
+// ---------- GES ----------
+
+static guint32 couleur(const QString &hex, guint32 defaut) {   // « #231C3A » → 0xFF231C3A (ARGB)
+    if (hex.size() != 7 || hex[0] != '#') return defaut;
+    bool ok = false;
+    const uint v = hex.mid(1).toUInt(&ok, 16);
+    return ok ? 0xFF000000u | v : defaut;
+}
+
+// Une rampe sur une propriété d'un élément de piste : des points (temps du média, valeur), reliés en ligne droite.
+static void rampe(GESClip *clip, GType genre, const char *propriete, const char *liaison, const QList<QPair<GstClockTime, double>> &points) {
+    GESTrackElement *te = ges_clip_find_track_element(clip, nullptr, genre);
+    if (!te) return;
+    GstControlSource *cs = gst_interpolation_control_source_new();
+    g_object_set(cs, "mode", GST_INTERPOLATION_MODE_LINEAR, nullptr);
+    if (ges_track_element_set_control_source(te, cs, propriete, liaison))
+        for (const auto &pt : points) gst_timed_value_control_source_set(GST_TIMED_VALUE_CONTROL_SOURCE(cs), pt.first, pt.second);
+    gst_object_unref(cs);
+    gst_object_unref(te);
+}
+
+bool Rendu::preparer(const QString &sortie, const Reglages &r, QString *erreur) {
+    initialiser();
+    Prive &p = *p_;
+    const Format *f = format_nomme(r.format);
+    if (!f) { *erreur = QString::fromUtf8("Format de sortie inconnu : « %1 ».").arg(r.format); return false; }
+    if (!possible(*f)) {
+        *erreur = QString::fromUtf8("Le format « %1 » demande un encodeur que cet ordinateur n'a pas. Les formats possibles ici : %2.")
+                      .arg(r.format, formats_possibles().join(", "));
+        return false;
+    }
+    if (!p.bilan.medias_a_relier.isEmpty()) {
+        *erreur = QString::fromUtf8("Des médias sont à relier, leur fichier manque : %1.").arg(p.bilan.medias_a_relier.join(", "));
+        return false;
+    }
+    if (p.bilan.images <= 0) { *erreur = QString::fromUtf8("Le montage est vide : il n'y a rien à rendre."); return false; }
+    p.son_seul = f->image == nullptr;
+    const char *enc = p.son_seul ? nullptr : encodeur_images(*f, r.logiciel);
+    if (!p.son_seul && !enc) {
+        *erreur = QString::fromUtf8("Le format « %1 » n'a pas d'encodeur logiciel sur cet ordinateur.").arg(r.format);
+        return false;
+    }
+    const int petit = r.hauteur, grand = (r.hauteur * 16 / 9) & ~1;
+    const int largeur = p.vertical ? petit : grand, hauteur = p.vertical ? grand : petit;
+    p.bilan.largeur = p.son_seul ? 0 : largeur;
+    p.bilan.hauteur = p.son_seul ? 0 : hauteur;
+    p.bilan.encodeur = enc ? QString::fromUtf8(enc) : QString();
+
+    GESTimeline *tl = ges_timeline_new();
+    if (!p.son_seul) {
+        GESTrack *video = GES_TRACK(ges_video_track_new());
+        GstCaps *c = gst_caps_new_simple("video/x-raw", "width", G_TYPE_INT, largeur, "height", G_TYPE_INT, hauteur,
+                                         "framerate", GST_TYPE_FRACTION, p.num, p.den, nullptr);
+        ges_track_set_restriction_caps(video, c);
+        gst_caps_unref(c);
+        ges_timeline_add_track(tl, video);
+    }
+    GESTrack *audio = GES_TRACK(ges_audio_track_new());
+    GstCaps *ca = gst_caps_new_simple("audio/x-raw", "rate", G_TYPE_INT, 48000, "channels", G_TYPE_INT, 2, nullptr);
+    ges_track_set_restriction_caps(audio, ca);
+    gst_caps_unref(ca);
+    ges_timeline_add_track(tl, audio);
+
+    QList<GESLayer *> couches;
+    for (const Piste &pi : p.pistes) {
+        GESLayer *c = ges_timeline_append_layer(tl);
+        if (pi.genre == "principale") ges_layer_set_auto_transition(c, TRUE);   // deux plans qui se chevauchent : un fondu
+        couches << c;
+    }
+    const bool tempo = present("pitch");
+    p.manques.clear();
+    p.bilan.rendus = 0;
+    p.bilan.refuses.clear();
+    for (const Plan &pl : p.plans) {
+        const Piste &pi = p.pistes[pl.piste];
+        if (pl.duree <= 0) continue;
+        if (pi.genre == "titres" && pi.cache) continue;   // la piste des titres cachée
+        const GstClockTime debut = p.temps(pl.debut), duree = p.temps(pl.debut + pl.duree) - debut;
+        GESClip *clip = nullptr;
+        const QJsonObject &j = pl.j;
+        if (pl.type == "media") {
+            if (pl.media < 0) { p.bilan.refuses << pl.cle; continue; }
+            const Media &m = p.medias[pl.media];
+            const bool piste_son = pi.genre == "sons";
+            if (p.son_seul && m.genre == "image") continue;
+            GError *e = nullptr;
+            const QByteArray uri = QUrl::fromLocalFile(m.chemin).toEncoded();
+            GESUriClipAsset *a = ges_uri_clip_asset_request_sync(uri.constData(), &e);
+            if (!a) {
+                p.bilan.refuses << QString::fromUtf8("%1 (« %2 » : %3)").arg(pl.cle, m.nom, e ? QString::fromUtf8(e->message) : QString("?"));
+                g_clear_error(&e);
+                continue;
+            }
+            const bool image = ges_uri_clip_asset_is_image(a);
+            const GstClockTime entree = image ? 0 : p.temps(pl.entree);
+            const bool vite = !image && !piste_son && std::fabs(pl.vitesse - 1) > 1e-6;
+            // un plan ralenti ou accéléré : posé d'abord sur l'étendue de son média, puis ramené à sa durée une fois
+            // les effets de vitesse en place (GES borne la durée par ce que le média peut donner)
+            const GstClockTime etendue = vite ? qMin(duree, p.temps(pl.entree + (pl.sortie - pl.entree)) - entree) : duree;
+            clip = ges_layer_add_asset(couches[pl.piste], GES_ASSET(a), debut, entree, etendue,
+                                       piste_son || p.son_seul ? GES_TRACK_TYPE_AUDIO : GES_TRACK_TYPE_UNKNOWN);
+            // l'image d'origine, pour le cadre « remplir »
+            int lm = 0, hm = 0;
+            if (GstDiscovererInfo *info = ges_uri_clip_asset_get_info(a)) {
+                GList *vs = gst_discoverer_info_get_video_streams(info);
+                if (vs) {
+                    lm = (int)gst_discoverer_video_info_get_width(GST_DISCOVERER_VIDEO_INFO(vs->data));
+                    hm = (int)gst_discoverer_video_info_get_height(GST_DISCOVERER_VIDEO_INFO(vs->data));
+                }
+                gst_discoverer_stream_info_list_free(vs);
+            }
+            gst_object_unref(a);
+            if (!clip) { p.bilan.refuses << pl.cle; continue; }
+            if (vite) {
+                const QByteArray v = QByteArray::number(pl.vitesse, 'f', 6);
+                bool pose = true;
+                if (!p.son_seul) pose = ges_container_add(GES_CONTAINER(clip), GES_TIMELINE_ELEMENT(ges_effect_new(("videorate rate=" + v).constData())));
+                if (tempo) ges_container_add(GES_CONTAINER(clip), GES_TIMELINE_ELEMENT(ges_effect_new(("pitch tempo=" + v).constData())));
+                else ges_timeline_element_set_child_properties(GES_TIMELINE_ELEMENT(clip), "mute", TRUE, nullptr);
+                if (!pose) p.noter("vitesse différente de 1");
+                else {
+                    ges_timeline_element_set_duration(GES_TIMELINE_ELEMENT(clip), duree);
+                    if (!tempo) p.noter("son d'un plan ralenti ou accéléré (coupé : le greffon « pitch » manque)");
+                }
+            }
+            const bool muet = j.value("muet").toBool() || pi.muet;
+            const double vol = muet ? 0 : (j.value("volume").isDouble() ? j.value("volume").toDouble() : 1) * pi.volume;
+            ges_timeline_element_set_child_properties(GES_TIMELINE_ELEMENT(clip), "volume", vol, nullptr);   // sans son : ignoré
+            // les fondus du son : le volume monte de zéro, puis y redescend
+            const qint64 fe = entier(j, "fondu_son_entree"), fs = entier(j, "fondu_son_sortie");
+            if (!image && vol > 0 && (fe > 0 || fs > 0)) {
+                const double v = pl.vitesse;
+                const GstClockTime t0 = entree, t1 = entree + (GstClockTime)(duree * v);
+                const GstClockTime de = qMin<GstClockTime>((GstClockTime)(p.temps(fe) * v), (t1 - t0) / 2);
+                const GstClockTime ds = qMin<GstClockTime>((GstClockTime)(p.temps(fs) * v), (t1 - t0) / 2);
+                rampe(clip, GES_TYPE_AUDIO_SOURCE, "volume", "direct-absolute",
+                      { { t0, fe > 0 ? 0.0 : vol }, { t0 + de, vol }, { t1 - ds, vol }, { t1, fs > 0 ? 0.0 : vol } });
+            }
+            if (!p.son_seul && !piste_son) {
+                // une piste d'images en incrustation : un cadre de « echelle » fois l'image, centré en (px, py)
+                const double k = j.value("echelle").isDouble() ? j.value("echelle").toDouble() : 1;
+                if (pi.genre == "images" && k > 0 && k < 0.999) {
+                    const int w = (int)std::lround(largeur * k), h = (int)std::lround(hauteur * k);
+                    ges_timeline_element_set_child_properties(GES_TIMELINE_ELEMENT(clip),
+                        "posx", (int)std::lround(largeur * (j.value("px").isDouble() ? j.value("px").toDouble() : 0.5) - w / 2.0),
+                        "posy", (int)std::lround(hauteur * (j.value("py").isDouble() ? j.value("py").toDouble() : 0.5) - h / 2.0),
+                        "width", w, "height", h, nullptr);
+                } else if (j.value("cadre").toString() == "remplir" && lm > 0 && hm > 0) {
+                    // remplir : l'image couvre le film, ce qui dépasse est coupé ; sinon GES l'ajuste, bandes noires comprises
+                    const double e2 = qMax((double)largeur / lm, (double)hauteur / hm);
+                    const int w = ((int)std::lround(lm * e2) + 1) & ~1, h = ((int)std::lround(hm * e2) + 1) & ~1;
+                    ges_timeline_element_set_child_properties(GES_TIMELINE_ELEMENT(clip), "posx", (largeur - w) / 2, "posy", (hauteur - h) / 2,
+                                                              "width", w, "height", h, nullptr);
+                }
+            }
+            if (image && j.value("zoom").toBool()) p.noter("zoom lent d'une image");
+        } else {
+            if (p.son_seul) continue;
+            // un carton couvre l'image ; un titre se pose dessus, sans fond
+            const bool carton = pl.type == "carton";
+            const QJsonObject c = carton ? j.value("carton").toObject() : j;
+            const QString sous = c.value("sous").toString();
+            const QString ecrit = sous.isEmpty() ? c.value("texte").toString() : c.value("texte").toString() + "\n" + sous;
+            const double taille = c.value("taille").isDouble() && c.value("taille").toDouble() > 0 ? c.value("taille").toDouble() : 1;
+            const int corps = qMax(8, (int)std::lround(qMin(largeur, hauteur) * (carton ? 0.09 : 0.06) * taille));
+            clip = GES_CLIP(ges_title_clip_new());
+            ges_timeline_element_set_start(GES_TIMELINE_ELEMENT(clip), debut);
+            ges_timeline_element_set_duration(GES_TIMELINE_ELEMENT(clip), duree);
+            if (!ges_layer_add_clip(couches[pl.piste], clip)) { p.bilan.refuses << pl.cle; continue; }
+            ges_timeline_element_set_child_properties(GES_TIMELINE_ELEMENT(clip), "text", ecrit.toUtf8().constData(),
+                "color", couleur(c.value("encre").toString(), 0xFFFFFFFFu),
+                "font-desc", QString("Sans Bold %1px").arg(corps).toUtf8().constData(),
+                "background", carton ? couleur(c.value("fond").toString(), 0xFF000000u) : 0x00000000u, nullptr);
+            if (!carton) {
+                const QString pos = c.value("position").toString();
+                if (pos == "haut") ges_timeline_element_set_child_properties(GES_TIMELINE_ELEMENT(clip), "valignment", GES_TEXT_VALIGN_TOP, nullptr);
+                else if (pos == "centre" || pos == "milieu") ges_timeline_element_set_child_properties(GES_TIMELINE_ELEMENT(clip), "valignment", GES_TEXT_VALIGN_CENTER, nullptr);
+                else ges_timeline_element_set_child_properties(GES_TIMELINE_ELEMENT(clip), "valignment", GES_TEXT_VALIGN_BOTTOM, nullptr);
+                if (c.value("bandeau").toBool()) p.noter("bandeau d'un titre");
+                if (!c.value("animation_entree").toString().isEmpty() || !c.value("animation_sortie").toString().isEmpty()) p.noter("animation de titre");
+            } else {
+                ges_timeline_element_set_child_properties(GES_TIMELINE_ELEMENT(clip), "valignment", GES_TEXT_VALIGN_CENTER, nullptr);
+                if (!c.value("motif").toString().isEmpty() && c.value("motif").toString() != "uni") p.noter("motif d'un carton");
+            }
+        }
+        if (!clip) continue;
+        p.bilan.rendus++;
+        // le noir : l'image s'ouvre de la transparence, ou s'y ferme ; le fondu d'un titre fait les deux
+        if (!p.son_seul && p.pistes[pl.piste].genre != "sons") {
+            qint64 ne = entier(j, "fondu_noir_entree"), ns = entier(j, "fondu_noir_sortie");
+            if (pl.type == "titre") ne = ns = entier(j, "fondu");
+            if (ne > 0 || ns > 0) {
+                const double v = pl.type == "media" ? pl.vitesse : 1;
+                const GstClockTime t0 = ges_timeline_element_get_inpoint(GES_TIMELINE_ELEMENT(clip)), t1 = t0 + (GstClockTime)(duree * v);
+                const GstClockTime de = qMin<GstClockTime>((GstClockTime)(p.temps(ne) * v), (t1 - t0) / 2);
+                const GstClockTime ds = qMin<GstClockTime>((GstClockTime)(p.temps(ns) * v), (t1 - t0) / 2);
+                rampe(clip, GES_TYPE_VIDEO_SOURCE, "alpha", "direct",
+                      { { t0, ne > 0 ? 0.0 : 1.0 }, { t0 + de, 1.0 }, { t1 - ds, 1.0 }, { t1, ns > 0 ? 0.0 : 1.0 } });
+            }
+        }
+        // ce que le moteur ne rend pas encore se compte, pour le dire
+        auto actif = [&](const char *groupe) { return j.value(QLatin1String(groupe)).toObject().value("actif").toBool(); };
+        if (j.contains("retouche")) {
+            const QJsonObject fx = j.value("retouche").toObject();
+            bool touche = false;
+            for (auto it = fx.begin(); it != fx.end(); ++it)
+                if ((it.value().isDouble() && it.value().toDouble() != 0) || (it.value().isString() && it.value().toString() != "aucun")) touche = true;
+            if (touche) p.noter("retouche de l'image (filtre, lumière, contraste…)");
+        }
+        if (j.contains("placement")) p.noter("placement (zoom, décalage, rotation)");
+        if (actif("zoom_point")) p.noter("zoom sur un point");
+        if (actif("incrustation")) p.noter("fond vert");
+        if (j.contains("effets_son")) {
+            const QJsonObject fx = j.value("effets_son").toObject();
+            if (fx.value("gain").toDouble() != 0 || fx.value("hauteur").toDouble() != 0 || fx.value("sat").toDouble() != 0
+                || fx.value("echo").toDouble() != 0 || fx.value("radio").toBool()) p.noter("effets du son");
+        }
+        if (j.contains("images_cles")) p.noter("images clés");
+        const QString gt = j.value("genre_transition").toString();
+        if (!gt.isEmpty() && gt != "fondu" && entier(j, "transition") > 0) p.noter("transition autre qu'un fondu (rendue en fondu)");
+    }
+    ges_timeline_commit_sync(tl);
+    p.duree = ges_timeline_get_duration(tl);
+    p.bilan.pas_rendus.clear();
+    for (auto it = p.manques.begin(); it != p.manques.end(); ++it)
+        p.bilan.pas_rendus << QString::fromUtf8("%1 (%2 plan%3)").arg(it.key()).arg(it.value()).arg(it.value() > 1 ? "s" : "");
+
+    p.tuyau = ges_pipeline_new();
+    ges_pipeline_set_timeline(p.tuyau, tl);
+    if (sortie.isEmpty()) return true;   // vérifier seulement
+
+    // le fichier : l'extension du format, et jamais par-dessus un fichier qui existe
+    QFileInfo voulu(sortie);
+    const QString ext = QString::fromUtf8(f->extension);
+    static const QStringList connues = { "mp4", "mov", "webm", "mkv", "wav", "mp3", "flac", "m4v" };
+    QString tronc = voulu.absolutePath() + "/" + (connues.contains(voulu.suffix().toLower()) ? voulu.completeBaseName() : voulu.fileName());
+    if (!QDir().mkpath(voulu.absolutePath())) { *erreur = QString::fromUtf8("Le dossier « %1 » ne se crée pas.").arg(voulu.absolutePath()); return false; }
+    QString fichier = tronc + "." + ext;
+    for (int n = 2; QFileInfo::exists(fichier) || QFileInfo::exists(fichier + ".partiel"); n++) fichier = QString("%1 (%2).%3").arg(tronc).arg(n).arg(ext);
+    p.fichier = fichier;
+    p.partiel = fichier + ".partiel";
+    p.bilan.fichier = fichier;
+
+    GstEncodingProfile *profil = nullptr;
+    auto caps = [](const char *t) { return gst_caps_from_string(t); };
+    GstEncodingProfile *son = GST_ENCODING_PROFILE(gst_encoding_audio_profile_new(caps(f->son), nullptr, nullptr, 0));
+    if (f->conteneur) {
+        GstEncodingContainerProfile *c = gst_encoding_container_profile_new("film", nullptr, caps(f->conteneur), nullptr);
+        if (f->image) {
+            GstEncodingVideoProfile *v = gst_encoding_video_profile_new(caps(f->image), nullptr, nullptr, 0);
+            gst_encoding_profile_set_preset_name(GST_ENCODING_PROFILE(v), enc);
+            if (GstStructure *s = proprietes_encodeur(enc, debit_kbit(*f, r, p.num, p.den), p.num, p.den))
+                gst_encoding_profile_set_element_properties(GST_ENCODING_PROFILE(v), s);
+            gst_encoding_container_profile_add_profile(c, GST_ENCODING_PROFILE(v));
+        }
+        gst_encoding_container_profile_add_profile(c, son);
+        profil = GST_ENCODING_PROFILE(c);
+    } else
+        profil = son;
+    const QByteArray uri = QUrl::fromLocalFile(p.partiel).toEncoded();
+    const bool pret = ges_pipeline_set_render_settings(p.tuyau, uri.constData(), profil) && ges_pipeline_set_mode(p.tuyau, GES_PIPELINE_MODE_RENDER);
+    gst_encoding_profile_unref(profil);
+    if (!pret) {
+        *erreur = QString::fromUtf8("Le rendu en « %1 » ne se prépare pas sur cet ordinateur.").arg(r.format);
+        p.fermer();
+        return false;
+    }
+    return true;
+}
+
+bool Rendu::demarrer(QString *erreur) {
+    Prive &p = *p_;
+    if (!p.tuyau || p.partiel.isEmpty()) { *erreur = QString::fromUtf8("Le rendu n'est pas préparé."); return false; }
+    if (gst_element_set_state(GST_ELEMENT(p.tuyau), GST_STATE_PLAYING) == GST_STATE_CHANGE_FAILURE) {
+        // la raison est sur le bus
+        avancer(0);
+        *erreur = p.erreur.isEmpty() ? QString::fromUtf8("Le rendu ne démarre pas.") : p.erreur;
+        arreter();
+        return false;
+    }
+    return true;
+}
+
+Rendu::Etat Rendu::avancer(int attente_ms) {
+    Prive &p = *p_;
+    if (!p.tuyau) return p.erreur.isEmpty() ? FINI : ERREUR;
+    GstBus *bus = gst_pipeline_get_bus(GST_PIPELINE(p.tuyau));
+    GstMessage *m = gst_bus_timed_pop_filtered(bus, (GstClockTime)attente_ms * GST_MSECOND, (GstMessageType)(GST_MESSAGE_EOS | GST_MESSAGE_ERROR));
+    gst_object_unref(bus);
+    if (!m) return EN_COURS;
+    Etat etat = EN_COURS;
+    if (GST_MESSAGE_TYPE(m) == GST_MESSAGE_EOS) {
+        p.fermer();
+        if (QFile::rename(p.partiel, p.fichier)) etat = FINI;
+        else { p.erreur = QString::fromUtf8("Le film est rendu, mais « %1 » ne prend pas son nom.").arg(p.partiel); etat = ERREUR; }
+    } else {
+        GError *e = nullptr;
+        gchar *detail = nullptr;
+        gst_message_parse_error(m, &e, &detail);
+        p.erreur = QString::fromUtf8("GStreamer s'arrête : %1").arg(e ? QString::fromUtf8(e->message) : QString("?"));
+        if (detail) p.erreur += QString::fromUtf8("\n") + QString::fromUtf8(detail);
+        g_clear_error(&e);
+        g_free(detail);
+        p.fermer();
+        QFile::remove(p.partiel);
+        etat = ERREUR;
+    }
+    gst_message_unref(m);
+    return etat;
+}
+
+double Rendu::part() const {
+    const Prive &p = *p_;
+    gint64 pos = 0;
+    if (!p.tuyau || p.duree == 0 || !gst_element_query_position(GST_ELEMENT(p.tuyau), GST_FORMAT_TIME, &pos)) return 0;
+    return qBound(0.0, (double)pos / (double)p.duree, 1.0);
+}
+
+void Rendu::arreter() {
+    Prive &p = *p_;
+    p.fermer();
+    if (!p.partiel.isEmpty()) QFile::remove(p.partiel);
+}
+
+}   // namespace Film

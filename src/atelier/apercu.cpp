@@ -6,6 +6,7 @@
 #endif
 
 #include "apercu.h"
+#include "gst_environnement.h"
 #include "theme.h"
 
 #include <QFileInfo>
@@ -74,7 +75,8 @@ Apercu::Apercu(QWidget *parent) : QWidget(parent), m_(new Moteur) {
     connect(horloge_, &QTimer::timeout, this, &Apercu::tic);
     connect(bouton_, &QPushButton::clicked, this, [this] { lecture_ ? arreter() : lire(); });
 #ifdef GRYMOIR_GES
-    static const bool pret = [] { gst_init(nullptr, nullptr); return ges_init(); }();
+    // les greffons embarqués avec l'application (Windows) se trouvent avant gst_init (gst_environnement.h)
+    static const bool pret = [] { gst_environnement_embarque(); gst_init(nullptr, nullptr); return ges_init(); }();
     if (!pret) bouton_->setEnabled(false);
 #else
     bouton_->setEnabled(false);

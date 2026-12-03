@@ -226,6 +226,120 @@ static bool copier_praxis_essai(const QString &vers) {
     return true;
 }
 
+// Le film (atelier 1.37, chantier 9) : projets/Montage de bout en bout, avec grym-film à côté de l'atelier. Un fichier
+// glissé sur le lot y laisse son chemin ; « Ajouter les fichiers » le fait mesurer et le range ; « Lancer le rendu »
+// écrit la feuille de rendu et lance grym-film, qui part du dossier du programme : le film arrive dans « Films ».
+// Deux rendus de suite : le second s'écrit à côté. Sans GES, ou sans grym-film construit, l'essai est sauté.
+static void essai_du_film() {
+#ifdef GRYMOIR_GES
+    if (QFileInfo(QCoreApplication::applicationDirPath() + "/grym-film").isFile()
+        || QFileInfo(QCoreApplication::applicationDirPath() + "/grym-film.exe").isFile()) {
+        QTemporaryDir dossier;
+        for (const QString &f : QDir(QString(GRYM_SOURCE) + "/projets/Montage").entryList({"*.grym"}))
+            VERIFIER(QFile::copy(QString(GRYM_SOURCE) + "/projets/Montage/" + f, dossier.filePath(f)));
+        QDir().mkpath(dossier.filePath("rushes"));
+        QImage rouge(320, 180, QImage::Format_RGB32);
+        rouge.fill(QColor(220, 20, 20));
+        const QString image = QDir::toNativeSeparators(dossier.filePath("rushes/rouge.png"));
+        VERIFIER(rouge.save(image));
+        qputenv("GRYM_FILM_FERMER", "1");
+        Execution e(dossier.filePath("Montage.grym"));
+        e.resize(1200, 900);
+        e.show();
+        e.demarrer();
+        auto attendre = [&](const std::function<bool()> &cond, int ms = 20000) {
+            QElapsedTimer z;
+            z.start();
+            while (z.elapsed() < ms && !cond()) QApplication::processEvents(QEventLoop::AllEvents, 20);
+            return cond();
+        };
+        // l'écran du dessus seulement : un clic fait par programme traverserait la fenêtre qui couvre les autres
+        auto dessus = [&]() -> QWidget * { return QApplication::activeModalWidget() ? QApplication::activeModalWidget() : &e; };
+        auto bouton = [&](const QString &texte) -> QPushButton * {
+            for (QPushButton *b : dessus()->findChildren<QPushButton *>())
+                if (b->text() == texte && b->isVisible() && b->isEnabled()) return b;
+            return nullptr;
+        };
+        auto cliquer = [&](const QString &texte) {
+            const bool la = attendre([&] { return bouton(texte) != nullptr; });
+            if (la) bouton(texte)->click();
+            return la;
+        };
+        // un montage neuf : la première zone de texte de l'écran des projets est son nom
+        VERIFIER(attendre([&] { return bouton("Nouveau montage") != nullptr; }));
+        QLineEdit *nom = nullptr;   // les valeurs de départ arrivent après les boutons : la cadence montre « 30 », le nom est vide
+        VERIFIER(attendre([&] {
+            bool cadence = false;
+            for (QLineEdit *l : e.findChildren<QLineEdit *>()) cadence |= l->isVisible() && l->text() == "30";
+            return cadence;
+        }));
+        for (QLineEdit *l : e.findChildren<QLineEdit *>())
+            if (l->isVisible() && !l->isReadOnly() && l->text().isEmpty() && !nom) nom = l;
+        VERIFIER(nom != nullptr);
+        if (nom) { nom->setText("Essai"); nom->setModified(true); }
+        VERIFIER(cliquer("Nouveau montage"));
+        VERIFIER(cliquer(QString::fromUtf8("Médiathèque")));
+        VERIFIER(attendre([&] { return bouton("Ajouter les fichiers") != nullptr; }));
+        QPlainTextEdit *lot = nullptr;
+        for (QPlainTextEdit *p : dessus()->findChildren<QPlainTextEdit *>())
+            if (p->isVisible() && !p->isReadOnly()) lot = p;
+        VERIFIER(lot != nullptr);
+        if (lot) {   // le fichier glissé depuis le bureau : son chemin, sur sa ligne
+            QMimeData m;
+            m.setUrls({ QUrl::fromLocalFile(dossier.filePath("rushes/rouge.png")) });
+            const QPoint ou = lot->viewport()->rect().center();
+            QDragEnterEvent entre(ou, Qt::CopyAction, &m, Qt::LeftButton, Qt::NoModifier);
+            QApplication::sendEvent(lot->viewport(), &entre);
+            VERIFIER(entre.isAccepted());
+            QDropEvent lache(QPointF(ou), Qt::CopyAction, &m, Qt::LeftButton, Qt::NoModifier);
+            QApplication::sendEvent(lot->viewport(), &lache);
+            VERIFIER(lot->toPlainText().trimmed() == image);
+            VERIFIER(lot->document()->isModified());   // une frappe : la zone part quand on la quitte
+        }
+        if (QPushButton *b = bouton("Ajouter les fichiers")) b->setFocus();   // quitter la zone, comme le fait le clic d'une souris
+        VERIFIER(cliquer("Ajouter les fichiers"));
+        // mesuré par grym-film, rangé : sa ligne paraît dans la liste des médias
+        QTableWidget *medias = nullptr;
+        VERIFIER(attendre([&] {
+            for (QTableWidget *t : dessus()->findChildren<QTableWidget *>())
+                if (t->isVisible() && t->rowCount() == 1 && t->item(0, 0) && t->item(0, 0)->text() == "rouge.png") medias = t;
+            return medias != nullptr;
+        }));
+        if (medias) {
+            medias->selectRow(0);
+            emit medias->cellActivated(0, 0);
+        }
+        VERIFIER(cliquer("Ajouter au montage"));
+        VERIFIER(cliquer("Fermer"));   // la médiathèque fermée, l'écran du montage revient
+        VERIFIER(cliquer("Film"));
+        VERIFIER(attendre([&] { return bouton("Lancer le rendu") != nullptr; }));
+        bool petit = false;   // 480 lignes : le rendu d'essai reste court
+        for (QRadioButton *r : dessus()->findChildren<QRadioButton *>())
+            if (r->isVisible() && r->text() == "480p") { r->click(); petit = true; }
+        for (QComboBox *c : dessus()->findChildren<QComboBox *>())
+            if (c->isVisible() && c->findText("480p") >= 0) { c->setCurrentIndex(c->findText("480p")); petit = true; }
+        VERIFIER(petit);
+        VERIFIER(cliquer("Lancer le rendu"));
+        const QString film = dossier.filePath("Films/Essai.mp4"), second = dossier.filePath("Films/Essai (2).mp4");
+        const bool rendu = attendre([&] { return QFileInfo(film).isFile() && QFileInfo(film).size() > 1000; }, 120000);
+        VERIFIER(rendu);
+        if (!rendu) {   // ce que l'écran dit, et ce que le dossier contient : l'échec se lit dans le journal
+            for (QLabel *l : dessus()->findChildren<QLabel *>())
+                if (l->isVisible()) std::printf("  écran : %s\n", l->text().left(400).toUtf8().constData());
+            for (const QString &x : QDir(dossier.path()).entryList(QDir::AllEntries | QDir::NoDotAndDotDot)) std::printf("  dossier : %s\n", x.toUtf8().constData());
+            return;
+        }
+        VERIFIER(attendre([&] { return !QFileInfo::exists(dossier.filePath("feuille-de-rendu.clap")); }));
+        VERIFIER(cliquer("Lancer le rendu"));   // un second rendu : le film n'est pas écrasé
+        VERIFIER(attendre([&] { return QFileInfo(second).isFile() && QFileInfo(second).size() > 1000; }, 120000));
+        qunsetenv("GRYM_FILM_FERMER");
+        QElapsedTimer z;
+        z.start();
+        while (z.elapsed() < 300) QApplication::processEvents(QEventLoop::AllEvents, 20);
+    }
+#endif
+}
+
 int main(int argc, char **argv) {
     // rien ne doit attendre un humain : ni la demande du micro à macOS, ni la visionneuse d'un document
     qputenv("GRYMOIR_ESSAIS", "1");
@@ -236,6 +350,11 @@ int main(int argc, char **argv) {
     // et les essais des réglages d'écoute échouaient là seulement (8 novembre 2026, 3.0.1)
     QApplication::setOrganizationName(QString::fromUtf8("GrymoiR essais"));
     QApplication::setApplicationName("test_atelier");
+    if (qgetenv("GRYM_ESSAI_SEUL") == "film") {   // un seul essai, pour le mettre au point : GRYM_ESSAI_SEUL=film
+        essai_du_film();
+        std::printf("%d/%d tests réussis\n", total - echecs, total);
+        return echecs ? 1 : 0;
+    }
 
     // Coloration : chaque mot selon le lexeur ; les noms restent sans couleur
     VERIFIER(dessin("Le total vaut 12,50.") == "mm.......mmmm.nnnnno");
@@ -1660,6 +1779,8 @@ int main(int argc, char **argv) {
         z.start();
         while (z.elapsed() < 500) QApplication::processEvents(QEventLoop::AllEvents, 20);
     }
+
+    essai_du_film();
 
     // Un ensemble envoyé (2.79) : une liste JSON, comme DeepL la veut (« "text": ["…"] ») ; son 456 (quota épuisé) se rattrape
     {

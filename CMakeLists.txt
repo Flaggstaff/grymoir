@@ -120,7 +120,7 @@ target_compile_definitions(grym-atelier PRIVATE GRYMOIR_VOIX_CONSTRUCTION="${GRY
 # L'aperçu (3.76, chantier 9, H5) : GES (GStreamer Editing Services), s'il est là ; sans lui, l'aperçu le dit dans son cadre
 find_package(PkgConfig QUIET)
 if(PkgConfig_FOUND)
-    pkg_check_modules(GES IMPORTED_TARGET gst-editing-services-1.0 gstreamer-app-1.0)
+    pkg_check_modules(GES IMPORTED_TARGET gst-editing-services-1.0 gstreamer-app-1.0 gstreamer-pbutils-1.0 gstreamer-controller-1.0)
 endif()
 if(GES_FOUND)
     message(STATUS "Aperçu : GES ${GES_gst-editing-services-1.0_VERSION}")
@@ -133,6 +133,16 @@ endif()
 if(WIN32)
     enable_language(RC)
     target_sources(grym-atelier PRIVATE outils/windows/grym-atelier.rc)
+endif()
+# grym-film, le moteur du film (chantier 9 ; docs/film.md) : seulement avec GES. Un programme GrymoiR l'appelle par
+# « la sortie de la commande « grym-film » » ; l'atelier le cherche à côté de lui. WIN32 : sans console, que Windows
+# ouvrirait pour la fenêtre du rendu ; sa sortie se lit quand même par un tube.
+if(GES_FOUND)
+    add_executable(grym-film WIN32 src/atelier/grym-film.cpp src/atelier/moteur_film.cpp)
+    target_link_libraries(grym-film PRIVATE Qt6::Widgets PkgConfig::GES)
+    if(WIN32)
+        target_sources(grym-film PRIVATE outils/windows/grym-atelier.rc)
+    endif()
 endif()
 # La grammaire, embarquée : l'aide de l'atelier est toujours celle de sa version (docs/atelier.md, § 6.5).
 qt_add_resources(grym-atelier "documentation" PREFIX "/documentation" BASE docs FILES docs/grammaire.md docs/guide.md)
@@ -221,6 +231,10 @@ grym_ressources_theme(test_atelier)
 # Le guide (docs/guide) : ses programmes à écrans se vérifient ici, dans une vraie fenêtre d'exécution.
 target_compile_definitions(test_atelier PRIVATE GRYM_SOURCE="${CMAKE_CURRENT_SOURCE_DIR}")
 add_test(NAME atelier COMMAND test_atelier)
+if(GES_FOUND)
+    add_dependencies(test_atelier grym-film)   # l'essai du film le lance, à côté de lui
+    add_test(NAME film COMMAND sh ${CMAKE_SOURCE_DIR}/tests/film)
+endif()
 
 # Le client SMTP des courriels (§ 22.27), seul, contre un faux serveur local en TLS (tests/courriel, tests/faux_smtp.py)
 add_executable(test_courriel tests/test_courriel.cpp src/atelier/courriel.cpp)

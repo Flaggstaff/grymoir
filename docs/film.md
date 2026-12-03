@@ -1,0 +1,142 @@
+# grym-film : le moteur du film
+
+Version 0.1, rédigée le 3 décembre 2026. Chantier 9 (`docs/conceptions/9-hyperclap.md`).
+Toute modification passe par une révision numérotée.
+
+`grym-film` mesure un média et rend un montage en film. C'est le moteur de l'éprouvette
+(`outils/eprouvette-montage`, étape H1), devenu celui de l'application : GES (GStreamer Editing Services) derrière
+notre propre couche (`src/atelier/moteur_film.cpp`), et une ligne de commande (`src/atelier/grym-film.cpp`). Il se
+construit avec l'atelier quand GES est là, et se pose à côté de lui.
+
+Un programme GrymoiR l'appelle par une phrase qui existe déjà, `la sortie de la commande « grym-film » avec les
+arguments` (grammaire, § 15.10). Aucune phrase nouvelle : le langage ne sait rien du film.
+
+## 1. Mesurer
+
+```
+grym-film mesurer fichier [cadence]
+```
+
+Rend sur une ligne un JSON : `genre` (« vidéo », « image » ou « son »), `images` (la durée, comptée à la cadence
+donnée, « 30 » ou « 30000/1001 » ; 30 sans elle ; 0 pour une image), `millisecondes`, `largeur`, `hauteur`, `cadence`
+(celle du fichier), `pistes_son`, `codec_image`, `codec_son`, `taille` (octets), `nom`.
+
+Tout ce que GStreamer lit se mesure : c'est plus large que le type `(vidéo)` du langage (§ 15.11), qui ne connaît que
+MP4, MOV, MKV et WebM. La durée est celle du fichier entier : si son son dépasse ses images de quelques
+millisecondes, elle les compte.
+
+Un fichier absent : « « x.mp4 » est introuvable. » Un fichier qui n'est pas un média : « « note.txt » n'est ni une
+vidéo, ni une image, ni un son que GStreamer sache lire. » Code de sortie 1.
+
+## 2. Les sorties
+
+```
+grym-film sorties
+```
+
+Liste, un par ligne, les formats dont cet ordinateur a les encodeurs.
+
+| Format | Fichier | Images | Son |
+|---|---|---|---|
+| MP4 H.264 | .mp4 | H.264 | AAC |
+| MP4 H.265 | .mp4 | H.265 (HEVC) | AAC |
+| MP4 AV1 | .mp4 | AV1 | AAC |
+| MOV ProRes | .mov | Apple ProRes | PCM 16 bits |
+| WebM VP9 | .webm | VP9 | Opus |
+| WAV | .wav | (son seul) | PCM 16 bits |
+| MP3 | .mp3 | (son seul) | MP3 |
+| FLAC | .flac | (son seul) | FLAC |
+
+**Les réglages** s'écrivent en mots, séparés par des virgules : le format, puis au choix les lignes (`1080p`, de 120 à
+4320 ; `4K` vaut `2160p`), la qualité (`légère`, `standard`, `haute`, `maître`) et `logiciel`. Sans eux :
+`MP4 H.264, 1080p, standard`. Exemples : `MOV ProRes, 2160p`, `MP4 H.265, 1440p, haute`, `WAV`.
+
+- **Les lignes** sont celles du petit côté du film ; l'autre côté suit le format du projet (16:9 ou 9:16). La cadence
+  est celle du projet.
+- **La qualité** règle le débit des images. `standard`, en H.264 jusqu'à 30 images par seconde : 2,5 Mbit/s à 480
+  lignes, 5 à 720, 8 à 1080, 16 à 1440, 40 au-delà ; une fois et demie au-dessus de 30 images par seconde. `légère` :
+  0,6 fois ; `haute` : 2 fois ; `maître` : 4 fois. H.265 et VP9 : 0,7 fois ces débits ; AV1 : 0,6 fois. Les valeurs de
+  `standard` sont celles que YouTube recommande pour un envoi (aide de YouTube, « paramètres d'encodage recommandés »),
+  **citées de mémoire, non revérifiées le 3 décembre 2026**. Le ProRes n'a pas de débit réglable ici : la qualité n'y
+  change rien.
+- **L'encodeur** : celui de la carte graphique d'abord, s'il existe (NVIDIA `nvh264enc`, AMD `amfh264enc`, Intel
+  `qsvh264enc`, puis `vah264enc`), sinon le logiciel (`x264enc`). `logiciel` écarte la carte graphique. La fenêtre du
+  rendu nomme l'encodeur employé. **Aucun encodeur de carte graphique n'a été éprouvé** : la machine d'essai n'en a
+  pas.
+
+## 3. Rendre
+
+```
+grym-film rendre montage.clap sortie « réglages » [--attendre] [--feuille]
+```
+
+- `montage.clap` est un `.clap` **version 2** (`docs/clap-2.md`), celui qu'écrit `projets/Montage/export.grym`. Une
+  version 1 est refusée : l'application l'importe d'abord.
+- Chaque média porte son `chemin`. Un chemin relatif part du dossier de travail ; `~/` du dossier de l'utilisateur. Un
+  média employé sans chemin, ou dont le fichier manque, arrête tout : « Des médias sont à relier, leur fichier
+  manque : a.mp4, b.wav. »
+- `sortie` est le nom du film. L'extension suit le format : `film`, `film.mp4` et `film.mov` rendus en WebM donnent
+  `film.webm`. **Un film n'est jamais écrasé** : `film (2).mp4`. Le film s'écrit sous un nom provisoire
+  (`.partiel`), et ne prend le sien qu'une fois entier ; un rendu arrêté ne laisse rien.
+- Sans option, la commande vérifie tout, lance le rendu **dans sa propre fenêtre** (l'avancement, le temps restant,
+  « Annuler », puis « Ouvrir le dossier ») et rend la main : la commande d'un programme GrymoiR a trente secondes
+  (§ 15.10), un film en demande davantage, et le montage reste libre pendant ce temps.
+- `--attendre` rend sans fenêtre et ne revient qu'à la fin (les essais, un script).
+- `--feuille` : `montage.clap` est une feuille de rendu que l'application **va** écrire. `Enregistrer` (§ 15.2)
+  n'écrit qu'à la fin de l'événement, donc après la commande : celle-ci ôte une feuille qui traînerait d'un rendu
+  d'avant, la fenêtre attend la nouvelle (vingt secondes au plus), la lit et la retire. Les refus qui demandent le
+  montage se disent alors dans la fenêtre, pas dans l'application.
+
+`grym-film verifier montage.clap` lit et place le montage sans rien rendre : chaque plan, sa piste, son début et sa
+durée en images.
+
+## 4. Ce qui est rendu
+
+Le placement est celui de `projets/Montage` (« disposer », `règles.grym`), refait ici en images : la piste principale
+aimantée, les transitions, les décalages, les plans liés.
+
+Rendus : les plans de la piste principale (deux plans qui se chevauchent s'enchaînent en fondu) ; les pistes d'images
+en incrustation (`echelle`, `px`, `py`) ; le cadre `remplir` ; les images fixes ; les titres (texte, seconde ligne,
+encre, taille, position haut, centre ou bas, fondu) ; les cartons (texte, fond uni) ; la vitesse d'un plan, son
+compris, à hauteur constante ; les sons, le volume du plan et de la piste, les coupures ; les fondus du son ;
+l'ouverture et la fermeture au noir ; la piste des titres cachée.
+
+**Pas encore rendus**, comptés et nommés à la fin de chaque rendu : la retouche de l'image (filtre, lumière,
+contraste, saturation, flou, vignette), le placement (zoom, décalage, rotation), le zoom sur un point, le fond vert,
+les effets du son, les animations et le bandeau d'un titre, le motif d'un carton, le zoom lent d'une image, les
+images clés ; une transition autre qu'un fondu est rendue en fondu.
+
+La taille et la place des titres sont **approchées** (un corps de 6 % du petit côté pour un titre, 9 % pour un
+carton, police « Sans » grasse) : elles ne reprennent pas le dessin exact de Le Clap. L'aperçu de l'atelier (grammaire,
+§ 22.32) est encore plus pauvre que le film : il ne montre ni titres, ni fondus, ni vitesse.
+
+## 5. Dans une application
+
+`projets/Montage/film.grym` : `Mesurer` appelle `grym-film mesurer`, `Ranger le fichier` en fait un média ; l'écran
+du film compose les réglages et appelle `grym-film rendre … --feuille`. L'atelier lance la commande depuis le dossier
+où le programme écrit ses fichiers, et cherche `grym-film` à côté de lui avant le `PATH` (atelier 1.37).
+
+## 6. GStreamer embarqué (Windows)
+
+`outils/windows/embarquer-gstreamer` pose à côté de l'exécutable `grym-film.exe`, `gst-plugin-scanner.exe` et, dans
+`lib/gstreamer-1.0`, tous les greffons de GStreamer installés dans MSYS2 ; `./paquet-windows` et `outils/fabriquer-ci`
+l'appellent, puis recopient les bibliothèques dont ces greffons dépendent. Au démarrage, l'atelier et `grym-film`
+dirigent GStreamer vers ce dossier (`src/atelier/gst_environnement.h`) ; son registre va dans le cache de
+l'utilisateur. Sans ce dossier (Linux, macOS), GStreamer du système sert.
+
+**Rien de cela n'a tourné sous Windows** au 3 décembre 2026 : écrit d'après la disposition des paquets de MSYS2, à
+éprouver par l'intégration continue puis sur une vraie machine. macOS et Linux n'embarquent pas GStreamer : l'AppImage
+et le `.dmg` d'une application n'ont ni aperçu ni film.
+
+## 7. Essais
+
+`tests/film` (63 essais sur une machine qui a tous les encodeurs logiciels ; dans `make test` quand `construction/grym-film` existe, sauté sinon) : mesurer, les sorties, le placement
+(les mêmes places que l'éprouvette et que `projets/Montage`), les refus, le rendu en MP4 H.264 relu en entier, le film
+jamais écrasé, le WAV, puis chaque autre format offert par la machine, la feuille de rendu. `tests/test_atelier.cpp` :
+`projets/Montage` de bout en bout dans l'atelier, du fichier glissé au film écrit, deux fois.
+
+## Journal
+
+| Version | Date | Changement |
+|---|---|---|
+| 0.1 | 2026-12-03 | Première rédaction, avec `grym-film`, `projets/Montage/film.grym` et leurs essais |

@@ -1,0 +1,271 @@
+// GrymoiR : grym-film, la ligne de commande du moteur du film (chantier 9 ; docs/film.md).
+//
+//   grym-film mesurer fichier [cadence]            un média mesuré, en JSON : genre, images, largeur, hauteur, cadence…
+//   grym-film sorties                              les formats de sortie possibles sur cet ordinateur, un par ligne
+//   grym-film verifier montage.clap                le montage lu et placé : ses plans, ses médias à relier
+//   grym-film rendre montage.clap sortie réglages  rend le film dans sa fenêtre d'avancement, et rend la main aussitôt
+//                                    --attendre    le rend ici, sans fenêtre, et n'en revient qu'à la fin
+//                                    --feuille     le montage est une feuille de rendu que l'application va écrire :
+//                                                  la fenêtre l'attend, la lit, puis la retire
+//
+// Un programme GrymoiR l'appelle par « la sortie de la commande « grym-film » avec les arguments » (grammaire, § 15.10) :
+// la commande a trente secondes, un film en demande davantage, d'où la fenêtre à part. Les chemins relatifs partent du
+// dossier de travail : celui du programme, que l'atelier donne à la commande. Code de sortie : 0 tout va, 1 un refus
+// (sa phrase en première ligne des erreurs), 2 un appel mal écrit.
+#include "moteur_film.h"
+
+#include <QApplication>
+#include <QDesktopServices>
+#include <QDir>
+#include <QElapsedTimer>
+#include <QFile>
+#include <QFileInfo>
+#include <QHBoxLayout>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QLabel>
+#include <QProcess>
+#include <QProgressBar>
+#include <QPushButton>
+#include <QThread>
+#include <QTimer>
+#include <QUrl>
+#include <QVBoxLayout>
+
+#include <cstdio>
+
+static void dire(FILE *ou, const QString &t) {
+    const QByteArray o = t.toUtf8();
+    fwrite(o.constData(), 1, (size_t)o.size(), ou);
+    fputc('\n', ou);
+    fflush(ou);
+}
+
+static int usage() {
+    dire(stderr, QString::fromUtf8("Usage : grym-film mesurer fichier [cadence] | sorties | verifier montage.clap | "
+                                   "rendre montage.clap sortie « réglages » [--attendre]"));
+    return 2;
+}
+
+static bool lire_fichier(const QString &chemin, QByteArray *octets, QString *erreur) {
+    QFile f(chemin);
+    if (!f.open(QIODevice::ReadOnly)) { *erreur = QString::fromUtf8("Le montage « %1 » ne se lit pas.").arg(chemin); return false; }
+    *octets = f.readAll();
+    return true;
+}
+
+static QString duree_lisible(qint64 secondes) {
+    return QString("%1:%2").arg(secondes / 60).arg(secondes % 60, 2, 10, QChar('0'));
+}
+
+// La fenêtre d'avancement : le film se rend pendant que l'application de montage reste libre. Avec `feuille`, le
+// montage est une feuille de rendu que l'application écrit à la fin de son événement (« Enregistrer », grammaire
+// § 15.2) : la fenêtre l'attend, la lit, puis la retire. Tout refus se dit dans la fenêtre.
+static int fenetre(const QString &montage, const QString &sortie, const QString &reglages, bool feuille) {
+    Film::Rendu rendu;
+    QWidget w;
+    w.setWindowTitle(QString::fromUtf8("Export du film"));
+    auto *v = new QVBoxLayout(&w);
+    auto *titre = new QLabel(QString::fromUtf8("<b>Export du film</b>"));
+    auto *detail = new QLabel(QString::fromUtf8("Préparation…"));
+    detail->setWordWrap(true);
+    detail->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    auto *barre = new QProgressBar;
+    barre->setRange(0, 0);   // en attente : la barre va et vient
+    auto *boutons = new QHBoxLayout;
+    auto *ouvrir = new QPushButton(QString::fromUtf8("Ouvrir le dossier"));
+    auto *fermer = new QPushButton(QString::fromUtf8("Annuler"));
+    ouvrir->setEnabled(false);
+    boutons->addStretch(1);
+    boutons->addWidget(ouvrir);
+    boutons->addWidget(fermer);
+    v->addWidget(titre);
+    v->addWidget(barre);
+    v->addWidget(detail);
+    v->addLayout(boutons);
+    w.setMinimumWidth(480);
+    enum { ATTENTE, RENDU, FIN } etape = ATTENTE;
+    int code = 0;
+    QString quoi;
+    QElapsedTimer depuis;
+    depuis.start();
+    QTimer horloge;
+    auto finir = [&](int c, const QString &texte) {
+        horloge.stop();
+        etape = FIN;
+        code = c;
+        barre->setRange(0, 1000);
+        barre->setValue(c == 0 ? 1000 : 0);
+        detail->setText(texte);
+        fermer->setText(QString::fromUtf8("Fermer"));
+        ouvrir->setEnabled(c == 0);
+        dire(c == 0 ? stdout : stderr, texte);
+        if (qEnvironmentVariableIsSet("GRYM_FILM_FERMER")) QTimer::singleShot(0, &w, [&w] { w.close(); });   // les essais
+    };
+    QObject::connect(&horloge, &QTimer::timeout, &w, [&] {
+        if (etape == ATTENTE) {
+            if (!QFileInfo(montage).isFile()) {
+                if (depuis.elapsed() > 20000) finir(1, QString::fromUtf8("La feuille de rendu « %1 » n'est pas arrivée : l'application a-t-elle refusé l'export ?").arg(montage));
+                return;
+            }
+            QByteArray clap;
+            Film::Reglages r;
+            QString mal;
+            const bool lu = lire_fichier(montage, &clap, &mal);
+            if (lu && feuille) QFile::remove(montage);
+            if (!lu || !Film::lire_reglages(reglages, &r, &mal) || !rendu.lire(clap, QDir::currentPath(), &mal)
+                || !rendu.preparer(sortie, r, &mal) || !rendu.demarrer(&mal)) {
+                finir(1, mal);
+                return;
+            }
+            const Film::Bilan &b = rendu.bilan();
+            titre->setText(QString::fromUtf8("<b>%1</b>").arg(QFileInfo(b.fichier).fileName().toHtmlEscaped()));
+            quoi = b.encodeur.isEmpty() ? QString::fromUtf8("son seul")
+                                        : QString::fromUtf8("%1 × %2, encodeur %3").arg(b.largeur).arg(b.hauteur).arg(b.encodeur);
+            detail->setText(quoi);
+            barre->setRange(0, 1000);
+            depuis.restart();
+            etape = RENDU;
+            return;
+        }
+        const Film::Rendu::Etat e = rendu.avancer(0);
+        if (e == Film::Rendu::EN_COURS) {
+            const double part = rendu.part();
+            barre->setValue((int)(part * 1000));
+            QString reste;
+            if (part > 0.02) reste = QString::fromUtf8(" · reste environ %1").arg(duree_lisible((qint64)(depuis.elapsed() / 1000.0 * (1 - part) / part)));
+            detail->setText(QString::fromUtf8("%1\n%2 %%3").arg(quoi).arg((int)(part * 100)).arg(reste));
+            return;
+        }
+        if (e == Film::Rendu::ERREUR) { finir(1, rendu.erreur()); return; }
+        const Film::Bilan &b = rendu.bilan();
+        QString t = QString::fromUtf8("Film prêt en %1 : %2").arg(duree_lisible(depuis.elapsed() / 1000), QDir::toNativeSeparators(b.fichier));
+        if (!b.pas_rendus.isEmpty()) t += QString::fromUtf8("\n\nPas encore rendu par le moteur : %1.").arg(b.pas_rendus.join(" ; "));
+        if (!b.refuses.isEmpty()) t += QString::fromUtf8("\n\nPlans refusés : %1.").arg(b.refuses.join(", "));
+        finir(0, t);
+    });
+    QObject::connect(fermer, &QPushButton::clicked, &w, [&] { w.close(); });
+    QObject::connect(ouvrir, &QPushButton::clicked, &w, [&] {
+        QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(rendu.bilan().fichier).absolutePath()));
+    });
+    horloge.start(100);
+    w.show();
+    w.raise();
+    w.activateWindow();
+    QApplication::exec();
+    if (etape != FIN) {   // fermée ou annulée en route : le rendu s'arrête, le fichier inachevé part
+        rendu.arreter();
+        code = 1;
+    }
+    return code;
+}
+
+int main(int argc, char **argv) {
+    bool avec_fenetre = false;
+    for (int k = 1; k < argc; k++)
+        if (qstrcmp(argv[k], "--fenetre") == 0) avec_fenetre = true;
+    QScopedPointer<QCoreApplication> app(avec_fenetre ? new QApplication(argc, argv) : new QCoreApplication(argc, argv));
+    QCoreApplication::setApplicationName("grym-film");
+    QStringList a = QCoreApplication::arguments().mid(1);
+    const bool attendre = a.removeAll("--attendre") > 0;
+    a.removeAll("--fenetre");
+    const bool feuille = a.removeAll("--feuille") > 0;
+    if (a.isEmpty()) return usage();
+    const QString commande = a.takeFirst();
+    QString mal;
+
+    if (commande == "mesurer" && (a.size() == 1 || a.size() == 2)) {
+        Film::Mesures m;
+        if (!Film::mesurer(a[0], &m, &mal)) { dire(stderr, mal); return 1; }
+        QJsonObject o;
+        o["genre"] = m.genre;
+        o["millisecondes"] = (double)m.millisecondes;
+        o["images"] = (double)Film::en_images(m.millisecondes, a.value(1, "30"));
+        o["largeur"] = m.largeur;
+        o["hauteur"] = m.hauteur;
+        o["cadence"] = m.cadence;
+        o["pistes_son"] = m.pistes_son;
+        o["codec_image"] = m.codec_image;
+        o["codec_son"] = m.codec_son;
+        o["taille"] = (double)m.taille;
+        o["nom"] = QFileInfo(a[0]).fileName();
+        dire(stdout, QString::fromUtf8(QJsonDocument(o).toJson(QJsonDocument::Compact)));
+        return 0;
+    }
+    if (commande == "sorties" && a.isEmpty()) {
+        for (const QString &f : Film::formats_possibles()) dire(stdout, f);
+        return 0;
+    }
+    if (commande == "verifier" && a.size() == 1) {
+        QByteArray clap;
+        Film::Rendu rendu;
+        if (!lire_fichier(a[0], &clap, &mal) || !rendu.lire(clap, QDir::currentPath(), &mal)) { dire(stderr, mal); return 1; }
+        const Film::Bilan &b = rendu.bilan();
+        dire(stdout, QString::fromUtf8("Montage « %1 » : %2 plans, %3 médias, %4 images par seconde, %5 images.")
+                         .arg(b.nom).arg(b.plans).arg(b.medias).arg(b.cadence).arg(b.images));
+        for (const Film::PlanPlace &pp : b.places)
+            dire(stdout, QString::fromUtf8("  %1 %2 début %3, durée %4").arg(pp.piste, pp.cle).arg(pp.debut).arg(pp.duree));
+        if (!b.medias_a_relier.isEmpty()) {
+            dire(stderr, QString::fromUtf8("Des médias sont à relier, leur fichier manque : %1.").arg(b.medias_a_relier.join(", ")));
+            return 1;
+        }
+        return 0;
+    }
+    if (commande == "rendre" && a.size() == 3) {
+        if (avec_fenetre) return fenetre(a[0], a[1], a[2], feuille);
+        QByteArray clap;
+        Film::Reglages r;
+        Film::Rendu rendu;
+        if (!Film::lire_reglages(a[2], &r, &mal)) { dire(stderr, mal); return 1; }
+        if (feuille) {
+            // la feuille de rendu n'est pas encore écrite (l'application l'écrit à la fin de son événement) : une feuille
+            // qui traîne est celle d'un rendu d'avant, on l'ôte ; la fenêtre attendra la nouvelle
+            if (Film::extension(r.format).isEmpty() || !Film::formats_possibles().contains(r.format)) {
+                dire(stderr, QString::fromUtf8("Le format « %1 » demande un encodeur que cet ordinateur n'a pas. Les formats possibles ici : %2.")
+                                 .arg(r.format, Film::formats_possibles().join(", ")));
+                return 1;
+            }
+            QFile::remove(a[0]);
+        } else if (!lire_fichier(a[0], &clap, &mal) || !rendu.lire(clap, QDir::currentPath(), &mal) || !rendu.preparer(a[1], r, &mal)) {
+            dire(stderr, mal);
+            return 1;
+        }
+        const Film::Bilan &b = rendu.bilan();
+        if (!attendre) {
+            // le rendu part dans son propre processus, avec sa fenêtre, et la commande rend la main
+            rendu.arreter();
+            QStringList args = { "rendre", a[0], a[1], a[2], "--fenetre" };
+            if (feuille) args << "--feuille";
+            // ses sorties ne sont pas celles de la commande : qui lit la sortie de la commande n'attend pas la fin du film
+            QProcess detache;
+            detache.setProgram(QCoreApplication::applicationFilePath());
+            detache.setArguments(args);
+            detache.setWorkingDirectory(QDir::currentPath());
+            detache.setStandardInputFile(QProcess::nullDevice());
+            detache.setStandardOutputFile(QProcess::nullDevice());
+            detache.setStandardErrorFile(QProcess::nullDevice());
+            if (!detache.startDetached()) {
+                dire(stderr, QString::fromUtf8("La fenêtre du rendu ne démarre pas."));
+                return 1;
+            }
+            dire(stdout, feuille ? QString::fromUtf8("Rendu lancé.") : QString::fromUtf8("Rendu lancé : %1").arg(QDir::toNativeSeparators(b.fichier)));
+            return 0;
+        }
+        if (!rendu.demarrer(&mal)) { dire(stderr, mal); return 1; }
+        int dernier = -1;
+        for (;;) {
+            const Film::Rendu::Etat e = rendu.avancer(200);
+            if (e == Film::Rendu::ERREUR) { dire(stderr, rendu.erreur()); return 1; }
+            if (e == Film::Rendu::FINI) break;
+            const int pc = (int)(rendu.part() * 100);
+            if (pc / 10 != dernier / 10) { dernier = pc; dire(stderr, QString("  %1 %").arg(pc)); }
+        }
+        dire(stdout, QString::fromUtf8("Film prêt : %1").arg(QDir::toNativeSeparators(b.fichier)));
+        if (!b.encodeur.isEmpty()) dire(stdout, QString::fromUtf8("Encodeur : %1, %2 × %3.").arg(b.encodeur).arg(b.largeur).arg(b.hauteur));
+        dire(stdout, QString::fromUtf8("Plans rendus : %1 sur %2.").arg(b.rendus).arg(b.plans));
+        for (const QString &x : b.refuses) dire(stdout, QString::fromUtf8("Plan refusé : %1.").arg(x));
+        for (const QString &x : b.pas_rendus) dire(stdout, QString::fromUtf8("Pas encore rendu : %1.").arg(x));
+        return 0;
+    }
+    return usage();
+}

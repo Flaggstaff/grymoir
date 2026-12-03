@@ -1,0 +1,133 @@
+#!/bin/sh
+# GrymoiR : grym-film, le moteur du film de L'HyperClap (chantier 9 ; docs/film.md). Sauté sans GES, ou si grym-film
+# n'est pas construit (GRYM_FILM=chemin, sinon construction/grym-film). Les médias sont fabriqués par GStreamer,
+# petits ; le rendu se fait en 240 lignes. Aucun essai ne dépend de la vitesse de la machine.
+set -u
+racine="$(cd "$(dirname "$0")/.." && pwd)"
+film="${GRYM_FILM:-$racine/construction/grym-film}"
+if ! command -v gst-launch-1.0 > /dev/null 2>&1; then
+    echo "film : sauté (GStreamer absent)"; exit 0
+fi
+if [ ! -x "$film" ]; then
+    if [ -n "${GRYM_FILM:-}" ]; then echo "ÉCHEC : « $film » n'existe pas"; exit 1; fi
+    echo "film : sauté (grym-film n'est pas construit : cmake --build construction)"; exit 0
+fi
+borne() { if command -v timeout > /dev/null 2>&1; then timeout 600 "$@"; else "$@"; fi; }
+d="$(mktemp -d)"
+trap 'rm -rf "$d"' EXIT
+ok=0; total=0
+verifie() { total=$((total + 1)); if [ "$1" = 0 ]; then ok=$((ok + 1)); else echo "ÉCHEC : $2"; fi; }
+contient() { case "$1" in *"$2"*) verifie 0 "$3" ;; *) verifie 1 "$3 (attendu : « $2 »)"; printf '%s\n' "$1" | head -n 20 ;; esac; }
+export QT_QPA_PLATFORM=offscreen
+
+mkdir "$d/medias" "$d/ailleurs"
+( cd "$d/medias" \
+  && gst-launch-1.0 -q videotestsrc num-buffers=3600 pattern=ball ! video/x-raw,width=320,height=180,framerate=30/1 ! x264enc speed-preset=ultrafast \
+       ! h264parse ! mp4mux name=m ! filesink location=capture-ecran.mp4 audiotestsrc num-buffers=5168 freq=330 ! audioconvert ! avenc_aac ! m. \
+  && gst-launch-1.0 -q videotestsrc num-buffers=1 pattern=smpte ! video/x-raw,width=800,height=600 ! pngenc ! filesink location=logo.png \
+  && gst-launch-1.0 -q audiotestsrc num-buffers=4000 freq=523 ! audioconvert ! lamemp3enc ! filesink location=musique.mp3 ) > /dev/null 2>&1
+verifie $? "les médias se fabriquent"
+
+# 1. Mesurer : le genre, la durée en images à la cadence demandée, la taille de l'image, le son
+x=$(borne "$film" mesurer "$d/medias/capture-ecran.mp4" 30 2>&1); verifie $? "une vidéo se mesure"
+contient "$x" '"genre":"vidéo"' "c'est une vidéo"
+contient "$x" '"images":3601' "3601 images à 30 images par seconde (le son du fichier dépasse ses images de 24 ms)"
+contient "$x" '"largeur":320' "large de 320"
+contient "$x" '"hauteur":180' "haute de 180"
+contient "$x" '"pistes_son":1' "une piste son"
+x=$(borne "$film" mesurer "$d/medias/capture-ecran.mp4" 60 2>&1)
+contient "$x" '"images":7201' "7201 images comptées à 60 images par seconde"
+x=$(borne "$film" mesurer "$d/medias/logo.png" 30 2>&1); verifie $? "une image se mesure"
+contient "$x" '"genre":"image"' "c'est une image"
+contient "$x" '"largeur":800' "large de 800"
+x=$(borne "$film" mesurer "$d/medias/musique.mp3" 30 2>&1); verifie $? "un son se mesure"
+contient "$x" '"genre":"son"' "c'est un son"
+x=$(borne "$film" mesurer "$d/medias/absent.mp4" 30 2>&1); code=$?
+[ "$code" = 1 ]; verifie $? "un fichier absent : code 1 (obtenu $code)"
+contient "$x" "absent.mp4 » est introuvable" "et la phrase le dit"
+printf 'du texte\n' > "$d/medias/note.txt"
+x=$(borne "$film" mesurer "$d/medias/note.txt" 30 2>&1); code=$?
+[ "$code" = 1 ]; verifie $? "un fichier qui n'est ni vidéo, ni image, ni son : code 1 (obtenu $code)"
+contient "$x" "n'est ni une vidéo, ni une image, ni un son" "et la phrase le dit"
+
+# 2. Les sorties offertes : celles dont l'encodeur est là
+x=$(borne "$film" sorties 2>&1); verifie $? "les sorties se listent"
+contient "$x" "MP4 H.264" "le MP4 H.264 est offert"
+contient "$x" "WAV" "le WAV est offert"
+
+# 3. Le montage : la version 2 de l'application, ses médias reliés par leur chemin (relatif au dossier de travail)
+sed -e 's|"nom": *"capture-ecran.mp4"|"nom":"capture-ecran.mp4","chemin":"medias/capture-ecran.mp4"|' \
+    -e 's|"nom": *"logo.png"|"nom":"logo.png","chemin":"medias/logo.png"|' \
+    -e 's|"nom": *"musique.mp3"|"nom":"musique.mp3","chemin":"medias/musique.mp3"|' \
+    "$racine/tests/clap/attendu-2.clap" > "$d/montage.clap"
+grep -q '"chemin":"medias/logo.png"' "$d/montage.clap"; verifie $? "les chemins sont posés dans le montage d'essai"
+x=$(cd "$d" && borne "$film" verifier montage.clap 2>&1); verifie $? "le montage se vérifie"
+contient "$x" "7 plans, 3 médias, 30 images par seconde" "sept plans, trois médias"
+contient "$x" "c2 début 75" "c2 : 90 images de carton moins 15 de transition"
+contient "$x" "c3 début 616" "c3 : après c2 à vitesse 1,5, moins 9 images de décalage"
+contient "$x" "c4 début 136" "c4 suit c2, son lien"
+contient "$x" "758 images" "le film dure 758 images"
+
+# 4. Un média sans chemin, un fichier qui manque : chaque média nommé, et l'échec, sans rien écrire
+x=$(cd "$d" && borne "$film" rendre "$racine/tests/clap/attendu-2.clap" film-a.mp4 "MP4 H.264, 240p" --attendre 2>&1); code=$?
+[ "$code" = 1 ]; verifie $? "des médias à relier : code 1 (obtenu $code)"
+contient "$x" "capture-ecran.mp4" "le média à relier nommé"
+[ ! -e "$d/film-a.mp4" ]; verifie $? "aucun film écrit"
+
+# 5. Des réglages inconnus : refusés par une phrase
+x=$(cd "$d" && borne "$film" rendre montage.clap film-b.mp4 "Betamax, 240p" --attendre 2>&1); code=$?
+[ "$code" = 1 ]; verifie $? "un format inconnu : code 1 (obtenu $code)"
+contient "$x" "Format de sortie inconnu" "la phrase du refus"
+
+# 6. Le rendu en MP4 H.264 : il aboutit, le film dure ce que dure le montage, à la taille demandée
+x=$(cd "$d" && borne "$film" rendre montage.clap film.mp4 "MP4 H.264, 240p, légère, logiciel" --attendre 2>&1); verifie $? "le rendu en MP4 aboutit"
+contient "$x" "Film prêt" "il le dit"
+i=$("$film" mesurer "$d/film.mp4" 30 2>&1)
+contient "$i" '"images":758' "le MP4 dure 758 images"
+contient "$i" '"hauteur":240' "haut de 240"
+contient "$i" 'H.264' "en H.264"
+contient "$i" 'AAC' "avec du son en AAC"
+borne gst-launch-1.0 -q filesrc location="$d/film.mp4" ! qtdemux name=q q.video_0 ! queue ! h264parse ! avdec_h264 ! fakesink q.audio_0 ! queue ! aacparse ! avdec_aac ! fakesink > /dev/null 2>&1
+verifie $? "le MP4 se relit en entier"
+
+# 7. Un film n'est jamais écrasé
+x=$(cd "$d" && borne "$film" rendre montage.clap film.mp4 "MP4 H.264, 240p, légère, logiciel" --attendre 2>&1); verifie $? "un second rendu au même nom aboutit"
+[ -s "$d/film (2).mp4" ]; verifie $? "il s'écrit à côté : « film (2).mp4 »"
+
+# 8. D'autres sorties : le son seul, puis chaque format offert sur cette machine
+x=$(cd "$d" && borne "$film" rendre montage.clap son.wav "WAV" --attendre 2>&1); verifie $? "le rendu en WAV aboutit"
+i=$("$film" mesurer "$d/son.wav" 30 2>&1)
+contient "$i" '"genre":"son"' "le WAV est un son"
+contient "$i" '"images":758' "le WAV dure 758 images"
+sorties=$("$film" sorties 2>/dev/null)
+n=0
+for f in "MP4 H.265" "WebM VP9" "MOV ProRes" "MP3"; do
+    case "$sorties" in *"$f"*) ;; *) continue ;; esac
+    n=$((n + 1))
+    x=$(cd "$d" && borne "$film" rendre montage.clap "autre-$n" "$f, 240p, légère, logiciel" --attendre 2>&1); verifie $? "le rendu en $f aboutit"
+    fichier=$(ls "$d"/autre-$n.* 2>/dev/null | head -n 1)
+    [ -n "$fichier" ] && [ -s "$fichier" ]; verifie $? "$f : le fichier est écrit, avec son extension"
+    i=$("$film" mesurer "$fichier" 1 2>&1)
+    contient "$i" '"images":25' "$f : le film dure 25 s"
+done
+
+# 9. Un chemin relatif part du dossier de travail ; lancé d'ailleurs, les médias manquent
+x=$(cd "$d/ailleurs" && borne "$film" rendre ../montage.clap film.mp4 "MP4 H.264, 240p" --attendre 2>&1); code=$?
+[ "$code" = 1 ]; verifie $? "lancé d'un autre dossier, les chemins relatifs ne mènent à rien (code $code)"
+
+# 10. La feuille de rendu : la commande part avant qu'elle existe (l'application l'écrit à la fin de son événement) ;
+# une feuille qui traîne est ôtée, la fenêtre attend la nouvelle, la lit, la retire, et rend le film
+printf 'une vieille feuille\n' > "$d/feuille.clap"
+x=$(cd "$d" && GRYM_FILM_FERMER=1 borne "$film" rendre feuille.clap par-feuille.mp4 "MP4 H.264, 240p, légère, logiciel" --feuille 2>&1); verifie $? "la commande rend la main"
+contient "$x" "Rendu lancé." "elle dit que le rendu est lancé"
+[ ! -e "$d/feuille.clap" ]; verifie $? "la vieille feuille est ôtée"
+cp "$d/montage.clap" "$d/feuille.tmp" && mv "$d/feuille.tmp" "$d/feuille.clap"
+n=0
+while [ ! -s "$d/par-feuille.mp4" ] && [ "$n" -lt 300 ]; do sleep 1; n=$((n + 1)); done
+[ -s "$d/par-feuille.mp4" ]; verifie $? "le film de la feuille est rendu"
+[ ! -e "$d/feuille.clap" ]; verifie $? "la feuille lue est retirée"
+x=$(cd "$d" && borne "$film" rendre feuille.clap x.mp4 "Betamax" --feuille 2>&1); code=$?
+[ "$code" = 1 ]; verifie $? "avec une feuille aussi, un format inconnu est refusé tout de suite (code $code)"
+
+echo "$ok/$total tests réussis"
+[ "$ok" = "$total" ]

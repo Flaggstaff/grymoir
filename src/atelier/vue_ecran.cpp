@@ -33,6 +33,10 @@
 #include <QRadioButton>
 #include <QButtonGroup>
 #include <QPlainTextEdit>
+#include <QFileInfo>
+#include <QStandardPaths>
+#include <QDropEvent>
+#include <QMimeData>
 #include <QTextEdit>
 #include <QPixmap>
 #include <QPushButton>
@@ -648,6 +652,11 @@ VueEcran dessiner_ecran(const QString &titre, const QVector<ElementVue> &element
                 ajouter_calendrier(le);   // un calendrier au bout du champ (19 octobre 2026)
             if (auto *le = qobject_cast<QLineEdit *>(w); le && e.dossier && !e.lecture_seule)
                 ajouter_choix_dossier(le);   // le sélecteur de dossiers du système au bout du champ (2.32)
+            if (auto *le = qobject_cast<QLineEdit *>(w); le && e.type == QString::fromUtf8("vidéo") && !e.lecture_seule)
+                ajouter_choix_video(le);   // atelier 1.37 : le sélecteur de fichiers au bout d'une zone (vidéo)
+            if (!e.lecture_seule && (e.type == "texte" || e.type == QString::fromUtf8("vidéo"))
+                && (qobject_cast<QLineEdit *>(w) || qobject_cast<QPlainTextEdit *>(w)))
+                accepter_fichiers_deposes(w);   // atelier 1.37 : un fichier glissé depuis le bureau y laisse son chemin
             if (auto *le = qobject_cast<QLineEdit *>(w)) {   // courriel, téléphone, adresse web : le bon clavier (§ 16.1)
                 if (e.type == "courriel") le->setInputMethodHints(Qt::ImhEmailCharactersOnly);
                 else if (e.type == QString::fromUtf8("téléphone")) le->setInputMethodHints(Qt::ImhDialableCharactersOnly);
@@ -995,6 +1004,87 @@ void ajouter_choix_dossier(QLineEdit *champ) {
         champ->setFocus();
         emit champ->editingFinished();   // la zone change, comme après une frappe (§ 22.2)
     });
+}
+
+void ajouter_choix_video(QLineEdit *champ) {
+    QAction *ouvrir = champ->addAction(icone_lucide("folder-open"), QLineEdit::TrailingPosition);
+    ouvrir->setToolTip(QString::fromUtf8("Choisir une vidéo"));
+    ouvrir->setObjectName("choix-video");
+    QObject::connect(ouvrir, &QAction::triggered, champ, [champ] {
+        if (!champ->isEnabled() || champ->isReadOnly()) return;
+        QString depart = champ->text().trimmed();
+        if (depart.startsWith("~/")) depart = QDir::homePath() + depart.mid(1);
+        depart = QFileInfo(depart).absolutePath();
+        if (champ->text().trimmed().isEmpty() || !QDir(depart).exists())
+            depart = QStandardPaths::writableLocation(QStandardPaths::MoviesLocation);
+        const QString f = QFileDialog::getOpenFileName(champ->window(), QString::fromUtf8("Choisir une vidéo"), depart,
+                                                       QString::fromUtf8("Vidéos (*.mp4 *.mov *.mkv *.webm *.m4v);;Tous les fichiers (*)"));
+        if (f.isEmpty()) return;   // annulé : rien ne change
+        champ->setText(QDir::toNativeSeparators(f));
+        champ->setModified(true);
+        champ->setFocus();
+        emit champ->editingFinished();   // la zone change, comme après une frappe (§ 22.2)
+    });
+}
+
+// Un fichier glissé depuis le bureau ou l'explorateur sur une zone de texte y laisse son chemin (atelier 1.37) : une zone
+// d'une ligne garde le premier, une zone sur plusieurs lignes les prend tous, un par ligne, à la suite de ce qu'elle a.
+namespace {
+class DepotDeFichiers : public QObject {
+public:
+    using QObject::QObject;
+    static QStringList chemins(const QMimeData *m) {
+        QStringList l;
+        if (!m || !m->hasUrls()) return l;
+        for (const QUrl &u : m->urls())
+            if (u.isLocalFile() && QFileInfo(u.toLocalFile()).isFile()) l << QDir::toNativeSeparators(u.toLocalFile());
+        return l;
+    }
+protected:
+    bool eventFilter(QObject *o, QEvent *e) override {
+        if (e->type() == QEvent::DragEnter || e->type() == QEvent::DragMove) {
+            auto *d = static_cast<QDragMoveEvent *>(e);
+            if (chemins(d->mimeData()).isEmpty()) return false;
+            d->acceptProposedAction();
+            return true;
+        }
+        if (e->type() != QEvent::Drop) return false;
+        auto *d = static_cast<QDropEvent *>(e);
+        const QStringList l = chemins(d->mimeData());
+        if (l.isEmpty()) return false;
+        d->acceptProposedAction();
+        QObject *zone = parent();
+        if (auto *le = qobject_cast<QLineEdit *>(zone)) {
+            if (le->isReadOnly() || !le->isEnabled()) return true;
+            le->setText(l.first());
+            le->setModified(true);
+            le->setFocus();
+            emit le->editingFinished();
+        } else if (auto *p = qobject_cast<QPlainTextEdit *>(zone)) {
+            if (p->isReadOnly() || !p->isEnabled()) return true;
+            // par le curseur, pas par setPlainText : le texte compte ainsi pour une frappe (la zone se sait modifiée, et
+            // l'envoie en la quittant), et Ctrl+Z le défait
+            QTextCursor c = p->textCursor();
+            c.movePosition(QTextCursor::End);
+            const QString t = p->toPlainText();
+            c.insertText((t.isEmpty() || t.endsWith('\n') ? QString() : QString("\n")) + l.join('\n') + '\n');
+            p->setTextCursor(c);
+            p->setFocus();
+        }
+        return true;
+        (void)o;
+    }
+};
+}   // namespace
+
+void accepter_fichiers_deposes(QWidget *zone) {
+    auto *depot = new DepotDeFichiers(zone);
+    zone->setAcceptDrops(true);
+    zone->installEventFilter(depot);
+    if (auto *p = qobject_cast<QPlainTextEdit *>(zone)) {   // le texte d'une zone longue vit dans sa vue
+        p->viewport()->setAcceptDrops(true);
+        p->viewport()->installEventFilter(depot);
+    }
 }
 
 void ajouter_calendrier(QLineEdit *champ) {

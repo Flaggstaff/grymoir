@@ -1,6 +1,6 @@
 # Le fichier « .clap », version 2
 
-Version 0.3, rédigée le 1er décembre 2026. Chantier 9, étape H2 (`docs/conceptions/9-hyperclap.md`).
+Version 0.5, rédigée le 1er décembre 2026, révisée le 3. Chantier 9, étape H2 (`docs/conceptions/9-hyperclap.md`).
 Toute modification passe par une révision numérotée.
 
 Un `.clap` garde un montage de Le Clap : le montage seul, jamais les vidéos. C'est un JSON en UTF-8. La version 1 est
@@ -69,7 +69,7 @@ Le fichier d'origine, désigné, jamais contenu.
 | `extrait_entree` | `selIn` | images (secondes en v1) |
 | `extrait_sortie` | `selOut` | images (secondes en v1) |
 | `genre` | `kind` | texte : `"vidéo"`, `"image"`, `"son"` (version 1 : `video`, `image`, `audio`) |
-| `chemin` | (rien) | texte : le chemin du fichier, celui d'un champ `(vidéo)` (grammaire, § 15.11). **Pas encore écrit.** |
+| `chemin` | (rien) | texte : le chemin du fichier. Écrit par `projets/Montage` pour un média entré depuis le disque ou relié (`film.grym`) ; `grym-film` (`docs/film.md`) en a besoin pour rendre. Absent : un média à relier. |
 | `pistes_son` | (rien) | nombre entier : les pistes son du fichier. **Pas encore écrit.** |
 
 `duree` d'un média est comptée à la cadence du projet, pas à celle du fichier.
@@ -266,3 +266,4 @@ nomme. Comparé au fichier d'origine, un export importé puis réécrit diffère
 | 0.2 | 2026-12-02 | État : `projets/Montage/import.grym` relit la version 2. Le format ne change pas |
 | 0.3 | 2026-12-02 | § 9 : l'export de l'application et ses écarts avec le fichier lu. Le format ne change pas |
 | 0.4 | 2026-12-02 | § 8, § 9 : l'import d'une version 2 garde les propriétés que ce document ne nomme pas, et l'export les réécrit ; les groupes du rendu repartent tels qu'ils sont entrés (grammaire 3.70). Le format ne change pas |
+| 0.5 | 2026-12-03 | § 4 : `chemin` est écrit pour un média entré depuis le disque ou relié ; `grym-film` le lit. Le format ne change pas |

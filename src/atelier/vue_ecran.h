@@ -134,6 +134,8 @@ class QLineEdit;
 void ajouter_calendrier(QLineEdit *champ);
 // Une zone (dossier) (2.32) : une icône au bout du champ ouvre le sélecteur de dossiers du système.
 void ajouter_choix_dossier(QLineEdit *champ);
+void ajouter_choix_video(QLineEdit *champ);            // atelier 1.37 : une zone (vidéo)
+void accepter_fichiers_deposes(QWidget *zone);         // atelier 1.37 : une zone de texte reçoit le chemin des fichiers glissés
 
 // Une cellule de liste qui se trie comme on la lit (§ 22.1) : les nombres par leur valeur (« 70 » avant « 130 »,
 // « 1'234,50 », « −3 »), les dates par le calendrier (jj.mm.aaaa), les heures par l'horloge, le reste selon la langue.

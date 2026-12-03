@@ -402,13 +402,24 @@ static void iface_ecran_signature(void *contexte, const unsigned char *octets, s
 // Windows et Linux
 static int iface_commande(void *contexte, const char *programme, const char *const *arguments, size_t nb, char **sortie,
                           size_t *taille, char **erreurs, int *code, char **erreur) {
-    (void)contexte;
+    auto *t = static_cast<Travail *>(contexte);
     QStringList args;
     for (size_t k = 0; k < nb; k++) args << QString::fromUtf8(arguments[k]);
     QProcess p;
     p.setProcessChannelMode(QProcess::SeparateChannels);
     p.setStandardInputFile(QProcess::nullDevice());
-    p.start(QString::fromUtf8(programme), args);
+    // atelier 1.37 : la commande part du dossier où le programme écrit ses fichiers (ses chemins relatifs sont les siens),
+    // et un outil livré avec l'atelier (grym-film, docs/film.md) se trouve à côté de lui avant d'être cherché dans le PATH
+    const QString ici = !t->dossier_ecriture.isEmpty() ? t->dossier_ecriture : QFileInfo(t->chemin_du_programme()).absolutePath();
+    if (QFileInfo(ici).isDir()) p.setWorkingDirectory(ici);
+    QString lance = QString::fromUtf8(programme);
+    if (!lance.contains('/') && !lance.contains('\\')) {
+        for (const QString &suffixe : { QString(), QStringLiteral(".exe") }) {
+            const QString voisin = QCoreApplication::applicationDirPath() + "/" + lance + suffixe;
+            if (QFileInfo(voisin).isFile() && QFileInfo(voisin).isExecutable()) { lance = voisin; break; }
+        }
+    }
+    p.start(lance, args);
     if (!p.waitForStarted(10000)) {
         *erreur = grym_dupliquer((p.error() == QProcess::FailedToStart
                                       ? QStringLiteral("La commande « %1 » est introuvable.")

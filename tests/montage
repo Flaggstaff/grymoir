@@ -18,7 +18,7 @@ verifier() { total=$((total + 1)); if [ "$1" != "$2" ]; then echecs=$((echecs + 
 contient() { total=$((total + 1)); case "$1" in *"$2"*) ;; *) echecs=$((echecs + 1)); echo "ÉCHEC : $3 (« $2 » attendu dans « $1 »)";; esac; }
 
 # 1. chaque fichier s'analyse sans avertissement
-for f in Montage règles import export convertir clap scenarios; do
+for f in Montage règles import export film convertir clap scenarios; do
     verifier "$("$grym" verifier $f.grym 2>&1)" "« $f.grym » : rien à signaler." "$f.grym s'analyse"
 done
 
@@ -29,7 +29,7 @@ contient "$r" "$n scénarios, $n réussis" "les scénarios de projets/Montage"
 printf '%s\n' "$r" | grep '^✗' | head -5
 
 # 3. la forme canonique : les fichiers sont déjà écrits comme « grym formater » les écrit
-for f in Montage règles import export scenarios; do
+for f in Montage règles import export film scenarios; do
     "$grym" formater $f.grym > canon.grym 2>&1
     verifier "$(cat canon.grym)" "$(cat $f.grym)" "$f.grym est sous sa forme canonique"
 done

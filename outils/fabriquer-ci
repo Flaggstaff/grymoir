@@ -70,9 +70,11 @@ MINGW*|MSYS*)
     cp "$(outils/modele-transcription)" "$dossier/modeles/"
     deploy="$(command -v windeployqt6 || command -v windeployqt)"
     "$deploy" --release --no-translations "$dossier/$nom.exe"
+    # GStreamer et grym-film (chantier 9), avant de suivre les dépendances : celles des greffons en sont
+    outils/windows/embarquer-gstreamer "$dossier"
     # Le Qt de MSYS2 dépend d'autres bibliothèques de /ucrt64/bin (ICU, zstd, freetype…), que windeployqt ne
     # recopie pas : on suit les dépendances jusqu'à ce qu'il n'en manque plus aucune.
-    for tour in 1 2 3 4 5; do
+    for tour in 1 2 3 4 5 6 7 8; do
         manquantes="$(find "$dossier" -name '*.exe' -o -name '*.dll' | while read -r f; do ldd "$f"; done \
             | awk '$3 ~ /^\/ucrt64\/bin\// {print $3}' | sort -u \
             | while read -r d; do [ -e "$dossier/$(basename "$d")" ] || echo "$d"; done)"
