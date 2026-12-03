@@ -102,6 +102,10 @@ static int seuil(const char *a, const char *b, double minimum, const char *quoi,
 }
 
 int teinte_theme(const char *couleur, const char *fond, TeinteTheme *t, char **erreur) {
+    return teinte_theme_mode(couleur, fond, 0, t, erreur);
+}
+
+int teinte_theme_mode(const char *couleur, const char *fond, int sombre_impose, TeinteTheme *t, char **erreur) {
     int rgb[3];
     memset(t, 0, sizeof *t);
     *erreur = NULL;
@@ -138,19 +142,22 @@ int teinte_theme(const char *couleur, const char *fond, TeinteTheme *t, char **e
     }
     if (couleur) {
         char quoi[96];
+        /* 3.88 : des écrans sombres (« Les écrans sont sombres. ») ne montrent jamais le fond clair : la couleur ne s'y
+         * mesure pas. Elle se lit sur le fond sombre, telle quelle ou éclaircie, comme en mode sombre (plus bas). */
+        const int sur_clair = !sombre_impose;
         snprintf(quoi, sizeof quoi, "La couleur « %s » sur le fond « %s »", couleur, g);
-        if (!seuil(couleur, g, 4.5, quoi, erreur)) return 0;
+        if (sur_clair && !seuil(couleur, g, 4.5, quoi, erreur)) return 0;
         const int blanc = teinte_contraste("#FFFFFF", couleur) >= 4.5;
         const char *sur = blanc ? "#FFFFFF" : FOND_SOMBRE;
         snprintf(quoi, sizeof quoi, "Le texte des boutons sur la couleur « %s »", couleur);
-        if (!seuil(sur, couleur, 4.5, quoi, erreur)) return 0;
+        if (sur_clair && !seuil(sur, couleur, 4.5, quoi, erreur)) return 0;
         /* survol et enfoncé s'éloignent du texte des boutons : plus sombres sous du blanc, plus clairs sinon */
         char survol[8], enfonce[8], doux[8];
         melange(couleur, blanc ? "#000000" : "#FFFFFF", 0.12, survol);
         melange(couleur, blanc ? "#000000" : "#FFFFFF", 0.24, enfonce);
         melange(couleur, g, 0.84, doux);
         snprintf(quoi, sizeof quoi, "Le texte sur la teinte douce de « %s »", couleur);
-        if (!seuil(TEXTE_CLAIR, doux, 4.5, quoi, erreur)) return 0;
+        if (sur_clair && !seuil(TEXTE_CLAIR, doux, 4.5, quoi, erreur)) return 0;
         /* en sombre : la couleur éclaircie jusqu'à se lire sur le fond sombre */
         char s_accent[8] = "", s_survol[8] = "", s_enfonce[8] = "", s_doux[8] = "";
         if (!t->clair_impose) {

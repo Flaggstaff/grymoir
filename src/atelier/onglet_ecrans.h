@@ -67,6 +67,7 @@ struct EcranLu {
     // le thème libre (2.13) : couleur et fond en « #RRGGBB » (vides : non écrits), chemin absolu de la police
     QString couleur_libre, fond, police;
     QString signature;   // chemin absolu de la signature (2.16), vide sinon
+    bool sombre = false;  // « Les écrans sont sombres. » (3.85) : l'aperçu se dessine en sombre (atelier 1.46)
     bool avec_partie = false;   // l'écran pose une partie (2.56) : il se modifie dans le code, pas ici
 };
 

@@ -32,4 +32,9 @@ typedef struct {
  * illisible ou si un contraste n'atteint pas son seuil. */
 int teinte_theme(const char *couleur, const char *fond, TeinteTheme *t, char **erreur);
 
+/* La même, pour des écrans sombres imposés (« Les écrans sont sombres. », 3.85) si sombre_impose : la couleur ne se mesure
+ * plus sur le fond clair, que ces écrans ne montrent pas (3.88) ; elle se lit sur le fond sombre, telle quelle si elle y
+ * atteint 4,5:1, éclaircie sinon. Un fond ne va pas avec (l'analyseur le refuse avant). */
+int teinte_theme_mode(const char *couleur, const char *fond, int sombre_impose, TeinteTheme *t, char **erreur);
+
 #endif

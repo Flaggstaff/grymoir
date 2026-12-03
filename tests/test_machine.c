@@ -2470,6 +2470,9 @@ static void essais_ecrans(void) {
             { "Les écrans ont la couleur violette.\nLes écrans sont sombres.\n", "[apparence 3 0]\n[thème sombre-imposé police 0]\n[ouvrir", NULL },
             { "Les écrans sont sombres.\nLes écrans ont la couleur violette.\n", "[apparence 3 0]\n[thème sombre-imposé police 0]\n[ouvrir", NULL },
             { "Les écrans ont la couleur « #46433B ».\nLes écrans sont sombres.\n", "[apparence -1 0]\n[thème accent=#46433B/", " sombre-imposé police 0]\n[ouvrir" },
+            /* 3.88 : le jaune de Le Clap, refusé sur fond clair, se lit tel quel sur le fond sombre ; le texte des boutons est sombre */
+            { "Les écrans ont la couleur « #E5B12E ».\nLes écrans sont sombres.\n", "[apparence -1 0]\n[thème accent=#E5B12E/#E5B12E ", " sur-accent=" },
+            { "Les écrans sont sombres.\nLes écrans ont la couleur « #E5B12E ».\n", "[apparence -1 0]\n[thème accent=#E5B12E/#E5B12E ", "/#1B1613 accent-doux" },
         };
         for (size_t q = 0; q < sizeof SOMBRES / sizeof *SOMBRES; q++) {
             char *srcs = grym_formater("%s%s", SOMBRES[q].tete, suite);

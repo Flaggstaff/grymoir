@@ -269,6 +269,7 @@ static void essai_du_film() {
         // un montage neuf : la première zone de texte de l'écran des projets est son nom
         VERIFIER(attendre([&] { return bouton("Nouveau montage") != nullptr; }));
         VERIFIER(Theme::courant().mode() == Theme::Sombre);   // « Les écrans sont sombres. » (3.85) : quel que soit le système
+        VERIFIER(Theme::courant().hex("accent").compare("#E5B12E", Qt::CaseInsensitive) == 0);   // le jaune de Le Clap (3.88)
         QLineEdit *nom = nullptr;   // les valeurs de départ arrivent après les boutons : la cadence montre « 30 », le nom est vide
         VERIFIER(attendre([&] {
             bool cadence = false;
@@ -4541,6 +4542,38 @@ int main(int argc, char **argv) {
         const QString verte = Theme::courant().feuille(Theme::courant().mode(), "verte");
         for (QWidget *w : o.findChildren<QWidget *>()) if (w->styleSheet() == verte) accent_de_l_apercu = true;
         VERIFIER(accent_de_l_apercu && Theme::courant().accent() == "bleue");
+    }
+
+    // « Les écrans sont sombres. » (3.85) dans l'onglet Écrans (atelier 1.46) : l'aperçu passe en sombre, l'atelier garde
+    // son mode ; avec une couleur nommée, puis avec le jaune de Le Clap, qui ne se lit que sur le fond sombre (3.88)
+    {
+        Theme::courant().appliquer(Theme::Clair, "bleue");
+        const char *const TETES[] = { "Les écrans ont la couleur violette.\nLes écrans sont sombres.\n",
+                                      "Les écrans sont sombres.\nLes écrans ont la couleur « #E5B12E ».\n" };
+        for (int q = 0; q < 2; q++) {
+            QTemporaryDir dossier;
+            QFile f(dossier.filePath("p.grym"));
+            VERIFIER(f.open(QIODevice::WriteOnly));
+            f.write(QByteArray(TETES[q]) + "L'écran a montre :\n    un bouton « OK ».\n"
+                    "Quand on clique sur « OK » dans l'écran a :\n    Fermer l'écran.\nOuvrir l'écran a.\n");
+            f.close();
+            QStringList problemes;
+            const QVector<EcranLu> lus = lire_ecrans(dossier.path(), &problemes);
+            VERIFIER(problemes.isEmpty() && lus.size() == 1 && lus.value(0).sombre);
+            OngletEcrans o;
+            o.montrer(dossier.path());
+            o.choisir_ecran("a");
+            const QString fond_atelier = Theme::courant().hex("fond");   // le fond clair de l'atelier, qui ne change pas
+            bool sombre = false, jaune = false;
+            const QString violette = Theme::courant().feuille(Theme::Sombre, "violette");
+            for (QWidget *w : o.findChildren<QWidget *>()) {
+                if (q == 0 && w->styleSheet() == violette) sombre = true;
+                if (q == 1 && w->styleSheet().contains("#1B1613", Qt::CaseInsensitive)
+                    && w->styleSheet().contains("#E5B12E", Qt::CaseInsensitive)) sombre = jaune = true;
+            }
+            VERIFIER(sombre && (q == 0 || jaune));
+            VERIFIER(Theme::courant().mode() == Theme::Clair && Theme::courant().hex("fond") == fond_atelier);
+        }
     }
 
     // Les parties dans l'onglet Écrans (2.56) : la partie n'est pas un écran de la liste ; un écran qui en pose une se modifie

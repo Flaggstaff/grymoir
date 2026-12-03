@@ -638,6 +638,8 @@ typedef struct {
     int interne_vu;          /* « Ce fichier est interne à sa bibliothèque. » : une seule fois (2.62) */
     int apparence_declaree;   /* « Les écrans ont … » : une seule fois (§ 22.5) */
     int sombres_declares;     /* « Les écrans sont sombres. » (3.85) : une seule fois */
+    char *couleur_a_mesurer;  /* 3.88 : la couleur libre sans fond, mesurée sur le fond clair à la fin, sauf écrans sombres */
+    int couleur_l, couleur_c; /* où elle est écrite */
     int fond_declare;         /* « le fond « … » » est écrit : les écrans restent clairs, « sombres » ne va pas avec (3.85) */
     int site_vu;              /* « Le site montre l'écran … » : une seule fois (3.55, § 24) */
     int site_ligne;           /* sa ligne, pour dire « déjà » à la seconde */
@@ -9385,7 +9387,15 @@ static Noeud *apparence(Analyse *a, const Jeton *t) {
     if (!echec && (textes[0] || textes[1])) {   /* les contrastes, dès l'analyse (teinte.c) */
         TeinteTheme th;
         char *probleme = NULL;
-        if (!teinte_theme(textes[0], textes[1], &th, &probleme)) {
+        /* 3.88 : sans fond, la couleur sur le fond clair se mesure une fois tout le programme lu, car « Les écrans sont
+         * sombres. » peut venir après et dispenser de cette mesure ; ici, seulement l'écriture et le fond sombre */
+        const int differer = textes[0] && !textes[1];
+        if (differer && !a->couleur_a_mesurer) {
+            a->couleur_a_mesurer = grym_dupliquer(textes[0]);
+            a->couleur_l = jetons[0] ? jetons[0]->ligne : t->ligne;
+            a->couleur_c = jetons[0] ? jetons[0]->colonne : t->colonne;
+        }
+        if (!teinte_theme_mode(textes[0], textes[1], differer, &th, &probleme)) {
             /* le fond, s'il est en cause (texte secondaire, bord, fond mal écrit) ; sinon la couleur */
             const int fond_en_cause = !strncmp(probleme, "Le texte secondaire", 19) || !strncmp(probleme, "Le bord", 7)
                                       || !strncmp(probleme, "Fond", 4);
@@ -15202,6 +15212,8 @@ static int analyser_interne(const char *source, size_t taille, Portee *portee, i
     a.affichage_vu = 0;
     a.apparence_declaree = 0;
     a.sombres_declares = 0;
+    a.couleur_a_mesurer = NULL;
+    a.couleur_l = a.couleur_c = 0;
     a.fond_declare = 0;
     a.site_vu = a.site_ligne = a.site_l = a.site_c = a.site_document = 0;
     a.site_nom = NULL;
@@ -15294,6 +15306,14 @@ static int analyser_interne(const char *source, size_t taille, Portee *portee, i
     }
     free(a.site_nom);
     a.site_nom = NULL;
+    /* 3.88 : la couleur libre sans fond se lit sur le fond clair, sauf si les écrans sont sombres, où qu'en soit la phrase */
+    if (racine && !a.echec && a.couleur_a_mesurer && !a.sombres_declares) {
+        TeinteTheme th;
+        char *m = NULL;
+        if (!teinte_theme(a.couleur_a_mesurer, NULL, &th, &m)) { a.echec = 1; diag->message = m; diag->ligne = a.couleur_l; diag->colonne = a.couleur_c; }
+    }
+    free(a.couleur_a_mesurer);
+    a.couleur_a_mesurer = NULL;
     /* 3.57 : « Le site ne montre pas le courriel du membre. » : l'entité et le champ, une fois tout lu */
     if (racine && !a.echec && a.nb_site_champs && !resoudre_site_champs(&a, diag)) a.echec = 1;
     liberer_site_champs(&a);

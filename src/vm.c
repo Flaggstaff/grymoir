@@ -10795,7 +10795,7 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
             TeinteTheme th;
             memset(&th, 0, sizeof th);
             const char *cl = vcoul.type == V_TEXTE ? vcoul.texte : NULL, *fo = vfond.type == V_TEXTE ? vfond.texte : NULL;
-            if (!probleme && (cl || fo)) teinte_theme(cl, fo, &th, &probleme);
+            if (!probleme && (cl || fo)) teinte_theme_mode(cl, fo, (op & 0x400) != 0, &th, &probleme);   /* 3.88 */
             if (!probleme && vpol.type == V_FICHIER) {
                 char *illisible = NULL;
                 if (!octets_du_fichier(vpol.fichier, &illisible)) probleme = illisible;

@@ -36,6 +36,18 @@ contient "$("$grym" verifier a.grym 2>&1)" "L'apparence des écrans se déclare 
 printf 'Pour faire :\n    Les écrans sont sombres.\n%s\n' "$ecran" > a.grym
 contient "$("$grym" verifier a.grym 2>&1)" "L'apparence des écrans se déclare au premier niveau du programme." "dans une action"
 
+# 2 bis. (3.88) l'accent d'écrans sombres se mesure sur le fond sombre seul : le jaune de Le Clap, illisible sur le fond
+# clair, passe avec la phrase, dans les deux ordres ; sans elle, il reste refusé
+contient "$(essai 'Les écrans ont la couleur « #E5B12E ».')" "La couleur « #E5B12E » sur le fond « #F5EFE6 » : contraste de" "le jaune sans la phrase"
+verifier "$(essai 'Les écrans ont la couleur « #E5B12E ».
+Les écrans sont sombres.')" "« a.grym » : rien à signaler." "le jaune, puis la phrase"
+verifier "$(essai 'Les écrans sont sombres.
+Les écrans ont la couleur « #E5B12E ».')" "« a.grym » : rien à signaler." "la phrase, puis le jaune"
+verifier "$(essai 'Les écrans sont sombres.
+Les écrans ont la couleur « #FFFFFF ».')" "« a.grym » : rien à signaler." "le blanc, sur des écrans sombres"
+contient "$(essai 'Les écrans sont sombres.
+Les écrans ont la couleur « E5B12E ».')" "Couleur « E5B12E » mal écrite" "une couleur mal écrite reste refusée"
+
 # 3. la forme canonique, la forme compacte, l'aller-retour
 printf 'Les écrans ont la couleur violette.\nLes écrans sont sombres.\n%s\n' "$ecran" > p.grym
 "$grym" formater p.grym > p2.grym 2>&1

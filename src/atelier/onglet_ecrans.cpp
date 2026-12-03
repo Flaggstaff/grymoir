@@ -296,10 +296,13 @@ QVector<EcranLu> lire_ecrans(const QString &dossier, QStringList *problemes) {
             }
         };
         int couleur = -1;
+        bool sombre = false;
         QString logo, accueil, couleur_libre, fond, police, signature;
         for (size_t k = 0; k < p.nb; k++) {   // l'apparence, et le premier écran ouvert au premier niveau (§ 22.5)
             const Noeud *n = p.phrases[k];
-            if (n->type == P_APPARENCE) {
+            if (n->type == P_APPARENCE && n->forme == 1) {
+                sombre = true;   // « Les écrans sont sombres. » (3.85) : une phrase à elle, qui ne touche pas aux réglages
+            } else if (n->type == P_APPARENCE) {
                 couleur = n->entier;
                 if (n->texte) logo = QFileInfo(chemin).dir().absoluteFilePath(QString::fromUtf8(n->texte));
                 if (n->texte2) couleur_libre = QString::fromUtf8(n->texte2);
@@ -319,6 +322,7 @@ QVector<EcranLu> lire_ecrans(const QString &dossier, QStringList *problemes) {
             r[k].fond = fond;
             r[k].police = police;
             r[k].signature = signature;
+            r[k].sombre = sombre;
             r[k].accueil = r[k].nom == accueil;
         }
         programme_liberer(&p);
@@ -559,15 +563,17 @@ void OngletEcrans::dessiner() {
         }
     taille_du_titre(vue.titre, e.taille_titre);
     const QStringList accents = th.accents();
+    // le mode de l'aperçu : sombre si le programme le dit (3.85, atelier 1.46), clair avec un fond, sinon celui de l'atelier
+    const Theme::Mode mode = e.sombre ? Theme::Sombre : th.mode();
     if (!e.couleur_libre.isEmpty() || !e.fond.isEmpty() || !e.police.isEmpty()) {
         // le thème libre (2.13) sur l'aperçu seul : les jetons dérivés comme à l'exécution (src/teinte.c), la police
         TeinteTheme t;
         char *probleme = nullptr;
         const QByteArray c = e.couleur_libre.toUtf8(), f = e.fond.toUtf8();
         QMap<QString, QString> jetons;
-        if (teinte_theme(c.isEmpty() ? nullptr : c.constData(), f.isEmpty() ? nullptr : f.constData(), &t, &probleme))
+        if (teinte_theme_mode(c.isEmpty() ? nullptr : c.constData(), f.isEmpty() ? nullptr : f.constData(), e.sombre, &t, &probleme))
             for (size_t k = 0; k < t.n; k++) {
-                const char *v = t.clair_impose || th.mode() == Theme::Clair ? t.clair[k] : t.sombre[k];
+                const char *v = t.clair_impose || mode == Theme::Clair ? t.clair[k] : t.sombre[k];
                 if (*v) jetons[QString::fromUtf8(t.noms[k])] = QString::fromUtf8(v);
             }
         free(probleme);
@@ -582,9 +588,9 @@ void OngletEcrans::dessiner() {
             famille = familles.value(e.police);
         }
         const QString accent = e.couleur >= 0 && e.couleur < accents.size() ? accents[e.couleur] : th.accent();
-        vue.vue->setStyleSheet(th.feuille(t.clair_impose ? Theme::Clair : th.mode(), accent, jetons, famille));
-    } else if (e.couleur >= 0 && e.couleur < accents.size() && accents[e.couleur] != th.accent())
-        vue.vue->setStyleSheet(th.feuille(th.mode(), accents[e.couleur]));
+        vue.vue->setStyleSheet(th.feuille(t.clair_impose ? Theme::Clair : mode, accent, jetons, famille));
+    } else if ((e.couleur >= 0 && e.couleur < accents.size() && accents[e.couleur] != th.accent()) || mode != th.mode())
+        vue.vue->setStyleSheet(th.feuille(mode, e.couleur >= 0 && e.couleur < accents.size() ? accents[e.couleur] : th.accent()));
     vue.vue->setAcceptDrops(true);   // une image glissée depuis le Finder sur le fond de l'écran
     vue.vue->installEventFilter(this);
     for (int k = 0; k < vue.controles.size(); k++) {
