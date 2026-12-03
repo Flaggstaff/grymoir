@@ -141,6 +141,17 @@ private:
 // quels. Rend le code de sortie.
 int veiller_application(const char *programme, const char *base, const char *ecriture, bool un_tour);
 
+// Une touche seule d'un bouton (grammaire 3.94) : voir execution.cpp
+class ToucheSeule : public QObject {
+public:
+    ToucheSeule(char touche, QPushButton *bouton);
+protected:
+    bool eventFilter(QObject *o, QEvent *e) override;
+private:
+    char touche_;
+    QPointer<QPushButton> bouton_;
+};
+
 class Execution : public QMainWindow {
     Q_OBJECT
 public:

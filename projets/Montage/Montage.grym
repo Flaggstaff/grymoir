@@ -48,7 +48,7 @@ Quand on clique sur « Retirer » dans l'écran de la médiathèque :
     Si le média choisi de l'écran est absent, refuser « Choisis d'abord un média. ».
     Retirer le média choisi de l'écran.
 
-Remarque : Le banc de montage, à la façon de Le Clap : l'aperçu en haut, la ligne de temps dessous, puis les commandes. Les raccourcis sont ceux de Le Clap (Ctrl+K couper, Ctrl+D dupliquer, Ctrl+E le film, Ctrl+S le « .clap », Ctrl+B un repère) ; l'espace, les flèches, Début et Fin mènent la tête de lecture, dans l'atelier.
+Remarque : Le banc de montage, à la façon de Le Clap : l'aperçu en haut, la ligne de temps dessous, puis les commandes. Les raccourcis sont ceux de Le Clap (Ctrl+K couper, Ctrl+D dupliquer, Ctrl+E le film, Ctrl+S le « .clap », Ctrl+B un repère ; Suppr enlève le plan choisi, la virgule et le point-virgule mènent au repère précédent et au suivant, sans Ctrl) ; l'espace, les flèches, Début et Fin mènent la tête de lecture, dans l'atelier.
 
 L'écran du montage, « Montage », pour un projet, montre :
     l'aperçu de la ligne de temps, avec le chemin du média, l'entrée, la vitesse et la cadence du projet de la piste, à la tête de lecture,
@@ -57,14 +57,14 @@ L'écran du montage, « Montage », pour un projet, montre :
         le groupe « Le plan choisi » :
             un bouton « Couper », au clavier « K »,
             un bouton « Dupliquer », au clavier « D »,
-            un bouton « Enlever »,
+            un bouton « Enlever », au clavier « Suppr »,
             un bouton « Détacher le son »,
             un bouton « Fondu enchaîné »,
         le groupe « La tête de lecture » :
             une tête de lecture (nombre entier), 0 au départ,
             un bouton « Repère », au clavier « B »,
-            un bouton « Repère précédent »,
-            un bouton « Repère suivant »,
+            un bouton « Repère précédent », au clavier « , »,
+            un bouton « Repère suivant », au clavier « ; »,
     un bouton « Fondu au noir »,
     un bouton « Médiathèque »,
     un bouton « Exporter », au clavier « S »,

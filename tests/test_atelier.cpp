@@ -2249,6 +2249,85 @@ int main(int argc, char **argv) {
         } else VERIFIER(false);
     }
 
+    // Les touches seules (3.94) : « Suppr » (et le retour arrière, la touche « delete » d'un Mac), « , », « ; » et « . »
+    // cliquent leur bouton sans Ctrl, tant qu'on n'écrit pas dans une zone ; dans une zone, la touche s'y écrit ; avec
+    // Ctrl, rien. L'infobulle nomme la touche.
+    {
+        QTemporaryDir dossier;
+        const QString prog = dossier.filePath("touches.grym");
+        {
+            QFile f(prog);
+            VERIFIER(f.open(QIODevice::WriteOnly));
+            f.write("L'écran x montre :\n    un compte (nombre entier), 0 au départ,\n    une note (texte), facultative,\n"
+                    "    un bouton « Enlever », au clavier « Suppr »,\n    un bouton « Avant », au clavier « , »,\n"
+                    "    un bouton « Après », au clavier « ; »,\n    un bouton « Fermer ».\n"
+                    "Quand on clique sur « Enlever » dans l'écran x :\n    Le compte de l'écran devient le compte de l'écran + 1.\n"
+                    "Quand on clique sur « Avant » dans l'écran x :\n    Le compte de l'écran devient le compte de l'écran + 10.\n"
+                    "Quand on clique sur « Après » dans l'écran x :\n    Le compte de l'écran devient le compte de l'écran + 100.\n"
+                    "Quand on clique sur « Fermer » dans l'écran x :\n    Fermer l'écran.\nOuvrir l'écran x.\n");
+        }
+        Execution e(prog);
+        e.show();
+        e.activateWindow();
+        e.demarrer();
+        auto zones = [&e]() {
+            QVector<QLineEdit *> v;
+            for (QLineEdit *l : e.findChildren<QLineEdit *>()) if (l->window() == &e && l->isVisible()) v << l;
+            return v;
+        };
+        auto compte = [&]() { return zones().size() >= 1 ? zones()[0]->text() : QString(); };
+        auto bouton = [&e](const QString &t) -> QPushButton * {
+            for (QPushButton *b : e.findChildren<QPushButton *>()) if (b->text() == t && b->isVisible()) return b;
+            return nullptr;
+        };
+        auto patienter = [](const std::function<bool()> &fini, int ms = 15000) {
+            QElapsedTimer z;
+            z.start();
+            while (z.elapsed() < ms && !fini()) QApplication::processEvents(QEventLoop::AllEvents, 20);
+        };
+        // une touche pressée hors d'une zone, quand l'écran répond (ses boutons actifs)
+        auto presser = [&](int touche, const QString &texte, Qt::KeyboardModifiers m = Qt::NoModifier) {
+            patienter([&] { return bouton("Fermer") && bouton("Fermer")->isEnabled(); });
+            QPushButton *ailleurs = bouton("Fermer");
+            if (!ailleurs) return;
+            ailleurs->setFocus();
+            QKeyEvent appui(QEvent::KeyPress, touche, m, texte), relache(QEvent::KeyRelease, touche, m, texte);
+            QApplication::sendEvent(ailleurs, &appui);
+            QApplication::sendEvent(ailleurs, &relache);
+        };
+        patienter([&] { return zones().size() == 2 && bouton("Fermer") && compte() == "0"; });
+        VERIFIER(zones().size() == 2 && bouton("Enlever") && compte() == "0");
+        if (zones().size() == 2 && bouton("Enlever")) {
+            VERIFIER(bouton("Enlever")->toolTip() == "Suppr");
+            VERIFIER(bouton("Avant")->toolTip() == ",");
+            presser(Qt::Key_Delete, QString());
+            patienter([&] { return compte() == "1"; });
+            VERIFIER(compte() == "1");
+            presser(Qt::Key_Backspace, QString(QChar(8)));
+            patienter([&] { return compte() == "2"; });
+            VERIFIER(compte() == "2");
+            presser(Qt::Key_Comma, ",");
+            patienter([&] { return compte() == "12"; });
+            VERIFIER(compte() == "12");
+            presser(Qt::Key_Semicolon, ";", Qt::ShiftModifier);   // le point-virgule, Maj+virgule au clavier suisse
+            patienter([&] { return compte() == "112"; });
+            VERIFIER(compte() == "112");
+            presser(Qt::Key_Comma, ",", Qt::ControlModifier);   // avec Ctrl : rien
+            patienter([] { return false; }, 400);
+            VERIFIER(compte() == "112");
+            QLineEdit *note = zones()[1];   // dans une zone, la virgule s'écrit, le bouton ne part pas
+            note->setFocus();
+            QKeyEvent appui(QEvent::KeyPress, Qt::Key_Comma, Qt::NoModifier, ","), relache(QEvent::KeyRelease, Qt::Key_Comma, Qt::NoModifier, ",");
+            QApplication::sendEvent(note, &appui);
+            QApplication::sendEvent(note, &relache);
+            patienter([] { return false; }, 400);
+            VERIFIER(note->text() == ",");
+            VERIFIER(compte() == "112");
+        } else VERIFIER(false);
+        if (QPushButton *f = bouton("Fermer")) f->click();
+        patienter([] { return false; }, 300);
+    }
+
     // Un écran occupe toute la fenêtre : le fil et la zone des questions se cachent, Ctrl+J les montre (docs/atelier.md,
     // § 8) ; le contenu reste en haut, dans sa largeur de lecture, sans flotter au milieu
     {

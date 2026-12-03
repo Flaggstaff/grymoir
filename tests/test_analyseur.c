@@ -1473,6 +1473,13 @@ int main(void) {
     VE("L'écran x montre :\n    un bouton « B », au clavier « N », au clavier « S ».", 2, 40, "« au clavier » est déjà dit.");
     VE("L'écran x montre :\n    un bouton « A », au clavier « N »,\n    un bouton « B », au clavier « n ».", 3, 5,
        "est déjà le raccourci de « A » dans cet écran.");
+    /* 3.94 : une touche seule, « Suppr », « , », « ; » ou « . », sans Ctrl ; une autre ponctuation est refusée */
+    VE("L'écran x montre :\n    un bouton « B », au clavier « + ».", 2, 33, "ou une touche seule : « Suppr », « , », « ; » ou « . »");
+    VE("L'écran x montre :\n    un bouton « B », au clavier « Échap ».", 2, 33, "ou une touche seule : « Suppr », « , », « ; » ou « . »");
+    VE("L'écran x montre :\n    un bouton « A », au clavier « Suppr »,\n    un bouton « B », au clavier « suppr ».", 3, 5,
+       "« au clavier « Suppr » » est déjà le raccourci de « A » dans cet écran.");
+    VE("L'écran x montre :\n    un bouton « A », au clavier « , »,\n    un bouton « B », au clavier « , ».", 3, 5,
+       "« au clavier « , » » est déjà le raccourci de « A » dans cet écran.");
     VE("Pour effacer un x :\n    Afficher 1.", 1, 6, "« effacer » commence une construction du langage");
 
     V("Essayer :\n    Afficher 1.\nEn cas d'échec, afficher le motif de l'échec.",

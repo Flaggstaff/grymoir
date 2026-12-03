@@ -86,6 +86,39 @@ extern "C" {
 
 extern volatile std::sig_atomic_t grym_fermeture_demandee;   // principal.cpp ; tests/test_atelier.cpp
 
+// Une touche seule (3.94) : « Suppr » (rangée en 0x7F ; le retour arrière aussi, la touche « delete » d'un Mac), « , », « ; »
+// ou « . », pressée sans Ctrl, Alt ni Cmd, clique son bouton tant que sa fenêtre est active, le bouton visible et actif, et
+// que le focus n'est pas dans une zone où l'on écrit. Elle se compare au texte de la touche, pas à sa position : le
+// point-virgule de Maj+virgule (clavier suisse) passe comme celui d'un clavier américain. Filtre de l'application, détruit
+// avec le bouton.
+ToucheSeule::ToucheSeule(char touche, QPushButton *bouton) : QObject(bouton), touche_(touche), bouton_(bouton) {
+    qApp->installEventFilter(this);
+}
+
+bool ToucheSeule::eventFilter(QObject *o, QEvent *e) {
+    if (e->type() != QEvent::KeyPress || !bouton_) return QObject::eventFilter(o, e);
+    auto *k = static_cast<QKeyEvent *>(e);
+    if (k->modifiers() & (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier)) return false;
+    const bool voulue = touche_ == '\x7f' ? (k->key() == Qt::Key_Delete || k->key() == Qt::Key_Backspace)
+                                          : k->text() == QString(QChar(touche_));
+    if (!voulue || !bouton_->isVisible() || !bouton_->isEnabled()) return false;
+    QWidget *fenetre = bouton_->window();
+    if (QApplication::activeModalWidget() && QApplication::activeModalWidget() != fenetre) return false;
+    QWidget *f = QApplication::focusWidget();
+    if (f && f->window() != fenetre) return false;
+    if (!f && QApplication::activeWindow() && QApplication::activeWindow() != fenetre) return false;
+    if (f && (f->inherits("QLineEdit") || f->inherits("QTextEdit") || f->inherits("QPlainTextEdit")
+              || f->inherits("QAbstractSpinBox") || f->inherits("QComboBox"))) return false;
+    // le clic part après le filtre : l'événement du bouton peut redessiner l'écran et détruire ce filtre avec lui
+    QPointer<QPushButton> b = bouton_;
+    QMetaObject::invokeMethod(b, [b] {
+        if (!b || !b->isVisible() || !b->isEnabled()) return;
+        b->setFocus(Qt::ShortcutFocusReason);
+        b->click();
+    }, Qt::QueuedConnection);
+    return true;
+}
+
 static bool est_fichier(const Champ *c) {
     return c->type && (std::strcmp(c->type, "fichier") == 0 || std::strcmp(c->type, "image") == 0 || std::strcmp(c->type, "son") == 0);
 }
@@ -2176,7 +2209,12 @@ void Execution::montrer_ecran(const QString &titre, const QVector<int> &sortes, 
             b->setProperty("confirmation_mot", mot);
             b->setProperty("confirmation_si_modifie", si_modifie);
             b->setProperty("indice", k);
-            if (const char r = elements[k].raccourci) {
+            if (const char r = elements[k].raccourci; r && !isalnum((unsigned char)r)) {
+                // « , au clavier « Suppr » », « « , » », « « ; » », « « . » » (3.94) : la touche seule, sans Ctrl, comme dans
+                // Le Clap, tant qu'on n'écrit pas dans une zone (le filtre vit avec le bouton)
+                new ToucheSeule(r, b);
+                b->setToolTip(r == '\x7f' ? QString("Suppr") : QString(QChar(r)));
+            } else if (const char r = elements[k].raccourci) {
                 // « , au clavier « N » » (2.68) : Cmd+N sous macOS (Qt::CTRL y est la touche Cmd), Ctrl+N ailleurs. Le
                 // raccourci vit avec le bouton : masqué (écran recouvert, « visible si ») ou inactif, il ne part pas. Le
                 // bouton prend le focus d'abord, comme sous la souris : la zone quittée envoie sa saisie avant le clic.

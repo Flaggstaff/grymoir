@@ -1979,7 +1979,7 @@ static void etats_ecran(Impression *im, const Noeud *el, int feminin) {
     if (el->type == N_BOUTON && el->raccourci) {   /* 2.75 */
         const char r[2] = {el->raccourci, 0};
         aj(im, im->compact ? " _clavier " : ", au clavier ");
-        ecrire_texte(im, r);
+        ecrire_texte(im, el->raccourci == '\x7f' ? "Suppr" : r);   /* 3.94 : la touche Suppr, rangée en 0x7F */
     }
     for (size_t q = 0; q < 2 * el->nb_enfants; q++) {   /* « actif si » avant « visible si », quel que soit l'ordre écrit */
         const Noeud *x = el->enfants[q % el->nb_enfants];

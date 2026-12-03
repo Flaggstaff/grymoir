@@ -338,3 +338,4 @@ Le reste du vocabulaire (mots de construction, synonymes) est encore dans le cod
 | 1.33 | 2026-12-03 | `projets/Montage` : « Les écrans ont la couleur violette. » et « Les écrans sont sombres. » (grammaire 3.85) ; `tests/ecrans-sombres` dans `make test` |
 | 1.34 | 2026-12-03 | `projets/Montage` : l'accent passe au jaune de Le Clap, « Les écrans ont la couleur « #E5B12E ». » (grammaire 3.88) |
 | 1.35 | 2026-12-03 | `projets/Montage` : la ligne de temps du montage nomme ses pistes (« V1 Vidéo », « A1 Musique »…), `les pistes nommées par le nom de la piste` (grammaire 3.91) |
+| 1.36 | 2026-12-03 | `projets/Montage` : Suppr enlève le plan choisi, la virgule et le point-virgule mènent au repère précédent et au suivant, comme dans Le Clap (grammaire 3.94) |

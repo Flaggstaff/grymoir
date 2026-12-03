@@ -230,6 +230,7 @@ static const char *touche_d_acces(const ElementEcran *b) {
     static char t[2][24];
     static int tour;
     if (!b->raccourci) return "";
+    if (!isalnum((unsigned char)b->raccourci)) return "";   /* 3.94 : une touche seule (Suppr, « , »…) n'a pas de touche d'accès */
     tour = !tour;
     snprintf(t[tour], sizeof t[tour], " accesskey=\"%c\"", (char)tolower((unsigned char)b->raccourci));
     return t[tour];

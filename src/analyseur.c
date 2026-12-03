@@ -9821,9 +9821,18 @@ static int etat_element(Analyse *a, Noeud *el, Genre g, int zone, int *vus_) {
                dessus et le bouton actif. Une lettre ou un chiffre ; celles du système et de l'édition restent à eux. */
             if (el->raccourci) return erreur(a, x, grym_dupliquer("« au clavier » est déjà dit.")), -1;
             const Jeton *t = voir(a, 3);
+            /* 3.94 : une touche seule, sans Ctrl, tant qu'on n'écrit pas dans une zone : « Suppr » (rangée en 0x7F), « , »,
+               « ; », « . » */
+            if (t->type == J_TEXTE && (!strcmp(t->valeur, "Suppr") || !strcmp(t->valeur, "suppr")
+                                       || (strlen(t->valeur) == 1 && strchr(",;.", t->valeur[0])))) {
+                el->raccourci = t->valeur[1] ? '\x7f' : t->valeur[0];
+                a->i += 4;
+                return 1;
+            }
             if (t->type != J_TEXTE || strlen(t->valeur) != 1 || !isalnum((unsigned char)t->valeur[0]))
                 return erreur(a, t->type == J_TEXTE ? t : x,
-                              grym_dupliquer("Une lettre ou un chiffre attendu : « , au clavier « N » » (Cmd+N sous macOS, Ctrl+N ailleurs).")), -1;
+                              grym_dupliquer("Une lettre ou un chiffre attendu : « , au clavier « N » » (Cmd+N sous macOS, Ctrl+N "
+                                             "ailleurs), ou une touche seule : « Suppr », « , », « ; » ou « . ».")), -1;
             const char c = (char)toupper((unsigned char)t->valeur[0]);
             static const char *reservees = "ACHJMQVWXZ";
             if (strchr(reservees, c))
@@ -10104,7 +10113,9 @@ static int raccourcis_ecran(Analyse *a, Noeud *ecran) {
                 j.ligne = b->ligne;
                 j.colonne = b->colonne;
                 j.debut = b->debut;
-                erreur(a, &j, grym_formater("« au clavier « %c » » est déjà le raccourci de « %s » dans cet écran.", b->raccourci,
+                const char une[2] = {b->raccourci, 0};
+                erreur(a, &j, grym_formater("« au clavier « %s » » est déjà le raccourci de « %s » dans cet écran.",
+                                            b->raccourci == '\x7f' ? "Suppr" : une,   /* 3.94 */
                                             ecran->enfants[q]->texte ? ecran->enfants[q]->texte : "un autre bouton"));
                 return 0;
             }

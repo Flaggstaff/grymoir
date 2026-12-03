@@ -1,0 +1,46 @@
+#!/bin/sh
+# Les touches seules (grammaire 3.94, décision du 3 décembre 2026, « touche nommée = touche seule ») : « , au clavier
+# « Suppr » », « « , » », « « ; » », « « . » » se pressent sans Ctrl, comme dans Le Clap (Suppr enlève, la virgule et
+# le point-virgule mènent aux repères). Une lettre ou un chiffre reste Ctrl+lettre (2.68).
+racine=$(cd "$(dirname "$0")/.." && pwd)
+grym="$racine/grym"
+d=$(cd "$(mktemp -d)" && pwd -P)
+trap 'rm -rf "$d"' EXIT
+cd "$d" || exit 1
+total=0; echecs=0
+verifier() { total=$((total + 1)); if [ "$1" != "$2" ]; then echecs=$((echecs + 1)); echo "ÉCHEC : $3 (attendu « $2 », obtenu « $1 »)"; fi; }
+contient() { total=$((total + 1)); case "$1" in *"$2"*) ;; *) echecs=$((echecs + 1)); echo "ÉCHEC : $3 (« $2 » attendu dans « $1 »)";; esac; }
+cat > t.grym <<'FIN2'
+L'écran x montre :
+    un bouton « Enlever », au clavier « suppr »,
+    un bouton « Repère précédent », au clavier « , »,
+    un bouton « Repère suivant », au clavier « ; »,
+    un bouton « Point », au clavier « . »,
+    un bouton « Nouveau », au clavier « N »,
+    un bouton « Fermer », qui ferme l'écran.
+Quand on clique sur « Enlever » dans l'écran x :
+    Afficher « enlevé ».
+Quand on clique sur « Repère précédent » dans l'écran x :
+    Afficher « avant ».
+Quand on clique sur « Repère suivant » dans l'écran x :
+    Afficher « après ».
+Quand on clique sur « Point » dans l'écran x :
+    Afficher « point ».
+Quand on clique sur « Nouveau » dans l'écran x :
+    Afficher « nouveau ».
+Ouvrir l'écran x.
+FIN2
+verifier "$("$grym" verifier t.grym 2>&1)" "« t.grym » : rien à signaler." "les touches seules s'analysent"
+"$grym" formater t.grym > t2.grym 2>&1
+contient "$(cat t2.grym)" "un bouton « Enlever », au clavier « Suppr »," "« Suppr » s'écrit avec sa majuscule"
+contient "$(cat t2.grym)" "un bouton « Repère suivant », au clavier « ; »," "le point-virgule se réimprime"
+"$grym" formater t2.grym > t3.grym 2>&1
+verifier "$(cat t3.grym)" "$(cat t2.grym)" "forme canonique stable"
+"$grym" traduire t2.grym > /dev/null 2>&1
+contient "$(cat t2.grymc 2>/dev/null)" "_clavier « Suppr »" "la forme compacte"
+mkdir retour && cp t2.grymc retour/t.grymc
+(cd retour && "$grym" traduire t.grymc > /dev/null 2>&1)
+verifier "$(cat retour/t.grym 2>/dev/null)" "$(cat t2.grym)" "aller-retour par la forme compacte"
+
+echo "$((total - echecs))/$total tests réussis"
+[ "$echecs" -eq 0 ]
