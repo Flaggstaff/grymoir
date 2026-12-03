@@ -59,7 +59,7 @@ static const char PREFIXE[] = "\x01" "échéance ";
 /* L'interface de l'hôte (3.64) : NULL, celle de la console. */
 static const Interface *interface_hote = NULL;
 
-void veilleur_hote(const Interface *interface) { interface_hote = interface; }
+void veilleur_hote(const Interface *hote) { interface_hote = hote; }   /* pas « interface » : sous Windows, une macro (objbase.h) */
 
 /* ---------------------------------------------------------------- */
 /* L'arrêt demandé, et le sommeil qui l'entend                       */
@@ -100,7 +100,7 @@ static void dormir(int secondes) {
     if (hote) h[n++] = hote;
     if (!n) { Sleep((DWORD)secondes * 1000); return; }
     const DWORD r = WaitForMultipleObjects(n, h, FALSE, (DWORD)secondes * 1000);
-    if (r >= WAIT_OBJECT_0 && r < WAIT_OBJECT_0 + n) arret_demande = 1;
+    if (r - WAIT_OBJECT_0 < n) arret_demande = 1;   /* WAIT_OBJECT_0 vaut 0 : « r >= 0 » toujours vrai, refusé par -Werror */
 }
 
 static int hote_parti(void) { return hote && WaitForSingleObject(hote, 0) == WAIT_OBJECT_0; }

@@ -19,7 +19,7 @@ int veilleur_veiller(const char *programme, const char *base, const char *ecritu
  * sienne, sans écran : elle envoie sur internet, envoie un courriel, transcrit ; ses échéances ne sont plus « laissées à
  * l'application », elles se jouent. NULL (grym veiller) : l'interface de la console. *interface doit vivre autant que le
  * veilleur. */
-void veilleur_hote(const Interface *interface);
+void veilleur_hote(const Interface *hote);
 
 /* Le veilleur, fils d'un hôte : « grym veiller programme [--base b] [--ecriture e] », lancé par grym (le chemin de
  * l'exécutable, ou son nom cherché dans le PATH), sa sortie mêlée à celle de l'hôte. Il s'arrête de lui-même si l'hôte

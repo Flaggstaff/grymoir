@@ -144,6 +144,7 @@ static Moment reference_derniere(const Echeance *e, Moment t) {
     return t;
 }
 
+#ifndef _WIN32   /* utc() et systeme() ne servent qu'aux heures exactes du système, sautées sous Windows */
 /* L'instant d'un moment UTC, à la seconde (time_t compte les secondes depuis 1970 sur les systèmes visés). */
 static time_t utc(int a, int mo, int j, int h, int mi) {
     return (time_t)((date_jours(a, mo, j) * 1440LL + h * 60 + mi) * 60);
@@ -158,6 +159,7 @@ static void systeme(int ligne, Echeance e, time_t t, int prochaine, const char *
     const int ok2 = ok && moment_local(joue, &l);
     egal(ligne, prochaine ? "prochaine (jouée à)" : "dernière (jouée à)", ok2, l, jouee);
 }
+#endif
 
 /* La propriété, selon l'horloge du système, sur n instants autour de centre (± etendue secondes). */
 static void propriete_systeme(int n, time_t centre, long etendue, const char *fuseau) {

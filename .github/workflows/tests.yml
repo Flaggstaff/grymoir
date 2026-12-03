@@ -21,10 +21,16 @@ jobs:
           - { os: macos-latest, cc: clang }
     steps:
       - uses: actions/checkout@v4
+      # chaque étape garde son journal et, si elle rate, en montre l'extrait sur la page de l'exécution
+      # (outils/signaler-echec) : le journal complet ne se lit que connecté (3 décembre 2026)
       - name: Compilation, sans avertissement toléré
-        run: make CC=${{ matrix.cc }} CFLAGS="-std=c99 -Wall -Wextra -pedantic -O2 -Werror" all
+        run: |
+          make CC=${{ matrix.cc }} CFLAGS="-std=c99 -Wall -Wextra -pedantic -O2 -Werror" all > journal.txt 2>&1 \
+            || { outils/signaler-echec "Compilation, ${{ matrix.os }} (${{ matrix.cc }})" journal.txt; exit 1; }
       - name: Tests
-        run: make CC=${{ matrix.cc }} CFLAGS="-std=c99 -Wall -Wextra -pedantic -O2 -Werror" test
+        run: |
+          make CC=${{ matrix.cc }} CFLAGS="-std=c99 -Wall -Wextra -pedantic -O2 -Werror" test > journal.txt 2>&1 \
+            || { outils/signaler-echec "Essais, ${{ matrix.os }} (${{ matrix.cc }})" journal.txt; exit 1; }
       - name: Exemples en forme canonique
         run: |
           for f in exemples/*.grym; do ./grym formater "$f" > /dev/null; done
@@ -39,9 +45,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Tests sous AddressSanitizer et UndefinedBehaviorSanitizer
-        run: >
-          make test CC=gcc CFLAGS="-std=c99 -Wall -Wextra -pedantic -O1 -g
-          -fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=all"
+        run: |
+          make test CC=gcc CFLAGS="-std=c99 -Wall -Wextra -pedantic -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=all" > journal.txt 2>&1 \
+            || { outils/signaler-echec "Essais sous sanitizers" journal.txt; grep -a -A12 "ERROR: \|Direct leak\|runtime error" journal.txt | head -n 60 >&2; exit 1; }
       # Les essais par mutation (docs/mainteneur.md), avec le grym des sanitizers : 90 secondes de programmes abîmés, une
       # graine par passage. Un plantage, un abandon ou une analyse sans fin fait échouer, et le programme réduit s'affiche.
       - name: Essais par mutation (90 secondes)
@@ -92,13 +98,17 @@ jobs:
         run: brew install qt
       - name: Construction
         run: |
-          cmake -B construction -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$(brew --prefix qt 2>/dev/null || true)"
-          cmake --build construction --parallel
+          cmake -B construction -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$(brew --prefix qt 2>/dev/null || true)" > journal.txt 2>&1 \
+            || { outils/signaler-echec "Configuration de l'atelier, ${{ matrix.os }}" journal.txt; exit 1; }
+          cmake --build construction --parallel > journal.txt 2>&1 \
+            || { outils/signaler-echec "Construction de l'atelier, ${{ matrix.os }}" journal.txt; exit 1; }
       - name: Essais
         # sans écran : sous Linux, une fenêtre attendrait un affichage qui n'existe pas (la tâche était tuée, code 143)
         env:
           QT_QPA_PLATFORM: ${{ runner.os == 'Linux' && 'offscreen' || 'cocoa' }}
-        run: ctest --test-dir construction --output-on-failure
+        run: |
+          ctest --test-dir construction --output-on-failure > journal.txt 2>&1 \
+            || { outils/signaler-echec "Essais de l'atelier, ${{ matrix.os }}" journal.txt; exit 1; }
 
   atelier-windows:
     name: atelier, windows (MinGW-w64, Qt 6)

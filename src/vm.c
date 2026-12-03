@@ -2731,11 +2731,12 @@ static Valeur json_en_valeur(const Valeur *r, int table, char **probleme) {
         free(illisible);
         return vi_absent(NULL);
     }
-    Valeur v = vi_absent(NULL);
+    Valeur v;   /* vi_absent alloue (un zéro décimal) : une seule valeur, faite dans sa branche */
     if (table && j->type != JSON_OBJET)
         *probleme = grym_formater("Ce JSON est %s : il se lit « en liste », pas « en table ».", j->type == JSON_TABLEAU ? "un tableau" : "une valeur seule");
     else if (!table && j->type != JSON_TABLEAU)
         *probleme = grym_formater("Ce JSON est %s : il se lit « en table », pas « en liste ».", j->type == JSON_OBJET ? "un objet" : "une valeur seule");
+    if (*probleme) v = vi_absent(NULL);
     else v = json_valeur(j, probleme);
     json_liberer(j);
     return v;
@@ -8883,8 +8884,7 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
                     probleme = grym_echec("absence", "Rien à lire « en %s » : la valeur est absente.", cible);
                 else if (r.type != V_TEXTE && r.type != V_FICHIER)
                     probleme = grym_formater("« en %s » lit un texte ou un fichier en JSON, pas %s.", cible, nom_type(r.type));
-                Valeur v = vi_absent(NULL);
-                if (!probleme) v = json_en_valeur(&r, op == 16, &probleme);
+                Valeur v = probleme ? vi_absent(NULL) : json_en_valeur(&r, op == 16, &probleme);
                 valeur_liberer(&r);
                 if (probleme) { valeur_liberer(&v); ok = echouer(diag, b, debut, probleme); break; }
                 empiler(&pile, v);
