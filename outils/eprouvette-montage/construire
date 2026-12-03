@@ -1,0 +1,17 @@
+#!/bin/sh
+# GrymoiR : construire l'éprouvette du montage (chantier 9, H1). Il faut GES (GStreamer Editing Services) :
+#   Ubuntu, Debian : sudo apt install libges-1.0-dev gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly gstreamer1.0-libav
+#   Windows (MSYS2, UCRT64) : pacman -S mingw-w64-ucrt-x86_64-gst-editing-services mingw-w64-ucrt-x86_64-gst-plugins-good
+#                             mingw-w64-ucrt-x86_64-gst-plugins-bad mingw-w64-ucrt-x86_64-gst-plugins-ugly mingw-w64-ucrt-x86_64-gst-libav
+#   macOS (Homebrew) : brew install gstreamer
+# Puis : outils/eprouvette-montage/construire [sortie], qui fait l'exécutable (par défaut : eprouvette, dans ce dossier).
+set -e
+SORTIE="$(cd "$(dirname "${1:-.}")" && pwd)/$(basename "${1:-eprouvette}")"
+[ -n "$1" ] || SORTIE="$(cd "$(dirname "$0")" && pwd)/eprouvette"
+cd "$(dirname "$0")"
+CC="${CC:-cc}"
+# les en-têtes de GStreamer en -isystem : leurs avertissements ne sont pas les nôtres
+ENTETES="$(pkg-config --cflags gst-editing-services-1.0 gstreamer-pbutils-1.0 | sed 's/-I/-isystem /g')"
+$CC -std=c99 -Wall -Wextra -O2 $ENTETES -o "$SORTIE" eprouvette.c ../../src/json.c ../../src/texte.c \
+    $(pkg-config --libs gst-editing-services-1.0 gstreamer-pbutils-1.0) -lm
+echo "Éprouvette construite : $SORTIE"
