@@ -118,6 +118,12 @@ souris.
     l'aperçu du projet, à la tête de l'écran.
 ```
 
+Écrit en 3.76 (§ 22.32 de la grammaire), après la décision du 3 décembre 2026 (« l'aperçu nomme ses champs ») :
+
+```
+    l'aperçu de la ligne de temps, avec le chemin du média, l'entrée, la vitesse et la cadence du projet de la piste, à la tête de lecture,
+```
+
 Un élément qui montre l'image du montage à un moment (`la tête de l'écran`, une zone en images) et la joue. Ce que
 l'aperçu rend se déduit des plans conservés : le programme ne décrit pas le rendu, il décrit le montage.
 
@@ -172,7 +178,7 @@ elle, rien ne change : aucun programme accepté ne change de sens (charte, art. 
 | H2 | Le `.clap` version 2, écrit dans `docs/` ; un programme GrymoiR qui lit la version 1 et écrit la version 2. **Fait le 1er décembre 2026, sans rien changer au langage : `docs/clap-2.md`, `projets/Montage`, `tests/clap-conversion`.** Reste : le convertir sur de vrais montages (l'exemple est écrit à la main d'après le code de Le Clap 1.0), et H0 avant qu'une version 2 circule. | Ici, par des essais |
 | H3 | Le type `(vidéo)` et ses parties. **Fait : grammaire 3.68, § 15.11.** Le champ garde le chemin, pas le contenu (décision du 1er décembre 2026 : un rush dépasse la limite de 1 Go d'un fichier en base). Reste : `le nombre de pistes son`, avec H8 ; le bouton qui parcourt le disque, avec H5. | Ici |
 | H4 | L'annulation. **Fait : grammaire 3.67, § 22.30.** | Ici (cœur et atelier sans écran) |
-| H5 | L'aperçu ; le moteur derrière son interface. | Atelier ; à l'œil sur une vraie machine |
+| H5 | L'aperçu ; le moteur derrière son interface. **Fait : grammaire 3.76, § 22.32 ; atelier 1.34.** Décision du 3 décembre 2026 : l'aperçu nomme ses champs (le fichier, l'entrée, la vitesse, la cadence). Reste : la vitesse appliquée, les fondus, les titres, l'essai à l'œil sur la machine du monteur. | Atelier ; à l'œil sur une vraie machine |
 | H6 | `, en ligne de temps` et ses événements. **Le cœur est fait : grammaire 3.69, § 22.31** (la présentation, `Quand on déplace`, `Quand on retaille`, les valeurs d'arrivée, les gestes de scénario). `retaille` remplace le `raccourcit` de la proposition : un bord tiré allonge aussi. L'élément dessiné est écrit le 2 décembre 2026 (`src/atelier/ligne_temps.cpp`, `docs/atelier.md` 1.29), compilé et essayé le 3 avec Qt 6.4.2 sans écran (1.31), vu en capture ; reste à le voir et à le manier sur une vraie machine. Les repères et la tête de lecture n'y sont pas encore dessinés. | Atelier ; à l'œil |
 | H7 | `projets/Montage`, puis l'application, dans son dépôt. **`projets/Montage` est une application GrymoiR depuis le 2 décembre 2026** (§ 6.1) : les entités d'un montage, l'écran du montage en ligne de temps qui permet d'annuler, les règles de Le Clap dans les deux événements ; l'import d'un `.clap` (version 2, ou version 1 convertie en passant) et son export, le même jour ; 60 scénarios (`tests/montage`). Reste : l'application dans son dépôt. | Ici, par des scénarios ; avec le monteur |
 | H8 | Les streams : pistes son multiples, longs rushes, calage par le son, correction de dérive. | Avec ses rushes |
@@ -309,7 +315,7 @@ H3, H4, H5 et H6 touchent `src/atelier/` ; H7 touche `projets/`. La règle « ne
   lecture) sans consulter le programme. L'aimant montré peut donc différer d'un cheveu de la règle appliquée. Autre
   voie : la règle déclarée dans l'écran, que l'élément applique lui-même ; plus exact, plus de langage.
 - **Q6. L'aperçu se déduit des plans** (§ 3.4) : il faut que GrymoiR sache quelles entités sont « le montage ».
-  Proposition : la liste de la ligne de temps du même écran le dit ; l'aperçu sans ligne de temps est refusé.
+  Proposition : la liste de la ligne de temps du même écran le dit ; l'aperçu sans ligne de temps est refusé. **Décidé le 3 décembre 2026** : l'aperçu suit la ligne de temps de son écran et nomme ses champs (3.76).
 
 ## 8. Hors du chantier, et pourquoi
 

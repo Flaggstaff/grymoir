@@ -43,6 +43,7 @@ QString texte_avancement(int fait, int total, qint64 passe_ms);   // src/atelier
 #include "recherche.h"
 #include "agenda.h"
 #include "ligne_temps.h"
+#include "apercu.h"
 extern "C" {
 #include "morse.h"
 #include "texte.h"
@@ -1590,6 +1591,68 @@ int main(int argc, char **argv) {
             o.montrer(dossier.path());
             o.choisir_ecran("du montage");
             VERIFIER(o.findChild<LigneDeTemps *>() != nullptr);
+        }
+        for (QPushButton *x : e.findChildren<QPushButton *>())
+            if (x->text() == "Fermer" && x->isVisible() && x->isEnabled()) { x->click(); break; }
+        QElapsedTimer z;
+        z.start();
+        while (z.elapsed() < 500) QApplication::processEvents(QEventLoop::AllEvents, 20);
+    }
+
+    // L'aperçu (3.76, chantier 9, H5, 3 décembre 2026) : l'image du montage à la tête de lecture. Deux images fixes sur la
+    // piste 1, rouge de 0 à 60, bleue de 60 à 120 ; la zone de la tête mène l'aperçu, dès sa valeur de départ. Sans GES, il le dit.
+    {
+        QTemporaryDir dossier;
+        QImage rouge(64, 36, QImage::Format_RGB32), bleu(64, 36, QImage::Format_RGB32);
+        rouge.fill(QColor(220, 20, 20));
+        bleu.fill(QColor(20, 20, 220));
+        VERIFIER(rouge.save(dossier.filePath("rouge.png")) && bleu.save(dossier.filePath("bleu.png")));
+        const QString prog = dossier.filePath("apercu.grym");
+        {
+            QFile f(prog);
+            VERIFIER(f.open(QIODevice::WriteOnly));
+            const QByteArray d = dossier.path().toUtf8();
+            f.write("Un plan, conservé, a : un nom (texte), une piste (nombre entier), un début (nombre entier), une durée (nombre entier), "
+                    "un chemin (texte), une entrée (nombre entier).\n"
+                    "Le r vaut un nouveau plan :\n    Le nom vaut « R ».\n    La piste vaut 1.\n    Le début vaut 0.\n    La durée vaut 60.\n"
+                    "    Le chemin vaut « " + d + "/rouge.png ».\n    L'entrée vaut 0.\nConserver le r.\n"
+                    "Le b vaut un nouveau plan :\n    Le nom vaut « B ».\n    La piste vaut 1.\n    Le début vaut 60.\n    La durée vaut 60.\n"
+                    "    Le chemin vaut « " + d + "/bleu.png ».\n    L'entrée vaut 0.\nConserver le b.\n"
+                    "L'écran du montage montre :\n"
+                    "    la liste des plans conservés, par début, avec la piste, le début, la durée et le nom, en ligne de temps,\n"
+                    "    l'aperçu de la ligne de temps, avec le chemin et l'entrée, à la tête,\n"
+                    "    une tête (nombre entier), 90 au départ,\n"
+                    "    un bouton « Fermer ».\n"
+                    "Quand on clique sur « Fermer » dans l'écran du montage :\n    Fermer l'écran.\n"
+                    "Ouvrir l'écran du montage.\n");
+        }
+        Execution e(prog);
+        e.resize(1100, 800);
+        e.show();
+        e.demarrer();
+        auto attendre = [&](const std::function<bool()> &cond) {
+            QElapsedTimer z;
+            z.start();
+            while (z.elapsed() < 15000 && !cond()) QApplication::processEvents(QEventLoop::AllEvents, 20);
+            return cond();
+        };
+        Apercu *ap = nullptr;
+        VERIFIER(attendre([&] { ap = e.findChild<Apercu *>(); return ap != nullptr; }));
+        if (ap && ap->moteur()) {
+            const auto teinte = [&] { const QImage i = ap->image(); return i.isNull() ? QColor() : i.pixelColor(i.width() / 2, i.height() / 2); };
+            // la valeur de départ de la zone mène la tête : à l'image 90, le bleu
+            VERIFIER(attendre([&] { return teinte().blue() > 150 && teinte().red() < 100; }));
+            VERIFIER(ap->position() == 90);
+            VERIFIER(ap->plans_rendus() == 2 && ap->fichiers_introuvables() == 0);
+            QLineEdit *tete = nullptr;
+            for (QLineEdit *l : e.findChildren<QLineEdit *>())
+                if (l->text() == "90") tete = l;
+            VERIFIER(tete != nullptr);
+            if (tete) tete->setText("10");   // la zone tapée mène la tête : à l'image 10, le rouge
+            VERIFIER(attendre([&] { return teinte().red() > 150 && teinte().blue() < 100; }));
+            VERIFIER(ap->position() == 10);
+        } else if (ap) {
+            VERIFIER(!ap->moteur());   // construit sans GES : l'aperçu le dit
         }
         for (QPushButton *x : e.findChildren<QPushButton *>())
             if (x->text() == "Fermer" && x->isVisible() && x->isEnabled()) { x->click(); break; }

@@ -1090,6 +1090,13 @@ static long description_ecran(Compilation *c, const Noeud *e, const Noeud *ph) {
         if (el->type == N_CHERCHER && !el->graphique && (el->entier & 2)) chaine_ajouter(&d, "\x15" "c");   /* en cartes (2.19) */
         if (el->type == N_CHERCHER && el->agenda == 1) chaine_ajouter(&d, "\x15" "a");   /* en agenda (2.74) */
         if (el->type == N_CHERCHER && el->agenda == 2) chaine_ajouter(&d, "\x15" "t");   /* en ligne de temps (3.69) */
+        if (el->type == N_CHERCHER && el->apercu) {   /* l'aperçu (3.76) : « ␕ p », puis le nom de la zone de la tête, sans article */
+            const char *z = el->indication ? el->indication : "";
+            if (!strncmp(z, "le ", 3) || !strncmp(z, "la ", 3)) z += 3;
+            else if (!strncmp(z, "l'", 2)) z += 2;
+            chaine_ajouter(&d, "\x15" "p");
+            chaine_ajouter(&d, z);
+        }
         if (el->type == N_CHERCHER && el->ecoutes) {   /* « ␕ u 3000 » : des écoutes, et le silence en ms (2.70) */
             char *u = grym_formater("\x15u%d", (el->ecoutes - 1) * 1000);
             chaine_ajouter(&d, u);
@@ -2119,7 +2126,7 @@ static void phrase(Compilation *c, const Noeud *ph) {
                 }
                 bloc_emettre(f, I_FERMER_ECRAN, 0, el->ligne, el->colonne);
                 bloc_emettre(f, I_RETOUR, 0, el->ligne, 0);
-            } else if (el->type == N_CHERCHER && !el->graphique) {   /* un graphique ne se choisit pas (§ 22.11) */
+            } else if (el->type == N_CHERCHER && !el->graphique && !el->apercu) {   /* un graphique ne se choisit pas (§ 22.11), ni un aperçu (3.76) */
                 int fem = 0;   /* « le compositeur choisi », « la partition choisie » : le genre de l'entité */
                 for (size_t q = 0; q < c->module->nb_classes; q++)
                     if (strcmp(c->module->classes[q].nom, el->texte) == 0) fem = c->module->classes[q].feminin;
@@ -2273,6 +2280,7 @@ static void phrase(Compilation *c, const Noeud *ph) {
         for (size_t k = 0; k < e->nb_enfants; k++) {
             const Noeud *el = e->enfants[k];
             if (el->type == N_TEXTE_ECRAN || el->type == N_DISPOSITION || el->type == N_IMAGE_ECRAN) continue;   /* sans événement */
+            if (el->type == N_CHERCHER && el->apercu) continue;   /* l'aperçu (3.76) : ni choix ni geste */
             const int ecoute = el->type == N_ECOUTE;
             const int par_poste = el->type == N_CHERCHER && el->ecoutes;   /* « les écoutes des postes conservés » (2.70) */
             const Noeud *q = trouver_quand(c->programme->phrases, c->programme->nb, e->texte,

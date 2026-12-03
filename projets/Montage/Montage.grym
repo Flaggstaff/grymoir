@@ -22,6 +22,7 @@ Quand on clique sur « Retirer » dans l'écran de la médiathèque :
 
 L'écran du montage, « Montage », pour un projet, montre :
     la liste des plans conservés dont le projet de la piste est le projet de l'écran, par début, avec le rang de la piste, le début, la durée et le nom, en ligne de temps,
+    l'aperçu de la ligne de temps, avec le chemin du média, l'entrée, la vitesse et la cadence du projet de la piste, à la tête de lecture,
     le groupe « Le plan choisi » :
         un bouton « Couper »,
         un bouton « Dupliquer »,

@@ -268,6 +268,7 @@ QVector<EcranLu> lire_ecrans(const QString &dossier, QStringList *problemes) {
                         x.graphique = el->graphique;
                         x.agenda = el->agenda == 1;   // 2.74
                         x.ligne_de_temps = el->agenda == 2;   // 3.69 : dessinée depuis le 2 décembre 2026 (H6)
+                        x.apercu = el->apercu;   // 3.76 (H5) : sans données, son cadre noir
                         x.texte = QString::fromUtf8(el->texte);
                         x.tri = el->texte2 ? QString::fromUtf8(el->texte2) : QString();
                         x.decroissant = el->entier == 1;
@@ -456,6 +457,7 @@ void OngletEcrans::dessiner() {
         el[k].destructif = e.elements[k].destructif;
         el[k].agenda = e.elements[k].agenda;
         el[k].ligne_de_temps = e.elements[k].ligne_de_temps;
+        el[k].apercu = e.elements[k].apercu;
         el[k].tuile = e.elements[k].tuile;
         el[k].a_cote_du_titre = e.elements[k].a_cote_du_titre;
         el[k].inverse = e.elements[k].inverse;

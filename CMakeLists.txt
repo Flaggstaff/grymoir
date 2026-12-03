@@ -114,9 +114,21 @@ endif()
 
 add_executable(grym-atelier MACOSX_BUNDLE WIN32
     src/atelier/principal.cpp src/atelier/fenetre.cpp src/atelier/editeur.cpp src/atelier/coloration.cpp
-    src/atelier/execution.cpp src/atelier/aide.cpp src/atelier/projet.cpp src/atelier/schema.cpp src/atelier/reecriture.cpp src/atelier/panneau.cpp src/atelier/lien.cpp src/atelier/vue_ecran.cpp src/atelier/onglet_ecrans.cpp src/atelier/theme.cpp src/atelier/fabrication.cpp src/atelier/contenu.cpp src/atelier/importation.cpp src/atelier/rapport.cpp src/atelier/transcription.cpp src/atelier/voix.cpp src/atelier/relecture.cpp src/atelier/son.cpp src/atelier/video_son.cpp src/atelier/secours.cpp src/atelier/ecoute.cpp src/atelier/recherche.cpp src/atelier/agenda.cpp src/atelier/ligne_temps.cpp src/atelier/courriel.cpp src/atelier/releve.cpp)
+    src/atelier/execution.cpp src/atelier/aide.cpp src/atelier/projet.cpp src/atelier/schema.cpp src/atelier/reecriture.cpp src/atelier/panneau.cpp src/atelier/lien.cpp src/atelier/vue_ecran.cpp src/atelier/onglet_ecrans.cpp src/atelier/theme.cpp src/atelier/fabrication.cpp src/atelier/contenu.cpp src/atelier/importation.cpp src/atelier/rapport.cpp src/atelier/transcription.cpp src/atelier/voix.cpp src/atelier/relecture.cpp src/atelier/son.cpp src/atelier/video_son.cpp src/atelier/secours.cpp src/atelier/ecoute.cpp src/atelier/recherche.cpp src/atelier/agenda.cpp src/atelier/ligne_temps.cpp src/atelier/apercu.cpp src/atelier/courriel.cpp src/atelier/releve.cpp)
 target_link_libraries(grym-atelier PRIVATE grym_coeur Qt6::Widgets Qt6::Svg Qt6::Multimedia Qt6::Network whisper grym_shine)
 target_compile_definitions(grym-atelier PRIVATE GRYMOIR_VOIX_CONSTRUCTION="${GRYM_VOIX_DOSSIER}")   # 3.40
+# L'aperçu (3.76, chantier 9, H5) : GES (GStreamer Editing Services), s'il est là ; sans lui, l'aperçu le dit dans son cadre
+find_package(PkgConfig QUIET)
+if(PkgConfig_FOUND)
+    pkg_check_modules(GES IMPORTED_TARGET gst-editing-services-1.0 gstreamer-app-1.0)
+endif()
+if(GES_FOUND)
+    message(STATUS "Aperçu : GES ${GES_gst-editing-services-1.0_VERSION}")
+    target_link_libraries(grym-atelier PRIVATE PkgConfig::GES)
+    target_compile_definitions(grym-atelier PRIVATE GRYMOIR_GES=1)
+else()
+    message(STATUS "Aperçu : sans GES (gst-editing-services-1.0 introuvable)")
+endif()
 # Windows : l'icône de l'exécutable et le manifeste qui fait lire les chemins en UTF-8 (outils/windows).
 if(WIN32)
     enable_language(RC)
@@ -187,7 +199,7 @@ endif()
 # Essais de l'atelier, sans fenêtre (QT_QPA_PLATFORM=offscreen) : ctest --test-dir construction
 enable_testing()
 add_executable(test_atelier tests/test_atelier.cpp src/atelier/coloration.cpp src/atelier/editeur.cpp
-    src/atelier/execution.cpp src/atelier/aide.cpp src/atelier/projet.cpp src/atelier/schema.cpp src/atelier/reecriture.cpp src/atelier/panneau.cpp src/atelier/lien.cpp src/atelier/vue_ecran.cpp src/atelier/onglet_ecrans.cpp src/atelier/theme.cpp src/atelier/fabrication.cpp src/atelier/contenu.cpp src/atelier/importation.cpp src/atelier/rapport.cpp src/atelier/transcription.cpp src/atelier/voix.cpp src/atelier/relecture.cpp src/atelier/son.cpp src/atelier/video_son.cpp src/atelier/secours.cpp src/atelier/ecoute.cpp src/atelier/recherche.cpp src/atelier/agenda.cpp src/atelier/ligne_temps.cpp src/atelier/courriel.cpp src/atelier/releve.cpp)
+    src/atelier/execution.cpp src/atelier/aide.cpp src/atelier/projet.cpp src/atelier/schema.cpp src/atelier/reecriture.cpp src/atelier/panneau.cpp src/atelier/lien.cpp src/atelier/vue_ecran.cpp src/atelier/onglet_ecrans.cpp src/atelier/theme.cpp src/atelier/fabrication.cpp src/atelier/contenu.cpp src/atelier/importation.cpp src/atelier/rapport.cpp src/atelier/transcription.cpp src/atelier/voix.cpp src/atelier/relecture.cpp src/atelier/son.cpp src/atelier/video_son.cpp src/atelier/secours.cpp src/atelier/ecoute.cpp src/atelier/recherche.cpp src/atelier/agenda.cpp src/atelier/ligne_temps.cpp src/atelier/apercu.cpp src/atelier/courriel.cpp src/atelier/releve.cpp)
 qt_add_resources(test_atelier "documentation_essais" PREFIX "/documentation" BASE docs FILES docs/grammaire.md docs/guide.md)
 target_include_directories(test_atelier PRIVATE src/atelier)
 target_sources(test_atelier PRIVATE ${GRYM_MICRO})
@@ -199,6 +211,10 @@ if(APPLE)
 endif()
 target_link_libraries(test_atelier PRIVATE grym_coeur Qt6::Widgets Qt6::Svg Qt6::Multimedia Qt6::Network whisper grym_shine)
 target_compile_definitions(test_atelier PRIVATE GRYMOIR_VOIX_CONSTRUCTION="${GRYM_VOIX_DOSSIER}")   # 3.40
+if(GES_FOUND)
+    target_link_libraries(test_atelier PRIVATE PkgConfig::GES)
+    target_compile_definitions(test_atelier PRIVATE GRYMOIR_GES=1)
+endif()
 # le modèle d'essai miniature de whisper.cpp : il se charge et tourne comme un vrai, sans rien transcrire d'utile
 target_compile_definitions(test_atelier PRIVATE MODELE_ESSAI="${whisper_SOURCE_DIR}/models/for-tests-ggml-tiny.bin")
 grym_ressources_theme(test_atelier)

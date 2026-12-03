@@ -1614,7 +1614,11 @@ static void essais_copier(void) {   /* 3.73 : « Copier t dans le presse-papiers
 
 static void essais_ecran_son(void) {   /* atelier 1.32 : le son d'une zone (son) va à l'interface, et seulement quand il change */
     char chemin[64];
+#ifdef _WIN32   /* getpid n'est pas déclaré sous MinGW : la compilation croisée refusait le fichier (3 décembre 2026) */
+    snprintf(chemin, sizeof chemin, "/tmp/grym-son-%ld.wav", (long)GetCurrentProcessId());
+#else
     snprintf(chemin, sizeof chemin, "/tmp/grym-son-%ld.wav", (long)getpid());
+#endif
     FILE *f = fopen(chemin, "wb");
     if (!f) return;
     static const unsigned char wav[48] = { 'R', 'I', 'F', 'F', 40, 0, 0, 0, 'W', 'A', 'V', 'E', 'f', 'm', 't', ' ', 16, 0, 0, 0,

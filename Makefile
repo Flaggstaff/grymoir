@@ -143,6 +143,7 @@ test: grym grym-arbre test_lexeur test_analyseur test_machine test_imprimeur tes
 	sh tests/montage
 	sh tests/eprouvette
 	sh tests/ligne-de-temps
+	sh tests/apercu
 	sh tests/avertissements-types
 	sh tests/avertissements-listes
 	sh tests/recherche-par-cle

@@ -25,6 +25,8 @@ struct ElementVue {
     bool destructif = false; // un bouton « , destructif » : en rouge (2.72)
     bool agenda = false;     // une liste « , en agenda selon … » : une grille horaire (2.74)
     bool ligne_de_temps = false;   // une liste « , en ligne de temps » : une bande par piste (3.69, H6)
+    bool apercu = false;     // l'aperçu (3.76, H5) : une liste cachée, ses lignes rendues par GES
+    int tete = -1;           // l'aperçu : l'élément de la zone de la tête de lecture
     bool tuile = false;     // un bouton « , en tuile » (2.15) : titre, description (indication), image (octets)
     bool a_cote_du_titre = false;   // un bouton « , à côté du titre » (2.17)
     bool inverse = false;           // un groupe « , en couleur inversée » (2.18)

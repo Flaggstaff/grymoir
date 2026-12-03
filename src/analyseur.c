@@ -10425,6 +10425,113 @@ static Noeud *declaration_ecran(Analyse *a, const Jeton *t) {
             }
             continue;
         }
+        if (u->type == J_ELISION && est_mot(voir(a, 1), "aperçu")) {
+            /* « l'aperçu de la ligne de temps, avec le chemin du média, l'entrée, la vitesse et la cadence du projet, à la
+             * tête de lecture » (3.76, § 22.32) : l'image du montage à la tête, et sa lecture. Il lit les plans de la ligne
+             * de temps qui le précède, et nomme ce qu'il lui faut de plus : le fichier, l'entrée (en images du fichier), la
+             * vitesse (1 sans elle), la cadence (« 30 », « 30000/1001 » ; 30 sans elle). Décision du 3 décembre 2026. */
+            const Noeud *temps = NULL;
+            for (size_t q = 0; q < n->nb_enfants; q++) {
+                if (n->enfants[q]->type == N_CHERCHER && n->enfants[q]->agenda == 2) temps = n->enfants[q];
+                if (n->enfants[q]->type == N_CHERCHER && n->enfants[q]->apercu) {
+                    erreur(a, u, grym_dupliquer("Un écran n'a qu'un aperçu."));
+                    break;
+                }
+            }
+            if (a->echec) break;
+            if (!est_mot(voir(a, 2), "de") || !est_mot(voir(a, 3), "la") || !est_mot(voir(a, 4), "ligne") || !est_mot(voir(a, 5), "de")
+                || !est_mot(voir(a, 6), "temps")) {
+                erreur(a, voir(a, 2), grym_dupliquer("Forme attendue : « l'aperçu de la ligne de temps, avec le chemin du média et "
+                                                     "l'entrée, à la tête de lecture »."));
+                break;
+            }
+            if (!temps) {
+                erreur(a, u, grym_dupliquer("L'aperçu montre la ligne de temps de son écran : elle vient avant lui, « la liste des "
+                                            "plans conservés, avec la piste, le début et la durée, en ligne de temps »."));
+                break;
+            }
+            const Classe *ct = classe_de(a->portee, temps->texte);
+            a->i += 7;
+            if (!ct || cour(a)->type != J_VIRGULE || !est_mot(voir(a, 1), "avec")) {
+                erreur(a, cour(a), grym_dupliquer("L'aperçu nomme ses champs : « , avec le chemin du média et l'entrée »."));
+                break;
+            }
+            a->i += 2;
+            Chaine cols = {0};
+            int nb = 0, apres_et = 0;
+            for (;;) {   /* « avec a, b, c et d » : la virgule qui suit le dernier passe à la tête */
+                size_t dc = a->i, k = dc;
+                while (k < a->n && a->j[k].type != J_VIRGULE && a->j[k].type != J_POINT && a->j[k].type != J_FIN
+                       && !est_mot(&a->j[k], "et")) k++;
+                char *chemin = chemin_colonne(a, dc, k, ct);
+                if (!chemin) {
+                    char *x = k > dc ? nom_ecran(a, dc, k) : grym_dupliquer("");
+                    erreur(a, &a->j[dc], grym_formater("« %s » : un champ de « %s », ou le champ d'un objet qu'il désigne "
+                                                      "(« le chemin du média »).", x, ct->nom));
+                    free(x);
+                    break;
+                }
+                char *ecrit = nom_ecran(a, dc, k);
+                chaine_ajouter(&cols, "");
+                chaine_ajouter(&cols, ecrit);
+                chaine_ajouter(&cols, "");
+                chaine_ajouter(&cols, chemin);
+                free(ecrit);
+                free(chemin);
+                nb++;
+                a->i = k;
+                if (est_mot(cour(a), "et") && !apres_et) { apres_et = 1; avancer(a); continue; }
+                if (cour(a)->type == J_VIRGULE && !apres_et && !est_mot(voir(a, 1), "à")) { avancer(a); continue; }
+                break;
+            }
+            if (a->echec) { free(chaine_rendre(&cols)); break; }
+            if (nb < 2 || nb > 4) {
+                free(chaine_rendre(&cols));
+                erreur(a, u, grym_dupliquer("L'aperçu lit de deux à quatre champs de chaque plan : le fichier, l'entrée, puis la "
+                                            "vitesse et la cadence, s'il les faut. « , avec le chemin du média, l'entrée, la "
+                                            "vitesse et la cadence du projet »."));
+                break;
+            }
+            if (cour(a)->type != J_VIRGULE || !est_mot(voir(a, 1), "à")) {
+                free(chaine_rendre(&cols));
+                erreur(a, cour(a), grym_dupliquer("L'aperçu se règle sur une zone de l'écran : « , à la tête de lecture »."));
+                break;
+            }
+            a->i += 2;
+            size_t dz = a->i, kz = dz;
+            while (kz < a->n && a->j[kz].type != J_VIRGULE && a->j[kz].type != J_POINT && a->j[kz].type != J_FIN) kz++;
+            if (kz == dz) {
+                free(chaine_rendre(&cols));
+                erreur(a, cour(a), grym_dupliquer("L'aperçu se règle sur une zone de l'écran : « , à la tête de lecture »."));
+                break;
+            }
+            /* les trois premières colonnes de la ligne de temps (la piste, le début, la durée), puis les champs de l'aperçu */
+            char *trois = NULL;
+            {
+                const char *q = temps->texte3;
+                for (int c3 = 0; q && *q && c3 < 3; c3++) {
+                    const char *f3 = strchr(q, '');
+                    q = f3 ? f3 + 1 : q + strlen(q);
+                }
+                trois = grym_formater("%.*s", (int)(q && *q ? q - 1 - temps->texte3 : (long)strlen(temps->texte3)), temps->texte3);
+            }
+            char *champs = chaine_rendre(&cols);
+            el = noeud_copier(temps);
+            el->ligne = u->ligne;
+            el->colonne = u->colonne;
+            el->debut = u->debut;
+            el->agenda = 0;
+            el->entier &= ~2;
+            el->apercu = 1;
+            free(el->texte3);
+            el->texte3 = grym_formater("%s%s", trois, champs);
+            free(trois);
+            free(champs);
+            free(el->indication);
+            el->indication = nom_ecran(a, dz, kz);
+            a->i = kz;
+            el->fin = fin_jeton(&a->j[a->i - 1]);
+        } else {
         const int graph = est_mot(u, "le") && est_mot(voir(a, 1), "graphique") && est_mot(voir(a, 2), "des");   /* § 22.11 */
         /* « les écoutes des postes conservés dont la veille est vraie, par nom » (2.70) : une écoute par objet */
         const int ecoutes = est_mot(u, "les") && est_mot(voir(a, 1), "écoutes") && est_mot(voir(a, 2), "des");
@@ -11134,6 +11241,7 @@ static Noeud *declaration_ecran(Analyse *a, const Jeton *t) {
                                         "« un pays (texte) »."));
             break;
         }
+        }   /* fin de « l'aperçu » (3.76) */
         if (a->menu && el->type != N_BOUTON) {   /* § 22.12 */
             noeud_liberer(el);
             erreur(a, u, grym_dupliquer("Un menu ne contient que des boutons."));
@@ -11176,6 +11284,21 @@ static Noeud *declaration_ecran(Analyse *a, const Jeton *t) {
     if (!a->echec && e.objet) lier_zones(a, n);   /* 3.25 */
     if (!a->echec) conditions_ecran(a, n);   /* « actif si », « visible si » : tout l'écran est connu (§ 22.6) */
     if (!a->echec) raccourcis_ecran(a, n);   /* un raccourci par bouton, distinct dans l'écran (2.68) */
+    for (size_t q = 0; !a->echec && q < n->nb_enfants; q++) {   /* la tête de l'aperçu (3.76) : une zone de l'écran, en nombre entier */
+        const Noeud *ap = n->enfants[q];
+        if (ap->type != N_CHERCHER || !ap->apercu || !ap->indication) continue;
+        const char *nomz = ap->indication;
+        if (!strncmp(nomz, "le ", 3) || !strncmp(nomz, "la ", 3)) nomz += 3;
+        else if (!strncmp(nomz, "l'", 2)) nomz += 2;
+        else if (!strncmp(nomz, "l’", strlen("l’"))) nomz += strlen("l’");
+        int trouvee = 0;
+        for (size_t z = 0; z < n->nb_enfants; z++)
+            if (n->enfants[z]->type == N_NOM && n->enfants[z]->texte && strcmp(n->enfants[z]->texte, nomz) == 0 && n->enfants[z]->texte2
+                && strcmp(n->enfants[z]->texte2, "nombre entier") == 0) trouvee = 1;
+        if (!trouvee)
+            erreur_a(a, ap->ligne, ap->colonne, grym_formater("L'aperçu se règle sur une zone de son écran en nombre entier : « %s » "
+                                                               "n'en est pas une. « une tête de lecture (nombre entier) ».", ap->indication));
+    }
     a->ecran = NULL;
     free(classe);
     if (a->echec) {

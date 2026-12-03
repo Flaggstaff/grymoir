@@ -2366,6 +2366,47 @@ static void phrase(Impression *im, const Noeud *n, int niveau) {
                     ecrire_texte(im, el->indication);
                 }
                 etats_ecran(im, el, fz);
+            } else if (el->type == N_CHERCHER && el->apercu) {
+                /* l'aperçu (3.76) : ses champs, après les trois colonnes reprises de la ligne de temps, et sa tête ;
+                 * « _aperçu _avec média.chemin ; entrée _à « la tête de lecture » » en forme compacte */
+                aj(im, c ? "_aperçu _avec " : "l'aperçu de la ligne de temps, avec ");
+                size_t nb = 0, i = 0, idx = 0;
+                for (const char *q = el->texte3; q && *q; q++) nb += *q == '\x1e';
+                nb = nb >= 2 ? nb - 2 : 0;   /* les colonnes moins les trois de la ligne de temps */
+                for (const char *q = el->texte3; q && *q; idx++) {
+                    const char *fin = strchr(q, '\x1e');
+                    if (!fin) fin = q + strlen(q);
+                    if (idx >= 3) {
+                        const char *sep = memchr(q, '\x1d', (size_t)(fin - q));
+                        if (c) {
+                            const char *chemin = sep ? sep + 1 : q;
+                            if (i) aj(im, " ; ");
+                            for (const char *p = chemin; p < fin;) {
+                                const char *f2 = memchr(p, '\x1f', (size_t)(fin - p));
+                                if (!f2) f2 = fin;
+                                char *seg = grym_formater("%.*s", (int)(f2 - p), p);
+                                if (p != chemin) aj(im, ".");
+                                ecrire_nom(im, seg, 0);
+                                free(seg);
+                                p = f2 < fin ? f2 + 1 : fin;
+                            }
+                        } else {
+                            if (i) aj(im, i + 1 == nb ? " et " : ", ");
+                            char *ecrit = grym_formater("%.*s", (int)((sep ? sep : fin) - q), q);
+                            char *refait = sep ? colonne_avec_articles(im, ecrit, sep + 1, fin) : NULL;
+                            char *sigles = texte_avec_sigles(refait ? refait : ecrit);
+                            aj(im, sigles);
+                            free(sigles);
+                            free(refait);
+                            free(ecrit);
+                        }
+                        i++;
+                    }
+                    q = *fin ? fin + 1 : fin;
+                }
+                if (c) { aj(im, " _à "); ecrire_texte(im, el->indication ? el->indication : ""); }
+                else { aj(im, ", à "); aj(im, el->indication ? el->indication : ""); }
+                place_ecran(im, el, 1);
             } else if (c) {
                 aj(im, el->graphique ? "_graphique " : el->ecoutes ? "_écoutes " : "_liste ");
                 ecrire_nom(im, el->texte, 0);

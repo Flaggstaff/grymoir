@@ -2,6 +2,7 @@
 #include "vue_ecran.h"
 #include "agenda.h"
 #include "ligne_temps.h"
+#include "apercu.h"
 #include "relecture.h"
 #include "son.h"
 #include <QFontInfo>
@@ -771,6 +772,13 @@ VueEcran dessiner_ecran(const QString &titre, const QVector<ElementVue> &element
                 tab->hide();
                 tab->setProperty("agenda", QVariant::fromValue<QObject *>(ag));
                 poser(ag);
+            } else if (e.apercu) {   // 3.76 (H5) : la table garde les plans, cachée ; l'aperçu les rend
+                auto *ap = new Apercu;
+                tab->setParent(ap);
+                tab->setFixedHeight(0);
+                tab->hide();
+                tab->setProperty("apercu", QVariant::fromValue<QObject *>(ap));
+                poser(ap);
             } else if (e.ligne_de_temps) {   // 3.69 (H6) : la table garde les lignes, cachée ; la ligne de temps les dessine
                 auto *lt = new LigneDeTemps;
                 tab->setParent(lt);

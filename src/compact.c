@@ -2256,6 +2256,53 @@ static void instruction(Reecriture *r, size_t d, size_t f) {
             }
             if (!etats_compacts(r, places, fin_places, 1, 0)) return;
             f = fin_places;
+        } else if (est_cle(t, "aperçu")) {
+            /* _aperçu _avec média.chemin ; entrée _à « la tête de lecture » → « l'aperçu de la ligne de temps, avec chemin de
+             * média et entrée, à la tête de lecture » (3.76) */
+            size_t fin_places = f;
+            for (size_t q = d + 1; q < f; q++)
+                if (est_cle(&r->e[q], "place") || est_cle(&r->e[q], "largeur") || est_cle(&r->e[q], "hauteur")) { f = q; break; }
+            const size_t places = f;
+            size_t a_ = chercher(r, d + 1, f, "à");
+            if (d + 1 >= f || !est_cle(&r->e[d + 1], "avec") || a_ >= f || a_ + 1 >= f || r->e[a_ + 1].type != J_TEXTE) {
+                echouer(r, t, grym_dupliquer("Forme attendue : « _aperçu _avec média.chemin ; entrée _à « la tête de lecture » »."));
+                return;
+            }
+            emettre(r, J_ELISION, "l", t, 1);
+            mot(r, "aperçu", t);
+            mot(r, "de", t);
+            mot(r, "la", t);
+            mot(r, "ligne", t);
+            mot(r, "de", t);
+            mot(r, "temps", t);
+            emettre(r, J_VIRGULE, NULL, &r->e[d + 1], 1);
+            mot(r, "avec", &r->e[d + 1]);
+            size_t nb = 1;
+            for (size_t k = d + 2; k < a_; k++) nb += r->e[k].type == J_POINT_VIRGULE;
+            size_t debut = d + 2, i = 0;
+            for (size_t k = d + 2; k <= a_; k++) {
+                if (k < a_ && r->e[k].type != J_POINT_VIRGULE) continue;
+                if (i) {
+                    if (i + 1 == nb) mot(r, "et", &r->e[k - 1]);
+                    else emettre(r, J_VIRGULE, NULL, &r->e[k - 1], 1);
+                }
+                expression(r, debut, k);
+                debut = k + 1;
+                i++;
+            }
+            emettre(r, J_VIRGULE, NULL, &r->e[a_], 1);
+            mot(r, "à", &r->e[a_]);
+            {   /* la zone, écrite avec son article : un mot par mot, « l'… » en élision */
+                const Jeton *z = &r->e[a_ + 1];
+                char *x = grym_dupliquer(z->valeur ? z->valeur : "");
+                char *p = x;
+                if (!strncmp(p, "l'", 2)) { emettre(r, J_ELISION, "l", z, 1); p += 2; }
+                for (char *w = strtok(p, " "); w; w = strtok(NULL, " ")) mot(r, w, z);
+                free(x);
+            }
+            if (a_ + 2 < places) { echouer(r, &r->e[a_ + 2], grym_dupliquer("Rien n'est attendu après la tête de l'aperçu.")); return; }
+            if (!etats_compacts(r, places, fin_places, 1, 0)) return;
+            f = fin_places;
         } else if ((est_cle(t, "liste") || est_cle(t, "écoutes")) && d + 2 < f && r->e[d + 1].type == J_CROCHETS
                    && (est_cle(&r->e[d + 2], "conservé") || est_cle(&r->e[d + 2], "conservée")
                        || est_cle(&r->e[d + 2], "supprimé") || est_cle(&r->e[d + 2], "supprimée"))) {

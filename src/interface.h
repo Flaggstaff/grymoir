@@ -95,6 +95,12 @@ typedef struct {
     int ligne_de_temps;             /* une liste « , en ligne de temps » (3.69, § 22.31) : chaque objet sur sa piste, à son début,
                                        sur sa durée, en images, par ses trois premières colonnes. Une interface qui ne la
                                        dessine pas la montre en liste */
+    int apercu;                     /* une liste qui est l'aperçu (3.76, § 22.32) : l'image du montage à la tête, et sa
+                                       lecture. Ses colonnes : la piste, le début, la durée (en images, comme la ligne de
+                                       temps), le fichier, l'entrée (en images du fichier), puis la vitesse et la cadence
+                                       s'il les nomme. Une interface qui ne le dessine pas dit « aperçu : dans l'atelier
+                                       seulement » */
+    long tete;                      /* l'aperçu : l'élément de la zone de la tête de lecture (nombre entier), ou −1 */
 } ElementEcran;
 
 /* Les états d'un élément (ecran_etats, § 22.6) : bit 1 inactif, bit 2 caché ; bit 4 sur un bouton « … si l'écran est

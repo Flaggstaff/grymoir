@@ -1,0 +1,157 @@
+#!/bin/sh
+# L'aperçu (grammaire 3.76, 3 décembre 2026, § 22.32 ; chantier 9, étape H5, côté cœur) : un élément d'écran qui montre
+# l'image du montage à la tête de lecture et le joue. Il lit les plans de la ligne de temps de son écran, et nomme ce
+# qu'il lui faut de plus : le fichier, l'entrée, la vitesse, la cadence (décision du 3 décembre 2026 : « l'aperçu nomme
+# ses champs »). En console et dans le navigateur, une phrase le remplace ; l'atelier le dessine.
+racine=$(cd "$(dirname "$0")/.." && pwd)
+grym="$racine/grym"
+d=$(cd "$(mktemp -d)" && pwd -P)
+trap 'rm -rf "$d"' EXIT
+cd "$d" || exit 1
+total=0; echecs=0
+verifier() { total=$((total + 1)); if [ "$1" != "$2" ]; then echecs=$((echecs + 1)); echo "ÉCHEC : $3 (attendu « $2 », obtenu « $1 »)"; fi; }
+contient() { total=$((total + 1)); case "$1" in *"$2"*) ;; *) echecs=$((echecs + 1)); echo "ÉCHEC : $3 (« $2 » attendu dans « $1 »)";; esac; }
+cat > entites.txt <<'FIN2'
+Un projet, conservé, a : un nom (texte), unique, une cadence (texte).
+Un média, conservé, a : un nom (texte), unique, un chemin (texte).
+Un plan, conservé, a :
+    un nom (texte), unique,
+    un projet (projet),
+    une piste (nombre entier),
+    un début (nombre entier),
+    une durée (nombre entier),
+    un média (média), facultatif,
+    une entrée (nombre entier),
+    une vitesse (nombre).
+
+FIN2
+cat entites.txt > base.grym
+cat >> base.grym <<'FIN2'
+L'écran du montage montre :
+    la liste des plans conservés, par début, avec la piste, le début, la durée et le nom, en ligne de temps,
+    l'aperçu de la ligne de temps, avec le chemin du média, l'entrée, la vitesse et la cadence du projet, à la tête de lecture,
+    une tête de lecture (nombre entier), 0 au départ.
+FIN2
+analyse() { cat entites.txt e.txt > a.grym; "$grym" verifier a.grym 2>&1; }
+
+# 1. l'analyse accepte l'aperçu, avec deux, trois ou quatre champs
+verifier "$("$grym" verifier base.grym 2>&1)" "« base.grym » : rien à signaler." "l'aperçu s'analyse"
+cat > e.txt <<'FIN2'
+L'écran du montage montre :
+    la liste des plans conservés, avec la piste, le début et la durée, en ligne de temps,
+    l'aperçu de la ligne de temps, avec le chemin du média et l'entrée, à la tête,
+    une tête (nombre entier).
+FIN2
+verifier "$(analyse)" "« a.grym » : rien à signaler." "deux champs suffisent"
+
+# 2. ce que l'analyse refuse
+cat > e.txt <<'FIN2'
+L'écran du montage montre :
+    l'aperçu de la ligne de temps, avec le chemin du média et l'entrée, à la tête,
+    la liste des plans conservés, avec la piste, le début et la durée, en ligne de temps,
+    une tête (nombre entier).
+FIN2
+contient "$(analyse)" "L'aperçu montre la ligne de temps de son écran : elle vient avant lui" "l'aperçu avant la ligne de temps"
+cat > e.txt <<'FIN2'
+L'écran du montage montre :
+    la liste des plans conservés, avec la piste, le début et la durée,
+    l'aperçu de la ligne de temps, avec le chemin du média et l'entrée, à la tête,
+    une tête (nombre entier).
+FIN2
+contient "$(analyse)" "L'aperçu montre la ligne de temps de son écran : elle vient avant lui" "sans ligne de temps"
+cat > e.txt <<'FIN2'
+L'écran du montage montre :
+    la liste des plans conservés, avec la piste, le début et la durée, en ligne de temps,
+    l'aperçu de la ligne de temps, avec le chemin du média, à la tête,
+    une tête (nombre entier).
+FIN2
+contient "$(analyse)" "L'aperçu lit de deux à quatre champs de chaque plan : le fichier, l'entrée" "un seul champ"
+cat > e.txt <<'FIN2'
+L'écran du montage montre :
+    la liste des plans conservés, avec la piste, le début et la durée, en ligne de temps,
+    l'aperçu de la ligne de temps, avec le chemin du média et l'entrée, à la tête,
+    une tête (texte).
+FIN2
+contient "$(analyse)" "L'aperçu se règle sur une zone de son écran en nombre entier : « la tête » n'en est pas une." "une tête qui n'est pas un nombre"
+cat > e.txt <<'FIN2'
+L'écran du montage montre :
+    la liste des plans conservés, avec la piste, le début et la durée, en ligne de temps,
+    l'aperçu de la ligne de temps, avec le chemin du média et l'entrée, à la tête.
+FIN2
+contient "$(analyse)" "L'aperçu se règle sur une zone de son écran en nombre entier : « la tête » n'en est pas une." "une tête absente"
+cat > e.txt <<'FIN2'
+L'écran du montage montre :
+    la liste des plans conservés, avec la piste, le début et la durée, en ligne de temps,
+    l'aperçu de la ligne de temps, avec le chemin du média et l'entrée, à la tête,
+    l'aperçu de la ligne de temps, avec le chemin du média et l'entrée, à la tête,
+    une tête (nombre entier).
+FIN2
+contient "$(analyse)" "Un écran n'a qu'un aperçu." "deux aperçus"
+cat > e.txt <<'FIN2'
+L'écran du montage montre :
+    la liste des plans conservés, avec la piste, le début et la durée, en ligne de temps,
+    l'aperçu de la ligne de temps, avec le chemin du média et le titre, à la tête,
+    une tête (nombre entier).
+FIN2
+contient "$(analyse)" "« le titre » : un champ de « plan »" "un champ inconnu"
+
+# 3. un scénario ouvre l'écran et le ferme : l'aperçu ne gêne rien
+cp base.grym s.grym
+cat >> s.grym <<'FIN2'
+
+Scénario « l'écran s'ouvre » :
+    Le p vaut un nouveau projet :
+        Le nom vaut « Essai ».
+        La cadence vaut « 30 ».
+    Conserver le p.
+    Le n vaut un nouveau plan :
+        Le nom vaut « Ouverture ».
+        Le projet vaut le p.
+        La piste vaut 1.
+        Le début vaut 0.
+        La durée vaut 90.
+        L'entrée vaut 0.
+        La vitesse vaut 1.
+    Conserver le n.
+    Ouvrir l'écran du montage.
+FIN2
+r=$("$grym" scenarios s.grym 2>&1)
+contient "$r" "1 scénario, 1 réussi" "un scénario passe sur l'écran à l'aperçu"
+# l'aperçu ne se choisit pas : le plan choisi dans la ligne de temps le reste au clic suivant
+cat > c.grym <<'FIN2'
+Un plan, conservé, a : un nom (texte), unique, une piste (nombre entier), un début (nombre entier), une durée (nombre entier), un chemin (texte), une entrée (nombre entier).
+L'écran du montage montre :
+    la liste des plans conservés, par début, avec la piste, le début, la durée et le nom, en ligne de temps,
+    l'aperçu de la ligne de temps, avec le chemin et l'entrée, à la tête,
+    une tête (nombre entier), 0 au départ,
+    un bouton « Voir ».
+Quand on clique sur « Voir » dans l'écran du montage :
+    Si le plan choisi de l'écran est absent, refuser « Aucun plan choisi. ».
+Scénario « le choix tient » :
+    Le p vaut un nouveau plan :
+        Le nom vaut « A ».
+        La piste vaut 1.
+        Le début vaut 0.
+        La durée vaut 10.
+        Le chemin vaut « a.mp4 ».
+        L'entrée vaut 0.
+    Conserver le p.
+    On choisit le p dans l'écran du montage.
+    On clique sur « Voir » dans l'écran du montage.
+    Ouvrir l'écran du montage.
+FIN2
+contient "$("$grym" scenarios c.grym 2>&1)" "1 scénario, 1 réussi" "le choix de la ligne de temps tient, malgré l'aperçu"
+
+# 4. la forme canonique est stable, l'aller-retour par la forme compacte rend le même programme
+"$grym" formater base.grym > p2.grym 2>&1
+"$grym" formater p2.grym > p3.grym 2>&1
+verifier "$(cat p3.grym)" "$(cat p2.grym)" "forme canonique stable"
+contient "$(cat p2.grym)" "    l'aperçu de la ligne de temps, avec le chemin du média, l'entrée, la vitesse et la cadence du projet, à la tête de lecture," "l'aperçu se réimprime"
+"$grym" traduire p2.grym > /dev/null 2>&1
+contient "$(cat p2.grymc 2>/dev/null)" "_aperçu" "la forme compacte de l'aperçu"
+mkdir retour && cp p2.grymc retour/p.grymc
+(cd retour && "$grym" traduire p.grymc > /dev/null 2>&1)
+verifier "$(cat retour/p.grym 2>/dev/null)" "$(cat p2.grym)" "aller-retour par la forme compacte"
+
+echo "$((total - echecs))/$total tests réussis"
+[ "$echecs" -eq 0 ]

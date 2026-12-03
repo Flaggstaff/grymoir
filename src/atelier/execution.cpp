@@ -6,6 +6,7 @@
 #include "execution.h"
 #include "agenda.h"
 #include "ligne_temps.h"
+#include "apercu.h"
 #include "ecoute.h"
 #include "rapport.h"
 #include "transcription.h"
@@ -209,7 +210,8 @@ static void iface_ecran_ouvrir(void *contexte, Chaine *sortie, const char *titre
                                             (int)(unsigned char)el[k].etiquette, el[k].lien}
                              : QVector<int>());
         t->places << (el[k].place ? QVector<int>{el[k].gauche, el[k].haut, el[k].largeur, el[k].hauteur} : QVector<int>());
-        t->graphiques << (el[k].sorte == ELEMENT_GRAPHIQUE ? el[k].graphique : 0);
+        // un graphique : sa forme ; l'aperçu (3.76) : −(sa tête + 2), un nombre négatif que nul graphique ne prend
+        t->graphiques << (el[k].sorte == ELEMENT_GRAPHIQUE ? el[k].graphique : el[k].apercu ? -(int)(el[k].tete + 2) : 0);
         t->images << (el[k].octets ? QByteArray(reinterpret_cast<const char *>(el[k].octets), (qsizetype)el[k].taille) : QByteArray());
         t->types_zones << (el[k].sorte == ELEMENT_ZONE ? QString::fromUtf8(el[k].type) : QString());
         t->options_zones << ((el[k].plusieurs_lignes ? 1 : 0) | (el[k].lecture_seule ? 2 : 0) | (el[k].interrupteur ? 4 : 0)
@@ -1192,6 +1194,8 @@ Execution::Execution(const QString &chemin) : travail(chemin) {
         }
         if (auto *lt = qobject_cast<LigneDeTemps *>(t->property("ligne_de_temps").value<QObject *>()))   // 3.69 (H6)
             lt->donner_lignes(cellules, nb_lignes, (int)travail.colonnes_de((size_t)element));
+        if (auto *ap = qobject_cast<Apercu *>(t->property("apercu").value<QObject *>()))   // 3.76 (H5)
+            ap->donner_lignes(cellules, nb_lignes, (int)travail.colonnes_de((size_t)element));
         const int nc = t->columnCount();
         t->setRowCount(nb_lignes);
         for (int r = 0; r < nb_lignes; r++) {
@@ -1309,6 +1313,15 @@ Execution::Execution(const QString &chemin) : travail(chemin) {
         bf->setProperty("valeur-son", octets.isEmpty() ? QString() : bf->property("valeur-recue").toString());
     });
     connect(&travail, &Travail::ecran_valeurs, this, [this](const QStringList &v) {
+        // l'aperçu (3.76) suit la zone de sa tête : les valeurs se posent en silence, il la relit une fois posées
+        QTimer::singleShot(0, this, [this] {
+            for (Apercu *ap : findChildren<Apercu *>()) {
+                auto *zone = qobject_cast<QLineEdit *>(ap->property("zone-tete").value<QObject *>());
+                bool ok = false;
+                const long i = zone ? zone->text().trimmed().remove(QChar('\'')).toLong(&ok) : 0;
+                if (ok && i != ap->position()) ap->aller_a(i);
+            }
+        });
         for (int k = 0; k < v.size() && k < zones.size(); k++) {
             QWidget *z = zones[k];
             if (!z) continue;
@@ -1906,7 +1919,9 @@ void Execution::montrer_ecran(const QString &titre, const QVector<int> &sortes, 
         elements[k].largeur_caracteres = (o >> 16) & 0xFF;   // 2.34
         elements[k].raccourci = (char)((o >> 24) & 0x7F);       // 2.68
         elements[k].ligne_de_temps = ((unsigned)o & 0x80000000u) != 0;   // 3.69 (H6)
-        elements[k].graphique = travail.graphiques.value(k);   // § 22.11
+        elements[k].graphique = qMax(0, travail.graphiques.value(k));   // § 22.11
+        elements[k].apercu = travail.graphiques.value(k) < 0;           // 3.76
+        elements[k].tete = elements[k].apercu ? -travail.graphiques.value(k) - 2 : -1;
         if (travail.valeurs_fiche.value(k).size() == 3) {   // une valeur de fiche (§ 22.3)
             const QVector<int> &f = travail.valeurs_fiche[k];
             elements[k].valeur_depuis = f[0];
@@ -1983,6 +1998,21 @@ void Execution::montrer_ecran(const QString &titre, const QVector<int> &sortes, 
                     texte_envoye = arrivee.toUtf8();
                     envoyer_evenement(EVENEMENT_RETAILLE, k, rang);
                 });
+            }
+        }
+        if (auto *tab = v.tables[k]; tab && tab->property("apercu").isValid()) {   // 3.76 (H5) : la tête de lecture, dans les deux sens
+            auto *ap = qobject_cast<Apercu *>(tab->property("apercu").value<QObject *>());
+            const int t = k < elements.size() ? elements[k].tete : -1;
+            auto *zone = t >= 0 && t < v.zones.size() ? qobject_cast<QLineEdit *>(v.zones[t]) : nullptr;
+            if (ap && zone) {
+                ap->setProperty("zone-tete", QVariant::fromValue<QObject *>(zone));
+                ap->aller_a(zone->text().toLong());
+                connect(zone, &QLineEdit::textChanged, ap, [ap](const QString &x) {
+                    bool ok = false;
+                    const long i = x.trimmed().remove(QChar('\'')).toLong(&ok);
+                    if (ok && i != ap->position()) ap->aller_a(i);
+                });
+                connect(ap, &Apercu::tete_changee, zone, [zone](long i) { zone->setText(QString::number(i)); });
             }
         }
         if (auto *tab = v.tables[k]) {

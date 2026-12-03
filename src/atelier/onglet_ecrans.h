@@ -24,6 +24,7 @@ struct ElementLu {
     bool destructif = false; // bouton « , destructif » (2.72)
     bool agenda = false;     // liste « , en agenda selon … » (2.74)
     bool ligne_de_temps = false;   // liste « , en ligne de temps » (3.69)
+    bool apercu = false;           // l'aperçu (3.76)
     bool a_cote_du_titre = false;   // bouton « , à côté du titre » (2.17)
     bool inverse = false;           // groupe « , en couleur inversée » (2.18)
     bool capitales = false;         // texte « , en petites capitales » (2.20)

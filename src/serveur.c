@@ -1532,6 +1532,10 @@ static void td_colonne(Chaine *c, const ElementEcran *el, size_t q) {
 static void liste(Chaine *c, const EcranWeb *e, size_t k, const OptionsPage *o) {
     const ElementEcran *el = &e->el[k];
     const size_t nc = el->nb_colonnes;
+    if (el->apercu) {   /* l'aperçu (3.76) : la vidéo vit dans l'atelier et les applications fabriquées */
+        chaine_ajouter(c, "<p class=\"apercu\">Aperçu : dans l'atelier seulement.</p>");
+        return;
+    }
     if (el->cartes) { cartes(c, e, k, o); return; }
     if (el->agenda && !o) { agenda(c, e, k); return; }
     chaine_ajouter(c, o ? "<div class=\"liste\"><table class=\"liste\"><thead><tr>"

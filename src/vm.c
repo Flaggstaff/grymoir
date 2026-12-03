@@ -4586,6 +4586,8 @@ static EcranVM *ecran_lire(const Machine *m, const char *desc, char **erreur) {
         const int cartes = nak && nak[1] == 'c';
         const int agenda = nak && nak[1] == 'a';                  /* « ␕ a » : une liste en agenda (2.74) */
         const int en_temps = nak && nak[1] == 't';                /* « ␕ t » : une liste en ligne de temps (3.69) */
+        const int apercu = nak && nak[1] == 'p';                  /* « ␕ p tête » : l'aperçu, et sa zone (3.76) */
+        e->elements[k].tete = -1;
         const int ecoutes = nak && nak[1] == 'u';                 /* « ␕ u 3000 » : des écoutes, le silence en ms (2.70) */
         const int silence_ecoutes = ecoutes ? atoi(nak + 2) : 0;
         if (nak) *nak = '\0';
@@ -4801,6 +4803,8 @@ static EcranVM *ecran_lire(const Machine *m, const char *desc, char **erreur) {
         e->elements[k].cartes = cartes && x[0] == 'L';
         e->elements[k].agenda = agenda && x[0] == 'L';
         e->elements[k].ligne_de_temps = en_temps && x[0] == 'L';
+        e->elements[k].apercu = apercu && x[0] == 'L';
+        if (e->elements[k].apercu) e->indications[k] = grym_dupliquer(nak + 2);   /* le nom de la zone de la tête, lu plus bas */
         if (ecoutes && x[0] == 'L' && !m->iface.ecouter) {
             *erreur = grym_formater("Les écoutes des « %s » captent le son de l'ordinateur : elles vivent dans l'atelier et les "
                                     "applications fabriquées, pas dans la console ni le navigateur.", e->textes[k]);
@@ -4825,7 +4829,8 @@ static EcranVM *ecran_lire(const Machine *m, const char *desc, char **erreur) {
         /* Colonnes par défaut : les champs simples, dans l'ordre ; ni fichiers, ni images, ni « plusieurs » (§ 22.1) */
         const ClasseVM *c = classe_vm(m, e->textes[k]);
         if (!c) { *erreur = grym_formater("Entité « %s » inconnue.", e->textes[k]); break; }
-        if (ce) {   /* le champ « … choisi » de la classe de l'écran ; « … capté » pour des écoutes (2.70) */
+        if (ce && !e->elements[k].apercu) {   /* le champ « … choisi » de la classe de l'écran ; « … capté » pour des écoutes (2.70) ;
+                                                  pas l'aperçu (3.76) : il ne se choisit pas, la ligne de temps garde le choix */
             char *choisi = grym_formater("%s %s", c->nom, ecoutes ? (c->feminin ? "captée" : "capté") : c->feminin ? "choisie" : "choisi");
             e->champ[k] = index_champ(ce, choisi);
             free(choisi);
@@ -4878,7 +4883,7 @@ static EcranVM *ecran_lire(const Machine *m, const char *desc, char **erreur) {
             }
             e->elements[k].colonnes = (const char *const *)e->colonnes[k];
             e->elements[k].nb_colonnes = graphe ? 2 : nb;
-            if (ce) {   /* « … capté » pour des écoutes (2.70) */
+            if (ce && !e->elements[k].apercu) {   /* « … capté » pour des écoutes (2.70) ; l'aperçu ne se choisit pas (3.76) */
                 char *choisi = grym_formater("%s %s", c->nom, ecoutes ? (c->feminin ? "captée" : "capté") : c->feminin ? "choisie" : "choisi");
                 e->champ[k] = index_champ(ce, choisi);
                 free(choisi);
@@ -4898,6 +4903,13 @@ static EcranVM *ecran_lire(const Machine *m, const char *desc, char **erreur) {
         }
         e->elements[k].colonnes = (const char *const *)e->colonnes[k];
         e->elements[k].nb_colonnes = e->nb_colonnes[k];
+    }
+    for (size_t k = 0; k < e->n && !*erreur; k++) {   /* l'aperçu (3.76) : sa tête, une zone de l'écran */
+        if (!e->elements[k].apercu || !e->indications[k]) continue;
+        char *libelle = capitale(e->indications[k]);   /* une zone se montre par son nom, la majuscule en tête */
+        for (size_t z = 0; z < e->n; z++)
+            if (e->elements[z].sorte == ELEMENT_ZONE && e->textes[z] && strcmp(e->textes[z], libelle) == 0) e->elements[k].tete = (long)z;
+        free(libelle);
     }
     for (size_t k = 0; k < np; k++) free(parts[k]);
     free(parts);

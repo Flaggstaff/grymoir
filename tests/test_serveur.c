@@ -1893,6 +1893,21 @@ int main(void) {
         liberer(&sc);
     }
 
+    {   /* 3.76 : l'aperçu, dans le navigateur, est une phrase ; la ligne de temps reste une liste */
+        const char *src = "Un plan, conservé, a :\n    un nom (texte),\n    une piste (nombre entier),\n    un début (nombre entier),\n"
+                          "    une durée (nombre entier),\n    un chemin (texte),\n    une entrée (nombre entier).\n"
+                          "L'écran du montage montre :\n"
+                          "    la liste des plans conservés, avec la piste, le début, la durée et le nom, en ligne de temps,\n"
+                          "    l'aperçu de la ligne de temps, avec le chemin et l'entrée, à la tête,\n"
+                          "    une tête (nombre entier),\n    un bouton « Fermer ».\n"
+                          "Quand on clique sur « Fermer » dans l'écran du montage :\n    Fermer l'écran.\nOuvrir l'écran du montage.\n";
+        memset(&sc, 0, sizeof sc);
+        REQUETES(get("/"));
+        servir(src, &sc);
+        CONTIENT(sc.reponses[0], "<p class=\"apercu\">Aperçu : dans l'atelier seulement.</p>");
+        liberer(&sc);
+    }
+
     {   /* 2.17 : un bouton à côté du titre, dans l'en-tête, avant la croix ; pas une seconde fois plus bas */
         const char *src = "L'écran d'accueil, « Bonjour » en grand, montre :\n    un bouton « Nouvelle », principal, à côté du titre,\n"
                           "    un bouton « Fermer ».\n"
