@@ -1099,7 +1099,8 @@ static long description_ecran(Compilation *c, const Noeud *e, const Noeud *ph) {
         }
         if (el->type == N_CHERCHER && !el->graphique && (el->entier & 2)) chaine_ajouter(&d, "\x15" "c");   /* en cartes (2.19) */
         if (el->type == N_CHERCHER && el->agenda == 1) chaine_ajouter(&d, "\x15" "a");   /* en agenda (2.74) */
-        if (el->type == N_CHERCHER && el->agenda == 2) chaine_ajouter(&d, "\x15" "t");   /* en ligne de temps (3.69) */
+        if (el->type == N_CHERCHER && el->agenda == 2)   /* en ligne de temps (3.69) ; « ␕ tn » : la dernière colonne nomme les pistes (3.91) */
+            chaine_ajouter(&d, el->pistes_nommees ? "\x15" "tn" : "\x15" "t");
         if (el->type == N_CHERCHER && el->apercu) {   /* l'aperçu (3.76) : « ␕ p », puis le nom de la zone de la tête, sans article */
             const char *z = el->indication ? el->indication : "";
             if (!strncmp(z, "le ", 3) || !strncmp(z, "la ", 3)) z += 3;

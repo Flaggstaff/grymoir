@@ -94,7 +94,7 @@ typedef struct {
                                        restent celles de l'ouverture */
     int ligne_de_temps;             /* une liste « , en ligne de temps » (3.69, § 22.31) : chaque objet sur sa piste, à son début,
                                        sur sa durée, en images, par ses trois premières colonnes. Une interface qui ne la
-                                       dessine pas la montre en liste */
+                                       dessine pas la montre en liste. 2 (3.91) : la dernière colonne nomme les pistes */
     int apercu;                     /* une liste qui est l'aperçu (3.76, § 22.32) : l'image du montage à la tête, et sa
                                        lecture. Ses colonnes : la piste, le début, la durée (en images, comme la ligne de
                                        temps), le fichier, l'entrée (en images du fichier), puis la vitesse et la cadence

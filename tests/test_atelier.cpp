@@ -314,6 +314,11 @@ static void essai_du_film() {
         }
         VERIFIER(cliquer("Ajouter au montage"));
         VERIFIER(cliquer("Fermer"));   // la médiathèque fermée, l'écran du montage revient
+        {   // 3.91 : l'image posée sur V1, la ligne de temps écrit le nom de sa piste, pas son rang
+            LigneDeTemps *lt = nullptr;
+            VERIFIER(attendre([&] { lt = e.findChild<LigneDeTemps *>(); return lt && !lt->place(0).isNull(); }));
+            if (lt) VERIFIER(lt->nom_de_piste(3) == QString::fromUtf8("V1 Vidéo"));
+        }
         VERIFIER(cliquer("Film"));
         VERIFIER(attendre([&] { return bouton("Lancer le rendu") != nullptr; }));
         bool petit = false;   // 480 lignes : le rendu d'essai reste court
@@ -1718,6 +1723,50 @@ int main(int argc, char **argv) {
             if (x->text() == "Fermer" && x->isVisible() && x->isEnabled()) { x->click(); break; }
         QElapsedTimer z;
         z.start();
+        while (z.elapsed() < 500) QApplication::processEvents(QEventLoop::AllEvents, 20);
+    }
+
+    // Les pistes nommées (3.91) : la dernière colonne écrit le nom en tête de sa piste, et pas sur le plan ; une piste sans
+    // objet garde son numéro ; la colonne des pistes s'élargit pour les noms
+    {
+        QTemporaryDir dossier;
+        const QString prog = dossier.filePath("pistes.grym");
+        {
+            QFile f(prog);
+            VERIFIER(f.open(QIODevice::WriteOnly));
+            f.write("Une piste, conservée, a : un rang (nombre entier), un nom (texte).\n"
+                    "Un plan, conservé, a : une piste (piste), un début (nombre entier), une durée (nombre entier), un nom (texte).\n"
+                    "La v vaut une nouvelle piste :\n    Le rang vaut 2.\n    Le nom vaut « V1 Vidéo ».\nConserver la v.\n"
+                    "Le p vaut un nouveau plan :\n    La piste vaut la v.\n    Le début vaut 0.\n    La durée vaut 30.\n"
+                    "    Le nom vaut « rush ».\nConserver le p.\n"
+                    "L'écran du montage montre :\n"
+                    "    la liste des plans conservés, par début, avec le rang de la piste, le début, la durée et le nom, en ligne de "
+                    "temps, les pistes nommées par le nom de la piste,\n"
+                    "    un bouton « Fermer ».\n"
+                    "Quand on clique sur « Fermer » dans l'écran du montage :\n    Fermer l'écran.\nOuvrir l'écran du montage.\n");
+        }
+        Execution e(prog);
+        e.resize(1100, 700);
+        e.show();
+        e.demarrer();
+        QElapsedTimer z;
+        z.start();
+        LigneDeTemps *lt = nullptr;
+        while (z.elapsed() < 15000 && !(lt && !lt->place(0).isNull())) {
+            QApplication::processEvents(QEventLoop::AllEvents, 20);
+            lt = e.findChild<LigneDeTemps *>();
+        }
+        VERIFIER(lt && !lt->place(0).isNull());
+        if (lt) {
+            VERIFIER(lt->pistes() == 2);
+            VERIFIER(lt->nom_de_piste(2) == QString::fromUtf8("V1 Vidéo"));
+            VERIFIER(lt->nom_de_piste(1) == "1");   // aucune ligne sur la piste 1 : son numéro
+            VERIFIER(lt->textes_de(0) == QStringList{"rush"});   // le nom de la piste n'est pas écrit sur le plan
+            VERIFIER(lt->point_de(1, 0).x() > 44);   // la colonne des pistes a pris la largeur du nom
+        }
+        for (QPushButton *x : e.findChildren<QPushButton *>())
+            if (x->text() == "Fermer" && x->isVisible() && x->isEnabled()) { x->click(); break; }
+        z.restart();
         while (z.elapsed() < 500) QApplication::processEvents(QEventLoop::AllEvents, 20);
     }
 

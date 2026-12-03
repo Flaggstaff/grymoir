@@ -2435,7 +2435,8 @@ static void phrase(Impression *im, const Noeud *n, int niveau) {
                     if (el->graphique & 2) aj(im, " _secteurs");
                 } else if (el->texte3 && !el->ecoutes) {   /* « _avec titre ; compositeur.naissance » : les chemins, séparés par « ; » */
                     aj(im, " _avec ");
-                    for (const char *q = el->texte3; *q;) {
+                    const char *nommees = el->pistes_nommees ? strrchr(el->texte3, '\x1e') : NULL;   /* 3.91 : la dernière, à part */
+                    for (const char *q = el->texte3; *q && (!nommees || q < nommees);) {
                         const char *fin = strchr(q, '\x1e');
                         if (!fin) fin = q + strlen(q);
                         const char *chemin = memchr(q, '\x1d', (size_t)(fin - q));
@@ -2456,6 +2457,21 @@ static void phrase(Impression *im, const Noeud *n, int niveau) {
                 if (!el->graphique && (el->entier & 2)) aj(im, " _cartes");   /* 2.19 */
                 if (el->agenda && grille_agenda(el)) { aj(im, " _agenda "); expression(im, grille_agenda(el)); }   /* 2.74 */
                 if (el->agenda == 2) aj(im, " _ligne_de_temps");   /* 3.69 */
+                if (el->agenda == 2 && el->pistes_nommees && el->texte3 && strrchr(el->texte3, '\x1e')) {   /* « _pistes piste.nom » (3.91) */
+                    const char *q = strrchr(el->texte3, '\x1e') + 1, *fin = q + strlen(q);
+                    const char *chemin = memchr(q, '\x1d', (size_t)(fin - q));
+                    chemin = chemin ? chemin + 1 : q;
+                    aj(im, " _pistes ");
+                    for (const char *p = chemin; p < fin;) {
+                        const char *f2 = memchr(p, '\x1f', (size_t)(fin - p));
+                        if (!f2) f2 = fin;
+                        char *seg = grym_formater("%.*s", (int)(f2 - p), p);
+                        if (p != chemin) aj(im, ".");
+                        ecrire_nom(im, seg, 0);
+                        free(seg);
+                        p = f2 < fin ? f2 + 1 : fin;
+                    }
+                }
                 if (el->ecoutes > 1) {   /* « _silence 3 » (2.70) */
                     char x[32];
                     snprintf(x, sizeof x, " _silence %d", el->ecoutes - 1);
@@ -2530,7 +2546,9 @@ static void phrase(Impression *im, const Noeud *n, int niveau) {
                     aj(im, ", avec ");
                     size_t nb = 1, i = 0;
                     for (const char *q = el->texte3; *q; q++) nb += *q == '\x1e';
-                    for (const char *q = el->texte3; *q; i++) {
+                    const char *nommees = el->agenda == 2 && el->pistes_nommees ? strrchr(el->texte3, '\x1e') : NULL;   /* 3.91 */
+                    if (nommees) nb--;
+                    for (const char *q = el->texte3; *q && (!nommees || q < nommees); i++) {
                         const char *fin = strchr(q, '\x1e');
                         if (!fin) fin = q + strlen(q);
                         const char *sep = memchr(q, '\x1d', (size_t)(fin - q));
@@ -2548,6 +2566,18 @@ static void phrase(Impression *im, const Noeud *n, int niveau) {
                 if (!el->graphique && (el->entier & 2)) aj(im, ", en cartes");   /* 2.19 */
                 if (el->agenda && grille_agenda(el)) { aj(im, ", en agenda selon "); expression(im, grille_agenda(el)); }   /* 2.74 */
                 if (el->agenda == 2) aj(im, ", en ligne de temps");   /* 3.69 */
+                if (el->agenda == 2 && el->pistes_nommees && el->texte3 && strrchr(el->texte3, '\x1e')) {   /* 3.91 */
+                    const char *q = strrchr(el->texte3, '\x1e') + 1, *fin = q + strlen(q);
+                    const char *sep = memchr(q, '\x1d', (size_t)(fin - q));
+                    char *ecrit = grym_formater("%.*s", (int)((sep ? sep : fin) - q), q);
+                    char *refait = sep ? colonne_avec_articles(im, ecrit, sep + 1, fin) : NULL;
+                    char *sigles = texte_avec_sigles(refait ? refait : ecrit);
+                    aj(im, ", les pistes nommées par ");
+                    aj(im, sigles);
+                    free(sigles);
+                    free(refait);
+                    free(ecrit);
+                }
                 if (el->ecoutes > 1) {   /* « , coupées après 3 secondes de silence » (2.70) */
                     char x[64];
                     snprintf(x, sizeof x, ", coupées après %d seconde%s de silence", el->ecoutes - 1, el->ecoutes > 2 ? "s" : "");

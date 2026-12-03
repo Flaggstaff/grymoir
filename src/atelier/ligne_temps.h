@@ -8,6 +8,7 @@
 #ifndef GRYM_ATELIER_LIGNE_TEMPS_H
 #define GRYM_ATELIER_LIGNE_TEMPS_H
 
+#include <QMap>
 #include <QStringList>
 #include <QVector>
 #include <QWidget>
@@ -31,6 +32,10 @@ public:
     void donner_cadence(int num, int den);   // la règle compte alors en secondes, comme Le Clap
     void zoomer(bool plus);                  // les touches + et -
     int x_de_image(int image) const { return x_de(image); }
+    // les pistes nommées (grammaire 3.91) : la dernière colonne de chaque ligne nomme sa piste, et n'est pas un texte du plan
+    void nommer_pistes(bool oui) { nommees_ = oui; }
+    QString nom_de_piste(int piste) const;      // le nom écrit en tête de la piste : son nom donné, sinon son numéro
+    QStringList textes_de(int rang) const;      // pour les essais : ce qu'un objet écrit sur lui
 
 signals:
     void choisir(int rang);
@@ -59,9 +64,12 @@ private:
     int num_ = 0, den_ = 1;    // la cadence ; 0 : inconnue, la règle compte en images
     bool regle_ = false;       // la règle tenue : la tête suit la souris
     bool glisse_ = false;
+    bool nommees_ = false;     // 3.91 : la dernière colonne nomme les pistes
+    QMap<int, QString> noms_;  // le nom de chaque piste qui a un objet
+    int largeur_noms_ = 44;    // la colonne des pistes : assez large pour leurs noms, 150 pixels au plus
     QPoint depart_, courant_;
     void recalculer();
-    int largeur_noms() const { return 44; }
+    int largeur_noms() const { return largeur_noms_; }
     int haut_regle() const { return 26; }
     int haut_piste() const { return 46; }
     int x_de(int image) const { return largeur_noms() + (int)(image * ppi_); }

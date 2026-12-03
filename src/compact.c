@@ -2404,6 +2404,21 @@ static void instruction(Reecriture *r, size_t d, size_t f) {
                 mot(r, "ligne", &r->e[cartes]);
                 mot(r, "de", &r->e[cartes]);
                 mot(r, "temps", &r->e[cartes]);
+                if (cartes + 1 < places && est_cle(&r->e[cartes + 1], "pistes")) {   /* « _pistes piste.nom » → « , les pistes nommées par le nom de la piste » (3.91) */
+                    if (cartes + 2 >= places) {
+                        echouer(r, &r->e[cartes + 1], grym_dupliquer("« _pistes » attend un champ : « _pistes piste.nom »."));
+                        return;
+                    }
+                    emettre(r, J_VIRGULE, NULL, &r->e[cartes + 1], 1);
+                    mot(r, "les", &r->e[cartes + 1]);
+                    mot(r, "pistes", &r->e[cartes + 1]);
+                    mot(r, "nommées", &r->e[cartes + 1]);
+                    mot(r, "par", &r->e[cartes + 1]);
+                    expression(r, cartes + 2, places);
+                } else if (cartes + 1 < places) {
+                    echouer(r, &r->e[cartes + 1], grym_dupliquer("Après « _ligne_de_temps », seulement « _pistes piste.nom »."));
+                    return;
+                }
             } else if (cartes < places) {   /* « _cartes » → « , en cartes » (2.19) */
                 emettre(r, J_VIRGULE, NULL, &r->e[cartes], 1);
                 mot(r, "en", &r->e[cartes]);

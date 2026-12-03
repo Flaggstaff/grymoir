@@ -4586,7 +4586,7 @@ static EcranVM *ecran_lire(const Machine *m, const char *desc, char **erreur) {
         char *nak = strchr(parts[k + 2], '\x15');   /* « … ␕ c » : une liste en cartes (2.19), lue puis retirée */
         const int cartes = nak && nak[1] == 'c';
         const int agenda = nak && nak[1] == 'a';                  /* « ␕ a » : une liste en agenda (2.74) */
-        const int en_temps = nak && nak[1] == 't';                /* « ␕ t » : une liste en ligne de temps (3.69) */
+        const int en_temps = nak && nak[1] == 't' ? (nak[2] == 'n' ? 2 : 1) : 0;
         const int apercu = nak && nak[1] == 'p';                  /* « ␕ p tête » : l'aperçu, et sa zone (3.76) */
         e->elements[k].tete = -1;
         const int ecoutes = nak && nak[1] == 'u';                 /* « ␕ u 3000 » : des écoutes, le silence en ms (2.70) */
@@ -4803,7 +4803,7 @@ static EcranVM *ecran_lire(const Machine *m, const char *desc, char **erreur) {
         }
         e->elements[k].cartes = cartes && x[0] == 'L';
         e->elements[k].agenda = agenda && x[0] == 'L';
-        e->elements[k].ligne_de_temps = en_temps && x[0] == 'L';
+        e->elements[k].ligne_de_temps = x[0] == 'L' ? en_temps : 0;
         e->elements[k].apercu = apercu && x[0] == 'L';
         if (e->elements[k].apercu) e->indications[k] = grym_dupliquer(nak + 2);   /* le nom de la zone de la tête, lu plus bas */
         if (ecoutes && x[0] == 'L' && !m->iface.ecouter) {

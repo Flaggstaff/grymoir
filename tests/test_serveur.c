@@ -1927,6 +1927,25 @@ int main(void) {
         liberer(&sc);
     }
 
+    {   /* 3.91 : les pistes nommées ; dans le navigateur, la ligne de temps reste une liste, le nom de la piste en dernière colonne */
+        const char *src = "Une piste, conservée, a : un rang (nombre entier), un nom (texte).\n"
+                          "Un plan, conservé, a : une piste (piste), un début (nombre entier), une durée (nombre entier), un nom (texte).\n"
+                          "La v vaut une nouvelle piste :\n    Le rang vaut 2.\n    Le nom vaut « V1 Vidéo ».\nConserver la v.\n"
+                          "Le p vaut un nouveau plan :\n    La piste vaut la v.\n    Le début vaut 0.\n    La durée vaut 30.\n"
+                          "    Le nom vaut « rush ».\nConserver le p.\n"
+                          "L'écran du montage montre :\n"
+                          "    la liste des plans conservés, avec le rang de la piste, le début, la durée et le nom, en ligne de temps, "
+                          "les pistes nommées par le nom de la piste,\n"
+                          "    un bouton « Fermer ».\n"
+                          "Quand on clique sur « Fermer » dans l'écran du montage :\n    Fermer l'écran.\nOuvrir l'écran du montage.\n";
+        memset(&sc, 0, sizeof sc);
+        REQUETES(get("/"));
+        servir(src, &sc);
+        CONTIENT(sc.reponses[0], "rush");
+        CONTIENT(sc.reponses[0], "V1 Vidéo");
+        liberer(&sc);
+    }
+
     {   /* 2.17 : un bouton à côté du titre, dans l'en-tête, avant la croix ; pas une seconde fois plus bas */
         const char *src = "L'écran d'accueil, « Bonjour » en grand, montre :\n    un bouton « Nouvelle », principal, à côté du titre,\n"
                           "    un bouton « Fermer ».\n"

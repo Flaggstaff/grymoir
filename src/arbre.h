@@ -330,6 +330,8 @@ typedef struct Noeud {
     int place_dite;       /* ce qui en est écrit : 1 la place, 2 la largeur, 4 la hauteur ; 0 hors d'un bloc libre */
     int taille_titre;     /* P_ECRAN : −1 « en petit », 1 « en grand », 0 la taille du thème (§ 22.5) */
     int agenda;           /* N_CHERCHER d'un écran (2.74) : « , en agenda selon … », sa grille en enfant N_SI_ECRAN forme 5 */
+    int pistes_nommees;   /* N_CHERCHER en ligne de temps (3.91) : « , les pistes nommées par … » ; sa dernière colonne
+                             (texte3) nomme les pistes et n'est pas un texte de l'objet */
     int apercu;           /* N_CHERCHER d'un écran (3.76, § 22.32) : « l'aperçu de la ligne de temps, avec …, à la tête » ;
                              une copie de la ligne de temps (entité, filtre, tri), ses trois premières colonnes puis les
                              champs de l'aperçu ; indication : la zone de la tête, telle qu'écrite (« la tête de lecture ») */

@@ -35,6 +35,7 @@ LigneDeTemps::LigneDeTemps(QWidget *parent) : QWidget(parent) {
 
 void LigneDeTemps::donner_lignes(const QStringList &cellules, int nb_lignes, int nb_colonnes) {
     blocs_.clear();
+    noms_.clear();
     for (int r = 0; r < nb_lignes && nb_colonnes >= 3 && (r + 1) * nb_colonnes <= cellules.size(); r++) {
         const auto c = [&](int k) { const QString &x = cellules[r * nb_colonnes + k]; return x.startsWith(QChar(0x1d)) ? x.mid(2) : x; };
         Bloc b;
@@ -43,14 +44,37 @@ void LigneDeTemps::donner_lignes(const QStringList &cellules, int nb_lignes, int
         if (!entier_lu(c(2), &b.duree) || b.duree < 1) b.duree = 1;
         b.piste = qBound(1, b.piste, 64);
         b.debut = qMax(0, b.debut);
-        for (int k = 3; k < nb_colonnes; k++) if (!c(k).isEmpty()) b.textes << c(k);
+        const int textes_jusqu_a = nommees_ && nb_colonnes > 3 ? nb_colonnes - 1 : nb_colonnes;   // 3.91 : la dernière nomme la piste
+        for (int k = 3; k < textes_jusqu_a; k++) if (!c(k).isEmpty()) b.textes << c(k);
+        if (textes_jusqu_a < nb_colonnes && !c(nb_colonnes - 1).trimmed().isEmpty() && !noms_.contains(b.piste))
+            noms_[b.piste] = c(nb_colonnes - 1).trimmed();   // le premier objet de la piste la nomme
         b.rang = r;
         blocs_.append(b);
     }
     recalculer();
 }
 
+QString LigneDeTemps::nom_de_piste(int piste) const { return noms_.value(piste, QString::number(piste)); }
+
+QStringList LigneDeTemps::textes_de(int rang) const {
+    const Bloc *b = bloc(rang);
+    return b ? b->textes : QStringList();
+}
+
 void LigneDeTemps::recalculer() {
+    {   // la colonne des pistes : la pastille, puis le plus long nom, en gras et en petit comme au dessin
+        QFont f = font();
+        if (f.pixelSize() > 0) f.setPixelSize(qMax(10, f.pixelSize() - 2));
+        else f.setPointSizeF(qMax(7.0, f.pointSizeF() - 2));
+        f.setBold(true);
+        const QFontMetrics m(f);
+        int plus_long = 0;
+        for (int k = 1; k <= 64; k++) {
+            if (!noms_.contains(k)) continue;
+            plus_long = qMax(plus_long, m.horizontalAdvance(noms_[k]));
+        }
+        largeur_noms_ = qBound(44, 22 + plus_long + 10, 150);
+    }
     pistes_ = 1;
     fin_ = 0;
     for (const Bloc &b : blocs_) {
@@ -192,7 +216,8 @@ void LigneDeTemps::paintEvent(QPaintEvent *) {
         p.fillRect(QRect(8, y + haut_piste() / 2 - 5, 10, 10), Banc::plan(k));   // la pastille de la piste
         p.setPen(Banc::encre());
         p.setFont(grasse);
-        p.drawText(QRect(22, y, largeur_noms() - 26, haut_piste()), Qt::AlignLeft | Qt::AlignVCenter, QString::number(k));
+        const QRect ou(22, y, largeur_noms() - 26, haut_piste());   // son nom (3.91), sinon son numéro
+        p.drawText(ou, Qt::AlignLeft | Qt::AlignVCenter, p.fontMetrics().elidedText(nom_de_piste(k), Qt::ElideRight, ou.width()));
     }
     p.setPen(Banc::bord());
     p.drawLine(0, haut_regle() + (pistes_ + 1) * haut_piste(), width(), haut_regle() + (pistes_ + 1) * haut_piste());

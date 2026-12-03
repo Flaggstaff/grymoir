@@ -116,6 +116,7 @@ public:
     QVector<QByteArray> images;                           // image (§ 22.8) : ses octets, sinon vide
     QVector<QVector<int>> places;                         // position libre (§ 22.9) : gauche, haut, largeur, hauteur ; vide sinon
     QVector<int> graphiques;                              // graphique (§ 22.11) : 1, + 2 en secteurs, + 4 une somme ; 0 sinon
+    QVector<int> pistes_nommees;                          // ligne de temps (3.91) : 1 si sa dernière colonne nomme les pistes
     int taille_titre = 0;                                 // la taille du titre de l'écran qui s'ouvre (§ 22.5)
     QStringList indications;                              // zone : son indication, vide sinon (§ 22.6)
     QStringList confirmations;                            // bouton à confirmer : « question ␟ mot », vide sinon (2.65)
@@ -126,7 +127,7 @@ public:
     // les descriptions des écrans du dessous (écrans empilés, § 22.3), rendues à la fermeture de celui du dessus
     struct Description { QVector<int> nb_colonnes; QStringList types_zones; QVector<int> facultatives; QVector<QStringList> choix_zones;
                          QVector<int> options_zones; QVector<QByteArray> images; QVector<QVector<int>> places;
-                         QVector<int> graphiques; };
+                         QVector<int> graphiques; QVector<int> pistes_nommees; };
     QVector<Description> dessous;
     size_t colonnes_de(size_t element) const { return element < (size_t)nb_colonnes.size() ? (size_t)nb_colonnes[(int)element] : 0; }
 

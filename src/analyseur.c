@@ -10776,6 +10776,12 @@ static Noeud *declaration_ecran(Analyse *a, const Jeton *t) {
                     size_t d = a->i, k = d;
                     while (k < a->n && a->j[k].type != J_VIRGULE && a->j[k].type != J_POINT && a->j[k].type != J_FIN
                            && !est_mot(&a->j[k], "et")) k++;
+                    if (est_mot(&a->j[d], "les") && est_mot(voir(a, 1), "pistes") && est_mot(voir(a, 2), "nommées")) {   /* 3.91 */
+                        erreur(a, &a->j[d], grym_dupliquer("Les pistes se nomment sur une ligne de temps : « …, avec la piste, le "
+                                                            "début, la durée et le nom, en ligne de temps, les pistes nommées par "
+                                                            "le nom de la piste »."));
+                        break;
+                    }
                     char *chemin = chemin_colonne(a, d, k, c);
                     if (!chemin) {
                         char *x = k > d ? nom_ecran(a, d, k) : grym_dupliquer("");
@@ -10896,6 +10902,13 @@ static Noeud *declaration_ecran(Analyse *a, const Jeton *t) {
                 classe_ajouter_zone(&a->portee->classes[ic], "date d'arrivée", GENRE_FEMININ, "date", 1, NULL);
                 classe_ajouter_zone(&a->portee->classes[ic], "heure d'arrivée", GENRE_FEMININ, "heure", 1, NULL);
             }
+            if (!graph && !ecoutes && cour(a)->type == J_VIRGULE && est_mot(voir(a, 1), "les") && est_mot(voir(a, 2), "pistes")
+                && est_mot(voir(a, 3), "nommées")) {   /* 3.91 : nommer les pistes d'une liste qui n'est pas en ligne de temps */
+                noeud_liberer(el);
+                erreur(a, voir(a, 1), grym_dupliquer("Les pistes se nomment sur une ligne de temps : « …, avec la piste, le début, la "
+                                                     "durée et le nom, en ligne de temps, les pistes nommées par le nom de la piste »."));
+                break;
+            }
             if (!graph && !ecoutes && cour(a)->type == J_VIRGULE) attendre_mot(a, a->i + 1, "en ligne de temps", strlen("en ligne de temps"));
             if (!graph && !ecoutes && cour(a)->type == J_VIRGULE && est_mot(voir(a, 1), "en") && est_mot(voir(a, 2), "ligne")
                 && est_mot(voir(a, 3), "de") && est_mot(voir(a, 4), "temps")) {
@@ -10917,6 +10930,44 @@ static Noeud *declaration_ecran(Analyse *a, const Jeton *t) {
                 el->agenda = 2;
                 a->i += 5;
                 el->fin = fin_jeton(&a->j[a->i - 1]);
+                /* « , les pistes nommées par le nom de la piste » (3.91) : un champ, écrit comme une colonne, ajouté en
+                   dernière colonne ; la ligne de temps l'écrit en tête de chaque piste qui a un objet */
+                int nommees_ko = 0;
+                while (cour(a)->type == J_VIRGULE && est_mot(voir(a, 1), "les") && est_mot(voir(a, 2), "pistes")
+                       && est_mot(voir(a, 3), "nommées")) {
+                    if (el->pistes_nommees) {
+                        erreur(a, voir(a, 1), grym_dupliquer("Les pistes se nomment une seule fois."));
+                        nommees_ko = 1;
+                        break;
+                    }
+                    const size_t d = a->i + 5;
+                    size_t k = d;
+                    while (k < a->n && a->j[k].type != J_VIRGULE && a->j[k].type != J_POINT && a->j[k].type != J_FIN) k++;
+                    if (!est_mot(voir(a, 4), "par") || k == d) {
+                        erreur(a, voir(a, 4), grym_dupliquer("Forme attendue : « , les pistes nommées par le nom de la piste »."));
+                        nommees_ko = 1;
+                        break;
+                    }
+                    char *chemin = chemin_colonne(a, d, k, c);
+                    if (!chemin) {
+                        char *x = nom_ecran(a, d, k);
+                        erreur(a, &a->j[d], grym_formater("Colonne « %s » : un champ de « %s », ou le champ d'un objet qu'il "
+                                                         "désigne (« le nom de la piste »).", x, c->nom));
+                        free(x);
+                        nommees_ko = 1;
+                        break;
+                    }
+                    char *ecrit = nom_ecran(a, d, k);
+                    char *t3 = grym_formater("%s\x1e%s\x1d%s", el->texte3, ecrit, chemin);
+                    free(el->texte3);
+                    el->texte3 = t3;
+                    free(ecrit);
+                    free(chemin);
+                    el->pistes_nommees = 1;
+                    a->i = k;
+                    el->fin = fin_jeton(&a->j[a->i - 1]);
+                }
+                if (nommees_ko) { noeud_liberer(el); break; }
                 /* là où un plan a été déposé ou retaillé : la piste, le début et la durée d'arrivée de l'écran */
                 classe_ajouter_zone(&a->portee->classes[ic], "piste d'arrivée", GENRE_FEMININ, "nombre entier", 1, NULL);
                 classe_ajouter_zone(&a->portee->classes[ic], "début d'arrivée", GENRE_MASCULIN, "nombre entier", 1, NULL);

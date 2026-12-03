@@ -337,3 +337,4 @@ Le reste du vocabulaire (mots de construction, synonymes) est encore dans le cod
 | 1.32 | 2026-12-03 | `projets/Montage` : l'aperçu au-dessus de la ligne de temps (grammaire 3.82), les deux groupes de commandes côte à côte, les raccourcis de Le Clap sur les boutons (Ctrl+K couper, Ctrl+D dupliquer, Ctrl+B repère, Ctrl+S le « .clap », Ctrl+E le film) |
 | 1.33 | 2026-12-03 | `projets/Montage` : « Les écrans ont la couleur violette. » et « Les écrans sont sombres. » (grammaire 3.85) ; `tests/ecrans-sombres` dans `make test` |
 | 1.34 | 2026-12-03 | `projets/Montage` : l'accent passe au jaune de Le Clap, « Les écrans ont la couleur « #E5B12E ». » (grammaire 3.88) |
+| 1.35 | 2026-12-03 | `projets/Montage` : la ligne de temps du montage nomme ses pistes (« V1 Vidéo », « A1 Musique »…), `les pistes nommées par le nom de la piste` (grammaire 3.91) |

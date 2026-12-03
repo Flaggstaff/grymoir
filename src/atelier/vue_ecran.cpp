@@ -790,6 +790,7 @@ VueEcran dessiner_ecran(const QString &titre, const QVector<ElementVue> &element
                 poser(ap);
             } else if (e.ligne_de_temps) {   // 3.69 (H6) : la table garde les lignes, cachée ; la ligne de temps les dessine
                 auto *lt = new LigneDeTemps;
+                lt->nommer_pistes(e.ligne_de_temps == 2);   // 3.91 : la dernière colonne nomme les pistes
                 tab->setParent(lt);
                 tab->setFixedHeight(0);
                 tab->hide();
