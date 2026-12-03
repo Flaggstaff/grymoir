@@ -321,6 +321,8 @@ int main(void) {
     FIXE("Le x vaut le fichier « a.wav ».\nLe y vaut le x en MP3.\n");   /* 3.43 */
     COMP("Le x vaut le fichier « a.wav ».\nLe y vaut le x en MP3.\n", "_le x << _fichier « a.wav »\n_le y << x _en_MP3\n");
     FIXE("Amorcer la transcription avec « Bulle », en toute langue parmi « fr, tr ».\n");   /* 3.42 */
+    FIXE("Le t vaut « a ».\nCopier le t suivi de « b » dans le presse-papiers.\n");   /* 3.73 */
+    COMP("Le t vaut « a ».\nCopier le t dans le presse-papiers.\n", "_le t << « a »\n_copier t\n");
     COMP("Amorcer la transcription avec « Bulle », en toute langue parmi « fr, tr ».\n",
          "_amorcer « Bulle » _toute_langue _parmi_langues « fr, tr »\n");
     FIXE("Le x vaut le fichier « a.wav ».\nÉcouter x.\nÉcouter x, de 1,5 à 3.\nArrêter l'écoute.\n");

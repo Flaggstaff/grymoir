@@ -3433,6 +3433,19 @@ static void instruction(Reecriture *r, size_t d, size_t f) {
                 expression(r, jusqu + 1, f);
             }
             point(r, f);
+        } else if (!strcmp(c, "copier")) {   /* _copier t → Copier t dans le presse-papiers. (3.73) */
+            if (d + 1 >= f) {
+                echouer(r, t, grym_dupliquer("« _copier » attend un texte : « _copier « … » »."));
+                return;
+            }
+            mot(r, "copier", t);
+            expression(r, d + 1, f);
+            mot(r, "dans", &r->e[f - 1]);
+            mot(r, "le", &r->e[f - 1]);
+            mot(r, "presse", &r->e[f - 1]);
+            emettre(r, J_MOINS, NULL, &r->e[f - 1], 1);
+            mot(r, "papiers", &r->e[f - 1]);
+            point(r, f);
         } else if (!strcmp(c, "amorcer")) {   /* _amorcer t → Amorcer la transcription avec t. (2.80) */
             if (d + 1 >= f) {
                 echouer(r, t, grym_dupliquer("« _amorcer » attend un texte : « _amorcer « … » »."));

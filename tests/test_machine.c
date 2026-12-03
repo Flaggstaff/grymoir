@@ -302,7 +302,7 @@ static void page_effacer(void *contexte, Chaine *sortie) { (void)sortie; ((Page 
 /* Exécute src avec l'interface page ; rend la sortie suivie du journal (à libérer). */
 static char *avec_page(const char *src, const char *const *reponses, size_t n, int *effacements) {
     Page pg = { reponses, n, 0, {0}, 0 };
-    Interface i = { &pg, page_disponible, page_formulaire, page_effacer, 0, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL };
+    Interface i = { &pg, page_disponible, page_formulaire, page_effacer, 0, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL };
     Portee *p = portee_creer();
     Machine *m = machine_creer();
     machine_interface(m, &i);
@@ -1218,6 +1218,13 @@ static void scene_amorcer(void *contexte, const char *texte) {   /* 2.80 */
     chaine_ajouter(&s->page.journal, "]\n");
 }
 
+static void scene_copier(void *contexte, const char *texte) {   /* 3.73 */
+    Scene *s = contexte;
+    chaine_ajouter(&s->page.journal, "[copié ");
+    chaine_ajouter(&s->page.journal, texte);
+    chaine_ajouter(&s->page.journal, "]\n");
+}
+
 static void scene_fermer(void *contexte, Chaine *sortie) {
     Scene *s = contexte;
     if (sortie->n) {
@@ -1400,10 +1407,11 @@ static char *avec_ecrans(const char *src, const char *const *ev, size_t nev, con
                     scene_ouvrir, scene_lignes, scene_attendre, scene_erreur, scene_fermer, scene_valeurs,
                     scene_apparence, scene_etats, scene_image, NULL, NULL, NULL, NULL, scene_theme, scene_signature,
                     NULL, NULL, NULL, NULL, NULL, 1, scene_signaler, scene_amorcer, NULL, NULL, scene_minuterie, NULL, NULL, NULL, NULL, NULL,
-                    NULL, NULL, NULL };
+                    NULL, NULL, NULL, NULL };
     Portee *p = portee_creer();
     Machine *m = machine_creer();
     if (transcrire_vraiment) i.transcrire = scene_transcrire;
+    i.copier = scene_copier;   /* 3.73 */
     machine_interface(m, &i);
     char *r = executer_source(p, m, src, 0);
     machine_detruire(m);
@@ -1572,6 +1580,27 @@ static void essais_amorcer(void) {   /* 2.80 : le vocabulaire du transcripteur, 
                "[fermer]\n");
     }
     PROG("Amorcer les voix.", "~Amorcer la transcription avec");
+}
+
+static void essais_copier(void) {   /* 3.73 : « Copier t dans le presse-papiers. » */
+    const char *src =
+        "L'écran de note montre :\n    un bouton « Copier »,\n    un bouton « Vide »,\n    un bouton « Fermer ».\n"
+        "Quand on clique sur « Copier » dans l'écran de note :\n    Le mot vaut « bonjour ».\n"
+        "    Copier \"Note : \" suivi du mot dans le presse-papiers.\n"
+        "Quand on clique sur « Vide » dans l'écran de note :\n    Copier absent dans le presse-papiers.\n"
+        "Quand on clique sur « Fermer » dans l'écran de note :\n    Fermer l'écran.\n"
+        "Ouvrir l'écran de note.\n";
+    const char *ev[] = { "clic Copier", "clic Vide", "clic Fermer" };
+    const char *rep[] = { "" };
+    ECRANS(src, ev, rep,
+           "[ouvrir Note ; bouton Copier ; bouton Vide ; bouton Fermer]\n"
+           "[copié Note : bonjour]\n"
+           "[erreur Rien à copier : ce texte est absent.]\n"
+           "[fermer]\n");
+    /* sans presse-papiers (la console) : un échec qui le dit ; une action à soi qui commence par « Copier » reste un appel */
+    PROG("Copier « x » dans le presse-papiers.", "~Le presse-papiers se remplit depuis l'atelier");
+    PROG("Pour copier la base :\n    Afficher « à soi ».\nCopier la base.", "à soi");
+    PROG("Le mot d'un nombre :\n    Copier « x » dans le presse-papiers.\n    Rendre « y ».\nAfficher le mot de 2.", "~Un calcul ne copie rien");
 }
 
 static void essais_second_tri(void) {   /* 2.73 : « puis heure décroissant », le plus récent d'abord dans le jour aussi */
@@ -6621,6 +6650,7 @@ int main(void) {
     essais_ecrans();
     essais_signaler();
     essais_amorcer();
+    essais_copier();
     essais_mots();
     essais_ports();
     essais_second_tri();

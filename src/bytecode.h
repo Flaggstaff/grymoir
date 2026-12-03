@@ -209,11 +209,12 @@ typedef enum {
     I_ARRIVE,           /* empile le fichier arrivé du dossier surveillé dont l'arrivée se joue (3.54, docs/vm.md) */
     I_COURRIEL_RECU,    /* empile une partie du courriel reçu dont la relève se joue (3.65, docs/vm.md) ; opérande : la partie,
                            0 l'expéditeur annoncé … 6 les pièces jointes (COURRIEL_EXPEDITEUR … COURRIEL_PIECES, src/arbre.h) */
-    I_MESSAGERIE        /* dépile la messagerie d'une relève, un objet : retient son serveur, son compte et sa clé de courriel
+    I_MESSAGERIE,       /* dépile la messagerie d'une relève, un objet : retient son serveur, son compte et sa clé de courriel
                            pour l'hôte qui relève (3.65, docs/vm.md) */
+    I_COPIER            /* dépile un texte et le met dans le presse-papiers de l'ordinateur (3.73, docs/vm.md) */
 } CodeInstruction;
 
-#define I_DERNIER I_MESSAGERIE
+#define I_DERNIER I_COPIER
 
 /* Paramètres d'un descripteur de recherche (le plus grand « ?n »), ou −1 s'il est mal formé. */
 long requete_parametres(const char *descripteur);

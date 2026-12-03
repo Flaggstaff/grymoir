@@ -3195,7 +3195,8 @@ Interface serveur_interface(Serveur *s) {
                     serveur_ecran_minuterie, NULL,   /* NULL : pas de commande dans le navigateur (§ 15.10) */
                     NULL, NULL, NULL, NULL,   /* NULL : ni segments, ni voix, ni écoute, ni MP3 dans le navigateur (3.39 à 3.43) */
                     NULL, NULL,   /* NULL : pas de relève dans le navigateur (3.65) */
-                    serveur_ecran_annulation };   /* 3.67 */
+                    serveur_ecran_annulation,   /* 3.67 */
+                    NULL };   /* NULL : pas de presse-papiers de l'ordinateur depuis le navigateur (3.73) */
     return i;
 }
 

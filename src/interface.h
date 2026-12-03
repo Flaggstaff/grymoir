@@ -312,6 +312,9 @@ typedef struct {
      * geste à refaire (1 ou 0) ? -1 et -1 : l'écran ne permet pas d'annuler. L'interface offre alors « Annuler » et
      * « Refaire », et rend EVENEMENT_ANNULER ou EVENEMENT_REFAIRE. NULL : l'interface n'offre rien. */
     void (*ecran_annulation)(void *contexte, int annuler, int refaire);
+    /* « Copier t dans le presse-papiers. » (3.73) : le texte, en UTF-8, dans le presse-papiers de l'ordinateur. NULL : il
+     * n'y en a pas ici (la console, le navigateur) ; l'instruction échoue en le disant. */
+    void (*copier)(void *contexte, const char *texte);
 } Interface;
 
 /* Forme console d'un champ : « Titre [L'Offrande musicale] (- pour vider) ? », ou la question telle quelle.

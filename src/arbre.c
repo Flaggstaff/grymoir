@@ -609,6 +609,11 @@ static void decrire_noeud(const Noeud *n, Chaine *c) {
         for (size_t k = 0; k < n->nb_enfants; k++) { chaine_ajouter(c, " "); decrire(n->enfants[k], c); }
         chaine_ajouter(c, ")");
         return;
+    case P_COPIER:   /* (copier t) (3.73) */
+        chaine_ajouter(c, "(copier ");
+        decrire(n->enfants[0], c);
+        chaine_ajouter(c, ")");
+        return;
     case P_AMORCER:   /* (amorcer t) (2.80) */
         chaine_ajouter(c, n->forme ? "(amorcer-toute-langue " : "(amorcer ");
         decrire(n->enfants[0], c);

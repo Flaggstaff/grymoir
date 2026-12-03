@@ -174,6 +174,7 @@ typedef enum {
     P_ECOUTER,       /* « Écouter x. », « Écouter x, de d à f. », « Arrêter l'écoute. » (3.41) : forme 0, un enfant (le son) ;
                         forme 1, trois (le son, le début et la fin, en secondes) ; forme 2, aucun (l'écoute s'arrête) */
     P_SIGNALER,      /* « Signaler « Séance payée. » puis x. » (§ 22.22, 2.71) : enfants comme P_REFUSER */
+    P_COPIER,        /* « Copier t dans le presse-papiers. » (3.73) : un enfant, le texte */
     P_REFUSER,       /* « Refuser « Débits : » puis d. » (§ 18.1) : enfants : les éléments du message, comme
                         « Afficher » (reliés par « puis », séparés par une espace) */
     P_EXPORTER,      /* « Exporter les membres conservés …, avec le nom et la cotisation, dans « m.csv ». » (§ 15.4) :

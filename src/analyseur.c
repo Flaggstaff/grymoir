@@ -14330,6 +14330,37 @@ static Noeud *phrase(Analyse *a, int colonne) {
         if (!fin_phrase(a, 0)) { noeud_liberer(n); return NULL; }
         return n;
     }
+    if (est_mot(t, "copier")) {
+        /* « Copier t dans le presse-papiers. » (3.73) : t, un texte, dans le presse-papiers de l'ordinateur. La phrase doit
+         * finir par « dans le presse-papiers » : une action à soi qui commence par « Copier » (« Copier la base dans un
+         * dossier. ») reste un appel d'action. Le texte se lit jusqu'à ce « dans », pris un instant pour la fin de la phrase. */
+        size_t k = a->i + 1;
+        while (k < a->n && a->j[k].type != J_POINT && a->j[k].type != J_FIN) k++;
+        if (k < a->n && a->j[k].type == J_POINT && k >= a->i + 6 && est_mot(&a->j[k - 5], "dans") && est_mot(&a->j[k - 4], "le") &&
+            est_mot(&a->j[k - 3], "presse") && a->j[k - 2].type == J_MOINS && est_mot(&a->j[k - 1], "papiers")) {
+            if (a->formule == 1) return erreur(a, t, grym_dupliquer("Un calcul ne copie rien : copie dans une action."));
+            const size_t dans = k - 5;
+            const Jeton garde = a->j[dans];
+            a->j[dans].type = J_POINT;
+            avancer(a);
+            Noeud *n = noeud_creer(P_COPIER, t->ligne, t->colonne, t->debut);
+            attendre(a, A_TEXTE);
+            Noeud *v = valeur(a);
+            const int au_bout = a->i == dans;
+            a->j[dans] = garde;
+            if (!v) { noeud_liberer(n); return NULL; }
+            noeud_ajouter(n, v);
+            if (!au_bout) {
+                noeud_liberer(n);
+                return erreur(a, cour(a), grym_dupliquer("« Copier t dans le presse-papiers. » : un seul texte, puis « dans le presse-papiers »."));
+            }
+            a->i = k - 1;
+            n->fin = fin_jeton(&a->j[k - 1]);
+            avancer(a);
+            if (!fin_phrase(a, 0)) { noeud_liberer(n); return NULL; }
+            return n;
+        }
+    }
     if (est_mot(t, "amorcer") && est_mot(voir(a, 1), "la") && est_mot(voir(a, 2), "transcription") && est_mot(voir(a, 3), "avec")) {
         /* « Amorcer la transcription avec t. » (2.80) : t, un texte (ou absent), donne au transcripteur le vocabulaire
          * attendu (indicatifs, codes, noms propres) pour les transcriptions suivantes de l'exécution */

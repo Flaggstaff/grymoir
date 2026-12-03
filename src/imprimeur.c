@@ -2996,6 +2996,11 @@ static void phrase(Impression *im, const Noeud *n, int niveau) {
         }
         aj(im, c ? "\n" : ".\n");
         return;
+    case P_COPIER:   /* « Copier t dans le presse-papiers. » ; « _copier t » (3.73) */
+        aj(im, c ? "_copier " : "Copier ");
+        expression(im, n->enfants[0]);
+        aj(im, c ? "\n" : " dans le presse-papiers.\n");
+        return;
     case P_AMORCER:   /* « Amorcer la transcription avec t. » ; « _amorcer t » (2.80) */
         aj(im, c ? "_amorcer " : "Amorcer la transcription avec ");
         expression(im, n->enfants[0]);

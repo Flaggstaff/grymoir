@@ -79,7 +79,8 @@ Interface console_interface(Console *c) {
     Interface i = { c, console_disponible, console_formulaire, console_effacer, 0, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL, NULL, NULL, NULL, NULL, console_commande,
                     NULL, NULL, NULL, NULL,   /* NULL : ni segments, ni voix, ni écoute, ni MP3 en console (3.39 à 3.43) */
                     NULL, NULL,   /* NULL : pas de relève en console : le veilleur la laisse à l'application (3.65) */
-                    NULL };       /* NULL : la console n'ouvre pas d'écran, rien ne s'y annule (3.67) */
+                    NULL,         /* NULL : la console n'ouvre pas d'écran, rien ne s'y annule (3.67) */
+                    NULL };       /* NULL : pas de presse-papiers en console (3.73) */
     return i;
 }
 

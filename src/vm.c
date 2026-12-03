@@ -935,6 +935,7 @@ static unsigned char *sim_rendre_pdf(void *c, const char *html, size_t *taille, 
 }
 static void sim_montrer_document(void *c, const unsigned char *o, size_t t, const char *nom) { (void)c; (void)o; (void)t; (void)nom; }
 static void sim_ouvrir_adresse(void *c, const char *adresse) { (void)c; (void)adresse; }
+static void sim_copier(void *c, const char *texte) { (void)c; (void)texte; }   /* 3.73 : un scénario copie sans rien toucher */
 
 /* Dans un scénario, personne ne répond au clavier : une saisie y est refusée au lieu d'attendre. */
 static Issue sim_formulaire(void *c, Chaine *s, Champ *ch, size_t n, size_t *arret, Validation v, void *vc) {
@@ -997,6 +998,7 @@ void machine_mode_scenario(Machine *m, int actif) {
     i.rendre_pdf = sim_rendre_pdf;
     i.montrer_document = sim_montrer_document;
     i.ouvrir_adresse = sim_ouvrir_adresse;
+    i.copier = sim_copier;
     machine_interface(m, &i);
 }
 
@@ -10571,6 +10573,21 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
             }
             valeur_liberer(&x);
             if (mp) ok = echouer(diag, b, debut, mp);
+            break;
+        }
+        case I_COPIER: {   /* « Copier t dans le presse-papiers. » (3.73) */
+            Valeur v = depiler(&pile);
+            char *probleme = NULL;
+            if (v.type == V_ABSENT) probleme = grym_echec("absence", "Rien à copier : ce texte est absent.");
+            else if (m->en_echeance) probleme = grym_dupliquer("Personne n'est devant l'écran : « Copier » ne se fait pas dans une échéance.");
+            else if (!m->iface.copier) probleme = grym_dupliquer("Le presse-papiers se remplit depuis l'atelier ou une application fabriquée.");
+            else {
+                char *t = texte_valeur(m, &v);
+                m->iface.copier(m->iface.contexte, t);
+                free(t);
+            }
+            valeur_liberer(&v);
+            if (probleme) { ok = echouer(diag, b, debut, probleme); break; }
             break;
         }
         case I_AMORCER:

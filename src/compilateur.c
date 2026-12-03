@@ -1569,6 +1569,10 @@ static void phrase(Compilation *c, const Noeud *ph) {
         for (size_t k = 0; k < ph->nb_enfants; k++) expression(c, ph->enfants[k]);
         emettre(c, I_ECOUTER, ph->forme, ph->ligne, ph->colonne);
         return;
+    case P_COPIER:   /* « Copier t dans le presse-papiers. » (3.73) */
+        expression(c, ph->enfants[0]);
+        emettre(c, I_COPIER, 0, ph->ligne, ph->colonne);
+        return;
     case P_AMORCER:   /* « Amorcer la transcription avec t. » (2.80) */
         expression(c, ph->enfants[0]);
         if (ph->forme == 2) expression(c, ph->enfants[1]);   /* les langues attendues (3.42) */

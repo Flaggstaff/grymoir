@@ -1,6 +1,6 @@
 # Grammaire littéraire de GrymoiR
 
-Version 3.72 de la spécification, révisée le 2 décembre 2026. Tout ce qui suit est implémenté ; l'application ouverte joue ses échéances (§ 23.9) ; le site se publie (`grym publier`, § 24.5), avec ses images et ses fichiers (§ 24.9), et se republie dans le dossier qu'il occupe déjà (§ 24.10). `grym servir --public` prépare le service derrière un frontal, sans ouvrir de port (§ 24.11) ; ses écrans se lisent sur un téléphone, et se posent sur son écran d'accueil (§ 22.29) ; rien n'est exposé à internet, et rien ne le sera : le site public est le site publié (§ 24.12). Recevoir du monde (§ 25) commence : un calendrier se lit (§ 25.1) et s'écrit (§ 25.2), un courriel se relève (§ 25.3).
+Version 3.73 de la spécification, révisée le 3 décembre 2026. Tout ce qui suit est implémenté ; l'application ouverte joue ses échéances (§ 23.9) ; le site se publie (`grym publier`, § 24.5), avec ses images et ses fichiers (§ 24.9), et se republie dans le dossier qu'il occupe déjà (§ 24.10). `grym servir --public` prépare le service derrière un frontal, sans ouvrir de port (§ 24.11) ; ses écrans se lisent sur un téléphone, et se posent sur son écran d'accueil (§ 22.29) ; rien n'est exposé à internet, et rien ne le sera : le site public est le site publié (§ 24.12). Recevoir du monde (§ 25) commence : un calendrier se lit (§ 25.1) et s'écrit (§ 25.2), un courriel se relève (§ 25.3).
 Référence : Charte de GrymoiR v1.36, art. 4, 5, 7, 8, 9 et 12.
 Toute modification passe par une révision numérotée.
 
@@ -3047,6 +3047,19 @@ Quand on clique sur « Espèces » dans l'écran des séances :
 - Un calcul ne signale rien : « Un calcul ne signale rien : signale dans une action. »
 - Forme compacte : `_signaler « Payé : » ; 20`.
 
+**Copier dans le presse-papiers** *(3.73)*. `Copier t dans le presse-papiers.` met le texte `t` dans le presse-papiers de l'ordinateur, prêt à être collé ailleurs (⌘V, Ctrl+V) ; un nombre ou une date y va par son texte.
+
+```
+Quand on clique sur « Copier le texte » dans l'écran du calepin :
+    Copier la parole de l'écran dans le presse-papiers.
+    Signaler « Texte copié. ».
+```
+
+- Dans l'atelier et les applications fabriquées seulement. En console et dans le navigateur, il n'y a pas de presse-papiers à remplir : l'instruction échoue en le disant (« Le presse-papiers se remplit depuis l'atelier ou une application fabriquée. ») ; dans une échéance aussi (personne devant l'écran). Un scénario la joue sans rien toucher.
+- Un texte absent échoue (`absence`) : « Rien à copier : ce texte est absent. » Un calcul ne copie rien.
+- La phrase finit par `dans le presse-papiers` : une action à soi dont le nom commence par « Copier » (`Copier la base.`, `Pour copier la base dans un dossier :`) reste un appel d'action, comme avant.
+- Forme compacte : `_copier t`. Instruction `COPIER` (156, `docs/vm.md`).
+
 ### 22.23 Bouton destructif *(2.72, implémenté le 1er novembre 2026)*
 
 `un bouton « Supprimer », destructif, à confirmer par « Supprimer ce patient ? »` : un bouton qui retire, efface ou annule se dessine en rouge (bordure et texte, fond rouge doux au survol), comme le thème réserve le rouge aux erreurs et à ce qui se perd. Il se repère d'un coup d'œil à côté du bouton principal, qui dit l'action attendue.
@@ -3992,3 +4005,4 @@ Quand un courriel arrive dans la messagerie du cabinet conservé :
 | 3.70 | 2026-12-02 | § 13.11 bis : `x en table`, `x en liste`, un JSON lu en valeurs du langage (conversions 16 et 17 de `CONVERTIR`), en profondeur : les clés d'un objet se lisent sans les connaître, et une table lue se réécrit telle quelle par `le JSON de`. `null` n'entre pas dans une table, est refusé dans une liste ; une clé répétée garde sa dernière valeur ; le XML est refusé. Forme compacte `_en_table`, `_en_liste`. Correctif : la forme littéraire écrit une conversion entre parenthèses après `de` (`le JSON de (t en table)`) ; sans elles, la conversion s'appliquait au tout au retour de la forme compacte. Aucun programme accepté ne change de sens |
 | 3.71 | 2026-12-02 | § 15.7 : le son d'une vidéo. Le sélecteur d'une zone `(son)` de l'atelier et des applications propose MP4, MOV et M4V ; la piste son (AAC, passée en ADTS, ou MP3) est tirée du fichier sur le disque au moment du choix, puis allégée en MP3 ; la vidéo n'entre pas dans la base ; une vidéo illisible donne un message, la zone ne change pas (`src/atelier/video_son.cpp`). Un MP4 à images arrivé autrement dans un son passe au décodeur par sa piste son seule : correctif de l'erreur de segmentation du moteur GStreamer de Qt 6.4.2 (Linux), qui le prenait pour un M4A. Un décodeur muet trente secondes échoue. Un AAC en ADTS reçoit l'extension « aac », plus « mp3 », pour le décodeur. Le bouton du micro s'appelle « ● Dicter » (le texte disait « ● Enregistrer »). Écrit pour Calepin. Aucune instruction nouvelle ; aucun programme accepté ne change de sens |
 | 3.72 | 2026-12-02 | § 13.10 : une liste rendue par une action, puis rangée par `deviennent` ou `valent` sans `en liste`, compte pour un seul élément ; l'analyse en avertit, avec le remède (`la récolte en liste`). Un avertissement, aucun refus, aucun changement de sens. Trouvé en écrivant Calepin 0.3. Essais : `tests/avertissements-listes` |
+| 3.73 | 2026-12-03 | § 22.22 : `Copier t dans le presse-papiers.`, dans l'atelier et les applications fabriquées ; échoue en console, dans le navigateur, dans une échéance, sur un texte absent ; la phrase finit par « dans le presse-papiers », une action à soi nommée « Copier … » reste un appel. Forme compacte `_copier t`. Instruction `COPIER` (156) ; `src/interface.h` : `copier`. Demandé pour Calepin (« copier, et exporter », 2 décembre 2026). Aucun programme accepté ne change de sens. Essais : `tests/test_machine.c`, `test_imprimeur.c`, `test_compact.c`, `tests/test_atelier.cpp` |

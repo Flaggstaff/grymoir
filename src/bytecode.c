@@ -236,6 +236,7 @@ const char *instruction_nom(CodeInstruction code) {
     case I_RETIRER:        return "RETIRER";
     case I_SIGNALER:       return "SIGNALER";
     case I_AMORCER:        return "AMORCER";
+    case I_COPIER:         return "COPIER";
     case I_REMPLACER:      return "REMPLACER";
     case I_MOTS:           return "MOTS";
     case I_PORTS:          return "PORTS";
@@ -494,7 +495,7 @@ int bloc_verifier(const Bloc *b, char **erreur) {
             case I_APPARENCE:   /* le logo ; avec 0x100 (2.13), aussi la police, la couleur libre, le fond */
                 besoin = (op & 0x100 ? 4 : 1) + (op & 0x200 ? 1 : 0); effet = -besoin; break;
             case I_REFUSER: case I_SIGNALER: besoin = (long)op; effet = -(long)op; break;
-            case I_AMORCER: case I_SIGNER: besoin = 1; effet = -1; break;
+            case I_AMORCER: case I_SIGNER: case I_COPIER: besoin = 1; effet = -1; break;
             case I_AMORCER_LANGUES: besoin = op == 1 ? 2 : 1; effet = -besoin; break;   /* 1 : les langues attendues (3.42) */
             case I_ECOUTER: besoin = op == 1 ? 3 : op == 0 ? 1 : 0; effet = -besoin; break;   /* 3.41 */
             case I_LANGUE: besoin = 1; effet = 0; break;

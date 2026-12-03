@@ -24,6 +24,7 @@ QString texte_avancement(int fait, int total, qint64 passe_ms);   // src/atelier
 #include "son.h"
 #include "video_son.h"
 #include <QBuffer>
+#include <QClipboard>
 #include <QTemporaryFile>
 #include <QDir>
 #include "ecoute.h"
@@ -657,6 +658,27 @@ int main(int argc, char **argv) {
         z.start();
         while (z.elapsed() < 60000 && !complet()) QApplication::processEvents(QEventLoop::AllEvents, 20);
         VERIFIER(complet());
+    }
+
+    // 3.73 : « Copier t dans le presse-papiers. » dans une exécution : le texte arrive dans le presse-papiers, par le fil
+    // de l'interface
+    {
+        QTemporaryDir dossier;
+        const QString prog = dossier.filePath("c.grym");
+        {
+            QFile f(prog);
+            VERIFIER(f.open(QIODevice::WriteOnly));
+            f.write("Le mot vaut « Calepin ».\nCopier \"Ça marche : \" suivi du mot dans le presse-papiers.\n");
+        }
+        QGuiApplication::clipboard()->setText("avant");
+        Execution e(prog);
+        e.show();
+        e.demarrer();
+        QElapsedTimer z;
+        z.start();
+        const QString attendu = QString::fromUtf8("Ça marche : Calepin");
+        while (z.elapsed() < 20000 && QGuiApplication::clipboard()->text() != attendu) QApplication::processEvents(QEventLoop::AllEvents, 20);
+        VERIFIER(QGuiApplication::clipboard()->text() == attendu);
     }
 
     // Une zone de son (§ 15.7), telle que la palette la crée : « un mémo (son) », et son aperçu choisit un fichier

@@ -23,6 +23,7 @@
 #include "son.h"
 
 #include <QApplication>
+#include <QClipboard>
 #include <QCheckBox>
 #include <QCloseEvent>
 #include <QComboBox>
@@ -367,6 +368,13 @@ static int iface_envoyer(void *contexte, int lecture, const char *adresse, const
     *statut = code.toLongLong();
     *reponse = grym_dupliquer(recu.constData());
     return 1;
+}
+
+// « Copier t dans le presse-papiers. » (3.73) : la machine tourne dans son fil ; le presse-papiers se touche dans celui de
+// l'interface
+static void iface_copier(void *, const char *texte) {
+    const QString t = QString::fromUtf8(texte ? texte : "");
+    QMetaObject::invokeMethod(qApp, [t] { QGuiApplication::clipboard()->setText(t); }, Qt::QueuedConnection);
 }
 
 static void iface_ouvrir_adresse(void *contexte, const char *adresse) {   // 2.41
@@ -906,7 +914,8 @@ void Travail::run() {
                    iface_jouer,                 // « Écouter x » (3.41)
                    iface_compresser,            // « x en MP3 » (3.43)
                    nullptr, nullptr,            // 3.65 : la relève se fait dans le veilleur de l'application, pas ici
-                   iface_ecran_annulation};     // 3.67
+                   iface_ecran_annulation,      // 3.67
+                   iface_copier};               // 3.73
     machine_interface(m, &i);
     machine_demande_mot_de_passe(m, atelier_demander_mot_de_passe, nullptr);   // « La base est chiffrée. » (2.37)
     // 3.64 : les échecs d'échéances que la base n'a pas encore montrés, chacun dans une fenêtre, à l'ouverture
