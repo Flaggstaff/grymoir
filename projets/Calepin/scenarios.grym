@@ -201,3 +201,5 @@ Scénario « copier : le texte part au presse-papiers ; vide, un refus » :
     On clique sur « Copier la traduction » dans l'écran du calepin.
     On voit l'erreur « pas encore de traduction » dans l'écran du calepin.
     Ouvrir l'écran du calepin.
+    Vérifier que le presse-papiers commence par « Rendez-vous à dix heures. ».
+    Vérifier que le presse-papiers finit par « Apporte le dossier. ».
