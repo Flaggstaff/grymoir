@@ -9,6 +9,7 @@
 
 #include "gst_environnement.h"
 
+#include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -294,7 +295,6 @@ struct Rendu::Prive {
     QString erreur, partiel, fichier;
     bool son_seul = false;
     QMap<QString, int> manques;
-    QTemporaryDir dessins;   // les titres dessinés, en PNG, le temps du rendu
 
     GstClockTime temps(qint64 images) const {
         return images <= 0 ? 0 : gst_util_uint64_scale((guint64)images, (guint64)GST_SECOND * (guint64)den, (guint64)num);
@@ -483,6 +483,15 @@ static QStringList lignes_texte(const QFontMetricsF &fm, const QString &texte, d
 // de 28, à sa position (haut, centre, tiers, libre, sinon bas), sur son bandeau s'il en a un, sinon sur son ombre.
 // Les polices de Le Clap ne sont pas embarquées : une police sans empattement, grasse pour le texte. Les animations
 // ne sont pas dessinées.
+// Les titres dessinés, en PNG, pour la durée du programme : un dossier pour tous les rendus et tous les aperçus.
+static QTemporaryDir &dossier_des_titres() {
+    static QTemporaryDir d;
+    return d;
+}
+
+static int nb_titres_dessines = 0;
+int titres_dessines() { return nb_titres_dessines; }
+
 static QImage dessiner_titre(const QJsonObject &ti, int W, int H) {
     QImage image(W, H, QImage::Format_ARGB32_Premultiplied);
     image.fill(Qt::transparent);
@@ -805,10 +814,18 @@ static GESTimeline *monter_ligne(Rendu::Prive &p, int lignes) {
             bool dessine = false;
             // Un titre se dessine comme dans Le Clap, dès que Qt peut écrire (une application à écran, même invisible) :
             // son image, transparente, se pose comme une image fixe. Sinon, le titre de GES, à la taille approchée.
-            if (!carton && qobject_cast<QGuiApplication *>(QCoreApplication::instance()) && p.dessins.isValid()) {
-                const QString png = p.dessins.filePath(QString("titre-%1.png").arg(p.bilan.rendus + p.bilan.refuses.size()));
+            if (!carton && qobject_cast<QGuiApplication *>(QCoreApplication::instance()) && dossier_des_titres().isValid()) {
+                // nommé d'après ce qui le dessine : le même titre à la même taille garde son fichier, que GES ne remesure pas
+                const QByteArray empreinte = QCryptographicHash::hash(QJsonDocument(c).toJson(QJsonDocument::Compact) + '|' + QByteArray::number(largeur)
+                                                                      + 'x' + QByteArray::number(hauteur), QCryptographicHash::Sha1).toHex();
+                const QString png = dossier_des_titres().filePath(QString("titre-%1.png").arg(QString::fromLatin1(empreinte)));
                 GError *e = nullptr;
-                GESUriClipAsset *a = dessiner_titre(c, largeur, hauteur).save(png, "PNG")
+                bool pret = QFileInfo(png).isFile();
+                if (!pret) {
+                    pret = dessiner_titre(c, largeur, hauteur).save(png, "PNG");
+                    nb_titres_dessines++;
+                }
+                GESUriClipAsset *a = pret
                                      ? ges_uri_clip_asset_request_sync(QUrl::fromLocalFile(png).toEncoded().constData(), &e) : nullptr;
                 g_clear_error(&e);
                 if (a) {

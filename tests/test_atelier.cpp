@@ -45,6 +45,9 @@ QString texte_avancement(int fait, int total, qint64 passe_ms);   // src/atelier
 #include "agenda.h"
 #include "ligne_temps.h"
 #include "apercu.h"
+#ifdef GRYMOIR_GES
+#include "moteur_film.h"
+#endif
 #include "palette_montage.h"
 extern "C" {
 #include "morse.h"
@@ -232,8 +235,38 @@ static bool copier_praxis_essai(const QString &vers) {
 // glissé sur le lot y laisse son chemin ; « Ajouter les fichiers » le fait mesurer et le range ; « Lancer le rendu »
 // écrit la feuille de rendu et lance grym-film, qui part du dossier du programme : le film arrive dans « Films ».
 // Deux rendus de suite : le second s'écrit à côté. Sans GES, ou sans grym-film construit, l'essai est sauté.
+#ifdef GRYMOIR_GES
+extern "C" void gst_object_unref(void *);
+#endif
+
 static void essai_du_film() {
 #ifdef GRYMOIR_GES
+    // les titres dessinés se gardent (4 décembre 2026) : chaque geste du banc remonte le film pour l'aperçu ; un titre
+    // déjà dessiné, à la même taille, ne se redessine ni ne se remesure (vingt titres coûtaient deux secondes par geste)
+    {
+        Film::initialiser();
+        auto montage = [](const QString &second) {
+            return QString::fromUtf8("{\"app\":\"le-clap\",\"version\":2,\"projet\":{\"nom\":\"essai\",\"format\":\"16:9\",\"cadence\":\"30\",\"medias\":[],"
+                                     "\"pistes\":[{\"id\":\"v\",\"genre\":\"principale\",\"plans\":[{\"id\":\"c1\",\"type\":\"carton\",\"duree\":60,\"carton\":{\"texte\":\"Fond\"}}]},"
+                                     "{\"id\":\"t\",\"genre\":\"titres\",\"plans\":[{\"id\":\"t1\",\"debut\":0,\"duree\":20,\"texte\":\"Premier\",\"position\":\"tiers\"},"
+                                     "{\"id\":\"t2\",\"debut\":30,\"duree\":20,\"texte\":\"%1\",\"position\":\"bas\"}]}]}}").arg(second).toUtf8();
+        };
+        auto monter = [&](const QString &second, int lignes) {
+            Film::Rendu film;
+            QString erreur;
+            VERIFIER(film.lire(montage(second), QDir::tempPath(), &erreur));
+            void *ligne = film.monter(lignes);
+            const int rendus = film.bilan().rendus;
+            if (ligne) gst_object_unref(ligne);
+            return rendus;
+        };
+        const int avant = Film::titres_dessines();
+        VERIFIER(monter("Second", 180) == 3 && Film::titres_dessines() == avant + 2);
+        VERIFIER(monter("Second", 180) == 3 && Film::titres_dessines() == avant + 2);    // le même montage : rien à redessiner
+        VERIFIER(monter("Deuxième", 180) == 3 && Film::titres_dessines() == avant + 3);  // un texte changé : celui-là seul
+        VERIFIER(monter("Deuxième", 360) == 3 && Film::titres_dessines() == avant + 5);  // une autre taille : d'autres images
+        VERIFIER(monter("Second", 180) == 3 && Film::titres_dessines() == avant + 5);    // revenu au premier texte : gardé
+    }
     if (QFileInfo(QCoreApplication::applicationDirPath() + "/grym-film").isFile()
         || QFileInfo(QCoreApplication::applicationDirPath() + "/grym-film.exe").isFile()) {
         QTemporaryDir dossier;

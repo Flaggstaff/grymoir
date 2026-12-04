@@ -40,6 +40,10 @@ QString encodeur_de(const QString &format, bool logiciel);   // l'encodeur d'ima
 bool lire_reglages(const QString &texte, Reglages *r, QString *erreur);
 QString extension(const QString &format);
 
+// Combien de titres le moteur a dessinés depuis le départ : un titre déjà dessiné à la même taille est repris tel quel
+// (l'aperçu remonte le film à chaque geste du banc). Pour les essais.
+int titres_dessines();
+
 struct PlanPlace {
     QString cle, piste;
     qint64 debut = 0, duree = 0;
@@ -72,7 +76,7 @@ public:
     // Confie le montage à GES et prépare la sortie. Le fichier n'écrase jamais : « film (2).mp4 ».
     bool preparer(const QString &sortie, const Reglages &r, QString *erreur);
     // Pour l'aperçu du film (grammaire 3.100) : le montage lu, confié à GES en `lignes` lignes ; rend une GESTimeline*,
-    // à qui l'appelle de la garder puis de la rendre (elle vit tant que ce Rendu vit : il garde les titres dessinés).
+    // à qui l'appelle de la garder puis de la rendre (les titres dessinés, eux, vivent autant que le programme).
     void *monter(int lignes);
     int cadence_num() const;
     int cadence_den() const;

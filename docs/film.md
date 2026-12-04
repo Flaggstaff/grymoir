@@ -173,3 +173,4 @@ points du film rendu, à partir d'images unies.
 | 0.2 | 2026-12-04 | Le film rend la retouche (lumière, contraste, saturation, flou, la part des filtres qui s'y ramène), le placement (zoom, décalage, rotation) et le fond vert ; `tests/film-image` |
 | 0.3 | 2026-12-04 | Les effets du son (gain, hauteur, radio, écho) ; les titres dessinés comme dans Le Clap, bandeau compris ; `tests/film-son` |
 | 0.4 | 2026-12-04 | `Rendu::monter` : le montage confié à GES sert aussi à l'aperçu du film (grammaire 3.100) |
+| 0.5 | 2026-12-04 | Les titres dessinés se gardent d'un montage à l'autre (`Film::titres_dessines`, pour les essais) |
