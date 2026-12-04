@@ -795,6 +795,7 @@ VueEcran dessiner_ecran(const QString &titre, const QVector<ElementVue> &element
                 auto *lt = new LigneDeTemps;
                 lt->nommer_pistes(e.ligne_de_temps & 2);   // 3.91 : une colonne de fin nomme les pistes
                 lt->colorer_selon(e.ligne_de_temps & 4);   // 3.97 : la toute dernière colore les objets
+                lt->permettre_coupe(e.coupe > 0);          // 3.106 : l'onglet de la tête coupe
                 tab->setParent(lt);
                 tab->setFixedHeight(0);
                 tab->hide();

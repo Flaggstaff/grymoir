@@ -248,7 +248,9 @@ static void iface_ecran_ouvrir(void *contexte, Chaine *sortie, const char *titre
         // un graphique : sa forme ; l'aperçu (3.76) : −(sa tête + 2), un nombre négatif que nul graphique ne prend
         // 3.91, 3.97 : les drapeaux d'une ligne de temps (2 : les pistes nommées, 4 : les couleurs) ; au-dessus, la touche
         // seule d'un bouton (3.103), qui n'est jamais une ligne de temps
-        t->pistes_nommees << (el[k].ligne_de_temps | ((el[k].touche & 0x7F) << 8));
+        // plus haut encore, pour une ligne de temps : le rang + 1 du bouton que clique l'onglet de sa tête (3.106)
+        t->pistes_nommees << (el[k].ligne_de_temps | ((el[k].touche & 0x7F) << 8)
+                              | (el[k].ligne_de_temps && el[k].tete >= 0 ? (int)(el[k].tete + 1) << 16 : 0));
         t->graphiques << (el[k].sorte == ELEMENT_GRAPHIQUE ? el[k].graphique : el[k].apercu ? -(int)(el[k].tete + 2) : 0);
         t->images << (el[k].octets ? QByteArray(reinterpret_cast<const char *>(el[k].octets), (qsizetype)el[k].taille) : QByteArray());
         t->types_zones << (el[k].sorte == ELEMENT_ZONE ? QString::fromUtf8(el[k].type) : QString());
@@ -1973,6 +1975,7 @@ void Execution::montrer_ecran(const QString &titre, const QVector<int> &sortes, 
         elements[k].raccourci = (char)((o >> 24) & 0x7F);       // 2.68
         elements[k].ligne_de_temps = ((unsigned)o & 0x80000000u) != 0 ? qMax(1, travail.pistes_nommees.value(k) & 0xFF) : 0;   // 3.69 (H6), 3.91
         elements[k].touche = (char)((travail.pistes_nommees.value(k) >> 8) & 0x7F);   // 3.103
+        elements[k].coupe = travail.pistes_nommees.value(k) >> 16;   // 3.106
         elements[k].graphique = qMax(0, travail.graphiques.value(k));   // § 22.11
         elements[k].apercu = travail.graphiques.value(k) < 0;           // 3.76
         elements[k].tete = elements[k].apercu ? -travail.graphiques.value(k) - 2 : -1;
@@ -2047,6 +2050,19 @@ void Execution::montrer_ecran(const QString &titre, const QVector<int> &sortes, 
                     texte_envoye = arrivee.toUtf8();
                     envoyer_evenement(EVENEMENT_DEPLACEMENT, k, rang);
                 });
+                // 3.106 : l'onglet de la tête, cliqué, fait le clic du bouton nommé par « , la coupe par « Couper » »
+                if (const int rang_bouton = k < elements.size() ? elements[k].coupe - 1 : -1; rang_bouton >= 0) {
+                    QPointer<QWidget> vue = v.vue;
+                    connect(lt, &LigneDeTemps::coupe_voulue, this, [vue, rang_bouton] {
+                        if (!vue) return;
+                        for (QPushButton *b : vue->findChildren<QPushButton *>())
+                            if (b->property("indice").isValid() && b->property("indice").toInt() == rang_bouton && b->isVisible() && b->isEnabled()) {
+                                b->setFocus(Qt::ShortcutFocusReason);
+                                b->click();
+                                return;
+                            }
+                    });
+                }
                 connect(lt, &LigneDeTemps::retailler, this, [this, k, choisir_ligne](int rang, const QString &arrivee) {
                     choisir_ligne(rang);
                     texte_envoye = arrivee.toUtf8();
@@ -2263,7 +2279,11 @@ void Execution::montrer_ecran(const QString &titre, const QVector<int> &sortes, 
         centre->setContentsMargins(m, m, m, m);
         cadre->setProperty("marge_principale", m);
     }
-    vue_ecran->setMaximumWidth(Theme::courant().mesure("largeur-contenu"));
+    // atelier 1.76 : un écran qui porte une ligne de temps est un banc de travail, pas une page ; il prend toute la
+    // fenêtre, et la fenêtre tout l'écran disponible (4 décembre 2026 : « ce petit rectangle, c'est pas top »)
+    const bool banc = vue_ecran->findChild<LigneDeTemps *>() != nullptr;
+    if (!banc) vue_ecran->setMaximumWidth(Theme::courant().mesure("largeur-contenu"));
+    else if (!isMaximized() && !isFullScreen()) setWindowState(windowState() | Qt::WindowMaximized);
     // rien qui ait besoin de hauteur (une liste, un graphique, un texte sur plusieurs lignes, des onglets) : l'écran
     // reste en haut, l'espace libre dessous, comme une page ; sinon Qt répartissait la hauteur entre les éléments et
     // l'écran flottait au milieu de la fenêtre. Les blocs « côte à côte » s'étirent toujours : on regarde leur contenu.

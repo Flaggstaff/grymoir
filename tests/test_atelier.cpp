@@ -352,6 +352,16 @@ static void essai_du_film() {
             LigneDeTemps *lt = nullptr;
             VERIFIER(attendre([&] { lt = e.findChild<LigneDeTemps *>(); return lt && !lt->place(0).isNull(); }));
             if (lt) VERIFIER(lt->nom_de_piste(3) == QString::fromUtf8("V1 Vidéo"));
+            // atelier 1.76 : un écran qui porte une ligne de temps est un banc ; il prend toute la largeur de la fenêtre,
+            // sans la colonne de lecture des autres écrans, et la fenêtre s'agrandit à tout l'écran
+            if (lt) {
+                VERIFIER(e.isMaximized());
+                QWidget *cadre = lt->parentWidget();
+                while (cadre && !qobject_cast<QScrollArea *>(cadre)) cadre = cadre->parentWidget();
+                VERIFIER(cadre != nullptr);
+                if (cadre) VERIFIER(attendre([&] { return cadre->width() >= e.width() - 120; }, 3000));
+                if (cadre && cadre->width() < e.width() - 120) fprintf(stderr, "banc : %d sur %d\n", cadre->width(), e.width());
+            }
         }
         {   // Les réglages du plan choisi (4 décembre 2026) : l'écran s'ouvre sur ce que le plan porte, « Appliquer »
             // l'écrit, et le rouvrir le montre. Les zones de saisie, dans l'ordre de l'écran : vitesse, volume, lumière…
@@ -408,6 +418,32 @@ static void essai_du_film() {
             if (Apercu *ap = e.findChild<Apercu *>(); ap && ap->moteur()) {
                 VERIFIER(attendre([&] { return ap->du_film() && ap->plans_rendus() == 2; }));
                 VERIFIER(ap->fichiers_introuvables() == 0);
+            }
+            // 3.106 : l'onglet de la tête coupe. La règle cliquée au tiers de l'image de V1 y mène la tête ; l'onglet,
+            // marqué de ciseaux, cliqué sans glisser, fait le clic de « Couper » : un plan de plus
+            lt = e.findChild<LigneDeTemps *>();
+            if (lt) {
+                VERIFIER(lt->coupe_permise());
+                auto souris = [&](QEvent::Type sorte, QPoint ou) {
+                    QMouseEvent ev(sorte, QPointF(ou), QPointF(lt->mapToGlobal(ou)), Qt::LeftButton,
+                                   sorte == QEvent::MouseButtonRelease ? Qt::NoButton : Qt::LeftButton, Qt::NoModifier);
+                    QApplication::sendEvent(lt, &ev);
+                };
+                int v1 = -1;
+                for (int r = 0; r < 2; r++) if (lt->textes_de(r) != QStringList{"Bonjour"}) v1 = r;
+                const QRect image = v1 >= 0 ? lt->place(v1) : QRect();
+                VERIFIER(!image.isNull());
+                const QPoint dans_la_regle(image.left() + image.width() / 3, 8);
+                souris(QEvent::MouseButtonPress, dans_la_regle);
+                souris(QEvent::MouseButtonRelease, dans_la_regle);
+                VERIFIER(attendre([&] { lt = e.findChild<LigneDeTemps *>(); return lt && lt->tete() > 0 && !lt->onglet().isNull(); }));
+                if (lt && !lt->onglet().isNull()) {
+                    VERIFIER(lt->place(2).isNull());
+                    const QPoint sur_l_onglet = lt->onglet().center();
+                    souris(QEvent::MouseButtonPress, sur_l_onglet);
+                    souris(QEvent::MouseButtonRelease, sur_l_onglet);
+                    VERIFIER(attendre([&] { lt = e.findChild<LigneDeTemps *>(); return lt && !lt->place(2).isNull(); }));
+                }
             }
         }
         VERIFIER(cliquer("Film"));

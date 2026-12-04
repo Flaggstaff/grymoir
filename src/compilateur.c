@@ -1107,6 +1107,7 @@ static long description_ecran(Compilation *c, const Noeud *e, const Noeud *ph) {
         {   /* « ␕ tc », « ␕ tnc » : la toute dernière colonne colore les objets (3.97) */
             chaine_ajouter(&d, el->pistes_nommees ? "\x15" "tn" : "\x15" "t");
             if (el->couleurs_selon) chaine_ajouter(&d, "c");
+            if (el->coupe) { chaine_ajouter(&d, "\x16"); chaine_ajouter(&d, el->coupe); }   /* « ␖ Couper » : le bouton de la coupe (3.106) */
         }
         if (el->type == N_CHERCHER && el->apercu) {   /* l'aperçu (3.76) : « ␕ p », puis le nom de la zone de la tête, sans article */
             const char *z = el->indication ? el->indication : "";

@@ -10135,6 +10135,25 @@ static int etat_element(Analyse *a, Noeud *el, Genre g, int zone, int *vus_) {
     }
 }
 
+/* « , la coupe par « Couper » » (3.106) : le bouton nommé est un bouton de l'écran. Rend 0 sur erreur. */
+static int coupes_ecran(Analyse *a, Noeud *ecran) {
+    for (size_t k = 0; k < ecran->nb_enfants; k++) {
+        const Noeud *l = ecran->enfants[k];
+        if (l->type != N_CHERCHER || !l->coupe) continue;
+        int vu = 0;
+        for (size_t q = 0; q < ecran->nb_enfants && !vu; q++)
+            vu = ecran->enfants[q]->type == N_BOUTON && ecran->enfants[q]->texte && strcmp(ecran->enfants[q]->texte, l->coupe) == 0;
+        if (vu) continue;
+        Jeton j = {0};
+        j.ligne = l->ligne;
+        j.colonne = l->colonne;
+        j.debut = l->debut;
+        erreur(a, &j, grym_formater("« la coupe par « %s » » : l'écran n'a pas de bouton « %s ».", l->coupe, l->coupe));
+        return 0;
+    }
+    return 1;
+}
+
 /* Deux boutons d'un même écran ne partagent pas une touche seule (3.103). Rend 0 sur erreur. */
 static int touches_ecran(Analyse *a, Noeud *ecran) {
     for (size_t k = 0; k < ecran->nb_enfants; k++) {
@@ -11059,6 +11078,13 @@ static Noeud *declaration_ecran(Analyse *a, const Jeton *t) {
                 classe_ajouter_zone(&a->portee->classes[ic], "date d'arrivée", GENRE_FEMININ, "date", 1, NULL);
                 classe_ajouter_zone(&a->portee->classes[ic], "heure d'arrivée", GENRE_FEMININ, "heure", 1, NULL);
             }
+            if (!graph && !ecoutes && cour(a)->type == J_VIRGULE && est_mot(voir(a, 1), "la") && est_mot(voir(a, 2), "coupe")
+                && est_mot(voir(a, 3), "par")) {   /* 3.106 */
+                noeud_liberer(el);
+                erreur(a, voir(a, 1), grym_dupliquer("La coupe se dit sur une ligne de temps : « …, avec la piste, le début, la "
+                                                     "durée et le nom, en ligne de temps, la coupe par « Couper » »."));
+                break;
+            }
             if (!graph && !ecoutes && cour(a)->type == J_VIRGULE && est_mot(voir(a, 1), "les") && est_mot(voir(a, 2), "couleurs")
                 && est_mot(voir(a, 3), "selon")) {   /* 3.97 */
                 noeud_liberer(el);
@@ -11148,6 +11174,29 @@ static Noeud *declaration_ecran(Analyse *a, const Jeton *t) {
                     if (pistes) el->pistes_nommees = 1; else el->couleurs_selon = 1;
                     a->i = k;
                     el->fin = fin_jeton(&a->j[a->i - 1]);
+                }
+                /* « , la coupe par « Couper » » (3.106, décision du 4 décembre 2026) : l'onglet de la tête de lecture fait le
+                   clic de ce bouton de l'écran ; en dernier */
+                if (!nommees_ko && cour(a)->type == J_VIRGULE && est_mot(voir(a, 1), "la") && est_mot(voir(a, 2), "coupe")) {
+                    if (!est_mot(voir(a, 3), "par") || voir(a, 4)->type != J_TEXTE) {
+                        erreur(a, voir(a, 2), grym_dupliquer("Forme attendue : « , la coupe par « Couper » » (le bouton de l'écran que "
+                                                             "clique l'onglet de la tête de lecture)."));
+                        nommees_ko = 1;
+                    } else {
+                        el->coupe = grym_dupliquer(voir(a, 4)->valeur);
+                        a->i += 5;
+                        el->fin = fin_jeton(&a->j[a->i - 1]);
+                        if (cour(a)->type == J_VIRGULE && est_mot(voir(a, 1), "la") && est_mot(voir(a, 2), "coupe")) {
+                            erreur(a, voir(a, 1), grym_dupliquer("La coupe se dit une seule fois."));
+                            nommees_ko = 1;
+                        } else if (cour(a)->type == J_VIRGULE && est_mot(voir(a, 1), "les")
+                                   && (est_mot(voir(a, 2), "couleurs") || est_mot(voir(a, 2), "pistes"))) {
+                            erreur(a, voir(a, 1), grym_dupliquer("La coupe se dit en dernier : « …, en ligne de temps, les pistes nommées "
+                                                                 "par le nom de la piste, les couleurs selon la nature, la coupe par "
+                                                                 "« Couper » »."));
+                            nommees_ko = 1;
+                        }
+                    }
                 }
                 if (nommees_ko) { noeud_liberer(el); break; }
                 /* là où un plan a été déposé ou retaillé : la piste, le début et la durée d'arrivée de l'écran */
@@ -11607,7 +11656,8 @@ static Noeud *declaration_ecran(Analyse *a, const Jeton *t) {
     if (!a->echec && e.objet) lier_zones(a, n);   /* 3.25 */
     if (!a->echec) conditions_ecran(a, n);   /* « actif si », « visible si » : tout l'écran est connu (§ 22.6) */
     if (!a->echec) raccourcis_ecran(a, n);
-    if (!a->echec) touches_ecran(a, n);   /* une touche par bouton, distincte dans l'écran (3.103) */   /* un raccourci par bouton, distinct dans l'écran (2.68) */
+    if (!a->echec) touches_ecran(a, n);
+    if (!a->echec) coupes_ecran(a, n);   /* le bouton de la coupe existe dans l'écran (3.106) */   /* une touche par bouton, distincte dans l'écran (3.103) */   /* un raccourci par bouton, distinct dans l'écran (2.68) */
     for (size_t q = 0; !a->echec && q < n->nb_enfants; q++) {   /* la tête de l'aperçu (3.76) : une zone de l'écran, en nombre entier */
         const Noeud *ap = n->enfants[q];
         if (ap->type != N_CHERCHER || !ap->apercu || !ap->indication) continue;

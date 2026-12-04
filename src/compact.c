@@ -2460,7 +2460,7 @@ static void instruction(Reecriture *r, size_t d, size_t f) {
                 size_t q = cartes + 1;
                 if (q < places && est_cle(&r->e[q], "pistes")) {
                     size_t f = q + 1;
-                    while (f < places && !est_cle(&r->e[f], "couleurs")) f++;
+                    while (f < places && !est_cle(&r->e[f], "couleurs") && !est_cle(&r->e[f], "coupe")) f++;
                     if (f == q + 1) {
                         echouer(r, &r->e[q], grym_dupliquer("« _pistes » attend un champ : « _pistes piste.nom »."));
                         return;
@@ -2474,7 +2474,7 @@ static void instruction(Reecriture *r, size_t d, size_t f) {
                     q = f;
                 }
                 if (q < places && est_cle(&r->e[q], "couleurs")) {
-                    if (q + 1 >= places) {
+                    if (q + 1 >= places || est_cle(&r->e[q + 1], "coupe")) {
                         echouer(r, &r->e[q], grym_dupliquer("« _couleurs » attend un champ : « _couleurs nature »."));
                         return;
                     }
@@ -2482,11 +2482,25 @@ static void instruction(Reecriture *r, size_t d, size_t f) {
                     mot(r, "les", &r->e[q]);
                     mot(r, "couleurs", &r->e[q]);
                     mot(r, "selon", &r->e[q]);
-                    expression(r, q + 1, places);
+                    size_t f = q + 1;
+                    while (f < places && !est_cle(&r->e[f], "coupe")) f++;
+                    expression(r, q + 1, f);
+                    q = f;
+                }
+                if (q < places && est_cle(&r->e[q], "coupe")) {   /* « _coupe « Couper » » → « , la coupe par « Couper » » (3.106) */
+                    if (q + 2 != places || r->e[q + 1].type != J_TEXTE) {
+                        echouer(r, &r->e[q], grym_dupliquer("« _coupe » attend le nom d'un bouton, en dernier : « _coupe « Couper » »."));
+                        return;
+                    }
+                    emettre(r, J_VIRGULE, NULL, &r->e[q], 1);
+                    mot(r, "la", &r->e[q]);
+                    mot(r, "coupe", &r->e[q]);
+                    mot(r, "par", &r->e[q]);
+                    copier(r, &r->e[q + 1]);
                     q = places;
                 }
                 if (q < places) {
-                    echouer(r, &r->e[q], grym_dupliquer("Après « _ligne_de_temps », seulement « _pistes piste.nom » puis « _couleurs nature »."));
+                    echouer(r, &r->e[q], grym_dupliquer("Après « _ligne_de_temps », seulement « _pistes piste.nom », « _couleurs nature » puis « _coupe « Couper » »."));
                     return;
                 }
             } else if (cartes < places) {   /* « _cartes » → « , en cartes » (2.19) */

@@ -334,6 +334,8 @@ typedef struct Noeud {
     int agenda;           /* N_CHERCHER d'un écran (2.74) : « , en agenda selon … », sa grille en enfant N_SI_ECRAN forme 5 */
     int pistes_nommees;   /* N_CHERCHER en ligne de temps (3.91) : « , les pistes nommées par … » ; sa dernière colonne
                              (texte3) nomme les pistes et n'est pas un texte de l'objet */
+    char *coupe;          /* N_CHERCHER en ligne de temps (3.106) : « , la coupe par « Couper » » : le bouton que clique
+                             l'onglet de la tête de lecture ; NULL sinon */
     int couleurs_selon;   /* N_CHERCHER en ligne de temps (3.97) : « , les couleurs selon … » ; la toute dernière colonne
                              (texte3), à valeurs colorées, donne sa couleur à chaque objet ; après celle des pistes nommées */
     int apercu;           /* N_CHERCHER d'un écran (3.76, § 22.32) : « l'aperçu de la ligne de temps, avec …, à la tête » ;

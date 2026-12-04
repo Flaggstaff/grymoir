@@ -1,6 +1,6 @@
 # Machine virtuelle et bytecode de GrymoiR
 
-Version 2.49 de la spécification, révisée le 4 décembre 2026.
+Version 2.52 de la spécification, révisée le 4 décembre 2026.
 Référence : Charte de GrymoiR v1.28, art. 2, 3, 7, 8, 10, 12 et 13 ; grammaire 1.36, § 3.3, § 4, § 5, § 9, § 10, § 13 à 19.
 Toute modification passe par une révision numérotée.
 
@@ -546,3 +546,4 @@ Tout ce qui touche l'utilisateur passe par une interface (`src/interface.h`), qu
 | 2.43 | 2026-12-03 | Le raccourci d'un bouton (« ␗ N », 2.68) peut être une touche seule (grammaire 3.94) : « , », « ; », « . », ou 0x7F pour Suppr ; l'interface la reçoit telle quelle dans `raccourci`, une lettre ou un chiffre restant Ctrl+lettre. Aucune instruction nouvelle. Les numéros 2.41 et 2.42 appartiennent aux autres sessions. Essais : `tests/test_atelier.cpp` |
 | 2.46 | 2026-12-03 | La description d'un écran : « ␕ tc » et « ␕ tnc », une ligne de temps dont la toute dernière colonne colore les objets (grammaire 3.97). `ligne_de_temps` devient une somme de drapeaux : 1, plus 2 pour les pistes nommées (2.40 passait 2, jamais publié seul), plus 4 pour les couleurs. Aucune instruction nouvelle. Les numéros 2.44 et 2.45 appartiennent aux autres sessions. Essais : `tests/test_serveur.c`, `tests/test_atelier.cpp` |
 | 2.49 | 2026-12-04 | La description d'un bouton : « ␖ S » (0x16 puis la lettre), sa touche seule (grammaire 3.103), après « ␗ N » ; `ElementEcran.touche` la porte à l'interface. Aucune instruction nouvelle |
+| 2.52 | 2026-12-04 | La description d'une ligne de temps : « ␕ tnc ␖ Couper », le bouton que clique l'onglet de sa tête (grammaire 3.106) ; la machine le relie à son élément, porté par `ElementEcran.tete` (−1 sans coupe). Aucune instruction nouvelle |

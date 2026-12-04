@@ -37,6 +37,10 @@ public:
     void nommer_pistes(bool oui) { nommees_ = oui; }
     // les couleurs selon un champ (grammaire 3.97) : la toute dernière colonne, à valeurs colorées, colore chaque objet
     void colorer_selon(bool oui) { colorees_ = oui; }
+    // 3.106 : l'onglet de la tête de lecture devient un bouton, marqué de ciseaux ; cliqué sans glisser, il demande la coupe
+    void permettre_coupe(bool oui) { coupe_ = oui; update(); }
+    bool coupe_permise() const { return coupe_; }
+    QRect onglet() const;                       // la place de l'onglet de la tête ; vide sans tête
     QColor couleur_de(int rang) const;          // la couleur d'un objet : celle de sa valeur, sinon celle de sa piste
     QColor couleur_de_piste(int piste) const;
     QString nom_de_piste(int piste) const;      // le nom écrit en tête de la piste : son nom donné, sinon son numéro
@@ -46,6 +50,7 @@ signals:
     void choisir(int rang);
     void deplacer(int rang, const QString &arrivee);   // « piste|début »
     void retailler(int rang, const QString &arrivee);  // « début|durée »
+    void coupe_voulue();                               // l'onglet de la tête cliqué (3.106)
     void tete_voulue(long image);                      // la règle cliquée ou parcourue
 
 protected:
@@ -67,6 +72,8 @@ private:
     Geste geste_ = AUCUN;
     long tete_ = -1;           // -1 : pas de tête de lecture
     int num_ = 0, den_ = 1;    // la cadence ; 0 : inconnue, la règle compte en images
+    bool coupe_ = false;       // 3.106 : l'onglet de la tête coupe
+    bool onglet_tenu_ = false; // l'onglet pressé : relâché sans glisser, il coupe ; glissé, il mène la tête
     bool regle_ = false;       // la règle tenue : la tête suit la souris
     bool glisse_ = false;
     bool nommees_ = false;     // 3.91 : la dernière colonne nomme les pistes

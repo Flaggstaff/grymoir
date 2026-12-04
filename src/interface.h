@@ -102,7 +102,8 @@ typedef struct {
                                        temps), le fichier, l'entrée (en images du fichier), puis la vitesse et la cadence
                                        s'il les nomme. Une interface qui ne le dessine pas dit « aperçu : dans l'atelier
                                        seulement » */
-    long tete;                      /* l'aperçu : l'élément de la zone de la tête de lecture (nombre entier), ou −1 */
+    long tete;                      /* l'aperçu : l'élément de la zone de la tête de lecture (nombre entier), ou −1 ; une ligne
+                                       de temps (3.106) : l'élément du bouton que clique l'onglet de sa tête, ou −1 */
 } ElementEcran;
 
 /* Les états d'un élément (ecran_etats, § 22.6) : bit 1 inactif, bit 2 caché ; bit 4 sur un bouton « … si l'écran est

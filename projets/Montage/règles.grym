@@ -768,6 +768,16 @@ Pour couper un plan coupé et un instant :
     Disposer le montage.
     Rendre le nouveau.
 
+Remarque : Trancher : la coupe à la tête de lecture quand aucun plan choisi n'y passe. Elle prend le plan de la piste principale qui passe sous la tête.
+
+Pour trancher un montage et un instant :
+    Disposer le montage.
+    Pour chaque plan conservé dont le projet de la piste est le montage et le genre de la piste est « principale » :
+        Si le début du plan ≤ instant et le début du plan + la durée du plan > instant :
+            Couper le plan et instant, qui donne le nouveau.
+            Rendre le nouveau.
+    Refuser « Aucun plan de la piste principale ne passe sous la tête de lecture. ».
+
 Remarque : Dupliquer : sur V1, la copie se range juste après l'original, sans transition ni décalage ; ailleurs, elle part à la fin de l'original. Une copie liée suit le même plan de V1.
 
 Pour dupliquer un plan doublé :

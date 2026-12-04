@@ -39,6 +39,7 @@ Noeud *noeud_creer(TypeNoeud type, int ligne, int colonne, size_t debut) {
     n->unite = NULL;
     n->confirmation = NULL;
     n->confirmation_mot = NULL;
+    n->coupe = NULL;
     n->confirmation_si_modifie = 0;
     n->raccourci = 0;
     n->touche = 0;
@@ -77,6 +78,7 @@ Noeud *noeud_copier(const Noeud *n) {
     c->unite = dup_ou_nul(n->unite);
     c->confirmation = dup_ou_nul(n->confirmation);
     c->confirmation_mot = dup_ou_nul(n->confirmation_mot);
+    c->coupe = dup_ou_nul(n->coupe);
     c->couleurs = dup_ou_nul(n->couleurs);
     c->transcrit_de = dup_ou_nul(n->transcrit_de);
     c->ancien = dup_ou_nul(n->ancien);
@@ -100,6 +102,7 @@ void noeud_liberer(Noeud *n) {
     free(n->unite);
     free(n->confirmation);
     free(n->confirmation_mot);
+    free(n->coupe);
     free(n->couleurs);
     free(n->transcrit_de);
     free(n->ancien);

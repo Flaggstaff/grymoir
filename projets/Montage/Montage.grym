@@ -61,7 +61,7 @@ Remarque : Le banc de montage, à la façon de Le Clap : l'aperçu en haut, la l
 
 L'écran du montage, « Montage », pour un projet, montre :
     l'aperçu du film, d'après le montage écrit du projet de l'écran et d'aujourd'hui, à la tête de lecture,
-    la liste des plans conservés dont le projet de la piste est le projet de l'écran, par début, avec le rang de la piste, le début, la durée et le nom, en ligne de temps, les pistes nommées par le nom de la piste, les couleurs selon la nature,
+    la liste des plans conservés dont le projet de la piste est le projet de l'écran, par début, avec le rang de la piste, le début, la durée et le nom, en ligne de temps, les pistes nommées par le nom de la piste, les couleurs selon la nature, la coupe par « Couper »,
     côte à côte :
         le groupe « Le plan choisi » :
             un bouton « Couper », au clavier « K », à la touche « S »,
@@ -94,11 +94,18 @@ Quand on déplace un plan dans l'écran du montage :
 Quand on retaille un plan dans l'écran du montage :
     Retailler le plan et le début d'arrivée de l'écran et la durée d'arrivée de l'écran.
 
-Remarque : Les commandes de Le Clap sur le plan choisi dans la ligne de temps ; Couper coupe à la tête de lecture, une image du montage.
+Remarque : Les commandes de Le Clap sur le plan choisi dans la ligne de temps ; Couper coupe à la tête de lecture, une image du montage. Le bouton, la touche S et l'onglet de la tête coupent le plan choisi s'il passe sous la tête, sinon le plan de V1 qui y passe.
 
 Quand on clique sur « Couper » dans l'écran du montage :
-    Si le plan choisi de l'écran est absent, refuser « Choisis d'abord un plan dans la ligne de temps. ».
-    Couper le plan choisi de l'écran et la tête de lecture de l'écran.
+    L'instant vaut la tête de lecture de l'écran.
+    Le visé vaut faux.
+    Si le plan choisi de l'écran est présent :
+        Si l'instant > le début du plan choisi de l'écran et l'instant < le début du plan choisi de l'écran + la durée du plan choisi de l'écran :
+            Le visé devient vrai.
+    Si le visé est vrai :
+        Couper le plan choisi de l'écran et l'instant.
+    Sinon :
+        Trancher le projet de l'écran et l'instant.
 
 Quand on clique sur « Dupliquer » dans l'écran du montage :
     Si le plan choisi de l'écran est absent, refuser « Choisis d'abord un plan dans la ligne de temps. ».

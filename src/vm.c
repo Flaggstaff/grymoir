@@ -4584,6 +4584,7 @@ static EcranVM *ecran_lire(const Machine *m, const char *desc, char **erreur) {
     char *nom_classe = grym_formater("écran %s", parts[0]);
     const ClasseVM *ce = classe_vm(m, nom_classe);
     free(nom_classe);
+    char **coupes = NULL;   /* 3.106 : par élément, le nom du bouton de la coupe */
     for (size_t k = 0; k < e->n; k++) {
         char *nak = strchr(parts[k + 2], '\x15');   /* « … ␕ c » : une liste en cartes (2.19), lue puis retirée */
         const int cartes = nak && nak[1] == 'c';
@@ -4591,6 +4592,9 @@ static EcranVM *ecran_lire(const Machine *m, const char *desc, char **erreur) {
         const int en_temps = nak && nak[1] == 't' ? 1 + (nak[2] == 'n' ? 2 : 0) + (nak[2] == 'c' || (nak[2] == 'n' && nak[3] == 'c') ? 4 : 0) : 0;   /* 3.97 : des drapeaux, 2 les pistes nommées, 4 les couleurs */
         const int apercu = nak && nak[1] == 'p';                  /* « ␕ p tête » : l'aperçu, et sa zone (3.76) */
         e->elements[k].tete = -1;
+        /* « ␕ tnc ␖ Couper » (3.106) : le bouton que clique l'onglet de la tête d'une ligne de temps, relié plus bas */
+        if (en_temps && strchr(nak, '\x16') && !coupes) coupes = calloc(e->n, sizeof *coupes);
+        if (en_temps && strchr(nak, '\x16') && coupes) coupes[k] = grym_dupliquer(strchr(nak, '\x16') + 1);
         const int ecoutes = nak && nak[1] == 'u';                 /* « ␕ u 3000 » : des écoutes, le silence en ms (2.70) */
         const int silence_ecoutes = ecoutes ? atoi(nak + 2) : 0;
         if (nak) *nak = '\0';
@@ -4909,6 +4913,13 @@ static EcranVM *ecran_lire(const Machine *m, const char *desc, char **erreur) {
         e->elements[k].colonnes = (const char *const *)e->colonnes[k];
         e->elements[k].nb_colonnes = e->nb_colonnes[k];
     }
+    for (size_t k = 0; coupes && k < e->n; k++) {   /* la coupe (3.106) : son bouton, un élément de l'écran */
+        if (!coupes[k]) continue;
+        for (size_t z = 0; z < e->n && !*erreur; z++)
+            if (e->elements[z].sorte == ELEMENT_BOUTON && e->textes[z] && strcmp(e->textes[z], coupes[k]) == 0) e->elements[k].tete = (long)z;
+        free(coupes[k]);
+    }
+    free(coupes);
     for (size_t k = 0; k < e->n && !*erreur; k++) {   /* l'aperçu (3.76) : sa tête, une zone de l'écran */
         if (!e->elements[k].apercu || !e->indications[k]) continue;
         char *libelle = capitale(e->indications[k]);   /* une zone se montre par son nom, la majuscule en tête */

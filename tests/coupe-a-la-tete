@@ -1,0 +1,57 @@
+#!/bin/sh
+# La coupe à la tête de lecture (grammaire 3.106, § 22.31 ; décision du 4 décembre 2026) : « …, en ligne de temps, la coupe
+# par « Couper » ». L'onglet de la tête de lecture devient un bouton : un clic dessus fait le clic du bouton « Couper » de
+# l'écran. Après les pistes nommées et les couleurs, s'il y en a.
+racine=$(cd "$(dirname "$0")/.." && pwd)
+grym="$racine/grym"
+d=$(cd "$(mktemp -d)" && pwd -P)
+trap 'rm -rf "$d"' EXIT
+cd "$d" || exit 1
+total=0; echecs=0
+verifier() { total=$((total + 1)); if [ "$1" != "$2" ]; then echecs=$((echecs + 1)); echo "ÉCHEC : $3 (attendu « $2 », obtenu « $1 »)"; fi; }
+contient() { total=$((total + 1)); case "$1" in *"$2"*) ;; *) echecs=$((echecs + 1)); echo "ÉCHEC : $3 (« $2 » attendu dans « $1 »)";; esac; }
+tete='Une piste, conservée, a : un rang (nombre entier), un nom (texte).
+Un plan, conservé, a : une piste (piste), un début (nombre entier), une durée (nombre entier), un nom (texte), une nature (« vidéo » en bleu, « image » en turquoise ou « carton » en violet).'
+fin='    un bouton « Couper »,
+    un bouton « Fermer ».
+Quand on clique sur « Couper » dans l'"'"'écran du montage :
+    Afficher « coupé ».
+Quand on clique sur « Fermer » dans l'"'"'écran du montage :
+    Fermer l'"'"'écran.
+Ouvrir l'"'"'écran du montage.'
+essai() {
+    printf '%s\nL'"'"'écran du montage montre :\n    la liste des plans conservés, par début, avec le rang de la piste, le début, la durée et le nom, en ligne de temps%s,\n%s\n' \
+        "$tete" "$1" "$fin" > a.grym
+    "$grym" verifier a.grym 2>&1
+}
+
+# 1. la clause s'analyse, seule ou après les autres
+verifier "$(essai ', la coupe par « Couper »')" "« a.grym » : rien à signaler." "la coupe seule"
+verifier "$(essai ', les pistes nommées par le nom de la piste, les couleurs selon la nature, la coupe par « Couper »')" "« a.grym » : rien à signaler." "après les pistes et les couleurs"
+
+# 2. ce que l'analyse refuse
+contient "$(essai ', la coupe par « Trancher »')" "« la coupe par « Trancher » » : l'écran n'a pas de bouton « Trancher »." "un bouton inconnu"
+contient "$(essai ', la coupe « Couper »')" "Forme attendue : « , la coupe par « Couper » »" "sans « par »"
+contient "$(essai ', la coupe par Couper')" "Forme attendue : « , la coupe par « Couper » »" "sans guillemets"
+contient "$(essai ', la coupe par « Couper », la coupe par « Fermer »')" "La coupe se dit une seule fois." "deux fois"
+contient "$(essai ', la coupe par « Couper », les couleurs selon la nature')" "La coupe se dit en dernier" "les couleurs après la coupe"
+printf '%s\nL'"'"'écran du montage montre :\n    la liste des plans conservés, avec le rang de la piste, le début, la durée et le nom, la coupe par « Couper »,\n%s\n' "$tete" "$fin" > a.grym
+contient "$("$grym" verifier a.grym 2>&1)" "La coupe se dit sur une ligne de temps" "sans ligne de temps"
+
+# 3. la forme canonique, la forme compacte, l'aller-retour
+for clause in ', la coupe par « Couper »' ', les pistes nommées par le nom de la piste, les couleurs selon la nature, la coupe par « Couper »'; do
+    essai "$clause" > /dev/null
+    "$grym" formater a.grym > p2.grym 2>&1
+    contient "$(cat p2.grym)" "le nom, en ligne de temps$clause," "la clause se réimprime ($clause)"
+    "$grym" formater p2.grym > p3.grym 2>&1
+    verifier "$(cat p3.grym)" "$(cat p2.grym)" "forme canonique stable ($clause)"
+    rm -f p2.grymc; "$grym" traduire p2.grym > /dev/null 2>&1
+    contient "$(cat p2.grymc 2>/dev/null)" "_coupe « Couper »" "la forme compacte ($clause)"
+    rm -rf retour; mkdir retour && cp p2.grymc retour/p2.grymc
+    (cd retour && "$grym" traduire p2.grymc > /dev/null 2>&1)
+    verifier "$(cat retour/p2.grym 2>/dev/null)" "$(cat p2.grym)" "aller-retour par la forme compacte ($clause)"
+done
+contient "$(cat p2.grymc 2>/dev/null)" "_ligne_de_temps _pistes piste.nom _couleurs nature _coupe « Couper »" "la forme compacte des trois clauses"
+
+echo "$((total - echecs))/$total tests réussis"
+[ "$echecs" = 0 ]

@@ -2509,6 +2509,7 @@ static void phrase(Impression *im, const Noeud *n, int niveau) {
                     }
                     q = fin;
                 }
+                if (el->agenda == 2 && el->coupe) { aj(im, " _coupe "); ecrire_texte(im, el->coupe); }   /* 3.106 */
                 if (el->ecoutes > 1) {   /* « _silence 3 » (2.70) */
                     char x[32];
                     snprintf(x, sizeof x, " _silence %d", el->ecoutes - 1);
@@ -2619,6 +2620,7 @@ static void phrase(Impression *im, const Noeud *n, int niveau) {
                     free(ecrit);
                     q = fin;
                 }
+                if (el->agenda == 2 && el->coupe) { aj(im, ", la coupe par "); ecrire_texte(im, el->coupe); }   /* 3.106 */
                 if (el->ecoutes > 1) {   /* « , coupées après 3 secondes de silence » (2.70) */
                     char x[64];
                     snprintf(x, sizeof x, ", coupées après %d seconde%s de silence", el->ecoutes - 1, el->ecoutes > 2 ? "s" : "");

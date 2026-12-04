@@ -331,13 +331,34 @@ void LigneDeTemps::paintEvent(QPaintEvent *) {
         p.setPen(Qt::NoPen);
         p.setBrush(Banc::tete());
         QPolygon onglet;
-        onglet << QPoint(x - 6, 10) << QPoint(x + 6, 10) << QPoint(x + 6, 18) << QPoint(x, 25) << QPoint(x - 6, 18);
-        p.drawPolygon(onglet);
+        if (coupe_) {   // 3.106 : un onglet plus large, marqué de ciseaux
+            onglet << QPoint(x - 9, 4) << QPoint(x + 9, 4) << QPoint(x + 9, 18) << QPoint(x, 25) << QPoint(x - 9, 18);
+            p.drawPolygon(onglet);
+            QFont f = p.font();
+            f.setPixelSize(12);
+            p.setFont(f);
+            p.setPen(Qt::white);
+            p.drawText(QRect(x - 9, 3, 18, 16), Qt::AlignCenter, QString(QChar(0x2702)));
+        } else {
+            onglet << QPoint(x - 6, 10) << QPoint(x + 6, 10) << QPoint(x + 6, 18) << QPoint(x, 25) << QPoint(x - 6, 18);
+            p.drawPolygon(onglet);
+        }
     }
+}
+
+QRect LigneDeTemps::onglet() const {
+    if (tete_ < 0 || x_de((int)tete_) < largeur_noms()) return QRect();
+    return QRect(x_de((int)tete_) - 9, 4, 19, 21);
 }
 
 void LigneDeTemps::mousePressEvent(QMouseEvent *e) {
     if (e->button() != Qt::LeftButton) return;
+    if (coupe_ && onglet().contains(e->position().toPoint())) {   // 3.106 : l'onglet de la tête, tenu
+        onglet_tenu_ = true;
+        saisi_ = -1;
+        depart_ = e->position().toPoint();
+        return;
+    }
     if (tete_ >= 0 && e->position().y() < haut_regle() && e->position().x() >= largeur_noms()) {   // la règle : la tête y vient
         regle_ = true;
         saisi_ = -1;
@@ -350,8 +371,14 @@ void LigneDeTemps::mousePressEvent(QMouseEvent *e) {
 }
 
 void LigneDeTemps::mouseMoveEvent(QMouseEvent *e) {
+    if (onglet_tenu_) {   // glissé de 4 pixels, l'onglet mène la tête comme la règle ; il ne coupera pas
+        if ((e->position().toPoint() - depart_).manhattanLength() < 4) return;
+        onglet_tenu_ = false;
+        regle_ = true;
+    }
     if (regle_) { emit tete_voulue(qMax(0, image_de(e->position().toPoint().x()))); return; }
     if (saisi_ < 0) {
+        if (coupe_ && onglet().contains(e->position().toPoint())) { setCursor(Qt::PointingHandCursor); return; }
         int rang = -1;
         const Geste g = geste_sous(e->position().toPoint(), &rang);
         setCursor(g == BORD_GAUCHE || g == BORD_DROIT ? Qt::SizeHorCursor : g == DEPLACER ? Qt::OpenHandCursor : Qt::ArrowCursor);
@@ -366,6 +393,7 @@ void LigneDeTemps::mouseMoveEvent(QMouseEvent *e) {
 }
 
 void LigneDeTemps::mouseReleaseEvent(QMouseEvent *e) {
+    if (onglet_tenu_) { onglet_tenu_ = false; emit coupe_voulue(); return; }
     if (regle_) { regle_ = false; return; }
     if (e->button() != Qt::LeftButton || saisi_ < 0) return;
     courant_ = e->position().toPoint();
