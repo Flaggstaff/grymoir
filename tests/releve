@@ -10,9 +10,11 @@ command -v python3 >/dev/null 2>&1 && command -v openssl >/dev/null 2>&1 || { ec
 d=$(mktemp -d)
 serveur=""
 trap 'kill $serveur 2>/dev/null; rm -rf "$d"' EXIT
-MSYS2_ARG_CONV_EXCL='*' openssl req -x509 -newkey rsa:2048 -nodes -subj "/CN=127.0.0.1" -days 1 -keyout "$d/cle.pem" \
-    -out "$d/cert.pem" >/dev/null 2>&1
-[ -s "$d/cert.pem" ] || { echo "releve : le certificat d'essai ne se crée pas (openssl)"; exit 1; }
+# 4 décembre 2026 : seul « /CN=… » échappe à la conversion (« * » y soustrayait aussi les chemins du certificat et de
+# la clé, qu'un openssl de Windows ne trouvait plus) ; en cas d'échec, openssl dit pourquoi
+MSYS2_ARG_CONV_EXCL='/CN' openssl req -x509 -newkey rsa:2048 -nodes -subj "/CN=127.0.0.1" -days 1 -keyout "$d/cle.pem" \
+    -out "$d/cert.pem" >"$d/openssl.txt" 2>&1
+[ -s "$d/cert.pem" ] || { echo "ÉCHEC : releve : le certificat d'essai ne se crée pas ($(command -v openssl))"; tail -n 8 "$d/openssl.txt"; exit 1; }
 port=$((20000 + ($$ + 7919) % 20000))
 echecs=0
 attendre_serveur() {   # le faux serveur finit seul ; s'il attend encore une connexion qui ne viendra pas, il est arrêté

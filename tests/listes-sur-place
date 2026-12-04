@@ -8,7 +8,8 @@ d=$(mktemp -d)
 trap 'rm -rf "$d"' EXIT
 cd "$d" || exit 1
 total=0; echecs=0
-verifier() { total=$((total + 1)); if [ "$1" != "$2" ]; then echecs=$((echecs + 1)); echo "ÉCHEC : $3 (attendu « $2 », obtenu « $1 »)"; fi; }
+# en cas d'échec, les octets obtenus (4 décembre 2026) : sous Windows, l'attendu et l'obtenu s'affichaient pareils
+verifier() { total=$((total + 1)); if [ "$1" != "$2" ]; then echecs=$((echecs + 1)); echo "ÉCHEC : $3 (attendu « $2 », obtenu « $1 »)"; printf '%s' "$1" | od -c | head -n 12; fi; }
 cat > p.grym <<'EOF'
 Les valeurs valent la liste 1 et 2.
 Les autres valent les valeurs.

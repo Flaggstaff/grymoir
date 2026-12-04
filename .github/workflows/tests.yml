@@ -92,7 +92,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Qt 6 (Ubuntu)
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y qt6-base-dev qt6-svg-dev qt6-multimedia-dev cmake
+        # gstreamer1.0-libav : le décodeur AAC ; sans lui, les sept essais du son d'une vidéo (a25.mp4) échouaient
+        run: sudo apt-get update && sudo apt-get install -y qt6-base-dev qt6-svg-dev qt6-multimedia-dev cmake gstreamer1.0-plugins-good gstreamer1.0-libav
       - name: Qt 6 (macOS)
         if: runner.os == 'macOS'
         run: brew install qt
