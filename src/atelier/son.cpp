@@ -242,8 +242,7 @@ void EnregistreurSon::basculer() {
         demander_micro(this, [this](EtatMicro) { basculer(); });
         return;
     case EtatMicro::Refuse:
-        message_->setText(QString::fromUtf8("Le micro est refusé à cette application : Réglages Système, "
-                                            "Confidentialité et sécurité, Microphone."));
+        message_->setText(QString::fromUtf8("Le micro est refusé à cette application : ") + ou_autoriser_micro() + ".");
         return;
     case EtatMicro::Accorde:
         break;
@@ -307,7 +306,7 @@ void EnregistreurSon::commencer() {
             muet_ = true;
             enregistreur->stop();
             message_->setText(QString::fromUtf8("Aucun son n'arrive du micro : l'enregistrement est arrêté. Vérifie le micro "
-                                                "choisi dans Réglages Système, Son, Entrée."));
+                                                "choisi dans ") + ou_choisir_entree() + ".");
         }
     });
 }

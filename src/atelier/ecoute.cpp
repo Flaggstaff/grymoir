@@ -351,12 +351,12 @@ Ecoute::Ecoute(const QString &n, int silence_ms, QWidget *parent, bool materiel_
     switch (etat_micro()) {
     case EtatMicro::Accorde: demarrer(); break;
     case EtatMicro::Refuse:
-        etat_->setText(QString::fromUtf8("L'accès au micro est refusé : Réglages Système, Confidentialité, Micro."));
+        etat_->setText(QString::fromUtf8("L'accès au micro est refusé : ") + ou_autoriser_micro() + ".");
         break;
     case EtatMicro::Indecis:
         demander_micro(this, [this](EtatMicro e) {
             if (e == EtatMicro::Accorde) demarrer();
-            else etat_->setText(QString::fromUtf8("L'accès au micro est refusé : Réglages Système, Confidentialité, Micro."));
+            else etat_->setText(QString::fromUtf8("L'accès au micro est refusé : ") + ou_autoriser_micro() + ".");
         });
         break;
     }

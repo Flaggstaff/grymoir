@@ -22,6 +22,7 @@ QString texte_avancement(int fait, int total, qint64 passe_ms);   // src/atelier
 #include <QFontMetrics>
 #include "relecture.h"
 #include "son.h"
+#include "micro.h"
 #include "video_son.h"
 #include <QBuffer>
 #include <QClipboard>
@@ -887,6 +888,18 @@ int main(int argc, char **argv) {
         for (QPushButton *b2 : v.vue->findChildren<QPushButton *>()) choisir |= b2->property("fichier").toBool();
         VERIFIER(choisir);   // comme une zone de fichier : un bouton « Choisir un fichier… »
         delete v.vue;
+    }
+
+    // Où rendre le micro (atelier 1.36) : chaque système a son chemin ; les Réglages Système ne valent que pour le Mac
+    {
+#if defined(Q_OS_MACOS)
+        VERIFIER(ou_autoriser_micro().startsWith(QString::fromUtf8("Réglages Système")) && !page_reglages_micro().isEmpty());
+#elif defined(Q_OS_WIN)
+        VERIFIER(ou_autoriser_micro().startsWith(QString::fromUtf8("Paramètres")) && page_reglages_micro().scheme() == "ms-settings");
+#else
+        VERIFIER(!ou_autoriser_micro().contains(QString::fromUtf8("Réglages Système")) && page_reglages_micro().isEmpty());
+#endif
+        VERIFIER(!ou_choisir_entree().isEmpty());
     }
 
     // Un son rangé dans la base, montré dans une zone (son) : ses octets arrivent, « ▶ Écouter » le joue (atelier 1.32).

@@ -1604,13 +1604,13 @@ void Execution::demander_micro() {
                                       QString::fromUtf8("Ce programme sait enregistrer des dictées, mais le micro lui est refusé."),
                                       QMessageBox::NoButton, this);
         boite->setAttribute(Qt::WA_DeleteOnClose);
-        boite->setInformativeText(QString::fromUtf8("Pour l'autoriser : Réglages Système, Confidentialité et sécurité, "
-                                                    "Microphone, puis cocher cette application. Elle se relance ensuite."));
-        QPushButton *ouvrir = boite->addButton(QString::fromUtf8("Ouvrir les réglages"), QMessageBox::AcceptRole);
-        boite->addButton(QString::fromUtf8("Plus tard"), QMessageBox::RejectRole);
-        connect(boite, &QMessageBox::buttonClicked, this, [ouvrir](QAbstractButton *b) {
-            if (b == ouvrir)
-                QDesktopServices::openUrl(QUrl("x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone"));
+        boite->setInformativeText(QString::fromUtf8("Pour l'autoriser : ") + ou_autoriser_micro()
+                                  + QString::fromUtf8(", puis cocher cette application. Elle se relance ensuite."));
+        const QUrl page = page_reglages_micro();   // atelier 1.36 : la page de chaque système, aucune sous Linux
+        QPushButton *ouvrir = page.isEmpty() ? nullptr : boite->addButton(QString::fromUtf8("Ouvrir les réglages"), QMessageBox::AcceptRole);
+        boite->addButton(page.isEmpty() ? QString::fromUtf8("Fermer") : QString::fromUtf8("Plus tard"), QMessageBox::RejectRole);
+        connect(boite, &QMessageBox::buttonClicked, this, [ouvrir, page](QAbstractButton *b) {
+            if (ouvrir && b == ouvrir) QDesktopServices::openUrl(page);
         });
         boite->setModal(false);
         boite->show();
