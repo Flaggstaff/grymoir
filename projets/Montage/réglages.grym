@@ -104,6 +104,40 @@ Pour détourer un plan réglé et un état et une couleur de clé et une toléra
     Dans les données, « debordement » vaut le débord.
     L'incrustation du plan réglé devient le JSON des données.
 
+Remarque : Les effets du son : le gain de −12 à 12 décibels, la hauteur de −12 à 12 demi-tons (sans changer la durée), l'écho de 0 à 1, l'effet radio. La distorsion et le délai de l'écho gardent leur valeur ; le délai vaut 0,3 seconde la première fois.
+
+Le gain réglé d'un plan :
+    Si le réglage du son du plan est absent, rendre 0.
+    Rendre le nombre lu du champ « gain » du réglage du son du plan.
+
+La hauteur réglée d'un plan :
+    Si le réglage du son du plan est absent, rendre 0.
+    Rendre le nombre lu du champ « hauteur » du réglage du son du plan.
+
+L'écho réglé d'un plan :
+    Si le réglage du son du plan est absent, rendre 0.
+    Rendre le nombre lu du champ « echo » du réglage du son du plan.
+
+L'effet radio réglé d'un plan :
+    Si le réglage du son du plan est absent, rendre faux.
+    Si le champ « radio » du réglage du son du plan est absent, rendre faux.
+    Rendre le champ « radio » du réglage du son du plan en vrai ou faux.
+
+Pour sonoriser un plan réglé et un gain et une hauteur et un écho et un effet radio :
+    La distorsion vaut 0.
+    Le délai vaut 0,3.
+    Si le réglage du son du plan réglé est présent :
+        La distorsion devient le nombre lu du champ « sat » du réglage du son du plan réglé.
+        Si le champ « echo_secondes » du réglage du son du plan réglé n'est pas absent, le délai devient le nombre lu du champ « echo_secondes » du réglage du son du plan réglé.
+    Les données valent une table vide.
+    Dans les données, « gain » vaut le cadrage de gain et de (0 − 12) et de 12.
+    Dans les données, « hauteur » vaut le cadrage de hauteur et de (0 − 12) et de 12.
+    Dans les données, « sat » vaut la distorsion.
+    Dans les données, « echo » vaut le cadrage d'écho et de 0 et de 1.
+    Dans les données, « echo_secondes » vaut le délai.
+    Dans les données, « radio » vaut l'effet radio.
+    Le réglage du son du plan réglé devient le JSON des données.
+
 Remarque : Le texte d'un titre ou d'un carton est aussi le nom de son plan, celui que montre la ligne de temps.
 
 Pour renommer un écrit :

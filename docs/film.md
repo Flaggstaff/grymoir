@@ -110,18 +110,28 @@ Rendus depuis le 4 décembre 2026, calculés comme Le Clap les dessine (`cssEffe
   rotation (`rotate`) ;
 - **le fond vert** (`alpha`) : tout ce qui est, en couleur, à moins de 8 + tolérance × 110 de la clé disparaît.
 
+- **les effets du son** (`chaineEffets`) : le gain en décibels (`audioamplify`), la hauteur en demi-tons sans changer la
+  durée (`pitch`), l'effet radio (un passe-bande de 1 000 à 2 890 Hz, puis × 2,2), l'écho (`audioecho`) ;
+- **les titres, dessinés** (`dessinerTitre`) : le texte de 54 unités et la seconde ligne de 28 (une unité : le petit côté
+  ÷ 720), à leur position (haut, centre, tiers, libre, sinon bas), sur leur bandeau ou leur ombre. Qt dessine l'image du
+  titre, transparente autour, et le moteur la pose comme une image fixe. Il faut pour cela que Qt puisse écrire : la
+  fenêtre du rendu, ou `QT_QPA_PLATFORM=offscreen` avec `--attendre` ; sinon le titre de GES, à la taille approchée.
+
 **Approchés** : une image tournée tourne dans son cadre, ses coins y sont coupés, et ce qui se découvre est noir ; la
 douceur du fond vert suit un angle autour de la teinte de la clé, pas une distance, et son rayon s'arrête à 64 ; un flou
-s'arrête à 20 points.
+s'arrête à 20 points ; les polices de Le Clap ne sont pas embarquées (une police sans empattement, grasse), et l'ombre d'un
+titre n'a pas son flou ; l'effet radio est un filtre de Tchebychev, pas le filtre de Le Clap. La hauteur du son n'est pas
+vérifiée par un essai.
+
+**Refusé** : un titre qui commence en même temps qu'un autre sur la même piste (« Plan refusé »).
 
 **Pas encore rendus**, comptés et nommés à la fin de chaque rendu : la teinte et le sépia d'un filtre (« chaud »,
 « froid », « sépia », « nuit », « vieux film », « rêve » : seuls leur lumière, leur contraste et leur saturation sortent),
-la température, la mosaïque, la vignette, le reflet vert des bords d'un fond vert, le zoom sur un point, les effets du
-son, les animations et le bandeau d'un titre, le motif d'un carton, le zoom lent d'une image, les images clés ; une
+la température, la mosaïque, la vignette, le reflet vert des bords d'un fond vert, le zoom sur un point, la distorsion
+du son, les animations d'un titre, le motif d'un carton, le zoom lent d'une image, les images clés ; une
 transition autre qu'un fondu est rendue en fondu.
 
-La taille et la place des titres sont **approchées** (un corps de 6 % du petit côté pour un titre, 9 % pour un
-carton, police « Sans » grasse) : elles ne reprennent pas le dessin exact de Le Clap. L'aperçu de l'atelier (grammaire,
+La taille et la place des cartons sont **approchées** (un corps de 9 % du petit côté, police « Sans » grasse). L'aperçu de l'atelier (grammaire,
 § 22.32) est encore plus pauvre que le film : il ne montre ni titres, ni fondus, ni vitesse.
 
 ## 5. Dans une application
@@ -149,7 +159,9 @@ et le `.dmg` d'une application n'ont ni aperçu ni film.
 jamais écrasé, le WAV, puis chaque autre format offert par la machine, la feuille de rendu. `tests/test_atelier.cpp` :
 `projets/Montage` de bout en bout dans l'atelier, du fichier glissé au film écrit, deux fois.
 
-`tests/film-image` (24 essais, dans `make test` aux mêmes conditions) : la retouche, le placement et le fond vert, vérifiés sur les
+`tests/film-son` (10 essais) : le gain, l'effet radio et l'écho, sur le niveau du son rendu.
+
+`tests/film-image` (32 essais, dans `make test` aux mêmes conditions) : la retouche, le placement, le fond vert et les titres dessinés, vérifiés sur les
 points du film rendu, à partir d'images unies.
 
 ## Journal
@@ -158,3 +170,4 @@ points du film rendu, à partir d'images unies.
 |---|---|---|
 | 0.1 | 2026-12-03 | Première rédaction, avec `grym-film`, `projets/Montage/film.grym` et leurs essais |
 | 0.2 | 2026-12-04 | Le film rend la retouche (lumière, contraste, saturation, flou, la part des filtres qui s'y ramène), le placement (zoom, décalage, rotation) et le fond vert ; `tests/film-image` |
+| 0.3 | 2026-12-04 | Les effets du son (gain, hauteur, radio, écho) ; les titres dessinés comme dans Le Clap, bandeau compris ; `tests/film-son` |

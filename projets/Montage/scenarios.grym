@@ -602,6 +602,19 @@ Scénario « les réglages d'un plan : la retouche et le placement, bornés comm
     Vérifier que la tolérance réglée du a = 0,35.
     Vérifier que le champ « debordement » de l'incrustation du a = « 0.6 ».
 
+Scénario « les effets du son d'un plan : le gain, la hauteur, l'écho, l'effet radio, bornés comme dans Le Clap » :
+    Préparer le banc, qui donne le p.
+    Le a vaut la pièce de « a.mkv ».
+    Vérifier que le gain réglé du a = 0.
+    Vérifier que l'effet radio réglé du a est faux.
+    L'allumage vaut vrai.
+    Sonoriser le a et 20 et (0 − 5) et 0,5 et l'allumage.
+    Vérifier que le gain réglé du a = 12.
+    Vérifier que la hauteur réglée du a = 0 − 5.
+    Vérifier que l'écho réglé du a = 0,5.
+    Vérifier que l'effet radio réglé du a est vrai.
+    Vérifier que le champ « echo_secondes » du réglage du son du a = « 0.3 ».
+
 Scénario « régler un plan importé garde ses autres réglages : la vignette reste » :
     Importer le fichier « ../../tests/clap/attendu-2.clap », qui donne le q.
     Le c2 vaut le plan conservé dont le projet de la piste est le q et la clé est « c2 ».

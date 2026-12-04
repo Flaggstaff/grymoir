@@ -1,0 +1,74 @@
+#!/bin/sh
+# GrymoiR : ce que le film fait du son d'un plan (chantier 9 ; docs/film.md, § 4). Les effets du son de Le Clap
+# (chaineEffets) : le gain en décibels, l'effet radio (un passe-bande autour de 1 700 Hz), l'écho. Vérifiés sur le niveau
+# du son rendu en WAV, mesuré par GStreamer (« level »). Sauté sans GES, ou si grym-film n'est pas construit.
+set -u
+racine="$(cd "$(dirname "$0")/.." && pwd)"
+film="${GRYM_FILM:-$racine/construction/grym-film}"
+if ! command -v gst-launch-1.0 > /dev/null 2>&1; then echo "film-son : sauté (GStreamer absent)"; exit 0; fi
+if [ ! -x "$film" ]; then
+    if [ -n "${GRYM_FILM:-}" ]; then echo "ÉCHEC : « $film » n'existe pas"; exit 1; fi
+    echo "film-son : sauté (grym-film n'est pas construit : cmake --build construction)"; exit 0
+fi
+borne() { if command -v timeout > /dev/null 2>&1; then timeout 300 "$@"; else "$@"; fi; }
+d="$(mktemp -d)"
+trap 'rm -rf "$d"' EXIT
+ok=0; total=0
+verifie() { total=$((total + 1)); if [ "$1" = 0 ]; then ok=$((ok + 1)); else echo "ÉCHEC : $2"; fi; }
+export QT_QPA_PLATFORM=offscreen
+
+# deux sons de trois secondes, faibles (un gain ne doit pas les écrêter) : un aigu de 1 700 Hz, un grave de 100 Hz
+note() { gst-launch-1.0 -q audiotestsrc num-buffers=130 freq="$2" volume=0.05 ! audio/x-raw,rate=44100,channels=2 ! audioconvert ! wavenc ! filesink location="$d/$1" > /dev/null 2>&1; }
+note aigu.wav 1700; note grave.wav 100
+[ -s "$d/aigu.wav" ] && [ -s "$d/grave.wav" ]; verifie $? "les sons d'essai se fabriquent"
+
+# rendre nom son 'réglages du plan en JSON' : deux secondes du son sur une piste son, rendues en WAV
+rendre() {
+    printf '{"app":"le-clap","version":2,"projet":{"nom":"essai","format":"16:9","cadence":"30","medias":[{"id":"m1","nom":"%s","genre":"son","chemin":"%s"}],"pistes":[{"id":"v","genre":"principale","muet":false,"volume":1,"plans":[]},{"id":"m","genre":"sons","muet":false,"volume":1,"plans":[{"id":"s1","media":"m1","debut":0,"entree":0,"sortie":60,"volume":1%s}]}]}}\n' \
+        "$2" "$2" "${3:+,$3}" > "$d/$1.clap"
+    ( cd "$d" && borne "$film" rendre "$1.clap" "$1.wav" "WAV" --attendre > "$1.txt" 2>&1 ) || { cat "$d/$1.txt"; return 1; }
+}
+# niveau nom : le niveau moyen du WAV, en centièmes de décibel (un entier, négatif)
+niveau() {
+    borne gst-launch-1.0 -m filesrc location="$d/$1.wav" ! wavparse ! audioconvert ! level interval=10000000000 ! fakesink 2>/dev/null \
+        | sed -n 's/.*rms=(GValueArray)< *\(-\{0,1\}[0-9][0-9]*\)\.\{0,1\}\([0-9]\{0,2\}\).*/\1 \2/p' | tail -n 1 \
+        | { read e f || exit 0; f="${f}00"; f=$(printf '%s' "$f" | cut -c1-2); case "$e" in -*) echo $((e * 100 - ${f#0})) ;; *) echo $((e * 100 + ${f#0})) ;; esac; }
+}
+# ecart a b attendu marge "quoi" : (a − b), en centièmes de décibel, vaut attendu à marge près
+ecart() {
+    if [ -z "$1" ] || [ -z "$2" ]; then verifie 1 "$5 (niveau illisible : « $1 », « $2 »)"; return; fi
+    e=$(($1 - $2 - $3))
+    [ "$e" -le "$4" ] && [ "$e" -ge "-$4" ]; verifie $? "$5 (attendu $3 centièmes de dB à $4 près, obtenu $(($1 - $2)))"
+}
+
+rendre ref aigu.wav ""; verifie $? "le son d'un plan se rend en WAV"
+ref=$(niveau ref)
+[ -n "$ref" ] && [ "$ref" -lt -1500 ] && [ "$ref" -gt -4500 ]; verifie $? "la référence a un niveau lisible, faible (obtenu « $ref »)"
+
+# 1. le gain : + 6 dB, puis − 6 dB
+rendre plus aigu.wav '"effets_son":{"gain":6,"hauteur":0,"sat":0,"echo":0,"echo_secondes":0.3,"radio":false}'
+ecart "$(niveau plus)" "$ref" 600 80 "gain de + 6 dB"
+rendre moins aigu.wav '"effets_son":{"gain":-6,"hauteur":0,"sat":0,"echo":0,"echo_secondes":0.3,"radio":false}'
+ecart "$(niveau moins)" "$ref" -600 80 "gain de − 6 dB"
+
+# 2. l'effet radio : un passe-bande autour de 1 700 Hz ; le grave de 100 Hz s'effondre, l'aigu passe (et gagne un peu)
+rendre grave grave.wav ""
+rendre grave-radio grave.wav '"effets_son":{"gain":0,"hauteur":0,"sat":0,"echo":0,"echo_secondes":0.3,"radio":true}'
+g0=$(niveau grave); g1=$(niveau grave-radio)
+[ -n "$g0" ] && [ -n "$g1" ] && [ $((g0 - g1)) -gt 1200 ]; verifie $? "effet radio : le grave perd plus de 12 dB (de « $g0 » à « $g1 »)"
+rendre aigu-radio aigu.wav '"effets_son":{"gain":0,"hauteur":0,"sat":0,"echo":0,"echo_secondes":0.3,"radio":true}'
+a1=$(niveau aigu-radio)
+[ -n "$a1" ] && [ $((a1 - ref)) -gt -300 ]; verifie $? "effet radio : l'aigu de 1 700 Hz passe (de « $ref » à « $a1 »)"
+
+# 3. l'écho : le son se répète, le niveau monte
+rendre echo aigu.wav '"effets_son":{"gain":0,"hauteur":0,"sat":0,"echo":1,"echo_secondes":0.25,"radio":false}'
+e1=$(niveau echo)
+[ -n "$e1" ] && [ $((e1 - ref)) -gt 100 ]; verifie $? "écho : le niveau monte de plus de 1 dB (de « $ref » à « $e1 »)"
+
+# 4. ce qui est rendu n'est plus compté comme « pas encore rendu » ; la distorsion, elle, se dit
+case "$(cat "$d/plus.txt" "$d/echo.txt" "$d/aigu-radio.txt")" in *"effets du son"*) verifie 1 "le gain, la radio et l'écho rendus ne sont plus annoncés comme manquants" ;; *) verifie 0 "" ;; esac
+rendre sat aigu.wav '"effets_son":{"gain":0,"hauteur":0,"sat":0.5,"echo":0,"echo_secondes":0.3,"radio":false}'
+case "$(cat "$d/sat.txt")" in *"distorsion"*) verifie 0 "" ;; *) verifie 1 "la distorsion du son, pas rendue, est annoncée" ;; esac
+
+echo "$ok/$total tests réussis"
+[ "$ok" = "$total" ]

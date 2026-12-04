@@ -340,21 +340,21 @@ static void essai_du_film() {
             VERIFIER(ouvert);
             if (ouvert) {
                 const QStringList t = textes();
-                VERIFIER(t.size() == 16);
-                if (t.size() == 16) {
+                VERIFIER(t.size() == 19);
+                if (t.size() == 19) {
                     VERIFIER(t[0] == "1");        // la vitesse du plan, zone liée
-                    VERIFIER(t[2] == "0");        // la lumière : rien de réglé
-                    VERIFIER(t[6] == "1");        // le grossissement
-                    VERIFIER(t[14] == "0,35");    // la tolérance du fond vert, celle de Le Clap
-                    zones()[2]->setFocus();
-                    zones()[2]->setText("0,3");
-                    zones()[2]->setModified(true);
+                    VERIFIER(t[5] == "0");        // la lumière : rien de réglé
+                    VERIFIER(t[9] == "1");        // le grossissement
+                    VERIFIER(t[17] == "0,35");    // la tolérance du fond vert, celle de Le Clap
+                    zones()[5]->setFocus();
+                    zones()[5]->setText("0,3");
+                    zones()[5]->setModified(true);
                 }
                 // le clic d'une souris : le bouton prend le focus, la zone part la première, le clic suit
                 if (QPushButton *b = bouton("Appliquer")) { b->setFocus(); b->click(); }
                 VERIFIER(attendre([&] { return bouton("Film") != nullptr; }));   // l'écran du montage revient
                 VERIFIER(cliquer(QString::fromUtf8("Réglages")));
-                VERIFIER(attendre([&] { return bouton("Appliquer") != nullptr && textes().size() == 16 && textes()[2] == "0,3"; }));
+                VERIFIER(attendre([&] { return bouton("Appliquer") != nullptr && textes().size() == 19 && textes()[5] == "0,3"; }));
                 VERIFIER(cliquer("Fermer"));
                 VERIFIER(attendre([&] { return bouton("Film") != nullptr; }));
             }

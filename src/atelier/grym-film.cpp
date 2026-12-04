@@ -16,6 +16,7 @@
 #include "palette_montage.h"
 
 #include <QApplication>
+#include <QGuiApplication>
 #include <QDesktopServices>
 #include <QDir>
 #include <QElapsedTimer>
@@ -177,7 +178,11 @@ int main(int argc, char **argv) {
     bool avec_fenetre = false;
     for (int k = 1; k < argc; k++)
         if (qstrcmp(argv[k], "--fenetre") == 0) avec_fenetre = true;
-    QScopedPointer<QCoreApplication> app(avec_fenetre ? new QApplication(argc, argv) : new QCoreApplication(argc, argv));
+    // Sans fenêtre (« --attendre », un script, les essais), les titres ne se dessinent comme dans Le Clap que si Qt a de
+    // quoi écrire : une plate-forme nommée (QT_QPA_PLATFORM=offscreen) suffit ; sans elle, le moteur garde le titre de GES.
+    QScopedPointer<QCoreApplication> app(avec_fenetre ? new QApplication(argc, argv)
+                                         : !qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM") ? new QGuiApplication(argc, argv)
+                                         : new QCoreApplication(argc, argv));
     QCoreApplication::setApplicationName("grym-film");
     QStringList a = QCoreApplication::arguments().mid(1);
     const bool attendre = a.removeAll("--attendre") > 0;

@@ -127,5 +127,36 @@ p=$(point cle $((L * 3 / 4)) $cy); set -- $p
 [ $# = 3 ] && [ "$1" -gt 160 ] && [ "$2" -lt 90 ] && [ "$3" -lt 90 ]; verifie $? "fond vert : le rouge du plan reste (obtenu $p)"
 case "$(cat "$d/cle.txt")" in *"fond vert"*) verifie 1 "le fond vert rendu n'est plus annoncé comme manquant" ;; *) verifie 0 "" ;; esac
 
+# 11. un titre dessiné comme dans Le Clap (dessinerTitre) : au tiers bas, à gauche, sur son bandeau. En 240 lignes,
+# l'unité vaut un tiers de point : le titre commence à 62 % de la hauteur (148,8), son bandeau 4,2 points plus haut, à
+# 12,7 points du bord gauche ; le bandeau, noir à 55 %, assombrit le gris de 128 à 58.
+titre() {   # titre nom 'réglages du titre' : du gris sur la piste principale, un titre par-dessus
+    printf '{"app":"le-clap","version":2,"projet":{"nom":"essai","format":"16:9","cadence":"30","medias":[{"id":"m1","nom":"gris.png","genre":"image","chemin":"gris.png"}],"pistes":[{"id":"v","genre":"principale","muet":false,"volume":1,"plans":[{"id":"c1","type":"media","media":"m1","duree":15,"cadre":"ajuster"}]},{"id":"t","genre":"titres","muet":false,"volume":1,"plans":[{"id":"t1","debut":0,"duree":15,"texte":"MMMM","sous":"","taille":1,"encre":"#ffffff"%s}]}]}}\n' \
+        "${2:+,$2}" > "$d/$1.clap"
+    ( cd "$d" && borne "$film" rendre "$1.clap" "$1.mp4" "MP4 H.264, 240p, logiciel" --attendre > "$1.txt" 2>&1 ) || { cat "$d/$1.txt"; return 1; }
+    borne gst-launch-1.0 -q filesrc location="$d/$1.mp4" ! qtdemux ! h264parse ! avdec_h264 ! videoconvert ! video/x-raw,format=RGB \
+        ! filesink location="$d/$1.rvb" > /dev/null 2>&1
+}
+titre bandeau '"position":"tiers","bandeau":true,"fond_bandeau":"rgba(0,0,0,.55)"'; verifie $? "un titre sur son bandeau se rend"
+proche "$(point bandeau 40 146)" 58 58 58 14 "le bandeau assombrit l'image, au-dessus du texte"
+proche "$(point bandeau 40 138)" 128 128 128 10 "au-dessus du bandeau, l'image est intacte"
+proche "$(point bandeau $((L * 3 / 4)) 160)" 128 128 128 10 "à droite du bandeau, l'image est intacte"
+clair=0
+for x in 20 24 28 32 36 40 44 48 52 56 60 64 68 72; do
+    p=$(point bandeau $x 158); set -- $p
+    [ $# = 3 ] && [ "$1" -gt 170 ] && clair=1
+done
+[ "$clair" = 1 ]; verifie $? "le texte du titre est écrit dans le bandeau, en clair"
+case "$(cat "$d/bandeau.txt")" in *"bandeau d'un titre"*) verifie 1 "le bandeau rendu n'est plus annoncé comme manquant" ;; *) verifie 0 "" ;; esac
+# en haut, sans bandeau : le texte est centré, à 46 unités du haut (15,3 points)
+titre haut '"position":"haut"'
+clair=0
+for x in 190 196 202 208 213 218 224 230 236; do
+    p=$(point haut $x 24); set -- $p
+    [ $# = 3 ] && [ "$1" -gt 170 ] && clair=1
+done
+[ "$clair" = 1 ]; verifie $? "un titre « haut » est écrit en haut, au centre"
+proche "$(point haut 40 158)" 128 128 128 10 "et plus rien au tiers bas"
+
 echo "$ok/$total tests réussis"
 [ "$ok" = "$total" ]

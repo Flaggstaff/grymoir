@@ -12,12 +12,18 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QFont>
+#include <QFontMetricsF>
+#include <QGuiApplication>
+#include <QImage>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QMap>
+#include <QPainter>
 #include <QRegularExpression>
 #include <QSet>
+#include <QTemporaryDir>
 #include <QUrl>
 
 #include <algorithm>
@@ -288,6 +294,7 @@ struct Rendu::Prive {
     QString erreur, partiel, fichier;
     bool son_seul = false;
     QMap<QString, int> manques;
+    QTemporaryDir dessins;   // les titres dessinés, en PNG, le temps du rendu
 
     GstClockTime temps(qint64 images) const {
         return images <= 0 ? 0 : gst_util_uint64_scale((guint64)images, (guint64)GST_SECOND * (guint64)den, (guint64)num);
@@ -440,6 +447,101 @@ bool Rendu::lire(const QByteArray &clap, const QString &dossier, QString *erreur
     return true;
 }
 
+// ---------- Un titre, dessiné comme dans Le Clap (dessinerTitre) ----------
+
+// « #rrggbb », « #rgb », « rgba(0,0,0,.55) », « rgb(…) » ; autre chose : le défaut
+static QColor couleur_css(const QString &ecrit, const QColor &defaut) {
+    const QString e = ecrit.trimmed();
+    static const QRegularExpression rvba(QStringLiteral("^rgba?\\(\\s*(\\d+)\\s*,\\s*(\\d+)\\s*,\\s*(\\d+)\\s*(?:,\\s*([0-9.]+)\\s*)?\\)$"));
+    const QRegularExpressionMatch m = rvba.match(e);
+    if (m.hasMatch()) {
+        QColor c(m.captured(1).toInt(), m.captured(2).toInt(), m.captured(3).toInt());
+        if (!m.captured(4).isEmpty()) c.setAlphaF(qBound(0.0, m.captured(4).toDouble(), 1.0));
+        return c;
+    }
+    const QColor c(e);
+    return c.isValid() ? c : defaut;
+}
+
+// le texte coupé aux mots, pour tenir dans « max » (lignesTexte)
+static QStringList lignes_texte(const QFontMetricsF &fm, const QString &texte, double max) {
+    QStringList lignes;
+    for (const QString &par : texte.split('\n')) {
+        QString l;
+        static const QRegularExpression blancs(QStringLiteral("\\s+"));
+        for (const QString &mot : par.split(blancs)) {
+            const QString e = l.isEmpty() ? mot : l + ' ' + mot;
+            if (fm.horizontalAdvance(e) > max && !l.isEmpty()) { lignes << l; l = mot; }
+            else l = e;
+        }
+        lignes << l;
+    }
+    return lignes;
+}
+
+// L'image d'un titre, transparente autour : le texte de 54 unités (une unité : le petit côté ÷ 720), la seconde ligne
+// de 28, à sa position (haut, centre, tiers, libre, sinon bas), sur son bandeau s'il en a un, sinon sur son ombre.
+// Les polices de Le Clap ne sont pas embarquées : une police sans empattement, grasse pour le texte. Les animations
+// ne sont pas dessinées.
+static QImage dessiner_titre(const QJsonObject &ti, int W, int H) {
+    QImage image(W, H, QImage::Format_ARGB32_Premultiplied);
+    image.fill(Qt::transparent);
+    QPainter g(&image);
+    g.setRenderHints(QPainter::Antialiasing | QPainter::TextAntialiasing);
+    const double u = qMin(W, H) / 720.0;
+    const double taille = ti.value("taille").isDouble() && ti.value("taille").toDouble() > 0 ? ti.value("taille").toDouble() : 1;
+    const double t1 = 54 * u * taille, t2 = 28 * u * taille;
+    QFont f1(QStringLiteral("Bricolage Grotesque"));
+    f1.setStyleHint(QFont::SansSerif);
+    f1.setWeight(QFont::ExtraBold);
+    f1.setPixelSize(qMax(4, (int)std::lround(t1)));
+    QFont f2(QStringLiteral("Atkinson Hyperlegible"));
+    f2.setStyleHint(QFont::SansSerif);
+    f2.setPixelSize(qMax(4, (int)std::lround(t2)));
+    const QFontMetricsF m1(f1), m2(f2);
+    const QStringList l1 = lignes_texte(m1, ti.value("texte").toString(), W * 0.86);
+    const QString sous = ti.value("sous").toString();
+    const QStringList l2 = sous.isEmpty() ? QStringList() : lignes_texte(m2, sous, W * 0.82);
+    const double hT = l1.size() * t1 * 1.1 + l2.size() * t2 * 1.3 + (l2.isEmpty() ? 0 : 8 * u);
+    const double pad = 18 * u;
+    const QString pos = ti.value("position").toString();
+    double y0;
+    if (pos == "libre") y0 = (ti.value("y").isDouble() ? ti.value("y").toDouble() : 0.5) * H - hT / 2;
+    else if (pos == "haut") y0 = 46 * u;
+    else if (pos == "centre" || pos == "milieu") y0 = (H - hT) / 2;
+    else if (pos == "tiers") y0 = H * 0.62;
+    else y0 = H - hT - 56 * u;
+    const bool gauche = pos == "tiers";
+    double wMax = 0;
+    for (const QString &l : l1) wMax = qMax(wMax, m1.horizontalAdvance(l));
+    for (const QString &l : l2) wMax = qMax(wMax, m2.horizontalAdvance(l));
+    const double x = gauche ? 56 * u : pos == "libre" ? (ti.value("x").isDouble() ? ti.value("x").toDouble() : 0.5) * W : W / 2.0;
+    const QColor encre = couleur_css(ti.value("encre").toString(), Qt::white);
+    const bool bandeau = ti.value("bandeau").toBool();
+    if (bandeau) {
+        const double bx = gauche ? x - pad : x - wMax / 2 - pad;
+        g.fillRect(QRectF(bx, y0 - pad * 0.7, wMax + pad * 2, hT + pad * 1.4), couleur_css(ti.value("fond_bandeau").toString(), QColor(0, 0, 0, 140)));
+        if (gauche) g.fillRect(QRectF(bx, y0 - pad * 0.7, 6 * u, hT + pad * 1.4), encre);
+    }
+    auto ecrire = [&](const QFont &f, const QFontMetricsF &fm, const QString &l, double yy) {
+        const double xx = gauche ? x : x - fm.horizontalAdvance(l) / 2;
+        g.setFont(f);
+        if (!bandeau) {   // l'ombre : noire à 75 %, 2 unités plus bas (sans le flou de 10 unités de Le Clap)
+            g.setPen(QColor(0, 0, 0, 150));
+            g.drawText(QPointF(xx, yy + fm.ascent() + 2 * u), l);
+        }
+        g.setPen(encre);
+        g.drawText(QPointF(xx, yy + fm.ascent()), l);
+    };
+    double y = y0;
+    for (const QString &l : l1) { ecrire(f1, m1, l, y); y += t1 * 1.1; }
+    if (!l2.isEmpty()) {
+        y += 8 * u;
+        for (const QString &l : l2) { ecrire(f2, m2, l, y); y += t2 * 1.3; }
+    }
+    return image;
+}
+
 // ---------- GES ----------
 
 static guint32 couleur(const QString &hex, guint32 defaut) {   // « #231C3A » → 0xFF231C3A (ARGB)
@@ -553,17 +655,49 @@ bool Rendu::preparer(const QString &sortie, const Reglages &r, QString *erreur) 
             }
             gst_object_unref(a);
             if (!clip) { p.bilan.refuses << pl.cle; continue; }
+            // Les effets du son (chaineEffets de Le Clap), dans son ordre : la hauteur, en demi-tons, sans changer la durée ;
+            // l'effet radio ; le gain ; l'écho.
+            const QJsonObject afx = j.value("effets_son").toObject();
+            const double demi = afx.value("hauteur").toDouble();
+            const QByteArray hauteur_son = std::fabs(demi) > 0.05 ? " pitch=" + QByteArray::number(std::pow(2.0, demi / 12.0), 'f', 6) : QByteArray();
+            bool hauteur_posee = false;
             if (vite) {
                 const QByteArray v = QByteArray::number(pl.vitesse, 'f', 6);
                 bool pose = true;
                 if (!p.son_seul) pose = ges_container_add(GES_CONTAINER(clip), GES_TIMELINE_ELEMENT(ges_effect_new(("videorate rate=" + v).constData())));
-                if (tempo) ges_container_add(GES_CONTAINER(clip), GES_TIMELINE_ELEMENT(ges_effect_new(("pitch tempo=" + v).constData())));
+                if (tempo) {
+                    ges_container_add(GES_CONTAINER(clip), GES_TIMELINE_ELEMENT(ges_effect_new(("pitch tempo=" + v + hauteur_son).constData())));
+                    hauteur_posee = true;
+                }
                 else ges_timeline_element_set_child_properties(GES_TIMELINE_ELEMENT(clip), "mute", TRUE, nullptr);
                 if (!pose) p.noter("vitesse différente de 1");
                 else {
                     ges_timeline_element_set_duration(GES_TIMELINE_ELEMENT(clip), duree);
                     if (!tempo) p.noter("son d'un plan ralenti ou accéléré (coupé : le greffon « pitch » manque)");
                 }
+            }
+            if (!image && !afx.isEmpty()) {
+                auto effet = [&](const QByteArray &ligne, const char *greffon, const char *quoi) {
+                    if (!present(greffon) || !ges_container_add(GES_CONTAINER(clip), GES_TIMELINE_ELEMENT(ges_effect_new(ligne.constData()))))
+                        p.manques[QString::fromUtf8("%1 (le greffon « %2 » manque)").arg(QString::fromUtf8(quoi), QString::fromLatin1(greffon))]++;
+                };
+                if (!hauteur_son.isEmpty() && !hauteur_posee) effet("pitch" + hauteur_son, "pitch", "hauteur du son");
+                double ampli = std::pow(10.0, afx.value("gain").toDouble() / 20.0);
+                if (afx.value("radio").toBool()) {
+                    // un passe-bande à 1 700 Hz, Q 0,9 (ses coupures à −3 dB : 1 000 et 2 890 Hz), puis × 2,2
+                    effet("audiochebband mode=band-pass lower-frequency=1000 upper-frequency=2890 poles=4", "audiochebband", "effet radio");
+                    ampli *= 2.2;
+                }
+                if (std::fabs(ampli - 1) > 1e-6)
+                    effet("audioamplify clipping-method=clip amplification=" + QByteArray::number(ampli, 'f', 6), "audioamplify", "gain du son");
+                const double echo = afx.value("echo").toDouble();
+                if (echo > 0) {
+                    const double delai = qBound(0.03, afx.value("echo_secondes").isDouble() ? afx.value("echo_secondes").toDouble() : 0.3, 1.5);
+                    effet("audioecho max-delay=2000000000 delay=" + QByteArray::number((qint64)(delai * 1e9))
+                          + " intensity=" + QByteArray::number(qMin(1.0, 0.8 * echo), 'f', 4)
+                          + " feedback=" + QByteArray::number(qMin(0.95, 0.2 + 0.45 * echo), 'f', 4), "audioecho", "écho");
+                }
+                if (afx.value("sat").toDouble() > 0) p.noter("distorsion du son (saturation)");
             }
             const bool muet = j.value("muet").toBool() || pi.muet;
             const double vol = muet ? 0 : (j.value("volume").isDouble() ? j.value("volume").toDouble() : 1) * pi.volume;
@@ -687,6 +821,25 @@ bool Rendu::preparer(const QString &sortie, const Reglages &r, QString *erreur) 
             const QString ecrit = sous.isEmpty() ? c.value("texte").toString() : c.value("texte").toString() + "\n" + sous;
             const double taille = c.value("taille").isDouble() && c.value("taille").toDouble() > 0 ? c.value("taille").toDouble() : 1;
             const int corps = qMax(8, (int)std::lround(qMin(largeur, hauteur) * (carton ? 0.09 : 0.06) * taille));
+            bool dessine = false;
+            // Un titre se dessine comme dans Le Clap, dès que Qt peut écrire (une application à écran, même invisible) :
+            // son image, transparente, se pose comme une image fixe. Sinon, le titre de GES, à la taille approchée.
+            if (!carton && qobject_cast<QGuiApplication *>(QCoreApplication::instance()) && p.dessins.isValid()) {
+                const QString png = p.dessins.filePath(QString("titre-%1.png").arg(p.bilan.rendus + p.bilan.refuses.size()));
+                GError *e = nullptr;
+                GESUriClipAsset *a = dessiner_titre(c, largeur, hauteur).save(png, "PNG")
+                                     ? ges_uri_clip_asset_request_sync(QUrl::fromLocalFile(png).toEncoded().constData(), &e) : nullptr;
+                g_clear_error(&e);
+                if (a) {
+                    clip = ges_layer_add_asset(couches[pl.piste], GES_ASSET(a), debut, 0, duree, GES_TRACK_TYPE_VIDEO);
+                    gst_object_unref(a);
+                }
+                if (clip) {
+                    if (!c.value("animation_entree").toString().isEmpty() || !c.value("animation_sortie").toString().isEmpty()) p.noter("animation de titre");
+                    dessine = true;
+                }
+            }
+            if (!dessine) {
             clip = GES_CLIP(ges_title_clip_new());
             ges_timeline_element_set_start(GES_TIMELINE_ELEMENT(clip), debut);
             ges_timeline_element_set_duration(GES_TIMELINE_ELEMENT(clip), duree);
@@ -705,6 +858,7 @@ bool Rendu::preparer(const QString &sortie, const Reglages &r, QString *erreur) 
             } else {
                 ges_timeline_element_set_child_properties(GES_TIMELINE_ELEMENT(clip), "valignment", GES_TEXT_VALIGN_CENTER, nullptr);
                 if (!c.value("motif").toString().isEmpty() && c.value("motif").toString() != "uni") p.noter("motif d'un carton");
+            }
             }
         }
         if (!clip) continue;
@@ -725,11 +879,6 @@ bool Rendu::preparer(const QString &sortie, const Reglages &r, QString *erreur) 
         // ce que le moteur ne rend pas encore se compte, pour le dire
         auto actif = [&](const char *groupe) { return j.value(QLatin1String(groupe)).toObject().value("actif").toBool(); };
         if (actif("zoom_point")) p.noter("zoom sur un point");
-        if (j.contains("effets_son")) {
-            const QJsonObject fx = j.value("effets_son").toObject();
-            if (fx.value("gain").toDouble() != 0 || fx.value("hauteur").toDouble() != 0 || fx.value("sat").toDouble() != 0
-                || fx.value("echo").toDouble() != 0 || fx.value("radio").toBool()) p.noter("effets du son");
-        }
         if (j.contains("images_cles")) p.noter("images clés");
         const QString gt = j.value("genre_transition").toString();
         if (!gt.isEmpty() && gt != "fondu" && entier(j, "transition") > 0) p.noter("transition autre qu'un fondu (rendue en fondu)");

@@ -128,6 +128,10 @@ L'écran des réglages, « Réglages du plan », pour un plan, montre :
         une vitesse (nombre), avec l'indication « De 0,25 à 4 ; 1 : la vitesse du tournage. »,
         un volume (nombre), facultatif, avec l'indication « De 0 à 2 ; 1 : le volume du fichier. »,
         une coupure du son (vrai ou faux), facultative,
+        un gain (nombre), 0 au départ, avec l'indication « En décibels, de −12 à 12 : + 6 double le niveau. »,
+        une hauteur (nombre), 0 au départ, avec l'indication « En demi-tons, de −12 à 12, sans changer la durée. »,
+        un écho (nombre), 0 au départ, avec l'indication « De 0 à 1. »,
+        un effet radio (vrai ou faux),
     le groupe « La couleur » :
         une lumière (nombre), 0 au départ, avec l'indication « De −0,6 à 0,6. »,
         un contraste (nombre), 0 au départ, avec l'indication « De −0,6 à 0,8. »,
@@ -160,6 +164,10 @@ Quand on ouvre l'écran des réglages :
     Le glissement horizontal de l'écran devient le glissement horizontal réglé du réglé.
     Le glissement vertical de l'écran devient le glissement vertical réglé du réglé.
     La rotation de l'écran devient la rotation réglée du réglé.
+    Le gain de l'écran devient le gain réglé du réglé.
+    La hauteur de l'écran devient la hauteur réglée du réglé.
+    L'écho de l'écran devient l'écho réglé du réglé.
+    L'effet radio de l'écran devient l'effet radio réglé du réglé.
     Le fond vert de l'écran devient le fond vert réglé du réglé.
     La couleur de clé de l'écran devient la couleur de clé réglée du réglé.
     La tolérance de l'écran devient la tolérance réglée du réglé.
@@ -174,6 +182,7 @@ Quand on clique sur « Appliquer » dans l'écran des réglages :
     Retoucher le réglé et (la lumière de l'écran) et (le contraste de l'écran) et (la saturation de l'écran) et (le flou de l'écran).
     Placer le réglé et (le grossissement de l'écran) et (le glissement horizontal de l'écran) et (le glissement vertical de l'écran) et (la rotation de l'écran).
     Détourer le réglé et (le fond vert de l'écran) et (la couleur de clé de l'écran) et (la tolérance de l'écran) et (la douceur de l'écran).
+    Sonoriser le réglé et (le gain de l'écran) et (la hauteur de l'écran) et (l'écho de l'écran) et (l'effet radio de l'écran).
     Disposer le projet de la piste du réglé.
     Fermer l'écran.
 
@@ -183,7 +192,8 @@ L'écran du texte, « Texte du plan », pour un titre, montre :
     un texte (texte),
     une seconde ligne (texte), facultative,
     une taille (nombre), facultative, avec l'indication « 1 : la taille ordinaire ; 2 : le double. »,
-    une position (texte), facultative, avec l'indication « Pour un titre : haut, centre ou bas. »,
+    une position (texte), facultative, avec l'indication « Pour un titre : haut, centre, tiers (en bas à gauche) ou bas. »,
+    un bandeau (vrai ou faux), facultatif,
     une encre (texte), facultative, avec l'indication « La couleur des lettres : #FFFFFF pour du blanc. »,
     un fond (texte), facultatif, avec l'indication « Pour un carton : la couleur du fond, #231C3A par exemple. »,
     un fondu (nombre entier), facultatif, avec l'indication « En images : le titre paraît et s'efface en douceur. »,
