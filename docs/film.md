@@ -101,10 +101,24 @@ encre, taille, position haut, centre ou bas, fondu) ; les cartons (texte, fond u
 compris, à hauteur constante ; les sons, le volume du plan et de la piste, les coupures ; les fondus du son ;
 l'ouverture et la fermeture au noir ; la piste des titres cachée.
 
-**Pas encore rendus**, comptés et nommés à la fin de chaque rendu : la retouche de l'image (filtre, lumière,
-contraste, saturation, flou, vignette), le placement (zoom, décalage, rotation), le zoom sur un point, le fond vert,
-les effets du son, les animations et le bandeau d'un titre, le motif d'un carton, le zoom lent d'une image, les
-images clés ; une transition autre qu'un fondu est rendue en fondu.
+Rendus depuis le 4 décembre 2026, calculés comme Le Clap les dessine (`cssEffets`, `dessinerBrut`, `detourer`) :
+
+- **la retouche** : la lumière, le contraste et la saturation, avec la part de ces trois réglages dans chaque filtre
+  (« vif », « délavé », « noir et blanc », « dramatique » en entier), composés en un seul `videobalance` ; le flou
+  (`gaussianblur`, 24 points pour une image large de 1280) ;
+- **le placement** : le zoom et le décalage, autour du centre, sur la piste principale comme en incrustation ; la
+  rotation (`rotate`) ;
+- **le fond vert** (`alpha`) : tout ce qui est, en couleur, à moins de 8 + tolérance × 110 de la clé disparaît.
+
+**Approchés** : une image tournée tourne dans son cadre, ses coins y sont coupés, et ce qui se découvre est noir ; la
+douceur du fond vert suit un angle autour de la teinte de la clé, pas une distance, et son rayon s'arrête à 64 ; un flou
+s'arrête à 20 points.
+
+**Pas encore rendus**, comptés et nommés à la fin de chaque rendu : la teinte et le sépia d'un filtre (« chaud »,
+« froid », « sépia », « nuit », « vieux film », « rêve » : seuls leur lumière, leur contraste et leur saturation sortent),
+la température, la mosaïque, la vignette, le reflet vert des bords d'un fond vert, le zoom sur un point, les effets du
+son, les animations et le bandeau d'un titre, le motif d'un carton, le zoom lent d'une image, les images clés ; une
+transition autre qu'un fondu est rendue en fondu.
 
 La taille et la place des titres sont **approchées** (un corps de 6 % du petit côté pour un titre, 9 % pour un
 carton, police « Sans » grasse) : elles ne reprennent pas le dessin exact de Le Clap. L'aperçu de l'atelier (grammaire,
@@ -135,8 +149,12 @@ et le `.dmg` d'une application n'ont ni aperçu ni film.
 jamais écrasé, le WAV, puis chaque autre format offert par la machine, la feuille de rendu. `tests/test_atelier.cpp` :
 `projets/Montage` de bout en bout dans l'atelier, du fichier glissé au film écrit, deux fois.
 
+`tests/film-image` (24 essais, dans `make test` aux mêmes conditions) : la retouche, le placement et le fond vert, vérifiés sur les
+points du film rendu, à partir d'images unies.
+
 ## Journal
 
 | Version | Date | Changement |
 |---|---|---|
 | 0.1 | 2026-12-03 | Première rédaction, avec `grym-film`, `projets/Montage/film.grym` et leurs essais |
+| 0.2 | 2026-12-04 | Le film rend la retouche (lumière, contraste, saturation, flou, la part des filtres qui s'y ramène), le placement (zoom, décalage, rotation) et le fond vert ; `tests/film-image` |

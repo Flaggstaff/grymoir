@@ -1,0 +1,131 @@
+#!/bin/sh
+# GrymoiR : ce que le film fait de l'image d'un plan (chantier 9 ; docs/film.md, § 4). La retouche (lumière, contraste,
+# saturation, flou, filtres) et le placement (zoom, décalage, rotation), calculés comme Le Clap les dessine, se
+# vérifient sur les pixels du film rendu : des images unies, un film de 15 images en 240 lignes, relu en RVB.
+# Sauté sans GES, ou si grym-film n'est pas construit. Aucun essai ne dépend de la vitesse de la machine.
+set -u
+racine="$(cd "$(dirname "$0")/.." && pwd)"
+film="${GRYM_FILM:-$racine/construction/grym-film}"
+if ! command -v gst-launch-1.0 > /dev/null 2>&1; then echo "film-image : sauté (GStreamer absent)"; exit 0; fi
+if [ ! -x "$film" ]; then
+    if [ -n "${GRYM_FILM:-}" ]; then echo "ÉCHEC : « $film » n'existe pas"; exit 1; fi
+    echo "film-image : sauté (grym-film n'est pas construit : cmake --build construction)"; exit 0
+fi
+borne() { if command -v timeout > /dev/null 2>&1; then timeout 300 "$@"; else "$@"; fi; }
+d="$(mktemp -d)"
+trap 'rm -rf "$d"' EXIT
+ok=0; total=0
+verifie() { total=$((total + 1)); if [ "$1" = 0 ]; then ok=$((ok + 1)); else echo "ÉCHEC : $2"; fi; }
+export QT_QPA_PLATFORM=offscreen
+L=426; H=240; RANG=1280   # 240 lignes en 16:9 ; une ligne RVB de 426 points occupe 1280 octets (alignée sur 4)
+
+uni() {   # uni fichier 0xAARRGGBB : une image unie de 160 sur 90
+    gst-launch-1.0 -q videotestsrc num-buffers=1 pattern=solid-color foreground-color="$2" ! video/x-raw,width=160,height=90 \
+        ! videoconvert ! pngenc ! filesink location="$d/$1" > /dev/null 2>&1
+}
+uni gris.png 0xFF808080; uni sombre.png 0xFF404040; uni rouge.png 0xFFC83232; uni blanc.png 0xFFFFFFFF
+# moitié noire à gauche, moitié blanche à droite
+gst-launch-1.0 -q videotestsrc num-buffers=1 pattern=solid-color foreground-color=0xFFFFFFFF ! video/x-raw,width=80,height=90 \
+    ! videobox left=-80 fill=black ! videoconvert ! pngenc ! filesink location="$d/moitie.png" > /dev/null 2>&1
+[ -s "$d/gris.png" ] && [ -s "$d/moitie.png" ]; verifie $? "les images d'essai se fabriquent"
+
+# rendre nom image 'réglages du plan en JSON' : un plan de 15 images sur la piste principale ; « nom.rvb », le film relu
+rendre() {
+    printf '{"app":"le-clap","version":2,"projet":{"nom":"essai","format":"16:9","cadence":"30","medias":[{"id":"m1","nom":"%s","genre":"image","chemin":"%s"}],"pistes":[{"id":"v","genre":"principale","muet":false,"volume":1,"plans":[{"id":"c1","type":"media","media":"m1","duree":15,"cadre":"ajuster"%s}]}]}}\n' \
+        "$2" "$2" "${3:+,$3}" > "$d/$1.clap"
+    ( cd "$d" && borne "$film" rendre "$1.clap" "$1.mp4" "MP4 H.264, 240p, logiciel" --attendre > "$1.txt" 2>&1 ) || { cat "$d/$1.txt"; return 1; }
+    borne gst-launch-1.0 -q filesrc location="$d/$1.mp4" ! qtdemux ! h264parse ! avdec_h264 ! videoconvert ! video/x-raw,format=RGB \
+        ! filesink location="$d/$1.rvb" > /dev/null 2>&1
+}
+# point nom x y : « r v b » du point (x, y) de la quatrième image
+point() { od -An -tu1 -j $((3 * RANG * H + $3 * RANG + $2 * 3)) -N 3 "$d/$1.rvb" | tr -s ' ' | sed 's/^ //'; }
+# proche "r v b" r v b marge "quoi"
+proche() {
+    set -- $1 "$2" "$3" "$4" "$5" "$6"
+    if [ $# -ne 8 ]; then verifie 1 "$8 (point illisible)"; return; fi
+    e=0
+    for k in 1 2 3; do
+        eval "a=\$$k; b=\$$((k + 3))"
+        if [ $((a - b)) -gt "$7" ] || [ $((b - a)) -gt "$7" ]; then e=1; fi
+    done
+    verifie $e "$8 (attendu $4 $5 $6 à $7 près, obtenu $1 $2 $3)"
+}
+cx=$((L / 2)); cy=$((H / 2))
+
+# 1. sans retouche, l'image sort telle quelle : la référence
+rendre ref gris.png ""; verifie $? "le film d'une image grise se rend"
+proche "$(point ref $cx $cy)" 128 128 128 8 "sans retouche, le gris reste gris"
+
+# 2. la lumière : brightness(1 + lum), chaque composante multipliée
+rendre lum gris.png '"retouche":{"filtre":"aucun","lum":0.5,"con":0,"sat":0,"temp":0,"flou":0,"mosaique":0,"vignette":0}'
+proche "$(point lum $cx $cy)" 192 192 192 10 "lumière +0,5 : 128 devient 192"
+
+# 3. le contraste : contrast(1 + con), autour du gris moyen
+rendre con sombre.png '"retouche":{"filtre":"aucun","lum":0,"con":0.5,"sat":0,"temp":0,"flou":0,"mosaique":0,"vignette":0}'
+proche "$(point con $cx $cy)" 32 32 32 10 "contraste +0,5 : 64 devient 32"
+
+# 4. la saturation : saturate(1 + sat) ; à −1, plus de couleur
+rendre sat rouge.png '"retouche":{"filtre":"aucun","lum":0,"con":0,"sat":-1,"temp":0,"flou":0,"mosaique":0,"vignette":0}'
+p=$(point sat $cx $cy); set -- $p
+[ $# = 3 ] && [ $(($1 - $2)) -lt 12 ] && [ $(($2 - $1)) -lt 12 ] && [ $(($1 - $3)) -lt 12 ] && [ $(($3 - $1)) -lt 12 ]
+verifie $? "saturation −1 : le rouge devient gris (obtenu $p)"
+rendre rouge rouge.png ""
+p=$(point rouge $cx $cy); set -- $p
+[ $# = 3 ] && [ $(($1 - $2)) -gt 100 ]; verifie $? "sans retouche, le rouge reste rouge (obtenu $p)"
+
+# 5. un filtre : « noir et blanc », grayscale(1) contrast(1.12)
+rendre nb rouge.png '"retouche":{"filtre":"nb","lum":0,"con":0,"sat":0,"temp":0,"flou":0,"mosaique":0,"vignette":0}'
+p=$(point nb $cx $cy); set -- $p
+[ $# = 3 ] && [ $(($1 - $2)) -lt 12 ] && [ $(($2 - $1)) -lt 12 ]; verifie $? "le filtre noir et blanc ôte la couleur (obtenu $p)"
+
+# 6. le flou : blur(flou × 24 points pour 1280 de large), soit 8 points ici ; la frontière nette devient un dégradé
+rendre net moitie.png ""
+p=$(point net $((cx + 3)) $cy); set -- $p
+[ $# = 3 ] && [ "$1" -gt 225 ]; verifie $? "sans flou, trois points après la frontière, c'est blanc (obtenu $p)"
+rendre flou moitie.png '"retouche":{"filtre":"aucun","lum":0,"con":0,"sat":0,"temp":0,"flou":1,"mosaique":0,"vignette":0}'
+p=$(point flou $((cx + 3)) $cy); set -- $p
+[ $# = 3 ] && [ "$1" -gt 90 ] && [ "$1" -lt 215 ]; verifie $? "flou 1 : au même point, un gris de dégradé (obtenu $p)"
+
+# 7. le placement : zoom 0,5 et décalage d'un quart de largeur vers la droite ; l'image tient entre 0,5 et 1 de la largeur
+rendre place blanc.png '"placement":{"zoom":0.5,"x":0.25,"y":0,"rot":0}'
+proche "$(point place $((L * 3 / 4)) $cy)" 255 255 255 14 "placée : blanche à son nouveau centre"
+proche "$(point place $((L / 4)) $cy)" 0 0 0 14 "placée : noir à gauche"
+proche "$(point place $((L * 45 / 100)) $cy)" 0 0 0 14 "placée : noir juste avant son bord gauche"
+proche "$(point place $((L * 55 / 100)) $cy)" 255 255 255 14 "placée : blanche juste après"
+proche "$(point place $((L * 3 / 4)) $((H / 8)))" 0 0 0 14 "placée : noir au-dessus (elle n'a que la moitié de la hauteur)"
+
+# 8. la rotation : 90 degrés dans le sens des aiguilles ; la moitié noire, à gauche, monte en haut
+rendre tourne moitie.png '"placement":{"zoom":1,"x":0,"y":0,"rot":90}'
+proche "$(point tourne $cx $((H / 4)))" 0 0 0 14 "tournée de 90 degrés : le noir est en haut"
+proche "$(point tourne $cx $((H * 3 / 4)))" 255 255 255 14 "tournée de 90 degrés : le blanc est en bas"
+
+# 9. ce qui est rendu n'est plus compté comme « pas encore rendu »
+x=$(cat "$d/lum.txt" "$d/place.txt" "$d/tourne.txt")
+case "$x" in *"retouche de l'image"*|*"placement (zoom"*) verifie 1 "la retouche et le placement rendus ne sont plus annoncés comme manquants" ;; *) verifie 0 "" ;; esac
+# la température, elle, n'est pas rendue : elle se dit
+rendre temp gris.png '"retouche":{"filtre":"aucun","lum":0,"con":0,"sat":0,"temp":0.5,"flou":0,"mosaique":0,"vignette":0}'
+case "$(cat "$d/temp.txt")" in *"température"*) verifie 0 "" ;; *) verifie 1 "la température, pas rendue, est annoncée" ;; esac
+
+# 10. le fond vert (« incrustation » d'un plan de la piste d'images) : le vert de la clé laisse voir la piste principale,
+# le reste du plan la couvre. Les seuils sont ceux de Le Clap (detourer) : tout ce qui est à moins de 8 + tolérance × 110
+# de la clé, en couleur, disparaît.
+gst-launch-1.0 -q videotestsrc num-buffers=1 pattern=solid-color foreground-color=0xFFC83232 ! video/x-raw,width=80,height=90 \
+    ! videobox left=-80 fill=green ! videoconvert ! pngenc ! filesink location="$d/vert-rouge.png" > /dev/null 2>&1
+deux() {   # deux nom 'réglages du plan de la piste d'images' : du blanc sur la piste principale, vert-rouge.png au-dessus
+    printf '{"app":"le-clap","version":2,"projet":{"nom":"essai","format":"16:9","cadence":"30","medias":[{"id":"m1","nom":"blanc.png","genre":"image","chemin":"blanc.png"},{"id":"m2","nom":"vert-rouge.png","genre":"image","chemin":"vert-rouge.png"}],"pistes":[{"id":"v","genre":"principale","muet":false,"volume":1,"plans":[{"id":"c1","type":"media","media":"m1","duree":15,"cadre":"ajuster"}]},{"id":"w","genre":"images","muet":false,"volume":1,"plans":[{"id":"c2","type":"media","media":"m2","debut":0,"duree":15,"cadre":"ajuster","echelle":1,"px":0.5,"py":0.5%s}]}]}}\n' \
+        "${2:+,$2}" > "$d/$1.clap"
+    ( cd "$d" && borne "$film" rendre "$1.clap" "$1.mp4" "MP4 H.264, 240p, logiciel" --attendre > "$1.txt" 2>&1 ) || { cat "$d/$1.txt"; return 1; }
+    borne gst-launch-1.0 -q filesrc location="$d/$1.mp4" ! qtdemux ! h264parse ! avdec_h264 ! videoconvert ! video/x-raw,format=RGB \
+        ! filesink location="$d/$1.rvb" > /dev/null 2>&1
+}
+deux dessus ""; verifie $? "deux pistes d'images se rendent"
+p=$(point dessus $((L / 4)) $cy); set -- $p
+[ $# = 3 ] && [ "$2" -gt 150 ] && [ "$1" -lt 60 ]; verifie $? "sans fond vert, le vert du plan du dessus couvre le blanc (obtenu $p)"
+deux cle '"incrustation":{"actif":true,"couleur":"#00ff00","tolerance":0.35,"douceur":0.3,"debordement":0.6}'
+proche "$(point cle $((L / 4)) $cy)" 255 255 255 16 "fond vert : là où le plan est vert, le blanc de la piste principale paraît"
+p=$(point cle $((L * 3 / 4)) $cy); set -- $p
+[ $# = 3 ] && [ "$1" -gt 160 ] && [ "$2" -lt 90 ] && [ "$3" -lt 90 ]; verifie $? "fond vert : le rouge du plan reste (obtenu $p)"
+case "$(cat "$d/cle.txt")" in *"fond vert"*) verifie 1 "le fond vert rendu n'est plus annoncé comme manquant" ;; *) verifie 0 "" ;; esac
+
+echo "$ok/$total tests réussis"
+[ "$ok" = "$total" ]

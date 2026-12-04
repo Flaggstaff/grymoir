@@ -579,21 +579,103 @@ bool Rendu::preparer(const QString &sortie, const Reglages &r, QString *erreur) 
                       { { t0, fe > 0 ? 0.0 : vol }, { t0 + de, vol }, { t1 - ds, vol }, { t1, fs > 0 ? 0.0 : vol } });
             }
             if (!p.son_seul && !piste_son) {
-                // une piste d'images en incrustation : un cadre de « echelle » fois l'image, centré en (px, py)
+                // La place de l'image dans le film, comme Le Clap la dessine (dessinerBrut, puis la piste d'images) :
+                // ajustée au film, ou le couvrant (« remplir ») ; puis le placement, autour du centre (zoom, décalage en
+                // parts du film) ; puis, sur une piste d'images en incrustation, le tout réduit de « echelle » dans un
+                // cadre centré en (px, py).
                 const double k = j.value("echelle").isDouble() ? j.value("echelle").toDouble() : 1;
-                if (pi.genre == "images" && k > 0 && k < 0.999) {
+                const bool incruste = pi.genre == "images" && k > 0 && k < 0.999;
+                const bool remplir = j.value("cadre").toString() == "remplir";
+                const QJsonObject tf = j.value("placement").toObject();
+                const double zoom = tf.value("zoom").isDouble() && tf.value("zoom").toDouble() > 0 ? tf.value("zoom").toDouble() : 1;
+                const double tx = tf.value("x").toDouble(), ty = tf.value("y").toDouble(), rot = tf.value("rot").toDouble();
+                const bool place = std::fabs(zoom - 1) > 1e-6 || std::fabs(tx) > 1e-6 || std::fabs(ty) > 1e-6;
+                if (lm > 0 && hm > 0 && (incruste || remplir || place)) {
+                    const double e2 = remplir ? qMax((double)largeur / lm, (double)hauteur / hm) : qMin((double)largeur / lm, (double)hauteur / hm);
+                    const double ech = incruste ? k : 1;
+                    const double w = lm * e2 * zoom * ech, h = hm * e2 * zoom * ech;
+                    const double cx = (incruste ? largeur * (j.value("px").isDouble() ? j.value("px").toDouble() : 0.5) : largeur / 2.0) + tx * largeur * ech;
+                    const double cy = (incruste ? hauteur * (j.value("py").isDouble() ? j.value("py").toDouble() : 0.5) : hauteur / 2.0) + ty * hauteur * ech;
+                    const int wi = qMax(2, ((int)std::lround(w) + 1) & ~1), hi = qMax(2, ((int)std::lround(h) + 1) & ~1);
+                    ges_timeline_element_set_child_properties(GES_TIMELINE_ELEMENT(clip), "posx", (int)std::lround(cx - wi / 2.0),
+                                                              "posy", (int)std::lround(cy - hi / 2.0), "width", wi, "height", hi, nullptr);
+                } else if (incruste) {   // un média dont la taille est inconnue : le cadre de l'incrustation, sans plus
                     const int w = (int)std::lround(largeur * k), h = (int)std::lround(hauteur * k);
                     ges_timeline_element_set_child_properties(GES_TIMELINE_ELEMENT(clip),
                         "posx", (int)std::lround(largeur * (j.value("px").isDouble() ? j.value("px").toDouble() : 0.5) - w / 2.0),
                         "posy", (int)std::lround(hauteur * (j.value("py").isDouble() ? j.value("py").toDouble() : 0.5) - h / 2.0),
                         "width", w, "height", h, nullptr);
-                } else if (j.value("cadre").toString() == "remplir" && lm > 0 && hm > 0) {
-                    // remplir : l'image couvre le film, ce qui dépasse est coupé ; sinon GES l'ajuste, bandes noires comprises
-                    const double e2 = qMax((double)largeur / lm, (double)hauteur / hm);
-                    const int w = ((int)std::lround(lm * e2) + 1) & ~1, h = ((int)std::lround(hm * e2) + 1) & ~1;
-                    ges_timeline_element_set_child_properties(GES_TIMELINE_ELEMENT(clip), "posx", (largeur - w) / 2, "posy", (hauteur - h) / 2,
-                                                              "width", w, "height", h, nullptr);
+                    if (place) p.noter("placement d'un média de taille inconnue");
+                } else if (place) p.noter("placement d'un média de taille inconnue");
+                // la rotation, en degrés, dans le sens des aiguilles : l'image tourne dans son cadre (ses coins y sont coupés)
+                if (std::fabs(rot) > 1e-6) {
+                    const QByteArray angle = QByteArray::number(-rot * M_PI / 180.0, 'f', 6);   // « rotate » tourne dans l'autre sens
+                    if (!present("rotate") || !ges_container_add(GES_CONTAINER(clip), GES_TIMELINE_ELEMENT(ges_effect_new(("rotate angle=" + angle).constData()))))
+                        p.noter("rotation (le greffon « rotate » manque)");
                 }
+                // La retouche (cssEffets de Le Clap) : le filtre, puis brightness(1 + lum), contrast(1 + con),
+                // saturate(1 + sat). Chacune est une droite sur la lumière (gain, décalage) et un facteur sur la couleur :
+                // elles se composent en un seul « videobalance ». Le flou : blur(flou × 24 points pour 1280 de large).
+                if (j.contains("retouche")) {
+                    const QJsonObject fx = j.value("retouche").toObject();
+                    double ga = 1, de = 0, co = 1;   // lumière : y × ga + de (de 0 à 1) ; couleur : × co
+                    auto lumiere = [&](double b) { ga *= b; de *= b; co *= b; };
+                    auto contraste = [&](double c) { ga *= c; de = de * c + 0.5 * (1 - c); co *= c; };
+                    auto saturation = [&](double x) { co *= x; };
+                    const QString filtre = fx.value("filtre").toString("aucun");
+                    bool teinte = false;   // sépia, voile de couleur : pas rendus
+                    if (filtre == "chaud") { teinte = true; saturation(1.2); }
+                    else if (filtre == "froid") { teinte = true; saturation(0.92); lumiere(1.03); }
+                    else if (filtre == "vif") { saturation(1.6); contraste(1.12); }
+                    else if (filtre == "delave") { saturation(0.55); contraste(0.88); lumiere(1.08); }
+                    else if (filtre == "sepia") { teinte = true; contraste(1.05); }
+                    else if (filtre == "nb") { saturation(0); contraste(1.12); }
+                    else if (filtre == "drame") { contraste(1.45); saturation(0.75); lumiere(0.9); }
+                    else if (filtre == "nuit") { teinte = true; lumiere(0.62); saturation(0.55); contraste(1.15); }
+                    else if (filtre == "ancien") { teinte = true; contraste(1.25); lumiere(0.95); saturation(0.8); }
+                    else if (filtre == "reve") { teinte = true; saturation(1.25); lumiere(1.1); contraste(0.92); }
+                    else if (filtre != "aucun" && !filtre.isEmpty()) p.noter("filtre inconnu");
+                    if (fx.value("lum").toDouble() != 0) lumiere(1 + fx.value("lum").toDouble());
+                    if (fx.value("con").toDouble() != 0) contraste(1 + fx.value("con").toDouble());
+                    if (fx.value("sat").toDouble() != 0) saturation(qMax(0.0, 1 + fx.value("sat").toDouble()));
+                    if (std::fabs(ga - 1) > 1e-6 || std::fabs(de) > 1e-6 || std::fabs(co - 1) > 1e-6) {
+                        // videobalance : y' = 16 + (y − 16) × contrast + brightness × 255, sur une lumière de 16 à 235
+                        const QByteArray r = "videobalance contrast=" + QByteArray::number(qBound(0.0, ga, 2.0), 'f', 4)
+                                             + " brightness=" + QByteArray::number(qBound(-1.0, de * 219.0 / 255.0, 1.0), 'f', 4)
+                                             + " saturation=" + QByteArray::number(qBound(0.0, co, 2.0), 'f', 4);
+                        if (!present("videobalance") || !ges_container_add(GES_CONTAINER(clip), GES_TIMELINE_ELEMENT(ges_effect_new(r.constData()))))
+                            p.noter("retouche de la lumière et de la couleur (le greffon « videobalance » manque)");
+                    }
+                    const double flou = fx.value("flou").toDouble() * 24.0 * largeur / 1280.0;
+                    if (flou > 0.05) {
+                        const QByteArray r = "gaussianblur sigma=" + QByteArray::number(qMin(20.0, flou), 'f', 3);
+                        if (!present("gaussianblur") || !ges_container_add(GES_CONTAINER(clip), GES_TIMELINE_ELEMENT(ges_effect_new(r.constData()))))
+                            p.noter("flou (le greffon « gaussianblur » manque)");
+                    }
+                    if (teinte) p.noter("teinte ou sépia d'un filtre");
+                    if (fx.value("temp").toDouble() != 0) p.noter("température de l'image");
+                    if (fx.value("mosaique").toDouble() > 0) p.noter("mosaïque");
+                    if (fx.value("vignette").toDouble() > 0 || filtre == "ancien") p.noter("vignette");
+                }
+            }
+            // Le fond vert (detourer de Le Clap) : en couleur (Cb, Cr), tout ce qui est à moins de t0 = 8 + tolérance × 110
+            // de la clé disparaît, puis l'image revient peu à peu jusqu'à t1 = t0 + 4 + douceur × 70. Le greffon « alpha »
+            // efface de même dans un rayon (noise-level, 64 au plus), mais adoucit par un angle autour de la teinte de la
+            // clé, pas par une distance : la douceur est approchée, et le reflet vert des bords (débordement) reste.
+            if (!p.son_seul && !piste_son && j.value("incrustation").toObject().value("actif").toBool()) {
+                const QJsonObject ck = j.value("incrustation").toObject();
+                const guint32 cle = couleur(ck.value("couleur").toString(), 0xFF00B140u);
+                const int kr = (cle >> 16) & 255, kg = (cle >> 8) & 255, kb = cle & 255;
+                const double cb = -0.1687 * kr - 0.3313 * kg + 0.5 * kb, cr = 0.5 * kr - 0.4187 * kg - 0.0813 * kb;
+                const double t0 = 8 + (ck.value("tolerance").isDouble() ? ck.value("tolerance").toDouble() : 0.35) * 110;
+                const double t1 = t0 + 4 + (ck.value("douceur").isDouble() ? ck.value("douceur").toDouble() : 0.3) * 70;
+                const double angle = qBound(1.0, std::atan2(t1, qMax(1.0, std::hypot(cb, cr))) * 180.0 / M_PI, 89.0);
+                const QByteArray r = "alpha method=custom target-r=" + QByteArray::number(kr) + " target-g=" + QByteArray::number(kg)
+                                     + " target-b=" + QByteArray::number(kb) + " angle=" + QByteArray::number(angle, 'f', 2)
+                                     + " noise-level=" + QByteArray::number(qMin(64.0, t0), 'f', 2);
+                if (!present("alpha") || !ges_container_add(GES_CONTAINER(clip), GES_TIMELINE_ELEMENT(ges_effect_new(r.constData()))))
+                    p.noter("fond vert (le greffon « alpha » manque)");
+                else if (ck.value("debordement").toDouble() > 0) p.noter("reflet vert des bords (débordement)");
             }
             if (image && j.value("zoom").toBool()) p.noter("zoom lent d'une image");
         } else {
@@ -642,16 +724,7 @@ bool Rendu::preparer(const QString &sortie, const Reglages &r, QString *erreur) 
         }
         // ce que le moteur ne rend pas encore se compte, pour le dire
         auto actif = [&](const char *groupe) { return j.value(QLatin1String(groupe)).toObject().value("actif").toBool(); };
-        if (j.contains("retouche")) {
-            const QJsonObject fx = j.value("retouche").toObject();
-            bool touche = false;
-            for (auto it = fx.begin(); it != fx.end(); ++it)
-                if ((it.value().isDouble() && it.value().toDouble() != 0) || (it.value().isString() && it.value().toString() != "aucun")) touche = true;
-            if (touche) p.noter("retouche de l'image (filtre, lumière, contraste…)");
-        }
-        if (j.contains("placement")) p.noter("placement (zoom, décalage, rotation)");
         if (actif("zoom_point")) p.noter("zoom sur un point");
-        if (actif("incrustation")) p.noter("fond vert");
         if (j.contains("effets_son")) {
             const QJsonObject fx = j.value("effets_son").toObject();
             if (fx.value("gain").toDouble() != 0 || fx.value("hauteur").toDouble() != 0 || fx.value("sat").toDouble() != 0
