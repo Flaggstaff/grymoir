@@ -13,6 +13,7 @@
 #include "texte.h"
 #include "morse.h"
 #include "serie.h"
+#include "chemins.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -1610,6 +1611,33 @@ static void essais_copier(void) {   /* 3.73 : « Copier t dans le presse-papiers
     PROG("Copier « x » dans le presse-papiers.", "~Le presse-papiers se remplit depuis l'atelier");
     PROG("Pour copier la base :\n    Afficher « à soi ».\nCopier la base.", "à soi");
     PROG("Le mot d'un nombre :\n    Copier « x » dans le presse-papiers.\n    Rendre « y ».\nAfficher le mot de 2.", "~Un calcul ne copie rien");
+}
+
+static void essais_chemins_maison(void) {   /* 3.78 : « ~/Documents » ; sous Windows, le vrai dossier Documents */
+    struct { const char *ecrit, *fin; } cas[] = {
+        { "~/Documents/Calepin/x.txt", "/Calepin/x.txt" },
+        { "~/Documents", "" },
+        { "~/Documentsx/y", "/Documentsx/y" },   /* un autre dossier : pas pris pour Documents */
+        { "~/z", "/z" },
+    };
+    for (size_t k = 0; k < sizeof cas / sizeof *cas; k++) {
+        total++;
+        char *r = grym_chemin_utilisateur(cas[k].ecrit);
+        const size_t lr = strlen(r), lf = strlen(cas[k].fin);
+        int bon = lr > lf + 1 && strcmp(r + lr - lf, cas[k].fin) == 0 && r[0] != '~';
+#ifdef _WIN32
+        if (k < 2) bon = bon && strchr(r, '\\') == NULL;   /* le dossier rendu s'écrit avec « / », comme le reste */
+#else
+        const char *maison = getenv("HOME");
+        if (maison && k < 2) {
+            char *att = grym_formater("%s/Documents%s", maison, cas[k].fin);
+            bon = bon && strcmp(r, att) == 0;   /* hors de Windows, rien ne change */
+            free(att);
+        }
+#endif
+        if (!bon) signaler(__LINE__, cas[k].ecrit, cas[k].fin, r);
+        free(r);
+    }
 }
 
 static void essais_ecran_son(void) {   /* atelier 1.32 : le son d'une zone (son) va à l'interface, et seulement quand il change */
@@ -6724,6 +6752,7 @@ int main(void) {
     essais_amorcer();
     essais_copier();
     essais_ecran_son();
+    essais_chemins_maison();
     essais_mots();
     essais_ports();
     essais_second_tri();

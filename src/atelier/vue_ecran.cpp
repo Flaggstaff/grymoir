@@ -5,6 +5,9 @@
 #include "apercu.h"
 #include "relecture.h"
 #include "son.h"
+extern "C" {
+#include "chemins.h"
+}
 #include <QFontInfo>
 #include <QAction>
 #include <QMenu>
@@ -992,6 +995,15 @@ static QIcon icone_lucide(const char *nom) {
     return QIcon(QPixmap::fromImage(image));
 }
 
+// « ~/… » comme le cœur l'entend (grym_chemin_utilisateur) : le dossier choisi et celui où le programme écrit sont le même
+static QString depuis_maison(const QString &ecrit) {
+    if (!ecrit.startsWith("~/")) return ecrit;
+    char *c = grym_chemin_utilisateur(ecrit.toUtf8().constData());
+    const QString r = QString::fromUtf8(c ? c : "");
+    free(c);
+    return r.isEmpty() ? QDir::homePath() + ecrit.mid(1) : r;
+}
+
 void ajouter_choix_dossier(QLineEdit *champ) {
     QAction *ouvrir = champ->addAction(icone_lucide("folder-open"), QLineEdit::TrailingPosition);
     ouvrir->setToolTip(QString::fromUtf8("Choisir un dossier"));
@@ -999,7 +1011,7 @@ void ajouter_choix_dossier(QLineEdit *champ) {
     QObject::connect(ouvrir, &QAction::triggered, champ, [champ] {
         if (!champ->isEnabled() || champ->isReadOnly()) return;
         QString depart = champ->text().trimmed();
-        if (depart.startsWith("~/")) depart = QDir::homePath() + depart.mid(1);
+        depart = depuis_maison(depart);   // « ~/Documents » : le vrai dossier, même déplacé par OneDrive (3.78)
         if (depart.isEmpty() || !QDir(depart).exists()) depart = QDir::homePath();
         const QString d = QFileDialog::getExistingDirectory(champ->window(), QString::fromUtf8("Choisir un dossier"), depart);
         if (d.isEmpty()) return;   // annulé : rien ne change
@@ -1017,7 +1029,7 @@ void ajouter_choix_video(QLineEdit *champ) {
     QObject::connect(ouvrir, &QAction::triggered, champ, [champ] {
         if (!champ->isEnabled() || champ->isReadOnly()) return;
         QString depart = champ->text().trimmed();
-        if (depart.startsWith("~/")) depart = QDir::homePath() + depart.mid(1);
+        depart = depuis_maison(depart);   // « ~/Documents » : le vrai dossier, même déplacé par OneDrive (3.78)
         depart = QFileInfo(depart).absolutePath();
         if (champ->text().trimmed().isEmpty() || !QDir(depart).exists())
             depart = QStandardPaths::writableLocation(QStandardPaths::MoviesLocation);

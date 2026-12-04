@@ -102,9 +102,39 @@ int grym_creer_dossiers(const char *chemin) {
     return r;
 }
 
+#ifdef _WIN32
+/* Le dossier « Documents » de Windows, où qu'il soit (3.78) : OneDrive le déplace souvent, avec la sauvegarde de
+ * dossiers (« C:\Users\x\OneDrive\Documents ») ; « %USERPROFILE%\Documents » est alors un dossier que l'Explorateur ne
+ * montre pas sous ce nom. SHGetFolderPathW (shell32, CSIDL_PERSONAL) suit ce déplacement ; chargée à la demande, elle ne
+ * demande rien de plus à l'édition des liens. NULL si elle échoue : « ~ » garde alors son sens d'avant. */
+static char *documents_windows(void) {
+    typedef HRESULT (WINAPI *Fonction)(HWND, int, HANDLE, DWORD, LPWSTR);
+    HMODULE shell = LoadLibraryW(L"shell32.dll");
+    if (!shell) return NULL;
+    Fonction f = (Fonction)(void (*)(void))GetProcAddress(shell, "SHGetFolderPathW");
+    wchar_t w[MAX_PATH + 1];
+    char *r = NULL;
+    if (f && f(NULL, 0x0005 /* CSIDL_PERSONAL */, NULL, 0 /* SHGFP_TYPE_CURRENT */, w) == 0) {
+        r = etroit(w);
+        if (r) for (char *p = r; *p; p++) if (*p == '\\') *p = '/';
+    }
+    FreeLibrary(shell);
+    return r;
+}
+#endif
+
 char *grym_chemin_utilisateur(const char *chemin) {
     if (!(chemin[0] == '~' && (chemin[1] == '/' || chemin[1] == '\\'))) return grym_dupliquer(chemin);
 #ifdef _WIN32
+    /* « ~/Documents » et ce qui suit : le vrai dossier Documents (3.78) */
+    if (_strnicmp(chemin + 2, "Documents", 9) == 0 && (chemin[11] == 0 || chemin[11] == '/' || chemin[11] == '\\')) {
+        char *d = documents_windows();
+        if (d) {
+            char *r = grym_formater("%s%s", d, chemin + 11);
+            free(d);
+            return r;
+        }
+    }
     const char *maison = getenv("USERPROFILE");
 #else
     const char *maison = getenv("HOME");
