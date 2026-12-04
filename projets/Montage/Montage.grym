@@ -14,6 +14,7 @@ Les écrans sont sombres.
 L'écran de la médiathèque, « Médiathèque », pour un projet, montre :
     la liste des médias conservés dont le projet est le projet de l'écran, par nom, avec le nom, le genre et la durée,
     un bouton « Ajouter au montage »,
+    un bouton « Incruster »,
     un lot de fichiers (texte), facultatif, sur plusieurs lignes, avec l'indication « Glisse ici tes vidéos, tes images et tes sons, ou écris leur chemin, un par ligne. »,
     un bouton « Ajouter les fichiers »,
     un dossier des rushes (texte), facultatif, avec le choix d'un dossier, avec l'indication « Pour relier un montage importé : le dossier où sont ses fichiers. »,
@@ -26,6 +27,13 @@ Remarque : Ajouter au montage pose le média entier, comme le double-clic de Le 
 Quand on clique sur « Ajouter au montage » dans l'écran de la médiathèque :
     Si le média choisi de l'écran est absent, refuser « Choisis d'abord un média. ».
     Ajouter au montage le média choisi de l'écran et 0 et la durée du média choisi de l'écran.
+
+Remarque : Incruster pose le média sur la première piste d'images, au début du film ; dans le banc, il se glisse à sa place, et ses réglages le réduisent.
+
+Quand on clique sur « Incruster » dans l'écran de la médiathèque :
+    Si le média choisi de l'écran est absent, refuser « Choisis d'abord un média. ».
+    Si le genre du média choisi de l'écran = « son », refuser « Un son se pose par le bouton Ajouter au montage. ».
+    Incruster le média choisi de l'écran et 0.
 
 Remarque : Ajouter les fichiers : chaque ligne du lot est un chemin ; grym-film le mesure, puis il entre dans la médiathèque. Un fichier absent, ou qui n'est pas un média, arrête tout, par sa phrase : rien n'est ajouté.
 
@@ -62,6 +70,10 @@ L'écran du montage, « Montage », pour un projet, montre :
             un bouton « Détacher le son »,
             un bouton « Fondu enchaîné »,
             un bouton « Réglages », au clavier « R »,
+        le groupe « Écrire » :
+            un texte à écrire (texte), facultatif,
+            un bouton « Titre », au clavier « T »,
+            un bouton « Carton »,
         le groupe « La tête de lecture » :
             une tête de lecture (nombre entier), 0 au départ,
             un bouton « Repère », au clavier « B »,
@@ -126,6 +138,10 @@ L'écran des réglages, « Réglages du plan », pour un plan, montre :
         un glissement horizontal (nombre), 0 au départ, avec l'indication « De −1 à 1 : une largeur d'image vers la gauche ou la droite. »,
         un glissement vertical (nombre), 0 au départ, avec l'indication « De −1 à 1 : une hauteur d'image vers le haut ou le bas. »,
         une rotation (nombre), 0 au départ, avec l'indication « En degrés, de −180 à 180, dans le sens des aiguilles. »,
+    le groupe « En incrustation (piste V2) » :
+        une échelle (nombre), facultative, avec l'indication « De 0,1 à 1 : la part de l'image qu'il occupe ; 1, tout l'écran. »,
+        une abscisse (nombre), facultative, avec l'indication « Son centre, de 0 (à gauche) à 1 (à droite). »,
+        une ordonnée (nombre), facultative, avec l'indication « Son centre, de 0 (en haut) à 1 (en bas). »,
     le groupe « Le fond vert » :
         un fond vert (vrai ou faux),
         une couleur de clé (texte), « #00b140 » au départ,
@@ -152,6 +168,7 @@ Quand on ouvre l'écran des réglages :
 Quand on clique sur « Appliquer » dans l'écran des réglages :
     Si la vitesse de l'écran < 0,25 ou la vitesse de l'écran > 4, refuser « La vitesse va de 0,25 à 4. ».
     Si le volume de l'écran est présent et (le volume de l'écran < 0 ou le volume de l'écran > 2), refuser « Le volume va de 0 à 2. ».
+    Si l'échelle de l'écran est présente et (l'échelle de l'écran < 0,1 ou l'échelle de l'écran > 1), refuser « L'échelle va de 0,1 à 1. ».
     Enregistrer le plan de l'écran.
     Le réglé vaut le plan de l'écran.
     Retoucher le réglé et (la lumière de l'écran) et (le contraste de l'écran) et (la saturation de l'écran) et (le flou de l'écran).
@@ -160,9 +177,42 @@ Quand on clique sur « Appliquer » dans l'écran des réglages :
     Disposer le projet de la piste du réglé.
     Fermer l'écran.
 
+Remarque : Le texte d'un titre ou d'un carton, et son apparence : ce sont les champs du titre, leurs zones s'y lient. La position vaut pour un titre (haut, centre ou bas), le fond pour un carton.
+
+L'écran du texte, « Texte du plan », pour un titre, montre :
+    un texte (texte),
+    une seconde ligne (texte), facultative,
+    une taille (nombre), facultative, avec l'indication « 1 : la taille ordinaire ; 2 : le double. »,
+    une position (texte), facultative, avec l'indication « Pour un titre : haut, centre ou bas. »,
+    une encre (texte), facultative, avec l'indication « La couleur des lettres : #FFFFFF pour du blanc. »,
+    un fond (texte), facultatif, avec l'indication « Pour un carton : la couleur du fond, #231C3A par exemple. »,
+    un fondu (nombre entier), facultatif, avec l'indication « En images : le titre paraît et s'efface en douceur. »,
+    un bouton « Enregistrer », au clavier « S »,
+    un bouton « Fermer », qui ferme l'écran.
+
+Quand on clique sur « Enregistrer » dans l'écran du texte :
+    Enregistrer le titre de l'écran.
+    Renommer le titre de l'écran.
+    Fermer l'écran.
+
 Quand on clique sur « Réglages » dans l'écran du montage :
     Si le plan choisi de l'écran est absent, refuser « Choisis d'abord un plan dans la ligne de temps. ».
-    Ouvrir l'écran des réglages pour le plan choisi de l'écran.
+    Si le titre du plan choisi de l'écran est présent :
+        Ouvrir l'écran du texte pour le titre du plan choisi de l'écran.
+    Sinon :
+        Ouvrir l'écran des réglages pour le plan choisi de l'écran.
+
+Remarque : Écrire : un titre par-dessus l'image, à la tête de lecture (la touche T de Le Clap) ; un carton à la fin de la piste principale. Le bouton des réglages ouvre ensuite son texte et son apparence.
+
+Quand on clique sur « Titre » dans l'écran du montage :
+    Si le texte à écrire de l'écran est absent, refuser « Écris d'abord le texte du titre. ».
+    Ajouter le titre du projet de l'écran et (le texte à écrire de l'écran) et (la tête de lecture de l'écran).
+    Le texte à écrire de l'écran devient absent.
+
+Quand on clique sur « Carton » dans l'écran du montage :
+    Si le texte à écrire de l'écran est absent, refuser « Écris d'abord le texte du carton. ».
+    Ajouter le carton du projet de l'écran et (le texte à écrire de l'écran).
+    Le texte à écrire de l'écran devient absent.
 
 Remarque : Les repères : posé à la tête de lecture ; le précédent et le suivant y mènent la tête.
 

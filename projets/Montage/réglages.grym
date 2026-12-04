@@ -103,3 +103,19 @@ Pour détourer un plan réglé et un état et une couleur de clé et une toléra
     Dans les données, « douceur » vaut le cadrage de douceur et de 0 et de 1.
     Dans les données, « debordement » vaut le débord.
     L'incrustation du plan réglé devient le JSON des données.
+
+Remarque : Le texte d'un titre ou d'un carton est aussi le nom de son plan, celui que montre la ligne de temps.
+
+Pour renommer un écrit :
+    Pour chaque plan conservé dont le titre est l'écrit :
+        Le nom du plan devient le texte de l'écrit.
+
+Remarque : Incruster : un média par-dessus l'image, sur la première piste d'images, à l'instant donné ; il y entre en plein écran, et ses réglages (échelle, place) le réduisent.
+
+Pour incruster un média et un instant :
+    Le montage vaut le projet du média.
+    S'il n'existe aucune piste conservée dont le projet est le montage et le genre est « images » :
+        Refuser « Ce montage n'a pas de piste d'images. ».
+    La ligne vaut la piste conservée au plus petit rang dont le projet est le montage et le genre est « images ».
+    Poser le média et le rang de la ligne et l'instant et 0 et la durée du média, qui donne le posé.
+    Rendre le posé.

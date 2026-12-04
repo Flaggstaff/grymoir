@@ -557,6 +557,21 @@ Scénario « la nature d'un plan, qui lui donne sa couleur : comme Le Clap color
     Vérifier que la nature du m = « musique ».
     Vérifier que la nature du d = « voix ».
 
+Scénario « changer le texte d'un titre renomme son plan dans la ligne de temps » :
+    Préparer le banc, qui donne le p.
+    Ajouter le titre du p et « Bonjour » et 100, qui donne le t.
+    Le texte du titre du t devient « Salut ».
+    Renommer le titre du t.
+    Vérifier que le nom du t = « Salut ».
+    Vérifier que le nom de la pièce de « Fin » = « Fin ».
+
+Scénario « incruster un média : sur la première piste d'images, à la tête de lecture » :
+    Préparer le banc, qui donne le p.
+    Incruster la source de « w.mkv » et 45, qui donne le i.
+    Vérifier que le genre de la piste du i = « images ».
+    Vérifier que le début du i = 45.
+    Vérifier que la nature du i = « vidéo ».
+
 Scénario « les réglages d'un plan : la retouche et le placement, bornés comme les curseurs de Le Clap ; le fond vert » :
     Préparer le banc, qui donne le p.
     Le a vaut la pièce de « a.mkv ».

@@ -340,12 +340,12 @@ static void essai_du_film() {
             VERIFIER(ouvert);
             if (ouvert) {
                 const QStringList t = textes();
-                VERIFIER(t.size() == 13);
-                if (t.size() == 13) {
+                VERIFIER(t.size() == 16);
+                if (t.size() == 16) {
                     VERIFIER(t[0] == "1");        // la vitesse du plan, zone liée
                     VERIFIER(t[2] == "0");        // la lumière : rien de réglé
                     VERIFIER(t[6] == "1");        // le grossissement
-                    VERIFIER(t[11] == "0,35");    // la tolérance du fond vert, celle de Le Clap
+                    VERIFIER(t[14] == "0,35");    // la tolérance du fond vert, celle de Le Clap
                     zones()[2]->setFocus();
                     zones()[2]->setText("0,3");
                     zones()[2]->setModified(true);
@@ -354,9 +354,21 @@ static void essai_du_film() {
                 if (QPushButton *b = bouton("Appliquer")) { b->setFocus(); b->click(); }
                 VERIFIER(attendre([&] { return bouton("Film") != nullptr; }));   // l'écran du montage revient
                 VERIFIER(cliquer(QString::fromUtf8("Réglages")));
-                VERIFIER(attendre([&] { return bouton("Appliquer") != nullptr && textes().size() == 13 && textes()[2] == "0,3"; }));
+                VERIFIER(attendre([&] { return bouton("Appliquer") != nullptr && textes().size() == 16 && textes()[2] == "0,3"; }));
                 VERIFIER(cliquer("Fermer"));
                 VERIFIER(attendre([&] { return bouton("Film") != nullptr; }));
+            }
+            // Écrire : le texte, puis « Titre » ; un second plan paraît, sur la première piste des titres
+            QLineEdit *ecrit = nullptr;
+            for (QLineEdit *l : zones()) if (l->text().isEmpty() && !ecrit) ecrit = l;
+            VERIFIER(ecrit != nullptr);
+            if (ecrit && lt) {
+                ecrit->setFocus();
+                ecrit->setText("Bonjour");
+                ecrit->setModified(true);
+                if (QPushButton *b = bouton("Titre")) { b->setFocus(); b->click(); }
+                VERIFIER(attendre([&] { lt = e.findChild<LigneDeTemps *>(); return lt && !lt->place(1).isNull(); }));
+                if (lt) VERIFIER(lt->textes_de(0) == QStringList{"Bonjour"} || lt->textes_de(1) == QStringList{"Bonjour"});
             }
         }
         VERIFIER(cliquer("Film"));
