@@ -557,6 +557,43 @@ Scénario « la nature d'un plan, qui lui donne sa couleur : comme Le Clap color
     Vérifier que la nature du m = « musique ».
     Vérifier que la nature du d = « voix ».
 
+Scénario « les réglages d'un plan : la retouche et le placement, bornés comme les curseurs de Le Clap ; le fond vert » :
+    Préparer le banc, qui donne le p.
+    Le a vaut la pièce de « a.mkv ».
+    Vérifier que la lumière réglée du a = 0.
+    Vérifier que le grossissement réglé du a = 1.
+    Vérifier que le fond vert réglé du a est faux.
+    Retoucher le a et 0,3 et (0 − 0,2) et 2 et 0,5.
+    Vérifier que le champ « lum » de la retouche du a = « 0.3 ».
+    Vérifier que le champ « con » de la retouche du a = « -0.2 ».
+    Vérifier que le champ « sat » de la retouche du a = « 1 ».
+    Vérifier que le champ « flou » de la retouche du a = « 0.5 ».
+    Vérifier que la lumière réglée du a = 0,3.
+    Vérifier que le contraste réglé du a = 0 − 0,2.
+    Vérifier que la saturation réglée du a = 1.
+    Vérifier que le flou réglé du a = 0,5.
+    Placer le a et 0,5 et 0,25 et 0 et 90.
+    Vérifier que le champ « zoom » du placement du a = « 0.5 ».
+    Vérifier que le champ « rot » du placement du a = « 90 ».
+    Vérifier que le grossissement réglé du a = 0,5.
+    Vérifier que le glissement horizontal réglé du a = 0,25.
+    Vérifier que la rotation réglée du a = 90.
+    Placer le a et 9 et 0 et 0 et 0.
+    Vérifier que le grossissement réglé du a = 3.
+    L'allumage vaut vrai.
+    Détourer le a et l'allumage et « #00ff00 » et 0,35 et 0,3.
+    Vérifier que le fond vert réglé du a est vrai.
+    Vérifier que la couleur de clé réglée du a = « #00ff00 ».
+    Vérifier que la tolérance réglée du a = 0,35.
+    Vérifier que le champ « debordement » de l'incrustation du a = « 0.6 ».
+
+Scénario « régler un plan importé garde ses autres réglages : la vignette reste » :
+    Importer le fichier « ../../tests/clap/attendu-2.clap », qui donne le q.
+    Le c2 vaut le plan conservé dont le projet de la piste est le q et la clé est « c2 ».
+    Retoucher le c2 et 0,2 et 0 et 0 et 0.
+    Vérifier que le champ « lum » de la retouche du c2 = « 0.2 ».
+    Vérifier que le champ « vignette » de la retouche du c2 = « 0.3 ».
+
 Scénario « détacher le son d'une vidéo : un son lié sur A2, la vidéo devient muette » :
     Préparer le banc, qui donne le p.
     Le a vaut la pièce de « a.mkv ».

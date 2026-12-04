@@ -1,0 +1,105 @@
+Remarque : Les réglages d'un plan, comme le panneau de droite de Le Clap : la retouche de l'image, le placement, le fond vert. Chaque groupe est gardé en JSON, tel que le « .clap » l'écrit (docs/clap-2.md) ; retoucher garde le filtre, la température, la mosaïque et la vignette du plan ; détourer garde le débordement. Les bornes sont celles des curseurs de Le Clap.
+Utiliser « règles ».
+Utiliser « clap ».
+
+Remarque : Ce qu'un plan porte déjà ; sans réglage, la valeur de Le Clap par défaut.
+
+La lumière réglée d'un plan :
+    Si la retouche du plan est absente, rendre 0.
+    Rendre le nombre lu du champ « lum » de la retouche du plan.
+
+Le contraste réglé d'un plan :
+    Si la retouche du plan est absente, rendre 0.
+    Rendre le nombre lu du champ « con » de la retouche du plan.
+
+La saturation réglée d'un plan :
+    Si la retouche du plan est absente, rendre 0.
+    Rendre le nombre lu du champ « sat » de la retouche du plan.
+
+Le flou réglé d'un plan :
+    Si la retouche du plan est absente, rendre 0.
+    Rendre le nombre lu du champ « flou » de la retouche du plan.
+
+Le grossissement réglé d'un plan :
+    Si le placement du plan est absent, rendre 1.
+    Si le champ « zoom » du placement du plan est absent, rendre 1.
+    Rendre le nombre lu du champ « zoom » du placement du plan.
+
+Le glissement horizontal réglé d'un plan :
+    Si le placement du plan est absent, rendre 0.
+    Rendre le nombre lu du champ « x » du placement du plan.
+
+Le glissement vertical réglé d'un plan :
+    Si le placement du plan est absent, rendre 0.
+    Rendre le nombre lu du champ « y » du placement du plan.
+
+La rotation réglée d'un plan :
+    Si le placement du plan est absent, rendre 0.
+    Rendre le nombre lu du champ « rot » du placement du plan.
+
+Le fond vert réglé d'un plan :
+    Si l'incrustation du plan est absente, rendre faux.
+    Si le champ « actif » de l'incrustation du plan est absent, rendre faux.
+    Rendre le champ « actif » de l'incrustation du plan en vrai ou faux.
+
+La couleur de clé réglée d'un plan :
+    Si l'incrustation du plan est absente, rendre « #00b140 ».
+    Si le champ « couleur » de l'incrustation du plan est absent, rendre « #00b140 ».
+    Rendre le champ « couleur » de l'incrustation du plan.
+
+La tolérance réglée d'un plan :
+    Si l'incrustation du plan est absente, rendre 0,35.
+    Si le champ « tolerance » de l'incrustation du plan est absent, rendre 0,35.
+    Rendre le nombre lu du champ « tolerance » de l'incrustation du plan.
+
+La douceur réglée d'un plan :
+    Si l'incrustation du plan est absente, rendre 0,3.
+    Si le champ « douceur » de l'incrustation du plan est absent, rendre 0,3.
+    Rendre le nombre lu du champ « douceur » de l'incrustation du plan.
+
+Remarque : Retoucher : la lumière de −0,6 à 0,6, le contraste de −0,6 à 0,8, la saturation de −1 à 1, le flou de 0 à 1.
+
+Pour retoucher un plan réglé et une lumière et un contraste et une saturation et un flou :
+    Le filtre vaut « aucun ».
+    La température vaut 0.
+    La mosaïque vaut 0.
+    La vignette vaut 0.
+    Si la retouche du plan réglé est présente :
+        Si le champ « filtre » de la retouche du plan réglé n'est pas absent, le filtre devient le champ « filtre » de la retouche du plan réglé.
+        La température devient le nombre lu du champ « temp » de la retouche du plan réglé.
+        La mosaïque devient le nombre lu du champ « mosaique » de la retouche du plan réglé.
+        La vignette devient le nombre lu du champ « vignette » de la retouche du plan réglé.
+    Les données valent une table vide.
+    Dans les données, « filtre » vaut le filtre.
+    Dans les données, « lum » vaut le cadrage de lumière et de (0 − 0,6) et de 0,6.
+    Dans les données, « con » vaut le cadrage de contraste et de (0 − 0,6) et de 0,8.
+    Dans les données, « sat » vaut le cadrage de saturation et de (0 − 1) et de 1.
+    Dans les données, « temp » vaut la température.
+    Dans les données, « flou » vaut le cadrage de flou et de 0 et de 1.
+    Dans les données, « mosaique » vaut la mosaïque.
+    Dans les données, « vignette » vaut la vignette.
+    La retouche du plan réglé devient le JSON des données.
+
+Remarque : Placer : le zoom de 0,5 à 3, les glissements de −1 à 1 (en parts du film), la rotation de −180 à 180 degrés.
+
+Pour placer un plan réglé et un grossissement et un glissement horizontal et un glissement vertical et une rotation :
+    Les données valent une table vide.
+    Dans les données, « zoom » vaut le cadrage de grossissement et de 0,5 et de 3.
+    Dans les données, « x » vaut le cadrage de glissement horizontal et de (0 − 1) et de 1.
+    Dans les données, « y » vaut le cadrage de glissement vertical et de (0 − 1) et de 1.
+    Dans les données, « rot » vaut le cadrage de rotation et de (0 − 180) et de 180.
+    Le placement du plan réglé devient le JSON des données.
+
+Remarque : Détourer : le fond vert, sa couleur de clé, la tolérance et la douceur de 0 à 1 ; le débordement garde sa valeur, 0,6 la première fois.
+
+Pour détourer un plan réglé et un état et une couleur de clé et une tolérance et une douceur :
+    Les données valent une table vide.
+    Le débord vaut 0,6.
+    Si l'incrustation du plan réglé est présente :
+        Si le champ « debordement » de l'incrustation du plan réglé n'est pas absent, le débord devient le nombre lu du champ « debordement » de l'incrustation du plan réglé.
+    Dans les données, « actif » vaut l'état.
+    Dans les données, « couleur » vaut la couleur de clé.
+    Dans les données, « tolerance » vaut le cadrage de tolérance et de 0 et de 1.
+    Dans les données, « douceur » vaut le cadrage de douceur et de 0 et de 1.
+    Dans les données, « debordement » vaut le débord.
+    L'incrustation du plan réglé devient le JSON des données.

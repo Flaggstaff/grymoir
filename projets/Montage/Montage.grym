@@ -4,6 +4,7 @@ Utiliser « règles ».
 Utiliser « import ».
 Utiliser « export ».
 Utiliser « film ».
+Utiliser « réglages ».
 
 Remarque : Un banc de montage est sombre, pour que l'écran ne fausse pas l'œil sur l'image : comme Le Clap dans son thème sombre, avec son jaune pour accent.
 
@@ -60,6 +61,7 @@ L'écran du montage, « Montage », pour un projet, montre :
             un bouton « Enlever », au clavier « Suppr »,
             un bouton « Détacher le son »,
             un bouton « Fondu enchaîné »,
+            un bouton « Réglages », au clavier « R »,
         le groupe « La tête de lecture » :
             une tête de lecture (nombre entier), 0 au départ,
             un bouton « Repère », au clavier « B »,
@@ -106,6 +108,61 @@ Quand on clique sur « Fondu enchaîné » dans l'écran du montage :
 
 Quand on clique sur « Fondu au noir » dans l'écran du montage :
     Assombrir le projet de l'écran.
+
+Remarque : Les réglages du plan choisi, comme le panneau de droite de Le Clap : le son et la vitesse, la retouche de l'image, le placement, le fond vert. La vitesse, le volume et la coupure du son sont des champs du plan : leurs zones s'y lient. Les autres sont gardés en groupes (réglages.grym) : l'ouverture les lit, « Appliquer » les écrit. Des nombres à taper, faute de curseur dans le langage ; chaque règle les borne comme Le Clap.
+
+L'écran des réglages, « Réglages du plan », pour un plan, montre :
+    le groupe « Le son et la vitesse » :
+        une vitesse (nombre), avec l'indication « De 0,25 à 4 ; 1 : la vitesse du tournage. »,
+        un volume (nombre), facultatif, avec l'indication « De 0 à 2 ; 1 : le volume du fichier. »,
+        une coupure du son (vrai ou faux), facultative,
+    le groupe « La couleur » :
+        une lumière (nombre), 0 au départ, avec l'indication « De −0,6 à 0,6. »,
+        un contraste (nombre), 0 au départ, avec l'indication « De −0,6 à 0,8. »,
+        une saturation (nombre), 0 au départ, avec l'indication « De −1 (gris) à 1. »,
+        un flou (nombre), 0 au départ, avec l'indication « De 0 à 1. »,
+    le groupe « La place dans l'image » :
+        un grossissement (nombre), 1 au départ, avec l'indication « De 0,5 à 3. »,
+        un glissement horizontal (nombre), 0 au départ, avec l'indication « De −1 à 1 : une largeur d'image vers la gauche ou la droite. »,
+        un glissement vertical (nombre), 0 au départ, avec l'indication « De −1 à 1 : une hauteur d'image vers le haut ou le bas. »,
+        une rotation (nombre), 0 au départ, avec l'indication « En degrés, de −180 à 180, dans le sens des aiguilles. »,
+    le groupe « Le fond vert » :
+        un fond vert (vrai ou faux),
+        une couleur de clé (texte), « #00b140 » au départ,
+        une tolérance (nombre), 0,35 au départ, avec l'indication « De 0 à 1 : plus elle est grande, plus il part de vert. »,
+        une douceur (nombre), 0,3 au départ, avec l'indication « De 0 à 1 : la largeur du bord adouci. »,
+    un bouton « Appliquer », au clavier « S »,
+    un bouton « Fermer », qui ferme l'écran.
+
+Quand on ouvre l'écran des réglages :
+    Le réglé vaut le plan de l'écran.
+    La lumière de l'écran devient la lumière réglée du réglé.
+    Le contraste de l'écran devient le contraste réglé du réglé.
+    La saturation de l'écran devient la saturation réglée du réglé.
+    Le flou de l'écran devient le flou réglé du réglé.
+    Le grossissement de l'écran devient le grossissement réglé du réglé.
+    Le glissement horizontal de l'écran devient le glissement horizontal réglé du réglé.
+    Le glissement vertical de l'écran devient le glissement vertical réglé du réglé.
+    La rotation de l'écran devient la rotation réglée du réglé.
+    Le fond vert de l'écran devient le fond vert réglé du réglé.
+    La couleur de clé de l'écran devient la couleur de clé réglée du réglé.
+    La tolérance de l'écran devient la tolérance réglée du réglé.
+    La douceur de l'écran devient la douceur réglée du réglé.
+
+Quand on clique sur « Appliquer » dans l'écran des réglages :
+    Si la vitesse de l'écran < 0,25 ou la vitesse de l'écran > 4, refuser « La vitesse va de 0,25 à 4. ».
+    Si le volume de l'écran est présent et (le volume de l'écran < 0 ou le volume de l'écran > 2), refuser « Le volume va de 0 à 2. ».
+    Enregistrer le plan de l'écran.
+    Le réglé vaut le plan de l'écran.
+    Retoucher le réglé et (la lumière de l'écran) et (le contraste de l'écran) et (la saturation de l'écran) et (le flou de l'écran).
+    Placer le réglé et (le grossissement de l'écran) et (le glissement horizontal de l'écran) et (le glissement vertical de l'écran) et (la rotation de l'écran).
+    Détourer le réglé et (le fond vert de l'écran) et (la couleur de clé de l'écran) et (la tolérance de l'écran) et (la douceur de l'écran).
+    Disposer le projet de la piste du réglé.
+    Fermer l'écran.
+
+Quand on clique sur « Réglages » dans l'écran du montage :
+    Si le plan choisi de l'écran est absent, refuser « Choisis d'abord un plan dans la ligne de temps. ».
+    Ouvrir l'écran des réglages pour le plan choisi de l'écran.
 
 Remarque : Les repères : posé à la tête de lecture ; le précédent et le suivant y mènent la tête.
 

@@ -319,6 +319,46 @@ static void essai_du_film() {
             VERIFIER(attendre([&] { lt = e.findChild<LigneDeTemps *>(); return lt && !lt->place(0).isNull(); }));
             if (lt) VERIFIER(lt->nom_de_piste(3) == QString::fromUtf8("V1 Vidéo"));
         }
+        {   // Les réglages du plan choisi (4 décembre 2026) : l'écran s'ouvre sur ce que le plan porte, « Appliquer »
+            // l'écrit, et le rouvrir le montre. Les zones de saisie, dans l'ordre de l'écran : vitesse, volume, lumière…
+            LigneDeTemps *lt = e.findChild<LigneDeTemps *>();
+            if (lt) {
+                const QPoint ou = lt->place(0).center();
+                QMouseEvent appui(QEvent::MouseButtonPress, QPointF(ou), QPointF(lt->mapToGlobal(ou)), Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+                QMouseEvent relache(QEvent::MouseButtonRelease, QPointF(ou), QPointF(lt->mapToGlobal(ou)), Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+                QApplication::sendEvent(lt, &appui);
+                QApplication::sendEvent(lt, &relache);
+            }
+            auto zones = [&]() {
+                QVector<QLineEdit *> v;
+                for (QLineEdit *l : dessus()->findChildren<QLineEdit *>()) if (l->isVisible() && !l->isReadOnly()) v << l;
+                return v;
+            };
+            auto textes = [&]() { QStringList t; for (QLineEdit *l : zones()) t << l->text(); return t; };
+            VERIFIER(cliquer(QString::fromUtf8("Réglages")));
+            const bool ouvert = attendre([&] { return bouton("Appliquer") != nullptr && textes().contains("#00b140"); });
+            VERIFIER(ouvert);
+            if (ouvert) {
+                const QStringList t = textes();
+                VERIFIER(t.size() == 13);
+                if (t.size() == 13) {
+                    VERIFIER(t[0] == "1");        // la vitesse du plan, zone liée
+                    VERIFIER(t[2] == "0");        // la lumière : rien de réglé
+                    VERIFIER(t[6] == "1");        // le grossissement
+                    VERIFIER(t[11] == "0,35");    // la tolérance du fond vert, celle de Le Clap
+                    zones()[2]->setFocus();
+                    zones()[2]->setText("0,3");
+                    zones()[2]->setModified(true);
+                }
+                // le clic d'une souris : le bouton prend le focus, la zone part la première, le clic suit
+                if (QPushButton *b = bouton("Appliquer")) { b->setFocus(); b->click(); }
+                VERIFIER(attendre([&] { return bouton("Film") != nullptr; }));   // l'écran du montage revient
+                VERIFIER(cliquer(QString::fromUtf8("Réglages")));
+                VERIFIER(attendre([&] { return bouton("Appliquer") != nullptr && textes().size() == 13 && textes()[2] == "0,3"; }));
+                VERIFIER(cliquer("Fermer"));
+                VERIFIER(attendre([&] { return bouton("Film") != nullptr; }));
+            }
+        }
         VERIFIER(cliquer("Film"));
         VERIFIER(attendre([&] { return bouton("Lancer le rendu") != nullptr; }));
         bool petit = false;   // 480 lignes : le rendu d'essai reste court

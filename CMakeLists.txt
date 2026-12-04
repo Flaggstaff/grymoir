@@ -48,24 +48,35 @@ if(GRYMOIR_VOIX AND (APPLE OR (UNIX AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|A
     set(GRYM_VOIX_TELECHARGES "${CMAKE_BINARY_DIR}/voix-telecharges")
     if(NOT EXISTS "${GRYM_VOIX_DOSSIER}/3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx")
         message(STATUS "Séparation des voix : téléchargement de sherpa-onnx et des modèles (environ 80 Mo)…")
-        file(MAKE_DIRECTORY "${GRYM_VOIX_DOSSIER}" "${GRYM_VOIX_TELECHARGES}")
+        file(MAKE_DIRECTORY "${GRYM_VOIX_TELECHARGES}")
         set(GRYM_VOIX_OK TRUE)
-        file(DOWNLOAD "${GRYM_SHERPA_DEPOT}/v2.0.1/${GRYM_SHERPA_NOM}.tar.bz2" "${GRYM_VOIX_TELECHARGES}/sherpa.tar.bz2"
-             EXPECTED_HASH SHA256=${GRYM_SHERPA_EMPREINTE} STATUS s1)
-        file(DOWNLOAD "${GRYM_SHERPA_DEPOT}/speaker-segmentation-models/sherpa-onnx-pyannote-segmentation-3-0.tar.bz2"
-             "${GRYM_VOIX_TELECHARGES}/segmentation.tar.bz2"
-             EXPECTED_HASH SHA256=24615ee884c897d9d2ba09bb4d30da6bb1b15e685065962db5b02e76e4996488 STATUS s2)
-        file(DOWNLOAD "${GRYM_SHERPA_DEPOT}/speaker-recongition-models/3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx"
-             "${GRYM_VOIX_TELECHARGES}/empreinte.onnx"
-             EXPECTED_HASH SHA256=357a834f702b80161e5b981182c038e18553c1f2ca752ed6cec2052365d4129b STATUS s3)
-        foreach(s IN ITEMS s1 s2 s3)
-            list(GET ${s} 0 code)
-            if(NOT code EQUAL 0)
-                set(GRYM_VOIX_OK FALSE)
-                message(WARNING "Séparation des voix : un téléchargement a échoué (${${s}}) ; l'atelier se construit sans elle.")
+        # Un téléchargement raté ou une empreinte qui ne correspond pas n'arrêtent pas la construction (4 décembre 2026 :
+        # file(DOWNLOAD … EXPECTED_HASH) en faisait une erreur fatale, et le flux « applications » échouait sous macOS et
+        # sous Linux pour un fichier que GitHub n'avait pas servi) : l'empreinte se vérifie ici, et l'atelier se construit
+        # sans la séparation des voix.
+        function(grym_voix_telecharger adresse fichier empreinte)
+            file(DOWNLOAD "${adresse}" "${fichier}" STATUS etat)
+            list(GET etat 0 code)
+            set(lue "")
+            if(code EQUAL 0 AND EXISTS "${fichier}")
+                file(SHA256 "${fichier}" lue)
             endif()
-        endforeach()
+            if(NOT lue STREQUAL "${empreinte}")
+                file(REMOVE "${fichier}")
+                set(GRYM_VOIX_OK FALSE PARENT_SCOPE)
+                message(WARNING "Séparation des voix : « ${adresse} » n'est pas arrivé entier (${etat} ; empreinte « ${lue} ») ; l'atelier se construit sans elle.")
+            endif()
+        endfunction()
+        grym_voix_telecharger("${GRYM_SHERPA_DEPOT}/v2.0.1/${GRYM_SHERPA_NOM}.tar.bz2" "${GRYM_VOIX_TELECHARGES}/sherpa.tar.bz2"
+                              "${GRYM_SHERPA_EMPREINTE}")
+        grym_voix_telecharger("${GRYM_SHERPA_DEPOT}/speaker-segmentation-models/sherpa-onnx-pyannote-segmentation-3-0.tar.bz2"
+                              "${GRYM_VOIX_TELECHARGES}/segmentation.tar.bz2"
+                              "24615ee884c897d9d2ba09bb4d30da6bb1b15e685065962db5b02e76e4996488")
+        grym_voix_telecharger("${GRYM_SHERPA_DEPOT}/speaker-recongition-models/3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx"
+                              "${GRYM_VOIX_TELECHARGES}/empreinte.onnx"
+                              "357a834f702b80161e5b981182c038e18553c1f2ca752ed6cec2052365d4129b")
         if(GRYM_VOIX_OK)
+            file(MAKE_DIRECTORY "${GRYM_VOIX_DOSSIER}")
             execute_process(COMMAND ${CMAKE_COMMAND} -E tar xjf sherpa.tar.bz2 WORKING_DIRECTORY "${GRYM_VOIX_TELECHARGES}")
             execute_process(COMMAND ${CMAKE_COMMAND} -E tar xjf segmentation.tar.bz2 WORKING_DIRECTORY "${GRYM_VOIX_TELECHARGES}")
             file(GLOB GRYM_SHERPA_LIBS "${GRYM_VOIX_TELECHARGES}/${GRYM_SHERPA_NOM}/lib/*sherpa-onnx-c-api*"

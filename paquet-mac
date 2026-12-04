@@ -46,7 +46,7 @@ mkdir -p "$app/Contents/Resources/Licences"
 cp LICENCE LICENCE-fr.md "$app/Contents/Resources/Licences/"
 cp vendor/shine/COPYING "$app/Contents/Resources/Licences/Shine-LGPL-2.txt"
 # la séparation des voix (grammaire 3.40) : sherpa-onnx et ses modèles, téléchargés par CMake dans construction/voix
-if [ -d construction/voix ]; then
+if [ -n "$(ls construction/voix 2>/dev/null)" ]; then   # là, et pas vide (un téléchargement raté le laisse absent)
     mkdir -p "$app/Contents/Resources/voix"
     cp construction/voix/* "$app/Contents/Resources/voix/"
 fi
