@@ -1,4 +1,4 @@
-Remarque : Calepin 0.5 (4 décembre 2026), la version légère de Drogman. Un son ou une vidéo qu'on choisit, ou ce qu'on dicte
+Remarque : Calepin 0.6 (4 décembre 2026), la version légère de Drogman. Un son ou une vidéo qu'on choisit, ou ce qu'on dicte
 Remarque : au micro, devient un texte ; le texte se traduit ; les deux se copient et s'exportent. Ambrogio Calepino a publié en 1502 un dictionnaire
 Remarque : de plusieurs langues ; son nom est devenu celui du petit carnet où l'on note.
 Remarque : une vidéo (0.2, grammaire 3.71) : l'atelier en tire le son au moment du choix, en MP3 ; la vidéo n'entre pas dans la
@@ -588,6 +588,8 @@ Quand on clique sur « Traduire » dans l'écran du calepin :
 
 Remarque : copier (0.4, grammaire 3.73) : ce que l'écran montre, corrections comprises, dans le presse-papiers. Ce qui
 Remarque : part, les scénarios le vérifient (0.5, grammaire 3.75 : « le presse-papiers »).
+Remarque : Windows (0.6) : l'intégration continue fabrique Calepin pour Windows, macOS et Linux ; « ~/Documents » y est le vrai
+Remarque : dossier Documents, même déplacé par OneDrive (grammaire 3.78).
 Quand on clique sur « Copier le texte » dans l'écran du calepin :
     Si l'épuré de la parole de l'écran = « », refuser « Rien à copier : le texte est vide. ».
     Copier la parole de l'écran dans le presse-papiers.
