@@ -514,6 +514,13 @@ static void expression(Reecriture *r, size_t d, size_t f) {
             mot(r, "sortis", t);
             continue;
         }
+        if (est_cle(t, "presse_papiers")) {   /* _presse_papiers → le presse-papiers (3.75) */
+            mot(r, "le", t);
+            mot(r, "presse", t);
+            emettre(r, J_MOINS, NULL, t, 1);
+            mot(r, "papiers", t);
+            continue;
+        }
         if (est_cle(t, "courriel_reçu")) {   /* _courriel_reçu → le courriel reçu (3.65) */
             mot(r, "le", t);
             mot(r, "courriel", t);
@@ -1387,7 +1394,10 @@ static void expression(Reecriture *r, size_t d, size_t f) {
             const char *adj = adjectif(t);
             if (strcmp(t->valeur, "et") == 0 || strcmp(t->valeur, "ou") == 0) {
                 mot(r, t->valeur, t);
-            } else if (adj && r->ns && (finit_valeur(&r->s[r->ns - 1]) || r->ns == apres_conversion) && k > d) {
+            } else if (adj && r->ns && (finit_valeur(&r->s[r->ns - 1]) || r->ns == apres_conversion
+                                        || (r->ns >= 2 && r->s[r->ns - 1].type == J_MOT && strcmp(r->s[r->ns - 1].valeur, "papiers") == 0
+                                            && r->s[r->ns - 2].type == J_MOINS))   /* _presse_papiers _absent (3.75) */
+                       && k > d) {
                 mot(r, "est", t);          /* x _positif → x est positif */
                 mot(r, adj, t);
             } else if (strcmp(t->valeur, "vrai") == 0 || strcmp(t->valeur, "faux") == 0

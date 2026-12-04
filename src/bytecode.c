@@ -237,6 +237,7 @@ const char *instruction_nom(CodeInstruction code) {
     case I_SIGNALER:       return "SIGNALER";
     case I_AMORCER:        return "AMORCER";
     case I_COPIER:         return "COPIER";
+    case I_PRESSE_PAPIERS: return "PRESSE_PAPIERS";
     case I_REMPLACER:      return "REMPLACER";
     case I_MOTS:           return "MOTS";
     case I_PORTS:          return "PORTS";
@@ -517,7 +518,7 @@ int bloc_verifier(const Bloc *b, char **erreur) {
             case I_MINUTERIE: besoin = 0; effet = 0; break;
             case I_COMMANDE: besoin = op ? 2 : 1; effet = 1 - besoin; break;
             case I_VERIFIER: besoin = 1; effet = -1; break;
-            case I_DOCUMENTS_SORTIS: besoin = 0; effet = 1; break;
+            case I_DOCUMENTS_SORTIS: case I_PRESSE_PAPIERS: besoin = 0; effet = 1; break;
             case I_CONNEXION: besoin = 0; effet = 0; break;
             case I_CONNECTE: besoin = 0; effet = 1; break;
             case I_POSTES: besoin = 0; effet = 1; break;

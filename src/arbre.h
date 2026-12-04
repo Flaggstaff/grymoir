@@ -225,6 +225,7 @@ typedef enum {
                         les tranches (3.48), une liste : 4 « les n premiers éléments des l » (l, n), 5 « les n derniers » (l, n),
                         6 « les éléments a à b des l » (l, a, b) */
     N_DOCUMENTS_SORTIS,   /* « les documents sortis » (3.09), dans un scénario : une liste de titres */
+    N_PRESSE_PAPIERS,     /* « le presse-papiers » (3.75), dans un scénario : le dernier texte copié, ou absent */
     N_COMMANDE,      /* « la sortie de la commande « rigctl » [avec les arguments] » (§ 15.10) : enfants : le programme [, la liste] */
     N_POSTES,        /* « le service à plusieurs postes » (3.18) : vrai dans une session de grym servir --sessions */
     N_CONNECTE,      /* « l'utilisateur connecté » (3.17, § 16.20) : l'objet, ou absent */

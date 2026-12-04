@@ -161,6 +161,8 @@ int main(void) {
                  "Le port vaut « COM3 ».\nAfficher la réponse du port à « FA; », à 38400 bauds.\nPour chaque p parmi les ports série :\n    Afficher p.\n");   /* 2.82 */
     ALLER_RETOUR("_amorcer « QSO, QTH »\n", "Amorcer la transcription avec « QSO, QTH ».\n");   /* 2.80 */
     ALLER_RETOUR("_copier « Bonjour »\n", "Copier « Bonjour » dans le presse-papiers.\n");   /* 3.73 */
+    ALLER_RETOUR("_scénario « a »\n    _vérifier _presse_papiers = « a »\n_fin\n", "Scénario « a » :\n    Vérifier que le presse-papiers = « a ».\n");   /* 3.75 */
+    ALLER_RETOUR("_scénario « a »\n    _vérifier _presse_papiers _absent\n_fin\n", "Scénario « a » :\n    Vérifier que le presse-papiers est absent.\n");
     ALLER_RETOUR("_la charge << « SPC »\n_document de_rappel\n    _section_paiement charge\n_fin\n",
                  "La charge vaut « SPC ».\nLe document de rappel montre :\n    la section paiement de la charge.\n");
     /* Le code QR, le saut de ligne, le format technique (2.27) */

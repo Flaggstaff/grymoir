@@ -3946,6 +3946,19 @@ static Noeud *base(Analyse *a) {
             n->fin = fin_jeton(&a->j[a->i - 1]);
             return n;
         }
+        if ((est_mot(t, "le") || a->article_force == ART_LE) && est_mot(voir(a, est_mot(t, "le") ? 1 : 0), "presse")
+            && voir(a, est_mot(t, "le") ? 2 : 1)->type == J_MOINS && est_mot(voir(a, est_mot(t, "le") ? 3 : 2), "papiers")) {
+            /* « le presse-papiers » (3.75) : dans un scénario, le dernier texte copié (§ 9.7, § 22.22) */
+            if (!a->scenario)
+                return erreur(a, t, grym_dupliquer("« le presse-papiers » se lit dans un scénario (§ 9.7) : un programme le remplit, "
+                                                   "il ne le lit pas."));
+            const int saut = est_mot(t, "le") ? 4 : 3;
+            Noeud *n = noeud_creer(N_PRESSE_PAPIERS, t->ligne, t->colonne, t->debut);
+            a->article_force = ART_AUCUN;
+            for (int q = 0; q < saut; q++) avancer(a);
+            n->fin = fin_jeton(&a->j[a->i - 1]);
+            return n;
+        }
         if ((est_mot(t, "la") && est_mot(voir(a, 1), "date") && est_mot(voir(a, 2), "prévue"))
             || (t->type == J_ELISION && strcmp(t->valeur, "l") == 0 && est_mot(voir(a, 1), "heure") && est_mot(voir(a, 2), "prévue"))) {
             /* « la date prévue », « l'heure prévue » (3.50, § 23) : l'occurrence de l'échéance jouée. Un nom déclaré l'emporte,

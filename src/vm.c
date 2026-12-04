@@ -263,6 +263,7 @@ struct Machine {
     char *geste_erreur;        /* un geste impossible : l'attente s'interrompt avec ce message (3.08) */
     char **documents;          /* les titres des documents fabriqués dans un scénario, dans l'ordre (3.09) */
     size_t nb_documents;
+    char *copie;               /* le dernier texte copié dans un scénario, ou NULL : « le presse-papiers » (3.75) */
     struct HoteScenario *hote; /* l'interface simulée d'un scénario, possédée */
     size_t regles_verifiees;   /* vérifications complètes de règles (docs/vm.md, § 3.3), pour les essais */
     struct EcranVM *ecran;     /* l'écran ouvert (§ 22), ou NULL */
@@ -1092,6 +1093,7 @@ void machine_detruire(Machine *m) {
     free(m->site_montres);
     for (size_t k = 0; k < m->nb_documents; k++) free(m->documents[k]);
     free(m->documents);
+    free(m->copie);   /* 3.75 */
     oublier_echeances_scenario(m, 1);   /* 3.52 */
     free(m->echeance_cle);
     oublier_arrivee(m);   /* 3.54 */
@@ -9544,6 +9546,9 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
             empiler(&pile, r);
             break;
         }
+        case I_PRESSE_PAPIERS:   /* « le presse-papiers » (3.75) : le dernier texte copié dans le scénario, ou absent */
+            empiler(&pile, m->copie ? vi_texte_pris(grym_dupliquer(m->copie)) : vi_absent(NULL));
+            break;
         case I_DOCUMENTS_SORTIS: {   /* « les documents sortis » (3.09) : leurs titres, une liste */
             Valeur r = liste_vide();
             for (size_t k = 0; k < m->nb_documents; k++) ensemble_gagner(&r, vi_texte_pris(grym_dupliquer(m->documents[k])));
@@ -10622,7 +10627,8 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
             else {
                 char *t = texte_valeur(m, &v);
                 m->iface.copier(m->iface.contexte, t);
-                free(t);
+                if (m->scenario) { free(m->copie); m->copie = t; }   /* 3.75 : « le presse-papiers » le relira */
+                else free(t);
             }
             valeur_liberer(&v);
             if (probleme) { ok = echouer(diag, b, debut, probleme); break; }

@@ -994,6 +994,9 @@ static void expression(Impression *im, const Noeud *n) {
     case N_DOCUMENTS_SORTIS:   /* « les documents sortis » ; « _documents_sortis » (3.09) */
         aj(im, im->compact ? "_documents_sortis" : "les documents sortis");
         return;
+    case N_PRESSE_PAPIERS:   /* « le presse-papiers » ; « _presse_papiers » (3.75) */
+        aj(im, im->compact ? "_presse_papiers" : "le presse-papiers");
+        return;
     case N_POSTES:   /* 3.18 */
         aj(im, im->compact ? "_plusieurs_postes" : "le service à plusieurs postes");
         return;

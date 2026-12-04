@@ -323,6 +323,7 @@ int main(void) {
     FIXE("Amorcer la transcription avec « Bulle », en toute langue parmi « fr, tr ».\n");   /* 3.42 */
     FIXE("Le t vaut « a ».\nCopier le t suivi de « b » dans le presse-papiers.\n");   /* 3.73 */
     COMP("Le t vaut « a ».\nCopier le t dans le presse-papiers.\n", "_le t << « a »\n_copier t\n");
+    COMP("Scénario « a » :\n    Vérifier que le presse-papiers = « a ».\n", "_scénario « a »\n    _vérifier _presse_papiers = « a »\n_fin\n");   /* 3.75 */
     COMP("Amorcer la transcription avec « Bulle », en toute langue parmi « fr, tr ».\n",
          "_amorcer « Bulle » _toute_langue _parmi_langues « fr, tr »\n");
     FIXE("Le x vaut le fichier « a.wav ».\nÉcouter x.\nÉcouter x, de 1,5 à 3.\nArrêter l'écoute.\n");

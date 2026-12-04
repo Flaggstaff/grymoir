@@ -488,6 +488,9 @@ static void expression(Compilation *c, const Noeud *n) {
     case N_DOCUMENTS_SORTIS:   /* 3.09 */
         emettre(c, I_DOCUMENTS_SORTIS, 0, n->ligne, n->colonne);
         return;
+    case N_PRESSE_PAPIERS:   /* 3.75 */
+        emettre(c, I_PRESSE_PAPIERS, 0, n->ligne, n->colonne);
+        return;
     case N_NATIF: {   /* les paramètres du calcul, dans l'ordre, puis NATIF « n␟bibliothèque␟fonction » (3.14) */
         char *d = grym_formater("%lu\x1f%s\x1f%s", (unsigned long)n->nb_enfants, n->texte2, n->texte);
         long k = bloc_constante(c->b, C_TEXTE, d);
