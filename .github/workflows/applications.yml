@@ -41,16 +41,22 @@ jobs:
         # (11 novembre 2026 : « Programme principal inconnu » sur projets/Praxis). « Test de charge » ne se fabrique pas.
         # Les essais tournent au premier projet seulement : les refaire à chaque projet coûtait vingt minutes sur macOS
         # et multipliait les chances d'un essai réseau capricieux.
+        # Un échec se dit dans une annotation (outils/signaler-echec) : le journal complet ne se lit que connecté, et
+        # « Process completed with exit code 1 » n'apprend rien (4 décembre 2026).
         run: |
+          set -o pipefail
           premier=1
           while IFS= read -r f; do
             p="$(dirname "$f")"
             case "$p" in *"Test de charge"*) continue ;; esac
             if [ "$premier" = 0 ]; then export GRYM_SANS_ESSAIS=1; fi
-            outils/fabriquer-ci "$p" sortie
+            outils/fabriquer-ci "$p" sortie 2>&1 | tee journal.txt \
+              || { outils/signaler-echec "Fabrication de $(basename "$p"), ${{ matrix.systeme }}" journal.txt; exit 1; }
             premier=0
           done < <(ls -d projets/*/projet.grymatelier projets/*/*/projet.grymatelier)
+      # même après un échec : les applications déjà fabriquées se téléchargent
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: applications-${{ matrix.systeme }}
           path: sortie/
@@ -88,16 +94,22 @@ jobs:
         # (11 novembre 2026 : « Programme principal inconnu » sur projets/Praxis). « Test de charge » ne se fabrique pas.
         # Les essais tournent au premier projet seulement : les refaire à chaque projet coûtait vingt minutes sur macOS
         # et multipliait les chances d'un essai réseau capricieux.
+        # Un échec se dit dans une annotation (outils/signaler-echec) : le journal complet ne se lit que connecté, et
+        # « Process completed with exit code 1 » n'apprend rien (4 décembre 2026).
         run: |
+          set -o pipefail
           premier=1
           while IFS= read -r f; do
             p="$(dirname "$f")"
             case "$p" in *"Test de charge"*) continue ;; esac
             if [ "$premier" = 0 ]; then export GRYM_SANS_ESSAIS=1; fi
-            outils/fabriquer-ci "$p" sortie
+            outils/fabriquer-ci "$p" sortie 2>&1 | tee journal.txt \
+              || { outils/signaler-echec "Fabrication de $(basename "$p"), windows" journal.txt; exit 1; }
             premier=0
           done < <(ls -d projets/*/projet.grymatelier projets/*/*/projet.grymatelier)
+      # même après un échec : les applications déjà fabriquées se téléchargent
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: applications-windows
           path: sortie/
