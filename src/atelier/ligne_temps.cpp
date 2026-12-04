@@ -1,5 +1,7 @@
 // GrymoiR : l'atelier, la liste en ligne de temps (grammaire 3.69, § 22.31). Voir ligne_temps.h.
 #include "ligne_temps.h"
+#include <QPointer>
+#include <QTimer>
 #include "palette_montage.h"
 #include "theme.h"
 
@@ -430,9 +432,22 @@ void LigneDeTemps::mouseReleaseEvent(QMouseEvent *e) {
 }
 
 void LigneDeTemps::wheelEvent(QWheelEvent *e) {
-    if (!(e->modifiers() & Qt::ControlModifier)) { e->ignore(); return; }   // la molette seule fait défiler
-    const double avant = ppi_;
-    (void)avant;
-    zoomer(e->angleDelta().y() > 0);
+    // atelier 1.82 : la molette seule grossit ou réduit, autour de la souris ; avec Ctrl aussi, comme dans Le Clap. Avec
+    // Maj, ou tournée de côté (un pavé tactile), elle laisse le cadre défiler.
+    const QPoint d = e->angleDelta();
+    if ((e->modifiers() & Qt::ShiftModifier) || qAbs(d.x()) > qAbs(d.y()) || d.y() == 0) { e->ignore(); return; }
+    auto *defile = qobject_cast<QScrollArea *>(parentWidget() ? parentWidget()->parentWidget() : nullptr);
+    const int x = e->position().toPoint().x();
+    const double image = (x - largeur_noms()) / ppi_;   // l'image sous la souris, avec sa fraction
+    const int vu = defile ? x - defile->horizontalScrollBar()->value() : x;
+    zoomer(d.y() > 0);
+    if (defile && x >= largeur_noms()) {   // elle reste sous la souris : le cadre défile d'autant
+        const int voulu = largeur_noms() + (int)std::lround(image * ppi_) - vu;
+        resize(qMax(width(), sizeHint().width()), height());   // la largeur nouvelle, sans attendre la mise en page
+        defile->horizontalScrollBar()->setRange(0, qMax(0, sizeHint().width() - defile->viewport()->width()));
+        defile->horizontalScrollBar()->setValue(voulu);
+        QPointer<QScrollArea> cadre = defile;
+        QTimer::singleShot(0, this, [cadre, voulu] { if (cadre) cadre->horizontalScrollBar()->setValue(voulu); });
+    }
     e->accept();
 }

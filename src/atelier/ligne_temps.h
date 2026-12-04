@@ -25,6 +25,7 @@ public:
     QRect place(int rang) const;
     QPoint point_de(int piste, int image) const;
     int pistes() const { return pistes_; }
+    double echelle() const { return ppi_; }     // pixels par image : la molette, + et − la changent
     double pixels_par_image() const { return ppi_; }
     int choisi() const { return choisi_; }
     // la tête de lecture (atelier 1.40) : dessinée si elle est donnée ; un clic ou un glisser sur la règle la demande

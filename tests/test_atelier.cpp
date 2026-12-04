@@ -84,6 +84,7 @@ extern "C" {
 #include <QJsonObject>
 #include <QJsonArray>
 #include <QScrollBar>
+#include <QWheelEvent>
 #include <QScrollArea>
 #include <QCalendarWidget>
 #include <QAction>
@@ -450,6 +451,41 @@ static void essai_du_film() {
                     souris(QEvent::MouseButtonPress, sur_l_onglet);
                     souris(QEvent::MouseButtonRelease, sur_l_onglet);
                     VERIFIER(attendre([&] { lt = e.findChild<LigneDeTemps *>(); return lt && !lt->place(2).isNull(); }));
+                }
+            }
+            // atelier 1.82 : la molette seule grossit ou réduit la ligne de temps, autour de la souris (l'image sous elle ne
+            // bouge pas) ; avec Maj, elle laisse défiler
+            lt = e.findChild<LigneDeTemps *>();
+            if (lt && !lt->place(0).isNull()) {
+                QWidget *cadre = lt->parentWidget();
+                while (cadre && !qobject_cast<QScrollArea *>(cadre)) cadre = cadre->parentWidget();
+                auto *defile = qobject_cast<QScrollArea *>(cadre);
+                VERIFIER(defile != nullptr);
+                auto molette = [&](QPoint ou, int cran, Qt::KeyboardModifiers m) {
+                    QWheelEvent w(QPointF(ou), QPointF(lt->mapToGlobal(ou)), QPoint(), QPoint(0, cran), Qt::NoButton, m, Qt::NoScrollPhase, false);
+                    QApplication::sendEvent(lt, &w);
+                    attendre([] { return false; }, 200);
+                };
+                if (defile) {
+                    const double avant = lt->echelle();
+                    const int y = lt->place(0).bottom() - 4;
+                    auto fin_du_plan = [&]() { return QPoint(lt->place(0).right(), y); };
+                    // huit crans : le montage dépasse le cadre, qui peut alors défiler
+                    for (int k = 0; k < 8; k++) molette(fin_du_plan(), 120, Qt::NoModifier);
+                    VERIFIER(lt->echelle() > avant * 2);   // la borne (24 pixels par image) peut arrêter avant le huitième
+                    VERIFIER(defile->horizontalScrollBar()->maximum() > 0);
+                    const int vu = fin_du_plan().x() - defile->horizontalScrollBar()->value();
+                    molette(fin_du_plan(), 120, Qt::NoModifier);   // un cran de plus : la fin du plan reste sous la souris
+                    const int revu = fin_du_plan().x() - defile->horizontalScrollBar()->value();
+                    VERIFIER(qAbs(revu - vu) <= 3);
+                    if (qAbs(revu - vu) > 3) fprintf(stderr, "molette : %d puis %d\n", vu, revu);
+                    const double grossi = lt->echelle();
+                    molette(fin_du_plan(), -120, Qt::ShiftModifier);   // avec Maj : rien ne grossit
+                    VERIFIER(lt->echelle() == grossi);
+                    molette(fin_du_plan(), -120, Qt::NoModifier);   // vers le bas : elle réduit
+                    VERIFIER(lt->echelle() < grossi);
+                    for (int k = 0; k < 12 && lt->echelle() > avant * 1.01; k++) molette(fin_du_plan(), -120, Qt::NoModifier);
+                    VERIFIER(lt->echelle() <= avant * 1.01);
                 }
             }
             // le dépôt du banc (4 décembre 2026) : un chemin dans la zone, « Ajouter ces fichiers » ; le fichier, mesuré et
