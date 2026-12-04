@@ -1294,3 +1294,22 @@ Scénario « la touche L : un plan lié se délie ; un plan de V1 ne se lie pas 
     On voit l'erreur « Un plan de V1 ne se lie pas : ce sont les autres qui le suivent. » dans l'écran du montage.
     Ouvrir l'écran du montage pour le p.
     Vérifier que le lien du m est absent.
+
+Scénario « l'arrêt sur image : le plan est coupé à la tête, une image de 2 secondes s'y glisse » :
+    Préparer le banc, qui donne le p.
+    Le a vaut la pièce de « a.mkv ».
+    Inscrire le média du p et « arret.png » et « image » et 0, qui donne le fixe.
+    Poser l'arrêt du a et 40 et le fixe, qui donne le f.
+    Vérifier que la durée du a = 40.
+    Vérifier que le début du f = 40.
+    Vérifier que la durée du f = 60.
+    Vérifier que le média du f = le fixe.
+    Vérifier que le nom du f = « arret.png ».
+    Vérifier que le rang de la piste du f = 3.
+    Vérifier que le nombre de plans conservés dont la piste est la ligne du p et de 3 = 6.
+    Le c vaut la pièce de « c.mkv ».
+    Le départ vaut le début du c.
+    Poser l'arrêt du c et le départ et le fixe, qui donne le g.
+    Vérifier que le début du g = le départ.
+    Vérifier que le début du c = le départ + 60.
+    Vérifier que le nombre de plans conservés dont la piste est la ligne du p et de 3 = 7.

@@ -1,6 +1,7 @@
 // GrymoiR : grym-film, la ligne de commande du moteur du film (chantier 9 ; docs/film.md).
 //
 //   grym-film mesurer fichier [cadence]            un média mesuré, en JSON : genre, images, largeur, hauteur, cadence…
+//   grym-film figer film.mp4 image cadence         l'arrêt sur image : « arret-<nom>-<image>.png » à côté ; dit son chemin
 //   grym-film sorties                              les formats de sortie possibles sur cet ordinateur, un par ligne
 //   grym-film verifier montage.clap                le montage lu et placé : ses plans, ses médias à relier
 //   grym-film rendre montage.clap sortie réglages  rend le film dans sa fenêtre d'avancement, et rend la main aussitôt
@@ -45,7 +46,7 @@ static void dire(FILE *ou, const QString &t) {
 
 static int usage() {
     dire(stderr, QString::fromUtf8("Usage : grym-film mesurer fichier [cadence] | sorties | verifier montage.clap | "
-                                   "rendre montage.clap sortie « réglages » [--attendre]"));
+                                   "figer film.mp4 image cadence | rendre montage.clap sortie « réglages » [--attendre]"));
     return 2;
 }
 
@@ -208,6 +209,15 @@ int main(int argc, char **argv) {
         o["taille"] = (double)m.taille;
         o["nom"] = QFileInfo(a[0]).fileName();
         dire(stdout, QString::fromUtf8(QJsonDocument(o).toJson(QJsonDocument::Compact)));
+        return 0;
+    }
+    if (commande == "figer" && a.size() == 3) {   // l'arrêt sur image : le PNG, à côté de la vidéo ; son chemin sur la sortie
+        QString ou;
+        bool entier = false;
+        const qint64 image = a[1].toLongLong(&entier);
+        if (!entier) { dire(stderr, QString::fromUtf8("Image attendue, un nombre entier : « grym-film figer film.mp4 120 30 ».")); return 1; }
+        if (!Film::figer(a[0], image, a[2], &ou, &mal)) { dire(stderr, mal); return 1; }
+        dire(stdout, ou);
         return 0;
     }
     if (commande == "sorties" && a.isEmpty()) {

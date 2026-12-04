@@ -41,6 +41,25 @@ Pour monter le lot d'un montage et un dépôt :
             Ranger le fichier du montage et ligne et le relevé, qui donne le rangé.
             Ajouter au montage le rangé et 0 et la durée du rangé.
 
+Remarque : L'arrêt sur image : grym-film écrit en PNG, à côté de la vidéo, l'image sous la tête de lecture ; elle entre dans la médiathèque et se glisse dans le plan de V1, pour 2 secondes (règles.grym, « Poser l'arrêt »).
+
+Pour figer l'image d'un montage et un instant :
+    Disposer le montage.
+    Pour chaque plan conservé dont le projet de la piste est le montage et le genre de la piste est « principale » :
+        Si la sorte du plan = « média » et le début du plan ≤ instant et le début du plan + la durée du plan > instant :
+            Si le genre du média du plan = « vidéo » :
+                Si le chemin du média du plan est absent, refuser « Ce média n'a pas encore son fichier : relie-le dans la Médiathèque. ».
+                Le repère vaut l'entrée du plan + l'arrondi de (instant − le début du plan) × la vitesse du plan à 1.
+                Les arguments valent la liste « figer », le chemin du média du plan, le repère et la cadence du montage.
+                L'endroit vaut « ».
+                Pour chaque ligne parmi les lignes de la sortie de la commande « grym-film » avec les arguments :
+                    Si ligne ≠ « », l'endroit devient ligne.
+                Mesurer l'endroit et la cadence du montage, qui donne le relevé.
+                Ranger le fichier du montage et l'endroit et le relevé, qui donne le fixe.
+                Poser l'arrêt du plan et instant et le fixe, qui donne l'arrêt.
+                Rendre l'arrêt.
+    Refuser « Place la tête de lecture sur un plan vidéo de V1. ».
+
 Remarque : Un média à relier : il n'a pas de chemin (un montage venu de Le Clap, qui ne garde que les noms). Relier lui donne son fichier.
 
 Le nombre de médias à relier d'un montage vaut le nombre de médias conservés dont le projet est le montage et le chemin est absent.

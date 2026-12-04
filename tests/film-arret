@@ -1,0 +1,84 @@
+#!/bin/sh
+# GrymoiR : l'arrêt sur image (chantier 9 ; docs/film.md). « grym-film figer fichier image cadence » écrit en PNG, à côté
+# du fichier, l'image demandée d'une vidéo, et dit son chemin. Un film de deux plans unis, rouge puis bleu, rendu par
+# grym-film lui-même : l'image 5 est rouge, l'image 20 est bleue. Sauté sans GES, ou si grym-film n'est pas construit.
+# Aucun essai ne dépend de la vitesse de la machine.
+set -u
+racine="$(cd "$(dirname "$0")/.." && pwd)"
+film="${GRYM_FILM:-$racine/construction/grym-film}"
+if ! command -v gst-launch-1.0 > /dev/null 2>&1; then echo "film-arret : sauté (GStreamer absent)"; exit 0; fi
+if [ ! -x "$film" ]; then
+    if [ -n "${GRYM_FILM:-}" ]; then echo "ÉCHEC : « $film » n'existe pas"; exit 1; fi
+    echo "film-arret : sauté (grym-film n'est pas construit : cmake --build construction)"; exit 0
+fi
+borne() { if command -v timeout > /dev/null 2>&1; then timeout 300 "$@"; else "$@"; fi; }
+d="$(cd "$(mktemp -d)" && pwd -P)"
+trap 'rm -rf "$d"' EXIT
+ok=0; total=0
+verifie() { total=$((total + 1)); if [ "$1" = 0 ]; then ok=$((ok + 1)); else echo "ÉCHEC : $2"; fi; }
+export QT_QPA_PLATFORM=offscreen
+uni() {
+    gst-launch-1.0 -q videotestsrc num-buffers=1 pattern=solid-color foreground-color="$2" ! video/x-raw,width=160,height=90 \
+        ! videoconvert ! pngenc ! filesink location="$d/$1" > /dev/null 2>&1
+}
+uni rouge.png 0xFFC81414; uni bleu.png 0xFF1414C8
+printf '{"app":"le-clap","version":2,"projet":{"nom":"essai","format":"16:9","cadence":"30","medias":[{"id":"m1","nom":"rouge.png","genre":"image","chemin":"rouge.png"},{"id":"m2","nom":"bleu.png","genre":"image","chemin":"bleu.png"}],"pistes":[{"id":"v","genre":"principale","muet":false,"volume":1,"plans":[{"id":"c1","type":"media","media":"m1","duree":15,"cadre":"ajuster"},{"id":"c2","type":"media","media":"m2","duree":15,"cadre":"ajuster"}]}]}}\n' > "$d/deux.clap"
+( cd "$d" && borne "$film" rendre deux.clap deux.mp4 "MP4 H.264, 240p, logiciel" --attendre > rendu.txt 2>&1 )
+[ -s "$d/deux.mp4" ]; verifie $? "le film d'essai se rend"
+
+# couleur fichier.png : « r v b » du point du milieu
+couleur() {
+    borne gst-launch-1.0 -q filesrc location="$1" ! pngdec ! videoconvert ! video/x-raw,format=RGB ! filesink location="$d/p.rvb" > /dev/null 2>&1
+    t=$(wc -c < "$d/p.rvb" | tr -d ' ')
+    od -An -tu1 -j $((t / 2 / 3 * 3)) -N 3 "$d/p.rvb" | tr -s ' ' | sed 's/^ //'
+}
+dominante() {   # dominante "r v b" : rouge, bleu ou autre
+    set -- $1
+    if [ $# -ne 3 ]; then echo illisible; return; fi
+    if [ "$1" -gt 120 ] && [ "$3" -lt 90 ]; then echo rouge; elif [ "$3" -gt 120 ] && [ "$1" -lt 90 ]; then echo bleu; else echo "autre ($1 $2 $3)"; fi
+}
+
+s5=$(cd "$d" && borne "$film" figer deux.mp4 5 30 2> e5.txt)
+verifie "$([ "$s5" = "$d/arret-deux-5.png" ] && echo 0 || echo 1)" "l'image 5 : le chemin dit (« $s5 », attendu « $d/arret-deux-5.png » ; $(cat "$d/e5.txt" 2>/dev/null))"
+[ -s "$d/arret-deux-5.png" ]; verifie $? "l'image 5 : le PNG est écrit à côté du film"
+verifie "$([ "$(dominante "$(couleur "$d/arret-deux-5.png")")" = rouge ] && echo 0 || echo 1)" "l'image 5 est rouge ($(dominante "$(couleur "$d/arret-deux-5.png")"))"
+s20=$(cd "$d" && borne "$film" figer deux.mp4 20 30 2> e20.txt)
+verifie "$([ "$(dominante "$(couleur "$d/arret-deux-20.png")")" = bleu ] && echo 0 || echo 1)" "l'image 20 est bleue ($(dominante "$(couleur "$d/arret-deux-20.png")"))"
+# la taille du PNG : celle de la vidéo (240 lignes)
+mes=$(cd "$d" && borne "$film" mesurer arret-deux-20.png 30 2>&1)
+case "$mes" in *'"hauteur":240'*|*'"hauteur": 240'*) verifie 0 "" ;; *) verifie 1 "le PNG a la hauteur de la vidéo ($mes)" ;; esac
+
+# ce qui ne se fige pas
+r=$(cd "$d" && borne "$film" figer absent.mp4 5 30 2>&1); c=$?
+verifie "$([ $c -ne 0 ] && case "$r" in *"introuvable"*) echo 0;; *) echo 1;; esac || echo 1)" "un fichier absent : refus dit ($r)"
+r=$(cd "$d" && borne "$film" figer deux.mp4 5000 30 2>&1); c=$?
+verifie "$([ $c -ne 0 ] && case "$r" in *"n'a pas d'image 5000"*) echo 0;; *) echo 1;; esac || echo 1)" "une image après la fin : refus dit ($r)"
+r=$(cd "$d" && borne "$film" figer rouge.png 0 30 2>&1); c=$?
+verifie "$([ $c -ne 0 ] && case "$r" in *"n'est pas une vidéo"*) echo 0;; *) echo 1;; esac || echo 1)" "une image n'est pas une vidéo : refus dit ($r)"
+
+# de bout en bout : l'action « Figer l'image » de projets/Montage, avec ce grym-film ; le film d'essai, monté, puis figé à
+# l'image 20 : le plan coupé en deux, l'arrêt entre ses moitiés, 2 secondes
+grym="$racine/grym"
+if [ -x "$grym" ]; then
+    mkdir "$d/m" && cp "$racine"/projets/Montage/*.grym "$d/m/" && mkdir "$d/outils" && ln -s "$film" "$d/outils/grym-film"
+    cat > "$d/m/essai.grym" <<FIN
+Ces scénarios éprouvent « Montage ».
+
+Scénario « figer » :
+    Créer le projet de « M » et « 30 », qui donne le p.
+    Monter le lot du p et « $d/deux.mp4 ».
+    Le v vaut le plan conservé dont le nom est « deux.mp4 ».
+    Figer l'image du p et 20, qui donne le f.
+    Vérifier que le nom du f = « arret-deux-20.png ».
+    Vérifier que le début du f = 20.
+    Vérifier que la durée du f = 60.
+    Vérifier que la durée du v = 20.
+    Vérifier que le nombre de plans conservés = 3.
+    Vérifier que le chemin du média du f = « $d/arret-deux-20.png ».
+FIN
+    r=$(cd "$d/m" && PATH="$d/outils:$PATH" borne "$grym" scenarios essai.grym 2>&1)
+    case "$r" in *"1 scénario, 1 réussi"*) verifie 0 "" ;; *) verifie 1 "l'action « Figer l'image » de bout en bout ($(printf '%s' "$r" | tail -n 3))" ;; esac
+fi
+
+echo "$ok/$total tests réussis"
+[ "$ok" = "$total" ]

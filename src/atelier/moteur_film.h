@@ -24,6 +24,10 @@ struct Mesures {
     qint64 taille = 0;          // octets
 };
 bool mesurer(const QString &fichier, Mesures *m, QString *erreur);
+// L'arrêt sur image : l'image `image` d'une vidéo (comptée à la cadence écrite « 30 » ou « 30000/1001 »), écrite en PNG à
+// côté du fichier, « arret-<nom>-<image>.png » ; *sortie reçoit son chemin. Une image, un son, un fichier absent, une
+// image après la fin : faux, et la phrase qui le dit.
+bool figer(const QString &fichier, qint64 image, const QString &cadence, QString *sortie, QString *erreur);
 // La durée comptée en images à une cadence écrite « 30 » ou « 30000/1001 » ; la moitié monte.
 qint64 en_images(qint64 millisecondes, const QString &cadence);
 

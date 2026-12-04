@@ -806,6 +806,42 @@ Pour dupliquer un plan doublé :
     Disposer le montage.
     Rendre le nouveau.
 
+Remarque : L'arrêt sur image de Le Clap : l'image sous la tête de lecture, devenue une image fixe (le fixe), se glisse dans le plan pour 2 secondes. La tête à l'intérieur du plan, il est coupé là et l'image vient entre ses deux moitiés ; la tête à son début, l'image vient devant lui. Elle garde le cadre, la retouche et le placement du plan.
+
+Pour poser l'arrêt d'un plan figé et un instant et un fixe :
+    Le montage vaut le projet de la piste du plan figé.
+    Si le verrou de la piste du plan figé est vrai :
+        Refuser « La piste » puis le nom de la piste du plan figé puis « est verrouillée. ».
+    Disposer le montage.
+    Le voisin vaut le plan figé.
+    Si instant > le début du plan figé et instant < le début du plan figé + la durée du plan figé :
+        Couper le plan figé et instant, qui donne la suite.
+        Le voisin devient la suite.
+    Copier le plan figé, qui donne l'arrêt.
+    La sorte de l'arrêt devient « média ».
+    Le média de l'arrêt devient le fixe.
+    Le nom de l'arrêt devient le nom du fixe.
+    L'entrée de l'arrêt devient 0.
+    La sortie de l'arrêt devient 0.
+    La durée de l'arrêt devient le compte d'images de la cadence du montage et de 20.
+    La vitesse de l'arrêt devient 1.
+    La transition de l'arrêt devient 0.
+    Le décalage de l'arrêt devient 0.
+    Le volume de l'arrêt devient 1.
+    La coupure du son de l'arrêt devient faux.
+    Le fondu entrant de l'arrêt devient 0.
+    Le fondu sortant de l'arrêt devient 0.
+    L'ouverture au noir de l'arrêt devient 0.
+    La fermeture au noir de l'arrêt devient 0.
+    Le zoom de l'arrêt devient faux.
+    Le lien de l'arrêt devient absent.
+    L'incrustation de l'arrêt devient absente.
+    Le réglage du son de l'arrêt devient absent.
+    La suite d'images clés de l'arrêt devient absente.
+    Ranger l'arrêt et le voisin.
+    Disposer le montage.
+    Rendre l'arrêt.
+
 Remarque : Couper le son d'un plan ou le remettre, la touche M de Le Clap : une vidéo de V1 ou d'une piste d'images qui a du son, ou un plan d'une piste son. Un titre n'en a pas.
 
 Pour basculer le son d'un plan sonore :

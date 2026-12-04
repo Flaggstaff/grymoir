@@ -58,6 +58,72 @@ static void lire_cadence(const QString &ecrit, int *num, int *den) {
     if (a > 0 && b > 0 && a / b <= 240) { *num = a; *den = b; }
 }
 
+bool figer(const QString &fichier, qint64 image, const QString &cadence, QString *sortie, QString *erreur) {
+    Mesures m;
+    if (!mesurer(fichier, &m, erreur)) return false;
+    const QFileInfo i(fichier);
+    if (m.genre != QString::fromUtf8("vidéo")) {
+        *erreur = QString::fromUtf8("« %1 » n'est pas une vidéo : un arrêt sur image se prend dans une vidéo.").arg(i.fileName());
+        return false;
+    }
+    const QStringList f = cadence.trimmed().split('/');
+    const double num = f.value(0).toDouble(), den = f.size() > 1 ? f.value(1).toDouble() : 1.0;
+    if (image < 0 || num <= 0 || den <= 0 || image >= en_images(m.millisecondes, cadence)) {
+        *erreur = QString::fromUtf8("« %1 » n'a pas d'image %2 : elle en compte %3.").arg(i.fileName()).arg(image).arg(en_images(m.millisecondes, cadence));
+        return false;
+    }
+    const QString illisible = QString::fromUtf8("L'image %1 de « %2 » ne se lit pas.").arg(image).arg(i.fileName());
+    GstElement *lecteur = gst_element_factory_make("playbin", nullptr);
+    GstElement *puits = gst_element_factory_make("appsink", nullptr);
+    GstElement *muet = gst_element_factory_make("fakesink", nullptr);
+    if (!lecteur || !puits || !muet) {
+        if (lecteur) gst_object_unref(lecteur);
+        if (puits) gst_object_unref(puits);
+        if (muet) gst_object_unref(muet);
+        *erreur = QString::fromUtf8("GStreamer ne peut pas lire de vidéo sur cet ordinateur.");
+        return false;
+    }
+    GstCaps *bgrx = gst_caps_new_simple("video/x-raw", "format", G_TYPE_STRING, "BGRx", nullptr);
+    g_object_set(puits, "caps", bgrx, "max-buffers", 1, "drop", TRUE, nullptr);
+    gst_caps_unref(bgrx);
+    const QByteArray uri = QUrl::fromLocalFile(i.absoluteFilePath()).toEncoded();
+    g_object_set(lecteur, "uri", uri.constData(), "video-sink", puits, "audio-sink", muet, nullptr);
+    bool ok = false;
+    QImage vue;
+    gst_element_set_state(lecteur, GST_STATE_PAUSED);
+    if (gst_element_get_state(lecteur, nullptr, nullptr, 60 * GST_SECOND) == GST_STATE_CHANGE_SUCCESS) {
+        const gint64 instant = (gint64)std::llround((double)image * den / num * GST_SECOND);
+        if (gst_element_seek_simple(lecteur, GST_FORMAT_TIME, GstSeekFlags(GST_SEEK_FLAG_FLUSH | GST_SEEK_FLAG_ACCURATE), instant)
+            && gst_element_get_state(lecteur, nullptr, nullptr, 60 * GST_SECOND) == GST_STATE_CHANGE_SUCCESS) {
+            GstSample *e = nullptr;
+            g_signal_emit_by_name(puits, "try-pull-preroll", (guint64)(20 * GST_SECOND), &e);
+            if (e) {
+                GstCaps *c = gst_sample_get_caps(e);
+                GstStructure *st = c ? gst_caps_get_structure(c, 0) : nullptr;
+                int l = 0, h = 0;
+                GstMapInfo carte;
+                GstBuffer *b = gst_sample_get_buffer(e);
+                if (st && gst_structure_get_int(st, "width", &l) && gst_structure_get_int(st, "height", &h) && l > 0 && h > 0 && b
+                    && gst_buffer_map(b, &carte, GST_MAP_READ)) {
+                    const int rang = (l * 4 + 3) / 4 * 4;
+                    if ((gsize)rang * (gsize)h <= carte.size)
+                        vue = QImage(carte.data, l, h, rang, QImage::Format_RGB32).copy();
+                    gst_buffer_unmap(b, &carte);
+                }
+                gst_sample_unref(e);
+            }
+        }
+    }
+    gst_element_set_state(lecteur, GST_STATE_NULL);
+    gst_object_unref(lecteur);
+    if (vue.isNull()) { *erreur = illisible; return false; }
+    const QString ou = i.absoluteDir().filePath(QString("arret-%1-%2.png").arg(i.completeBaseName()).arg(image));
+    ok = vue.save(ou, "PNG");
+    if (!ok) { *erreur = QString::fromUtf8("L'arrêt sur image ne s'écrit pas dans « %1 ».").arg(QDir::toNativeSeparators(i.absolutePath())); return false; }
+    *sortie = ou;
+    return true;
+}
+
 qint64 en_images(qint64 millisecondes, const QString &cadence) {
     int num, den;
     lire_cadence(cadence, &num, &den);

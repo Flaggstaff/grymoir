@@ -174,3 +174,4 @@ points du film rendu, à partir d'images unies.
 | 0.3 | 2026-12-04 | Les effets du son (gain, hauteur, radio, écho) ; les titres dessinés comme dans Le Clap, bandeau compris ; `tests/film-son` |
 | 0.4 | 2026-12-04 | `Rendu::monter` : le montage confié à GES sert aussi à l'aperçu du film (grammaire 3.100) |
 | 0.5 | 2026-12-04 | Les titres dessinés se gardent d'un montage à l'autre (`Film::titres_dessines`, pour les essais) |
+| 0.6 | 2026-12-04 | L'arrêt sur image : `grym-film figer film.mp4 image cadence` écrit « arret-<nom>-<image>.png » à côté de la vidéo et dit son chemin (`Film::figer` : `playbin`, saut exact, l'image du puits) ; refus dits pour un fichier absent, une image après la fin, un fichier qui n'est pas une vidéo ; `tests/film-arret` |

@@ -81,6 +81,7 @@ L'écran du montage, « Montage », pour un projet, montre :
             un bouton « Ajouter ces fichiers »,
         le groupe « La tête de lecture » :
             une tête de lecture (nombre entier), 0 au départ,
+            un bouton « Arrêt sur image »,
             un bouton « Repère », au clavier « B », à la touche « B »,
             un bouton « Repère précédent », au clavier « , »,
             un bouton « Repère suivant », au clavier « ; »,
@@ -148,6 +149,12 @@ Quand on clique sur « Ajouter ces fichiers » dans l'écran du montage :
     Si le dépôt de fichiers de l'écran est absent, refuser « Glisse d'abord tes vidéos, tes images ou tes sons dans la zone. ».
     Monter le lot du projet de l'écran et (le dépôt de fichiers de l'écran).
     Le dépôt de fichiers de l'écran devient absent.
+
+Remarque : L'arrêt sur image de Le Clap : l'image sous la tête devient une image fixe de 2 secondes, glissée dans le plan de V1.
+
+Quand on clique sur « Arrêt sur image » dans l'écran du montage :
+    Figer l'image du projet de l'écran et la tête de lecture de l'écran.
+    Signaler « Arrêt sur image de 2 s inséré (sa durée se règle en tirant son bord). ».
 
 Quand on clique sur « Médiathèque » dans l'écran du montage :
     Ouvrir l'écran de la médiathèque pour le projet de l'écran.
