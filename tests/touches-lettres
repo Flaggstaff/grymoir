@@ -1,0 +1,56 @@
+#!/bin/sh
+# Les lettres seules (grammaire 3.103, décision du 4 décembre 2026) : « , à la touche « S » » clique le bouton quand on
+# presse S sans Ctrl ni Cmd, comme dans Le Clap (S coupe, T écrit un titre, M coupe le son). « au clavier « S » » garde
+# son sens (Cmd+S sous macOS, Ctrl+S ailleurs) ; un bouton peut porter les deux.
+racine=$(cd "$(dirname "$0")/.." && pwd)
+grym="$racine/grym"
+d=$(cd "$(mktemp -d)" && pwd -P)
+trap 'rm -rf "$d"' EXIT
+cd "$d" || exit 1
+total=0; echecs=0
+verifier() { total=$((total + 1)); if [ "$1" != "$2" ]; then echecs=$((echecs + 1)); echo "ÉCHEC : $3 (attendu « $2 », obtenu « $1 »)"; fi; }
+contient() { total=$((total + 1)); case "$1" in *"$2"*) ;; *) echecs=$((echecs + 1)); echo "ÉCHEC : $3 (« $2 » attendu dans « $1 »)";; esac; }
+cat > t.grym <<'FIN2'
+L'écran x montre :
+    un bouton « Couper », à la touche « s », au clavier « K »,
+    un bouton « Titre », à la touche « T »,
+    un bouton « Muet », à la touche « M »,
+    un bouton « Trois », à la touche « 3 »,
+    un bouton « Fermer », qui ferme l'écran.
+Quand on clique sur « Couper » dans l'écran x :
+    Afficher « coupé ».
+Quand on clique sur « Titre » dans l'écran x :
+    Afficher « titre ».
+Quand on clique sur « Muet » dans l'écran x :
+    Afficher « muet ».
+Quand on clique sur « Trois » dans l'écran x :
+    Afficher « trois ».
+Ouvrir l'écran x.
+FIN2
+verifier "$("$grym" verifier t.grym 2>&1)" "« t.grym » : rien à signaler." "les lettres seules s'analysent"
+"$grym" formater t.grym > t2.grym 2>&1
+contient "$(cat t2.grym)" "un bouton « Couper », au clavier « K », à la touche « S »," "la majuscule, et « au clavier » d'abord"
+contient "$(cat t2.grym)" "un bouton « Muet », à la touche « M »," "M seul est libre : il n'est réservé qu'avec Ctrl ou Cmd"
+contient "$(cat t2.grym)" "un bouton « Trois », à la touche « 3 »," "un chiffre"
+"$grym" formater t2.grym > t3.grym 2>&1
+verifier "$(cat t3.grym)" "$(cat t2.grym)" "forme canonique stable"
+"$grym" traduire t2.grym > /dev/null 2>&1
+contient "$(cat t2.grymc 2>/dev/null)" "_clavier « K » _touche « S »" "la forme compacte"
+mkdir retour && cp t2.grymc retour/t.grymc
+(cd retour && "$grym" traduire t.grymc > /dev/null 2>&1)
+verifier "$(cat retour/t.grym 2>/dev/null)" "$(cat t2.grym)" "aller-retour par la forme compacte"
+
+refus() {   # refus 'ligne du bouton' 'message attendu' 'nom'
+    printf "L'écran x montre :\n%b\n    un bouton « Fermer », qui ferme l'écran.\nOuvrir l'écran x.\n" "$1" > r.grym
+    contient "$("$grym" verifier r.grym 2>&1)" "$2" "$3"
+}
+refus "    un bouton « A », à la touche « Suppr »," "« Suppr » s'écrit « au clavier « Suppr » »" "Suppr reste à « au clavier »"
+refus "    un bouton « A », à la touche « ; »," "s'écrit « au clavier « ; » »" "la ponctuation reste à « au clavier »"
+refus "    un bouton « A », à la touche « ab »," "Une lettre ou un chiffre attendu : « , à la touche « S » »" "deux lettres"
+refus "    un bouton « A », à la touche « é »," "Une lettre ou un chiffre attendu : « , à la touche « S » »" "une lettre accentuée"
+refus "    un bouton « A », à la touche « S », à la touche « T »," "« à la touche » est déjà dit." "deux fois"
+refus "    un bouton « A », à la touche « S »,\n    un bouton « B », à la touche « s »," "« à la touche « S » » est déjà la touche de « A » dans cet écran." "deux boutons, une touche"
+refus "    un nom (texte), à la touche « S »," "erreur" "une zone n'a pas de touche"
+
+echo "$((total - echecs))/$total tests réussis"
+[ "$echecs" -eq 0 ]

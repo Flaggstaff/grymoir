@@ -2533,6 +2533,80 @@ int main(int argc, char **argv) {
         patienter([] { return false; }, 300);
     }
 
+    // Les lettres seules (3.103) : « , à la touche « S » » clique son bouton sans Ctrl, en minuscule comme en majuscule,
+    // tant qu'on n'écrit pas dans une zone ; Ctrl+S ne part pas ; « au clavier « K » » du même bouton reste Ctrl+K ;
+    // l'infobulle dit les deux.
+    {
+        QTemporaryDir dossier;
+        const QString prog = dossier.filePath("lettres.grym");
+        {
+            QFile f(prog);
+            VERIFIER(f.open(QIODevice::WriteOnly));
+            f.write("L'écran x montre :\n    un compte (nombre entier), 0 au départ,\n    une note (texte), facultative,\n"
+                    "    un bouton « Couper », au clavier « K », à la touche « S »,\n    un bouton « Titre », à la touche « T »,\n"
+                    "    un bouton « Fermer ».\n"
+                    "Quand on clique sur « Couper » dans l'écran x :\n    Le compte de l'écran devient le compte de l'écran + 1.\n"
+                    "Quand on clique sur « Titre » dans l'écran x :\n    Le compte de l'écran devient le compte de l'écran + 10.\n"
+                    "Quand on clique sur « Fermer » dans l'écran x :\n    Fermer l'écran.\nOuvrir l'écran x.\n");
+        }
+        Execution e(prog);
+        e.show();
+        e.activateWindow();
+        e.demarrer();
+        auto zones = [&e]() {
+            QVector<QLineEdit *> v;
+            for (QLineEdit *l : e.findChildren<QLineEdit *>()) if (l->window() == &e && l->isVisible()) v << l;
+            return v;
+        };
+        auto compte = [&]() { return zones().size() >= 1 ? zones()[0]->text() : QString(); };
+        auto bouton = [&e](const QString &t) -> QPushButton * {
+            for (QPushButton *b : e.findChildren<QPushButton *>()) if (b->text() == t && b->isVisible()) return b;
+            return nullptr;
+        };
+        auto patienter = [](const std::function<bool()> &fini, int ms = 15000) {
+            QElapsedTimer z;
+            z.start();
+            while (z.elapsed() < ms && !fini()) QApplication::processEvents(QEventLoop::AllEvents, 20);
+        };
+        auto presser = [&](int touche, const QString &texte, Qt::KeyboardModifiers m = Qt::NoModifier) {
+            patienter([&] { return bouton("Fermer") && bouton("Fermer")->isEnabled(); });
+            QPushButton *ailleurs = bouton("Fermer");
+            if (!ailleurs) return;
+            ailleurs->setFocus();
+            QKeyEvent appui(QEvent::KeyPress, touche, m, texte), relache(QEvent::KeyRelease, touche, m, texte);
+            QApplication::sendEvent(ailleurs, &appui);
+            QApplication::sendEvent(ailleurs, &relache);
+        };
+        patienter([&] { return zones().size() == 2 && bouton("Fermer") && compte() == "0"; });
+        VERIFIER(zones().size() == 2 && bouton("Couper") && bouton("Titre") && compte() == "0");
+        if (zones().size() == 2 && bouton("Couper") && bouton("Titre")) {
+            VERIFIER(bouton("Titre")->toolTip() == "T");
+            VERIFIER(bouton("Couper")->toolTip().endsWith(", S") && bouton("Couper")->toolTip().contains("K"));
+            presser(Qt::Key_S, "s");
+            patienter([&] { return compte() == "1"; });
+            VERIFIER(compte() == "1");
+            presser(Qt::Key_S, "S", Qt::ShiftModifier);   // en majuscule aussi
+            patienter([&] { return compte() == "2"; });
+            VERIFIER(compte() == "2");
+            presser(Qt::Key_T, "t");
+            patienter([&] { return compte() == "12"; });
+            VERIFIER(compte() == "12");
+            presser(Qt::Key_S, "s", Qt::ControlModifier);   // Ctrl+S : ce n'est pas la touche seule
+            patienter([] { return false; }, 400);
+            VERIFIER(compte() == "12");
+            QLineEdit *note = zones()[1];   // dans une zone, la lettre s'écrit
+            note->setFocus();
+            QKeyEvent appui(QEvent::KeyPress, Qt::Key_S, Qt::NoModifier, "s"), relache(QEvent::KeyRelease, Qt::Key_S, Qt::NoModifier, "s");
+            QApplication::sendEvent(note, &appui);
+            QApplication::sendEvent(note, &relache);
+            patienter([] { return false; }, 400);
+            VERIFIER(note->text() == "s");
+            VERIFIER(compte() == "12");
+        } else VERIFIER(false);
+        if (QPushButton *f = bouton("Fermer")) f->click();
+        patienter([] { return false; }, 300);
+    }
+
     // Un écran occupe toute la fenêtre : le fil et la zone des questions se cachent, Ctrl+J les montre (docs/atelier.md,
     // § 8) ; le contenu reste en haut, dans sa largeur de lecture, sans flotter au milieu
     {

@@ -116,7 +116,7 @@ public:
     QVector<QByteArray> images;                           // image (§ 22.8) : ses octets, sinon vide
     QVector<QVector<int>> places;                         // position libre (§ 22.9) : gauche, haut, largeur, hauteur ; vide sinon
     QVector<int> graphiques;                              // graphique (§ 22.11) : 1, + 2 en secteurs, + 4 une somme ; 0 sinon
-    QVector<int> pistes_nommees;                          // ligne de temps : ses drapeaux (3.91, 3.97)
+    QVector<int> pistes_nommees;                          // ligne de temps : ses drapeaux (3.91, 3.97) ; bouton : sa touche seule, × 256 (3.103)
     int taille_titre = 0;                                 // la taille du titre de l'écran qui s'ouvre (§ 22.5)
     QStringList indications;                              // zone : son indication, vide sinon (§ 22.6)
     QStringList confirmations;                            // bouton à confirmer : « question ␟ mot », vide sinon (2.65)

@@ -100,6 +100,7 @@ bool ToucheSeule::eventFilter(QObject *o, QEvent *e) {
     auto *k = static_cast<QKeyEvent *>(e);
     if (k->modifiers() & (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier)) return false;
     const bool voulue = touche_ == '\x7f' ? (k->key() == Qt::Key_Delete || k->key() == Qt::Key_Backspace)
+                                          : isalnum((unsigned char)touche_) ? k->text().toUpper() == QString(QChar(touche_))   // 3.103 : une lettre, « s » ou « S »
                                           : k->text() == QString(QChar(touche_));
     if (!voulue || !bouton_->isVisible() || !bouton_->isEnabled()) return false;
     QWidget *fenetre = bouton_->window();
@@ -245,7 +246,9 @@ static void iface_ecran_ouvrir(void *contexte, Chaine *sortie, const char *titre
                              : QVector<int>());
         t->places << (el[k].place ? QVector<int>{el[k].gauche, el[k].haut, el[k].largeur, el[k].hauteur} : QVector<int>());
         // un graphique : sa forme ; l'aperçu (3.76) : −(sa tête + 2), un nombre négatif que nul graphique ne prend
-        t->pistes_nommees << el[k].ligne_de_temps;   // 3.91, 3.97 : ses drapeaux (2 : les pistes nommées, 4 : les couleurs)
+        // 3.91, 3.97 : les drapeaux d'une ligne de temps (2 : les pistes nommées, 4 : les couleurs) ; au-dessus, la touche
+        // seule d'un bouton (3.103), qui n'est jamais une ligne de temps
+        t->pistes_nommees << (el[k].ligne_de_temps | ((el[k].touche & 0x7F) << 8));
         t->graphiques << (el[k].sorte == ELEMENT_GRAPHIQUE ? el[k].graphique : el[k].apercu ? -(int)(el[k].tete + 2) : 0);
         t->images << (el[k].octets ? QByteArray(reinterpret_cast<const char *>(el[k].octets), (qsizetype)el[k].taille) : QByteArray());
         t->types_zones << (el[k].sorte == ELEMENT_ZONE ? QString::fromUtf8(el[k].type) : QString());
@@ -1968,7 +1971,8 @@ void Execution::montrer_ecran(const QString &titre, const QVector<int> &sortes, 
         elements[k].objets = o & 32768;      // 3 novembre 2026
         elements[k].largeur_caracteres = (o >> 16) & 0xFF;   // 2.34
         elements[k].raccourci = (char)((o >> 24) & 0x7F);       // 2.68
-        elements[k].ligne_de_temps = ((unsigned)o & 0x80000000u) != 0 ? qMax(1, travail.pistes_nommees.value(k)) : 0;   // 3.69 (H6), 3.91
+        elements[k].ligne_de_temps = ((unsigned)o & 0x80000000u) != 0 ? qMax(1, travail.pistes_nommees.value(k) & 0xFF) : 0;   // 3.69 (H6), 3.91
+        elements[k].touche = (char)((travail.pistes_nommees.value(k) >> 8) & 0x7F);   // 3.103
         elements[k].graphique = qMax(0, travail.graphiques.value(k));   // § 22.11
         elements[k].apercu = travail.graphiques.value(k) < 0;           // 3.76
         elements[k].tete = elements[k].apercu ? -travail.graphiques.value(k) - 2 : -1;
@@ -2229,6 +2233,11 @@ void Execution::montrer_ecran(const QString &titre, const QVector<int> &sortes, 
                     b->click();
                 });
                 b->setToolTip(touches.toString(QKeySequence::NativeText));
+            }
+            if (const char t = elements[k].touche) {
+                // « , à la touche « S » » (3.103) : la lettre seule, sans Ctrl ni Cmd, en minuscule comme en majuscule
+                new ToucheSeule(t, b);
+                b->setToolTip(b->toolTip().isEmpty() ? QString(QChar(t)) : b->toolTip() + ", " + QChar(t));
             }
             connect(b, &QPushButton::clicked, this, [this, k, question, mot, b, si_modifie] {
                 // « … si l'écran est modifié » (2.67) : sans saisie en attente d'être écrite, le clic part sans question

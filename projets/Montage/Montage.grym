@@ -64,19 +64,20 @@ L'écran du montage, « Montage », pour un projet, montre :
     la liste des plans conservés dont le projet de la piste est le projet de l'écran, par début, avec le rang de la piste, le début, la durée et le nom, en ligne de temps, les pistes nommées par le nom de la piste, les couleurs selon la nature,
     côte à côte :
         le groupe « Le plan choisi » :
-            un bouton « Couper », au clavier « K »,
+            un bouton « Couper », au clavier « K », à la touche « S »,
             un bouton « Dupliquer », au clavier « D »,
             un bouton « Enlever », au clavier « Suppr »,
+            un bouton « Couper le son », à la touche « M »,
             un bouton « Détacher le son »,
             un bouton « Fondu enchaîné »,
             un bouton « Réglages », au clavier « R »,
         le groupe « Écrire » :
             un texte à écrire (texte), facultatif,
-            un bouton « Titre », au clavier « T »,
+            un bouton « Titre », au clavier « T », à la touche « T »,
             un bouton « Carton »,
         le groupe « La tête de lecture » :
             une tête de lecture (nombre entier), 0 au départ,
-            un bouton « Repère », au clavier « B »,
+            un bouton « Repère », au clavier « B », à la touche « B »,
             un bouton « Repère précédent », au clavier « , »,
             un bouton « Repère suivant », au clavier « ; »,
     un bouton « Fondu au noir »,
@@ -106,6 +107,16 @@ Quand on clique sur « Dupliquer » dans l'écran du montage :
 Quand on clique sur « Enlever » dans l'écran du montage :
     Si le plan choisi de l'écran est absent, refuser « Choisis d'abord un plan dans la ligne de temps. ».
     Enlever le plan choisi de l'écran.
+
+Remarque : Les lettres seules de Le Clap : S coupe, M coupe ou remet le son du plan, T écrit un titre, B pose un repère.
+
+Quand on clique sur « Couper le son » dans l'écran du montage :
+    Si le plan choisi de l'écran est absent, refuser « Choisis d'abord un plan qui a du son. ».
+    Basculer le son du plan choisi de l'écran.
+    Si la coupure du son du plan choisi de l'écran est vraie :
+        Signaler « Son du plan coupé ».
+    Sinon :
+        Signaler « Son du plan remis ».
 
 Quand on clique sur « Détacher le son » dans l'écran du montage :
     Si le plan choisi de l'écran est absent, refuser « Choisis d'abord un plan dans la ligne de temps. ».

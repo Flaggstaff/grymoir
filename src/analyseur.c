@@ -9795,6 +9795,7 @@ static int etat_element(Analyse *a, Noeud *el, Genre g, int zone, int *vus_) {
         if (!(el->entier & 1024)) attendre_mot(a, a->i + 1, "à côté du titre", strlen("à côté du titre"));
         if (!el->confirmation) attendre_mot(a, a->i + 1, "à confirmer par «", strlen("à confirmer par «"));
         if (!el->raccourci) attendre_mot(a, a->i + 1, "au clavier «", strlen("au clavier «"));
+        if (!el->touche) attendre_mot(a, a->i + 1, "à la touche «", strlen("à la touche «"));
         if (!el->destructif && !(el->entier & 256)) attendre_mot(a, a->i + 1, "destructif", strlen("destructif"));
         if (!(el->entier & 8192)) attendre_mot(a, a->i + 1, "qui ferme l'écran", strlen("qui ferme l'écran"));
         if (!(el->entier & 8192) && a->ecran_objet)
@@ -9853,6 +9854,25 @@ static int etat_element(Analyse *a, Noeud *el, Genre g, int zone, int *vus_) {
                                                   "fermer, masquer…) : choisis une autre lettre que A, C, H, J, M, Q, V, W, X ou Z.", c)), -1;
             el->raccourci = c;
             a->i += 4;
+            return 1;
+        }
+        if (est_mot(x, "à") && est_mot(voir(a, 2), "la") && est_mot(voir(a, 3), "touche")) {
+            /* « , à la touche « S » » (3.103, décision du 4 décembre 2026) : la lettre ou le chiffre pressé seul, sans Ctrl
+               ni Cmd, comme dans Le Clap (S coupe, T écrit un titre), tant qu'on n'écrit pas dans une zone. Aucune lettre
+               n'est réservée : le système ne prend les siennes qu'avec Ctrl ou Cmd. Les touches nommées restent à
+               « au clavier » (3.94), pour qu'une touche n'ait qu'une écriture. */
+            if (el->touche) return erreur(a, x, grym_dupliquer("« à la touche » est déjà dit.")), -1;
+            const Jeton *t = voir(a, 4);
+            if (t->type == J_TEXTE && (!strcmp(t->valeur, "Suppr") || !strcmp(t->valeur, "suppr")
+                                       || (strlen(t->valeur) == 1 && strchr(",;.", t->valeur[0]))))
+                return erreur(a, t, grym_formater("« %s » s'écrit « au clavier « %s » » : c'est déjà une touche seule.",
+                                                  t->valeur[1] ? "Suppr" : t->valeur, t->valeur[1] ? "Suppr" : t->valeur)), -1;
+            if (t->type != J_TEXTE || strlen(t->valeur) != 1 || !isalnum((unsigned char)t->valeur[0]))
+                return erreur(a, t->type == J_TEXTE ? t : x,
+                              grym_dupliquer("Une lettre ou un chiffre attendu : « , à la touche « S » » (S pressé seul, sans Ctrl "
+                                             "ni Cmd).")), -1;
+            el->touche = (char)toupper((unsigned char)t->valeur[0]);
+            a->i += 5;
             return 1;
         }
         if (est_mot(x, "à") && est_mot(voir(a, 2), "confirmer")) {
@@ -10113,6 +10133,25 @@ static int etat_element(Analyse *a, Noeud *el, Genre g, int zone, int *vus_) {
         *vus_ = vus;
         return 1;
     }
+}
+
+/* Deux boutons d'un même écran ne partagent pas une touche seule (3.103). Rend 0 sur erreur. */
+static int touches_ecran(Analyse *a, Noeud *ecran) {
+    for (size_t k = 0; k < ecran->nb_enfants; k++) {
+        const Noeud *b = ecran->enfants[k];
+        if (b->type != N_BOUTON || !b->touche) continue;
+        for (size_t q = 0; q < k; q++)
+            if (ecran->enfants[q]->type == N_BOUTON && ecran->enfants[q]->touche == b->touche) {
+                Jeton j = {0};
+                j.ligne = b->ligne;
+                j.colonne = b->colonne;
+                j.debut = b->debut;
+                erreur(a, &j, grym_formater("« à la touche « %c » » est déjà la touche de « %s » dans cet écran.", b->touche,
+                                            ecran->enfants[q]->texte ? ecran->enfants[q]->texte : "un autre bouton"));
+                return 0;
+            }
+    }
+    return 1;
 }
 
 /* Deux boutons d'un même écran ne partagent pas un raccourci (2.68). Rend 0 sur erreur. */
@@ -11567,7 +11606,8 @@ static Noeud *declaration_ecran(Analyse *a, const Jeton *t) {
     a->ecran_objet = NULL;
     if (!a->echec && e.objet) lier_zones(a, n);   /* 3.25 */
     if (!a->echec) conditions_ecran(a, n);   /* « actif si », « visible si » : tout l'écran est connu (§ 22.6) */
-    if (!a->echec) raccourcis_ecran(a, n);   /* un raccourci par bouton, distinct dans l'écran (2.68) */
+    if (!a->echec) raccourcis_ecran(a, n);
+    if (!a->echec) touches_ecran(a, n);   /* une touche par bouton, distincte dans l'écran (3.103) */   /* un raccourci par bouton, distinct dans l'écran (2.68) */
     for (size_t q = 0; !a->echec && q < n->nb_enfants; q++) {   /* la tête de l'aperçu (3.76) : une zone de l'écran, en nombre entier */
         const Noeud *ap = n->enfants[q];
         if (ap->type != N_CHERCHER || !ap->apercu || !ap->indication) continue;

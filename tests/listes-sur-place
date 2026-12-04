@@ -28,7 +28,8 @@ Pour copier la liste :
     Afficher les miennes puis « / » puis les copies.
 Copier la liste.
 EOF
-verifier "$("$grym" lancer p.grym 2>&1)" "1, 2, 3 / 1, 2
+# tr -d '\r' : sous Windows, grym finit ses lignes par CRLF (les octets l'ont montré le 4 décembre 2026)
+verifier "$("$grym" lancer p.grym 2>&1 | tr -d '\r')" "1, 2, 3 / 1, 2
 1, 2, 3
 7, 8 / 7" "copie partagée, annulation, case locale"
 # 200 000 gains : quelques dixièmes de seconde sur place ; recopiés à chaque tour, des heures. 60 s laissent de la marge
@@ -39,6 +40,6 @@ pid=$!
 s=0
 while kill -0 "$pid" 2> /dev/null && [ "$s" -lt 60 ]; do sleep 1; s=$((s + 1)); done
 if kill -0 "$pid" 2> /dev/null; then kill "$pid"; echo "ÉCHEC : 200 000 gains en plus de 60 s"; echecs=$((echecs + 1)); total=$((total + 1))
-else wait "$pid"; verifier "$(cat sortie.txt)" "200'000" "200 000 gains"; fi
+else wait "$pid"; verifier "$(tr -d '\r' < sortie.txt)" "200'000" "200 000 gains"; fi
 echo "$((total - echecs))/$total tests réussis"
 [ "$echecs" -eq 0 ]

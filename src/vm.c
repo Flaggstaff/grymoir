@@ -4763,7 +4763,7 @@ static EcranVM *ecran_lire(const Machine *m, const char *desc, char **erreur) {
         e->elements[k].capitales = options_texte && strchr(options_texte + 1, 's') != NULL;
         if (options_texte && strchr(options_texte + 1, 'q')) e->elements[k].capitales = 2;   /* la section paiement (2.28) */
         if (options_bouton) {   /* « ␞ pt ␝ description ␚ image » (2.14, 2.15) */
-            const size_t nopt = strcspn(options_bouton + 1, "\x1c\x1a\x1d\x19\x18\x17");
+            const size_t nopt = strcspn(options_bouton + 1, "\x1c\x1a\x1d\x19\x18\x17\x16");
             e->elements[k].principal = memchr(options_bouton + 1, 'p', nopt) != NULL;
             e->elements[k].tuile = memchr(options_bouton + 1, 't', nopt) != NULL;
             e->elements[k].a_cote_du_titre = memchr(options_bouton + 1, 'e', nopt) != NULL;   /* 2.17 */
@@ -4773,6 +4773,8 @@ static EcranVM *ecran_lire(const Machine *m, const char *desc, char **erreur) {
             e->elements[k].indication = e->indications[k];
             const char *raccourci = strchr(options_bouton, '\x17');   /* « ␗ N » (2.68) */
             e->elements[k].raccourci = raccourci && raccourci[1] ? raccourci[1] : 0;
+            const char *touche = strchr(options_bouton, '\x16');   /* « ␖ S » : la touche seule (3.103) */
+            e->elements[k].touche = touche && touche[1] ? touche[1] : 0;
             /* à confirmer (2.65) : la question et le mot, gardés ensemble dans « unites », que les boutons n'ont pas */
             char *question = morceau_de_zone(options_bouton, '\x19');
             if (question) {
@@ -5567,7 +5569,7 @@ static char *morceau_de_zone(const char *s2, char sep) {
     const char *p = s2 ? strchr(s2, sep) : NULL;
     if (!p) return NULL;
     p++;
-    return grym_formater("%.*s", (int)strcspn(p, "\x1c\x1a\x1d\x19\x18\x17"), p);
+    return grym_formater("%.*s", (int)strcspn(p, "\x1c\x1a\x1d\x19\x18\x17\x16"), p);
 }
 
 /* La saisie d'une zone qui a une unité, l'unité ôtée si on l'a tapée (« 12 CHF », « CHF 12 ») ; à libérer. */

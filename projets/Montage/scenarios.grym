@@ -1200,3 +1200,33 @@ Scénario « le réglage du film s'écrit en mots, pour grym-film » :
 Scénario « le nom du film : celui du montage, sans ce qu'un système refuse » :
     Créer le projet de « Bobine : "stream" » et « 30 », qui donne le p.
     Vérifier que le nom du film du p = « Bobine - -stream- ».
+
+Scénario « la touche M : couper le son d'un plan, puis le remettre ; un titre, une image, un carton n'ont pas de son » :
+    Préparer le banc, qui donne le p.
+    Le a vaut la pièce de « a.mkv ».
+    Basculer le son du a.
+    Vérifier que la coupure du son du a est vraie.
+    Basculer le son du a.
+    Vérifier que la coupure du son du a est fausse.
+    Poser la source de « musique.wav » et 4 et 0 et 0 et 300, qui donne le m.
+    Basculer le son du m.
+    Vérifier que la coupure du son du m est vraie.
+    Le refus vaut « ».
+    Essayer :
+        Basculer le son de la pièce de « b.png ».
+    En cas d'échec :
+        Le refus devient le motif de l'échec.
+    Vérifier que le refus = « Ce plan n'a pas de son. ».
+    Le refus devient « ».
+    Essayer :
+        Basculer le son de la pièce de « Fin ».
+    En cas d'échec :
+        Le refus devient le motif de l'échec.
+    Vérifier que le refus = « Ce plan n'a pas de son. ».
+    Ajouter le titre du p et « Bonjour » et 100, qui donne le t.
+    Le refus devient « ».
+    Essayer :
+        Basculer le son du t.
+    En cas d'échec :
+        Le refus devient le motif de l'échec.
+    Vérifier que le refus = « Choisis d'abord un plan qui a du son. ».

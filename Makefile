@@ -151,6 +151,7 @@ test: grym grym-arbre test_lexeur test_analyseur test_machine test_imprimeur tes
 	sh tests/film-son
 	sh tests/ecrans-sombres
 	sh tests/touches-seules
+	sh tests/touches-lettres
 	sh tests/avertissements-types
 	sh tests/avertissements-listes
 	sh tests/recherche-par-cle

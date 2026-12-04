@@ -57,7 +57,8 @@ def servir(conn, sortie, mode):
             break
         else:
             dire("500 Commande inconnue")
-    with open(sortie, "a", encoding="utf-8") as s:
+    # newline="\n" : sous Windows, le mode texte écrirait des fins de ligne CRLF, que l'essai ne retrouvait pas (4 décembre 2026)
+    with open(sortie, "a", encoding="utf-8", newline="\n") as s:
         s.write("\n".join(notes) + "\n=====\n")
 
 

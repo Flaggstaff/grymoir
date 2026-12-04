@@ -1476,6 +1476,10 @@ int main(void) {
     /* 3.94 : une touche seule, « Suppr », « , », « ; » ou « . », sans Ctrl ; une autre ponctuation est refusée */
     VE("L'écran x montre :\n    un bouton « B », au clavier « + ».", 2, 33, "ou une touche seule : « Suppr », « , », « ; » ou « . »");
     VE("L'écran x montre :\n    un bouton « B », au clavier « Échap ».", 2, 33, "ou une touche seule : « Suppr », « , », « ; » ou « . »");
+    /* 3.103 : « à la touche « S » », la lettre seule (tests/touches-lettres) ; les touches nommées restent à « au clavier » */
+    VE("L'écran x montre :\n    un bouton « A », à la touche « Suppr ».", 2, 34, "« Suppr » s'écrit « au clavier « Suppr » »");
+    VE("L'écran x montre :\n    un bouton « A », à la touche « S »,\n    un bouton « B », à la touche « s ».", 3, 5,
+       "« à la touche « S » » est déjà la touche de « A » dans cet écran.");
     VE("L'écran x montre :\n    un bouton « A », au clavier « Suppr »,\n    un bouton « B », au clavier « suppr ».", 3, 5,
        "« au clavier « Suppr » » est déjà le raccourci de « A » dans cet écran.");
     VE("L'écran x montre :\n    un bouton « A », au clavier « , »,\n    un bouton « B », au clavier « , ».", 3, 5,
@@ -1520,7 +1524,7 @@ int main(void) {
     VS("L'écran x montre :\n    l'", "image « | image de | un sous l'autre :");
     VS("L'écran x montre :\n    le ", "texte « | graphique des | groupe « | menu «");
     VS("L'écran x montre :\n    une note (texte), fac", "facultative");
-    VS("L'écran x montre :\n    un bouton « B », ", "principal | actif si | visible si | en tuile | avec la description « | avec l'image « | à côté du titre | à confirmer par « | au clavier « | destructif | qui ferme l'écran | un bouton « | le texte « | un | une | la liste des | "
+    VS("L'écran x montre :\n    un bouton « B », ", "principal | actif si | visible si | en tuile | avec la description « | avec l'image « | à côté du titre | à confirmer par « | au clavier « | à la touche « | destructif | qui ferme l'écran | un bouton « | le texte « | un | une | la liste des | "
        "le graphique des | l'image « | l'image de | côte à côte : | l'un sous l'autre : | le groupe « | en position libre : | "
        "les onglets : | le menu «");
     VS("L'écran x montre :\n    en position libre :\n        le texte « t », à 1 de la gauche et 1 du haut, l", "large de | le texte « | "

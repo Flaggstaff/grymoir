@@ -1655,7 +1655,7 @@ static int est_etat(const Jeton *t) {
         || est_cle(t, "lecture_seule") || est_cle(t, "place") || est_cle(t, "largeur") || est_cle(t, "hauteur")
         || est_cle(t, "principal") || est_cle(t, "tuile") || est_cle(t, "description") || est_cle(t, "image")
         || est_cle(t, "côté_titre") || est_cle(t, "inversé") || est_cle(t, "capitales") || est_cle(t, "confirmer")
-        || est_cle(t, "en_tapant") || est_cle(t, "si_modifié") || est_cle(t, "clavier") || est_cle(t, "destructif") || est_cle(t, "ferme")
+        || est_cle(t, "en_tapant") || est_cle(t, "si_modifié") || est_cle(t, "clavier") || est_cle(t, "touche") || est_cle(t, "destructif") || est_cle(t, "ferme")
         || est_cle(t, "enregistre_ferme") || est_cle(t, "non_lié");   /* 3.25 */
 }
 
@@ -1817,6 +1817,13 @@ static int etats_compacts(Reecriture *r, size_t k, size_t f, int feminin, int zo
             emettre(r, J_VIRGULE, NULL, x, 1);
             mot(r, "destructif", x);
             k++;
+        } else if (!zone && est_cle(x, "touche") && k + 1 < f && r->e[k + 1].type == J_TEXTE) {
+            emettre(r, J_VIRGULE, NULL, x, 1);   /* _touche « S » → , à la touche « S » (un bouton, 3.103) */
+            mot(r, "à", x);
+            mot(r, "la", x);
+            mot(r, "touche", x);
+            copier(r, &r->e[k + 1]);
+            k += 2;
         } else if (!zone && est_cle(x, "clavier") && k + 1 < f && r->e[k + 1].type == J_TEXTE) {
             emettre(r, J_VIRGULE, NULL, x, 1);   /* _clavier « N » → , au clavier « N » (un bouton, 2.75) */
             mot(r, "au", x);
