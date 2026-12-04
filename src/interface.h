@@ -102,6 +102,9 @@ typedef struct {
                                        temps), le fichier, l'entrée (en images du fichier), puis la vitesse et la cadence
                                        s'il les nomme. Une interface qui ne le dessine pas dit « aperçu : dans l'atelier
                                        seulement » */
+    int support;                    /* une liste (3.109) : les pistes de la ligne de temps qui la précède dans l'écran, « , en ligne
+                                       de temps sur les pistes conservées dont … » ; elle ne se montre pas : la ligne de temps
+                                       dessine chacune de ses lignes (le rang, puis le nom), même sans objet */
     long tete;                      /* l'aperçu : l'élément de la zone de la tête de lecture (nombre entier), ou −1 ; une ligne
                                        de temps (3.106) : l'élément du bouton que clique l'onglet de sa tête, ou −1 */
 } ElementEcran;

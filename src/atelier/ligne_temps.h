@@ -39,6 +39,8 @@ public:
     void colorer_selon(bool oui) { colorees_ = oui; }
     // 3.106 : l'onglet de la tête de lecture devient un bouton, marqué de ciseaux ; cliqué sans glisser, il demande la coupe
     void permettre_coupe(bool oui) { coupe_ = oui; update(); }
+    // 3.109 : toutes les pistes, « rang, nom » par ligne ; la ligne de temps les dessine même vides, sans rangée de plus
+    void donner_pistes(const QStringList &cellules, int nb_lignes, int nb_colonnes);
     bool coupe_permise() const { return coupe_; }
     QRect onglet() const;                       // la place de l'onglet de la tête ; vide sans tête
     QColor couleur_de(int rang) const;          // la couleur d'un objet : celle de sa valeur, sinon celle de sa piste
@@ -78,6 +80,8 @@ private:
     bool glisse_ = false;
     bool nommees_ = false;     // 3.91 : la dernière colonne nomme les pistes
     bool colorees_ = false;    // 3.97 : la toute dernière colonne colore les objets
+    QMap<int, QString> pistes_donnees_;   // 3.109 : le nom de chaque piste donnée, vide ou non
+    int rangees() const { return pistes_ + (pistes_donnees_.isEmpty() ? 1 : 0); }   // sans liste des pistes : une rangée de plus, où déposer
     QMap<int, QString> noms_;  // le nom de chaque piste qui a un objet
     int largeur_noms_ = 44;    // la colonne des pistes : assez large pour leurs noms, 150 pixels au plus
     QPoint depart_, courant_;

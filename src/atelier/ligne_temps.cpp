@@ -61,7 +61,20 @@ void LigneDeTemps::donner_lignes(const QStringList &cellules, int nb_lignes, int
     recalculer();
 }
 
-QString LigneDeTemps::nom_de_piste(int piste) const { return noms_.value(piste, QString::number(piste)); }
+QString LigneDeTemps::nom_de_piste(int piste) const {
+    return noms_.value(piste, pistes_donnees_.value(piste, QString::number(piste)));
+}
+
+void LigneDeTemps::donner_pistes(const QStringList &cellules, int nb_lignes, int nb_colonnes) {
+    pistes_donnees_.clear();
+    for (int r = 0; r < nb_lignes && nb_colonnes >= 1 && (r + 1) * nb_colonnes <= cellules.size(); r++) {
+        int rang = 0;
+        if (!entier_lu(cellules[r * nb_colonnes], &rang) || rang < 1 || rang > 64) continue;
+        pistes_donnees_[rang] = nb_colonnes >= 2 && !cellules[r * nb_colonnes + 1].trimmed().isEmpty()
+                                    ? cellules[r * nb_colonnes + 1].trimmed() : QString::number(rang);
+    }
+    recalculer();
+}
 
 QColor LigneDeTemps::couleur_de_piste(int piste) const { return Banc::plan(piste); }
 
@@ -86,8 +99,8 @@ void LigneDeTemps::recalculer() {
         const QFontMetrics m(f);
         int plus_long = 0;
         for (int k = 1; k <= 64; k++) {
-            if (!noms_.contains(k)) continue;
-            plus_long = qMax(plus_long, m.horizontalAdvance(noms_[k]));
+            if (!noms_.contains(k) && !pistes_donnees_.contains(k)) continue;
+            plus_long = qMax(plus_long, m.horizontalAdvance(nom_de_piste(k)));
         }
         largeur_noms_ = qBound(44, 22 + plus_long + 10, 150);
     }
@@ -97,6 +110,7 @@ void LigneDeTemps::recalculer() {
         pistes_ = qMax(pistes_, b.piste);
         fin_ = qMax(fin_, b.debut + b.duree);
     }
+    if (!pistes_donnees_.isEmpty()) pistes_ = qMax(pistes_, pistes_donnees_.lastKey());   // 3.109 : toutes les pistes, même vides
     // dans l'écran, la ligne de temps défile de gauche à droite : son cadre prend la hauteur de ses pistes
     if (auto *defile = qobject_cast<QScrollArea *>(parentWidget() ? parentWidget()->parentWidget() : nullptr))
         defile->setFixedHeight(sizeHint().height() + defile->horizontalScrollBar()->sizeHint().height() + 2);
@@ -106,13 +120,13 @@ void LigneDeTemps::recalculer() {
 
 QSize LigneDeTemps::sizeHint() const {
     // la place de tout le montage, et un tiers de plus pour glisser au-delà de la fin
-    return QSize(largeur_noms() + (int)((fin_ + qMax(60, fin_ / 3)) * ppi_) + 8, haut_regle() + (pistes_ + 1) * haut_piste() + 4);
+    return QSize(largeur_noms() + (int)((fin_ + qMax(60, fin_ / 3)) * ppi_) + 8, haut_regle() + rangees() * haut_piste() + 4);
 }
 QSize LigneDeTemps::minimumSizeHint() const { return sizeHint(); }   // tout le montage : le cadre défile, il ne serre pas
 
 // Les pistes se montrent de la première, en haut, à la dernière, plus une bande vide pour en poser sur une nouvelle.
 int LigneDeTemps::piste_de(int y) const {
-    return qBound(1, (y - haut_regle()) / haut_piste() + 1, pistes_ + 1);
+    return qBound(1, (y - haut_regle()) / haut_piste() + 1, rangees());
 }
 
 const LigneDeTemps::Bloc *LigneDeTemps::bloc(int rang) const {
@@ -224,7 +238,7 @@ void LigneDeTemps::paintEvent(QPaintEvent *) {
     // la colonne des pistes et la règle, sur le fond des en-têtes
     p.fillRect(QRect(0, 0, largeur_noms(), height()), Banc::entete());
     p.fillRect(QRect(0, 0, width(), haut_regle()), Banc::entete());
-    for (int k = 1; k <= pistes_ + 1; k++) {
+    for (int k = 1; k <= rangees(); k++) {
         const int y = haut_regle() + (k - 1) * haut_piste();
         p.setPen(Banc::bord());
         p.drawLine(0, y, width(), y);
@@ -236,7 +250,7 @@ void LigneDeTemps::paintEvent(QPaintEvent *) {
         p.drawText(ou, Qt::AlignLeft | Qt::AlignVCenter, p.fontMetrics().elidedText(nom_de_piste(k), Qt::ElideRight, ou.width()));
     }
     p.setPen(Banc::bord());
-    p.drawLine(0, haut_regle() + (pistes_ + 1) * haut_piste(), width(), haut_regle() + (pistes_ + 1) * haut_piste());
+    p.drawLine(0, haut_regle() + rangees() * haut_piste(), width(), haut_regle() + rangees() * haut_piste());
     // la règle : en secondes si la cadence est connue (le pas qui laisse 70 pixels, comme Le Clap), sinon en images
     p.setFont(petite);
     if (num_ > 0) {

@@ -4589,6 +4589,7 @@ static EcranVM *ecran_lire(const Machine *m, const char *desc, char **erreur) {
         char *nak = strchr(parts[k + 2], '\x15');   /* « … ␕ c » : une liste en cartes (2.19), lue puis retirée */
         const int cartes = nak && nak[1] == 'c';
         const int agenda = nak && nak[1] == 'a';                  /* « ␕ a » : une liste en agenda (2.74) */
+        const int support = nak && nak[1] == 's';                 /* « ␕ s » : la liste des pistes d'une ligne de temps (3.109) */
         const int en_temps = nak && nak[1] == 't' ? 1 + (nak[2] == 'n' ? 2 : 0) + (nak[2] == 'c' || (nak[2] == 'n' && nak[3] == 'c') ? 4 : 0) : 0;   /* 3.97 : des drapeaux, 2 les pistes nommées, 4 les couleurs */
         const int apercu = nak && nak[1] == 'p';                  /* « ␕ p tête » : l'aperçu, et sa zone (3.76) */
         e->elements[k].tete = -1;
@@ -4811,6 +4812,7 @@ static EcranVM *ecran_lire(const Machine *m, const char *desc, char **erreur) {
         }
         e->elements[k].cartes = cartes && x[0] == 'L';
         e->elements[k].agenda = agenda && x[0] == 'L';
+        e->elements[k].support = support && x[0] == 'L';
         e->elements[k].ligne_de_temps = x[0] == 'L' ? en_temps : 0;
         e->elements[k].apercu = apercu && x[0] == 'L';
         if (e->elements[k].apercu) e->indications[k] = grym_dupliquer(nak + 2);   /* le nom de la zone de la tête, lu plus bas */

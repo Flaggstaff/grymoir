@@ -61,7 +61,7 @@ Remarque : Le banc de montage, à la façon de Le Clap : l'aperçu en haut, la l
 
 L'écran du montage, « Montage », pour un projet, montre :
     l'aperçu du film, d'après le montage écrit du projet de l'écran et d'aujourd'hui, à la tête de lecture,
-    la liste des plans conservés dont le projet de la piste est le projet de l'écran, par début, avec le rang de la piste, le début, la durée et le nom, en ligne de temps, les pistes nommées par le nom de la piste, les couleurs selon la nature, la coupe par « Couper »,
+    la liste des plans conservés dont le projet de la piste est le projet de l'écran, par début, avec le rang de la piste, le début, la durée et le nom, en ligne de temps sur les pistes conservées dont le projet est le projet de l'écran, par rang, les pistes nommées par le nom de la piste, les couleurs selon la nature, la coupe par « Couper »,
     côte à côte :
         le groupe « Le plan choisi » :
             un bouton « Couper », au clavier « K », à la touche « S »,
@@ -75,6 +75,9 @@ L'écran du montage, « Montage », pour un projet, montre :
             un texte à écrire (texte), facultatif,
             un bouton « Titre », au clavier « T », à la touche « T »,
             un bouton « Carton »,
+        le groupe « Ajouter des fichiers » :
+            un dépôt de fichiers (texte), facultatif, sur plusieurs lignes, avec l'indication « Glisse ici d'autres vidéos, images ou sons : ils se posent à la fin du montage. »,
+            un bouton « Ajouter ces fichiers »,
         le groupe « La tête de lecture » :
             une tête de lecture (nombre entier), 0 au départ,
             un bouton « Repère », au clavier « B », à la touche « B »,
@@ -128,6 +131,11 @@ Quand on clique sur « Couper le son » dans l'écran du montage :
 Quand on clique sur « Détacher le son » dans l'écran du montage :
     Si le plan choisi de l'écran est absent, refuser « Choisis d'abord un plan dans la ligne de temps. ».
     Détacher le son du plan choisi de l'écran.
+
+Quand on clique sur « Ajouter ces fichiers » dans l'écran du montage :
+    Si le dépôt de fichiers de l'écran est absent, refuser « Glisse d'abord tes vidéos, tes images ou tes sons dans la zone. ».
+    Monter le lot du projet de l'écran et (le dépôt de fichiers de l'écran).
+    Le dépôt de fichiers de l'écran devient absent.
 
 Quand on clique sur « Médiathèque » dans l'écran du montage :
     Ouvrir l'écran de la médiathèque pour le projet de l'écran.
@@ -293,11 +301,14 @@ Quand on clique sur « Film » dans l'écran du montage :
     Ouvrir l'écran du film pour le projet de l'écran.
 
 L'écran des projets, « Montages », montre :
+    le texte « Pour commencer : glisse tes vidéos, tes images et tes sons dans la zone, puis Monter ces fichiers. »,
+    un dépôt de fichiers (texte), facultatif, sur plusieurs lignes, avec l'indication « Glisse ici tes vidéos, tes images et tes sons, ou écris leur chemin, un par ligne. »,
+    un bouton « Monter ces fichiers », principal,
     la liste des projets conservés, par nom, avec le nom et la cadence,
-    un nom (texte), facultatif,
+    un nom (texte), facultatif, avec l'indication « Le nom du montage. Sans nom, il s'appellera Montage. »,
     une cadence (texte), « 30 » au départ,
     un bouton « Nouveau montage »,
-    un fichier clap (fichier), facultatif,
+    un fichier clap (fichier), facultatif, avec l'indication « Un montage enregistré par Le Clap (.clap). Les vidéos, les images et les sons entrent par Nouveau montage, puis Médiathèque. »,
     un bouton « Importer »,
     un bouton « Fermer », qui ferme l'écran.
 
@@ -307,6 +318,18 @@ Quand on choisit un projet dans l'écran des projets :
 Quand on clique sur « Nouveau montage » dans l'écran des projets :
     Si le nom de l'écran est absent, refuser « Donne un nom au montage. ».
     Créer le projet de (le nom de l'écran) et (la cadence de l'écran), qui donne le nouveau.
+    Ouvrir l'écran du montage pour le nouveau.
+
+Remarque : Le chemin court : les fichiers glissés deviennent un montage, posés à la suite sur la ligne de temps, et le banc s'ouvre.
+
+Quand on clique sur « Monter ces fichiers » dans l'écran des projets :
+    Si le dépôt de fichiers de l'écran est absent, refuser « Glisse d'abord tes vidéos, tes images ou tes sons dans la zone. ».
+    Le souhait vaut « Montage ».
+    Si le nom de l'écran est présent, le souhait devient le nom de l'écran.
+    Trouver le nom libre du souhait, qui donne le titre.
+    Créer le projet du titre et (la cadence de l'écran), qui donne le nouveau.
+    Monter le lot du nouveau et (le dépôt de fichiers de l'écran).
+    Le dépôt de fichiers de l'écran devient absent.
     Ouvrir l'écran du montage pour le nouveau.
 
 Quand on clique sur « Importer » dans l'écran des projets :

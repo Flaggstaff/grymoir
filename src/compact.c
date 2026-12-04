@@ -2458,6 +2458,37 @@ static void instruction(Reecriture *r, size_t d, size_t f) {
                 /* « _pistes piste.nom » → « , les pistes nommées par le nom de la piste » (3.91), puis « _couleurs nature »
                    → « , les couleurs selon la nature » (3.97) */
                 size_t q = cartes + 1;
+                if (q < places && est_cle(&r->e[q], "sur")) {   /* « _sur piste _conservé _dont … _par rang » (3.109) */
+                    size_t f = q + 1;
+                    while (f < places && !est_cle(&r->e[f], "pistes") && !est_cle(&r->e[f], "couleurs") && !est_cle(&r->e[f], "coupe")) f++;
+                    if (q + 3 > f || r->e[q + 1].type != J_CROCHETS || !(est_cle(&r->e[q + 2], "conservé") || est_cle(&r->e[q + 2], "conservée"))) {
+                        echouer(r, &r->e[q], grym_dupliquer("« _sur » attend une liste : « _sur piste _conservé _dont projet _est _écran.projet _par rang »."));
+                        return;
+                    }
+                    size_t par = chercher(r, q + 3, f, "par");
+                    mot(r, "sur", &r->e[q]);
+                    mot(r, "les", &r->e[q]);
+                    copier(r, &r->e[q + 1]);
+                    mot(r, "conservés", &r->e[q + 2]);
+                    if (q + 3 < par) {
+                        if (!est_cle(&r->e[q + 3], "dont")) {
+                            echouer(r, &r->e[q + 3], grym_dupliquer("« _dont » ou « _par » attendu après « _sur piste _conservé »."));
+                            return;
+                        }
+                        mot(r, "dont", &r->e[q + 3]);
+                        expression(r, q + 4, par);
+                    }
+                    if (par < f) {
+                        if (par + 2 != f || r->e[par + 1].type != J_CROCHETS) {
+                            echouer(r, &r->e[par], grym_dupliquer("Champ du tri attendu : « _par rang »."));
+                            return;
+                        }
+                        emettre(r, J_VIRGULE, NULL, &r->e[par], 1);
+                        mot(r, "par", &r->e[par]);
+                        copier(r, &r->e[par + 1]);
+                    }
+                    q = f;
+                }
                 if (q < places && est_cle(&r->e[q], "pistes")) {
                     size_t f = q + 1;
                     while (f < places && !est_cle(&r->e[f], "couleurs") && !est_cle(&r->e[f], "coupe")) f++;
@@ -2500,7 +2531,7 @@ static void instruction(Reecriture *r, size_t d, size_t f) {
                     q = places;
                 }
                 if (q < places) {
-                    echouer(r, &r->e[q], grym_dupliquer("Après « _ligne_de_temps », seulement « _pistes piste.nom », « _couleurs nature » puis « _coupe « Couper » »."));
+                    echouer(r, &r->e[q], grym_dupliquer("Après « _ligne_de_temps », seulement « _sur piste _conservé … », « _pistes piste.nom », « _couleurs nature » puis « _coupe « Couper » »."));
                     return;
                 }
             } else if (cartes < places) {   /* « _cartes » → « , en cartes » (2.19) */

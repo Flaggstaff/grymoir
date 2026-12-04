@@ -10642,6 +10642,7 @@ static Noeud *declaration_ecran(Analyse *a, const Jeton *t) {
         if (onglet && !dans_onglets) { erreur(a, u, grym_dupliquer("« l'onglet » se met dans « les onglets : ».")); break; }
         if (onglet && !*voir(a, 2)->valeur) { erreur(a, voir(a, 2), grym_dupliquer("Un onglet porte un titre : « l'onglet « Identité » : ».")); break; }
         Noeud *el = NULL;
+        Noeud *liste_des_pistes = NULL;   /* 3.109 : « sur les pistes conservées… », ajoutée après sa ligne de temps */
         /* les blocs (§ 22.1, § 22.7, § 22.9) ; dans un bloc libre, une place avant les deux-points (§ 22.9) */
 #define FIN_D_EN_TETE(x) ((x)->type == J_DEUX_POINTS || (x)->type == J_VIRGULE)
         const int cote = est_mot(u, "côte") && est_mot(voir(a, 1), "à") && est_mot(voir(a, 2), "côte") && FIN_D_EN_TETE(voir(a, 3));
@@ -11123,6 +11124,52 @@ static Noeud *declaration_ecran(Analyse *a, const Jeton *t) {
                 /* « , les pistes nommées par le nom de la piste » (3.91) : un champ, écrit comme une colonne, ajouté en
                    dernière colonne ; la ligne de temps l'écrit en tête de chaque piste qui a un objet */
                 int nommees_ko = 0;
+                /* « sur les pistes conservées dont le projet est le projet de l'écran, par rang » (3.109, décision du
+                   4 décembre 2026) : la liste de toutes les pistes, que la ligne de temps dessine même vides. C'est une
+                   liste de plus, qui suit celle-ci dans l'écran et ne se montre pas ; ses colonnes (le rang, puis le nom
+                   si les pistes sont nommées) se déduisent de celles de la ligne de temps, plus bas */
+                Noeud *sur = NULL;
+                const Classe *classe_sur = NULL;
+                char *chemin_noms = NULL;
+                if (est_mot(cour(a), "sur")) {
+                    size_t apres_sur = 0;
+                    Classe *cs = est_mot(voir(a, 1), "les") ? entite_conservee(a, a->i + 2, 1, &apres_sur) : NULL;
+                    if (!cs) {
+                        if (!a->echec)
+                            erreur(a, cour(a), grym_dupliquer("Forme attendue : « , en ligne de temps sur les pistes conservées dont le "
+                                                              "projet est le projet de l'écran, par rang »."));
+                        noeud_liberer(el);
+                        break;
+                    }
+                    const Jeton *ts = cour(a);
+                    sur = chercher(a, ts, cs, 0, apres_sur, NULL);
+                    if (!sur) { noeud_liberer(el); break; }
+                    classe_sur = cs;
+                    sur->support = 1;
+                    sur->ligne = el->ligne;
+                    sur->colonne = el->colonne;
+                    sur->debut = el->debut;
+                    if (cour(a)->type == J_VIRGULE && est_mot(voir(a, 1), "par")) {   /* « , par rang » : le tri des pistes */
+                        size_t dd = a->i + 2, k = dd;
+                        if (a->j[k].type == J_CROCHETS) k++;   /* forme compacte : « _par rang » */
+                        else while (mot_de_nom(a, k) && !est_mot(&a->j[k], "décroissant") && !est_mot(&a->j[k], "croissant")
+                                    && !est_mot(&a->j[k], "puis")) k++;
+                        if (k > dd && article_de(&a->j[dd]) != ART_AUCUN) dd++;
+                        char *champ = k > dd ? (a->j[dd].type == J_CROCHETS ? grym_dupliquer(a->j[dd].valeur) : cle(a, dd, k)) : NULL;
+                        const char *type = champ ? type_du_champ(a->portee, cs, champ) : NULL;
+                        if (!type || type_fichier(type) || !type_de_base(type)) {
+                            erreur(a, &a->j[dd], grym_dupliquer("Tri attendu sur un champ de texte, de nombre, de date ou vrai ou "
+                                                                 "faux : « , par rang »."));
+                            free(champ);
+                            noeud_liberer(sur);
+                            noeud_liberer(el);
+                            break;
+                        }
+                        sur->texte2 = champ;
+                        a->i = k;
+                    }
+                    el->fin = fin_jeton(&a->j[a->i - 1]);
+                }
                 /* « , les couleurs selon la nature » (3.97) : de même, un champ à valeurs colorées (§ 16.15), ajouté en toute
                    dernière colonne ; chaque objet prend la couleur de sa valeur */
                 for (;;) {
@@ -11165,6 +11212,7 @@ static Noeud *declaration_ecran(Analyse *a, const Jeton *t) {
                         nommees_ko = 1;
                         break;
                     }
+                    if (pistes) chemin_noms = grym_dupliquer(chemin);   /* 3.109 : le nom d'une piste, pour la liste des pistes */
                     char *ecrit = nom_ecran(a, d, k);
                     char *t3 = grym_formater("%s\x1e%s\x1d%s", el->texte3, ecrit, chemin);
                     free(el->texte3);
@@ -11198,7 +11246,37 @@ static Noeud *declaration_ecran(Analyse *a, const Jeton *t) {
                         }
                     }
                 }
-                if (nommees_ko) { noeud_liberer(el); break; }
+                /* 3.109 : les colonnes de la liste des pistes. La première colonne de la ligne de temps est un champ d'une
+                   piste (« le rang de la piste ») : sans la piste, c'est le rang ; de même le nom */
+                if (sur && !nommees_ko) {
+                    const char *fin0 = strchr(el->texte3, '\x1e');
+                    const char *sep0 = memchr(el->texte3, '\x1d', fin0 ? (size_t)(fin0 - el->texte3) : strlen(el->texte3));
+                    const char *ch0 = sep0 ? sep0 + 1 : NULL;
+                    const char *suite0 = ch0 ? memchr(ch0, '\x1f', fin0 ? (size_t)(fin0 - ch0) : strlen(ch0)) : NULL;
+                    char *tete0 = suite0 ? grym_formater("%.*s", (int)(suite0 - ch0), ch0) : NULL;
+                    const char *type0 = tete0 ? type_du_champ(a->portee, c, tete0) : NULL;
+                    const char *suite_noms = chemin_noms ? strchr(chemin_noms, '\x1f') : NULL;
+                    if (!type0 || strcmp(type0, classe_sur->nom) != 0
+                        || (chemin_noms && (!suite_noms || strncmp(chemin_noms, tete0, strlen(tete0)) != 0))) {
+                        Jeton j = {0};
+                        j.ligne = el->ligne;
+                        j.colonne = el->colonne;
+                        j.debut = el->debut;
+                        erreur(a, &j, grym_formater("« sur les %s » : la première colonne de la ligne de temps, et le nom des pistes, "
+                                                    "se lisent sur un objet de cette liste (« le rang de la piste », « le nom de la "
+                                                    "piste »).", classe_sur->pluriel ? classe_sur->pluriel : classe_sur->nom));
+                        nommees_ko = 1;
+                    } else {
+                        char *rang = grym_formater("%.*s", (int)((fin0 ? fin0 : ch0 + strlen(ch0)) - suite0 - 1), suite0 + 1);
+                        sur->texte3 = suite_noms ? grym_formater("rang\x1d%s\x1enom\x1d%s", rang, suite_noms + 1)
+                                                 : grym_formater("rang\x1d%s", rang);
+                        free(rang);
+                    }
+                    free(tete0);
+                }
+                free(chemin_noms);
+                if (nommees_ko) { noeud_liberer(sur); noeud_liberer(el); break; }
+                if (sur) { sur->fin = el->fin; liste_des_pistes = sur; }
                 /* là où un plan a été déposé ou retaillé : la piste, le début et la durée d'arrivée de l'écran */
                 classe_ajouter_zone(&a->portee->classes[ic], "piste d'arrivée", GENRE_FEMININ, "nombre entier", 1, NULL);
                 classe_ajouter_zone(&a->portee->classes[ic], "début d'arrivée", GENRE_MASCULIN, "nombre entier", 1, NULL);
@@ -11613,6 +11691,10 @@ static Noeud *declaration_ecran(Analyse *a, const Jeton *t) {
             break;
         }
         noeud_ajouter(n, el);
+        if (liste_des_pistes) {   /* 3.109 : la liste des pistes suit sa ligne de temps */
+            noeud_ajouter(n, liste_des_pistes);
+            liste_des_pistes = NULL;
+        }
         if (cour(a)->type == J_POINT) {
             avancer(a);
             while (nb_blocs) {   /* le point ferme les blocs encore ouverts */

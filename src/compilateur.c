@@ -1103,6 +1103,7 @@ static long description_ecran(Compilation *c, const Noeud *e, const Noeud *ph) {
         }
         if (el->type == N_CHERCHER && !el->graphique && (el->entier & 2)) chaine_ajouter(&d, "\x15" "c");   /* en cartes (2.19) */
         if (el->type == N_CHERCHER && el->agenda == 1) chaine_ajouter(&d, "\x15" "a");   /* en agenda (2.74) */
+        if (el->type == N_CHERCHER && el->support) chaine_ajouter(&d, "\x15" "s");   /* la liste des pistes d'une ligne de temps (3.109) */
         if (el->type == N_CHERCHER && el->agenda == 2)   /* en ligne de temps (3.69) ; « ␕ tn » : la dernière colonne nomme les pistes (3.91) */
         {   /* « ␕ tc », « ␕ tnc » : la toute dernière colonne colore les objets (3.97) */
             chaine_ajouter(&d, el->pistes_nommees ? "\x15" "tn" : "\x15" "t");

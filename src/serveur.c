@@ -1533,6 +1533,7 @@ static void td_colonne(Chaine *c, const ElementEcran *el, size_t q) {
 static void liste(Chaine *c, const EcranWeb *e, size_t k, const OptionsPage *o) {
     const ElementEcran *el = &e->el[k];
     const size_t nc = el->nb_colonnes;
+    if (el->support) return;   /* 3.109 : la liste des pistes d'une ligne de temps ne se montre pas */
     if (el->apercu) {   /* l'aperçu (3.76) : la vidéo vit dans l'atelier et les applications fabriquées */
         chaine_ajouter(c, "<p class=\"apercu\">Aperçu : dans l'atelier seulement.</p>");
         return;

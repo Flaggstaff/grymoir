@@ -250,7 +250,8 @@ static void iface_ecran_ouvrir(void *contexte, Chaine *sortie, const char *titre
         // seule d'un bouton (3.103), qui n'est jamais une ligne de temps
         // plus haut encore, pour une ligne de temps : le rang + 1 du bouton que clique l'onglet de sa tête (3.106)
         t->pistes_nommees << (el[k].ligne_de_temps | ((el[k].touche & 0x7F) << 8)
-                              | (el[k].ligne_de_temps && el[k].tete >= 0 ? (int)(el[k].tete + 1) << 16 : 0));
+                              | (el[k].ligne_de_temps && el[k].tete >= 0 ? (int)(el[k].tete + 1) << 16 : 0)
+                              | (el[k].support ? 0x40 : 0));   // 3.109 : la liste des pistes de la ligne de temps qui précède
         t->graphiques << (el[k].sorte == ELEMENT_GRAPHIQUE ? el[k].graphique : el[k].apercu ? -(int)(el[k].tete + 2) : 0);
         t->images << (el[k].octets ? QByteArray(reinterpret_cast<const char *>(el[k].octets), (qsizetype)el[k].taille) : QByteArray());
         t->types_zones << (el[k].sorte == ELEMENT_ZONE ? QString::fromUtf8(el[k].type) : QString());
@@ -1245,6 +1246,8 @@ Execution::Execution(const QString &chemin) : travail(chemin) {
         if (auto *ag = qobject_cast<Agenda *>(t->property("agenda").value<QObject *>())) {   // 2.74 : la grille horaire
             ag->donner_lignes(cellules, nb_lignes, (int)travail.colonnes_de((size_t)element));
         }
+        if (auto *lt = qobject_cast<LigneDeTemps *>(t->property("pistes_de").value<QObject *>()))   // 3.109 : toutes ses pistes
+            lt->donner_pistes(cellules, nb_lignes, (int)travail.colonnes_de((size_t)element));
         if (auto *lt = qobject_cast<LigneDeTemps *>(t->property("ligne_de_temps").value<QObject *>()))   // 3.69 (H6)
             lt->donner_lignes(cellules, nb_lignes, (int)travail.colonnes_de((size_t)element));
         if (auto *ap = qobject_cast<Apercu *>(t->property("apercu").value<QObject *>()))   // 3.76 (H5)
@@ -1976,6 +1979,7 @@ void Execution::montrer_ecran(const QString &titre, const QVector<int> &sortes, 
         elements[k].ligne_de_temps = ((unsigned)o & 0x80000000u) != 0 ? qMax(1, travail.pistes_nommees.value(k) & 0xFF) : 0;   // 3.69 (H6), 3.91
         elements[k].touche = (char)((travail.pistes_nommees.value(k) >> 8) & 0x7F);   // 3.103
         elements[k].coupe = travail.pistes_nommees.value(k) >> 16;   // 3.106
+        elements[k].support = (travail.pistes_nommees.value(k) & 0x40) != 0;   // 3.109
         elements[k].graphique = qMax(0, travail.graphiques.value(k));   // § 22.11
         elements[k].apercu = travail.graphiques.value(k) < 0;           // 3.76
         elements[k].tete = elements[k].apercu ? -travail.graphiques.value(k) - 2 : -1;

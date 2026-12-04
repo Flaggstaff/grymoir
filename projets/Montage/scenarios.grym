@@ -1251,3 +1251,24 @@ Scénario « l'onglet de la tête : sans plan choisi sous la tête, la coupe pre
     En cas d'échec :
         Le refus devient le motif de l'échec.
     Vérifier que le refus = « Aucun plan de la piste principale ne passe sous la tête de lecture. ».
+
+Scénario « importer autre chose qu'un montage (une vidéo, un texte) : le refus dit où vont les vidéos » :
+    Le refus vaut « ».
+    Essayer :
+        Importer le fichier « règles.grym ».
+    En cas d'échec :
+        Le refus devient le motif de l'échec.
+    Vérifier que le refus = « Ce fichier n'est pas un montage de Le Clap (.clap). Une vidéo, une image ou un son entrent par Nouveau montage, puis Médiathèque. ».
+    Vérifier que le nombre de projets conservés = 0.
+
+Scénario « monter des fichiers sans donner de nom : le montage en reçoit un, jamais déjà pris » :
+    Trouver le nom libre de « Montage », qui donne le premier.
+    Vérifier que le premier = « Montage ».
+    Créer le projet de « Montage » et « 30 », qui donne le p.
+    Trouver le nom libre de « Montage », qui donne le deuxième.
+    Vérifier que le deuxième = « Montage-2 ».
+    Créer le projet de « Montage-2 » et « 30 », qui donne le q.
+    Trouver le nom libre de « Montage », qui donne le troisième.
+    Vérifier que le troisième = « Montage-3 ».
+    Trouver le nom libre de « Bobine », qui donne le quatrième.
+    Vérifier que le quatrième = « Bobine ».

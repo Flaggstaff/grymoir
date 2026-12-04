@@ -2222,10 +2222,14 @@ static void phrase(Impression *im, const Noeud *n, int niveau) {
             aj(im, " montre :\n");
         }
         size_t dernier = 0;   /* le dernier élément véritable finit la phrase par un point */
-        for (size_t k = 0; k < n->nb_enfants; k++) if (n->enfants[k]->type != N_DISPOSITION) dernier = k;
+        for (size_t k = 0; k < n->nb_enfants; k++) if (n->enfants[k]->type != N_DISPOSITION && !n->enfants[k]->support) dernier = k;
         int profondeur = 0;
         for (size_t k = 0; k < n->nb_enfants; k++) {
             const Noeud *el = n->enfants[k];
+            if (el->support) continue;   /* 3.109 : la liste des pistes s'écrit avec sa ligne de temps */
+            /* 3.109 : la liste des pistes de cette ligne de temps, s'il y en a une : l'élément qui la suit */
+            const Noeud *sur = el->type == N_CHERCHER && el->agenda == 2 && k + 1 < n->nb_enfants && n->enfants[k + 1]->support
+                               ? n->enfants[k + 1] : NULL;
             /* un élément venu d'une partie (2.56) : sa place dans la source est dans la déclaration de la partie ; on écrit
              * « la partie « … » » une fois, et on passe tout ce qu'elle a déplié, blocs qu'elle a ouverts compris */
             const Noeud *part = NULL;
@@ -2490,6 +2494,12 @@ static void phrase(Impression *im, const Noeud *n, int niveau) {
                 if (!el->graphique && (el->entier & 2)) aj(im, " _cartes");   /* 2.19 */
                 if (el->agenda && grille_agenda(el)) { aj(im, " _agenda "); expression(im, grille_agenda(el)); }   /* 2.74 */
                 if (el->agenda == 2) aj(im, " _ligne_de_temps");   /* 3.69 */
+                if (sur) {   /* « _sur piste _conservé _dont … _par rang » (3.109) */
+                    aj(im, " _sur ");
+                    ecrire_nom(im, sur->texte, 0);
+                    aj(im, " _conservé");
+                    expression(im, sur);
+                }
                 for (const char *q = colonnes_de_fin(el); q && *q; ) {   /* « _pistes piste.nom » (3.91), « _couleurs nature » (3.97) */
                     q++;
                     const char *fin = strchr(q, '\x1e');
@@ -2604,6 +2614,18 @@ static void phrase(Impression *im, const Noeud *n, int niveau) {
                 if (!el->graphique && (el->entier & 2)) aj(im, ", en cartes");   /* 2.19 */
                 if (el->agenda && grille_agenda(el)) { aj(im, ", en agenda selon "); expression(im, grille_agenda(el)); }   /* 2.74 */
                 if (el->agenda == 2) aj(im, ", en ligne de temps");   /* 3.69 */
+                if (sur) {   /* « sur les pistes conservées dont …, par rang » (3.109) */
+                    const int fem2 = genre_de_nom(im, sur->texte) == G_FEMININ;
+                    const char *pl2 = NULL;
+                    for (size_t q = 0; q < im->nb_pluriels && !pl2; q++)
+                        if (strcmp(im->pluriels[q].feminin, sur->texte) == 0) pl2 = im->pluriels[q].masculin;
+                    char *x2 = pl2 ? grym_dupliquer(pl2) : grym_formater("%ss", sur->texte);
+                    aj(im, " sur les ");
+                    aj(im, x2);
+                    free(x2);
+                    aj(im, fem2 ? " conservées" : " conservés");
+                    expression(im, sur);
+                }
                 for (const char *q = colonnes_de_fin(el); q && *q; ) {   /* 3.91, 3.97 */
                     q++;
                     const char *fin = strchr(q, '\x1e');

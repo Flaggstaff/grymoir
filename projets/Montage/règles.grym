@@ -257,6 +257,17 @@ Pour ajouter la piste d'un montage et un rang et un nom et un genre et un code :
         Le verrou vaut faux.
     Conserver la ligne.
 
+Remarque : Un nom de montage que personne ne porte : le souhait, sinon le souhait et un numéro.
+
+Pour trouver le nom libre d'un souhait :
+    S'il n'existe aucun projet conservé dont le nom est le souhait :
+        Rendre le souhait.
+    Pour chaque numéro de 2 à 999 :
+        L'essayé vaut le souhait suivi de « - » suivi du numéro.
+        S'il n'existe aucun projet conservé dont le nom est l'essayé :
+            Rendre l'essayé.
+    Refuser « Donne un nom au montage. ».
+
 Pour créer le projet d'un nom et une cadence :
     Le montage vaut un nouveau projet :
         Le nom vaut le nom.

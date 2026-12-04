@@ -262,6 +262,12 @@ Pour recréer le montage d'un brut :
 Remarque : Importer : les refus d'abord (pas un montage, pas de projet, une version inconnue), puis la version 1 convertie en passant.
 
 Pour importer un clap :
+    Le lisible vaut vrai.
+    Essayer :
+        L'origine vaut le champ « app » du clap.
+    En cas d'échec :
+        Le lisible devient faux.
+    Si le lisible est faux, refuser « Ce fichier n'est pas un montage de Le Clap (.clap). Une vidéo, une image ou un son entrent par Nouveau montage, puis Médiathèque. ».
     Si le champ « app » du clap est absent ou le champ « app » du clap ≠ « le-clap », refuser « Ce fichier n'est pas un montage de Le Clap. ».
     Si le champ « projet » du clap est absent, refuser « Ce montage est vide : il n'a pas de projet. ».
     Si le champ « version » du clap est absent ou le champ « version » du clap = « 1 » :

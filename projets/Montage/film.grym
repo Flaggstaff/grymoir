@@ -32,6 +32,15 @@ Pour ranger le fichier d'un montage et un endroit et un relevé :
     Conserver le fichier.
     Rendre le fichier.
 
+Remarque : Monter des fichiers d'un coup : chacun est mesuré, rangé dans la médiathèque, puis posé entier à la fin du montage, dans l'ordre des lignes. Un fichier qui n'est pas un média arrête tout, et rien n'est gardé.
+
+Pour monter le lot d'un montage et un dépôt :
+    Pour chaque ligne parmi les lignes du dépôt :
+        Si ligne ≠ « » :
+            Mesurer ligne et la cadence du montage, qui donne le relevé.
+            Ranger le fichier du montage et ligne et le relevé, qui donne le rangé.
+            Ajouter au montage le rangé et 0 et la durée du rangé.
+
 Remarque : Un média à relier : il n'a pas de chemin (un montage venu de Le Clap, qui ne garde que les noms). Relier lui donne son fichier.
 
 Le nombre de médias à relier d'un montage vaut le nombre de médias conservés dont le projet est le montage et le chemin est absent.

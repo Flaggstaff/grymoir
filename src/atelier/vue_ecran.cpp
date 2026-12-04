@@ -777,7 +777,18 @@ VueEcran dessiner_ecran(const QString &titre, const QVector<ElementVue> &element
             });
             r.tables[k] = tab;
             r.controles[k] = tab;
-            if (e.agenda) {   // 2.74 : la table garde les lignes, cachée ; l'agenda les dessine dans sa grille
+            if (e.support) {   // 3.109 : les pistes de la ligne de temps qui précède ; la table les garde, cachée
+                LigneDeTemps *sa_ligne = nullptr;
+                for (int q = (int)k - 1; q >= 0 && !sa_ligne; q--)
+                    if (r.tables[q]) sa_ligne = qobject_cast<LigneDeTemps *>(r.tables[q]->property("ligne_de_temps").value<QObject *>());
+                tab->setFixedHeight(0);
+                tab->hide();
+                if (sa_ligne) {
+                    tab->setParent(sa_ligne);
+                    tab->setProperty("pistes_de", QVariant::fromValue<QObject *>(sa_ligne));
+                } else
+                    poser(tab);
+            } else if (e.agenda) {   // 2.74 : la table garde les lignes, cachée ; l'agenda les dessine dans sa grille
                 auto *ag = new Agenda;
                 tab->setParent(ag);
                 tab->setFixedHeight(0);

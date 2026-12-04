@@ -352,6 +352,13 @@ static void essai_du_film() {
             LigneDeTemps *lt = nullptr;
             VERIFIER(attendre([&] { lt = e.findChild<LigneDeTemps *>(); return lt && !lt->place(0).isNull(); }));
             if (lt) VERIFIER(lt->nom_de_piste(3) == QString::fromUtf8("V1 Vidéo"));
+            // 3.109 : toutes les pistes du montage sont dessinées et nommées, même vides (une seule porte un plan)
+            if (lt) {
+                VERIFIER(lt->pistes() == 5);
+                VERIFIER(lt->nom_de_piste(5).startsWith("A2"));
+                VERIFIER(lt->nom_de_piste(1) != "1" && lt->nom_de_piste(4).startsWith("A1"));
+                if (lt->pistes() != 5) fprintf(stderr, "pistes : %d (%s)\n", lt->pistes(), qPrintable(lt->nom_de_piste(5)));
+            }
             // atelier 1.76 : un écran qui porte une ligne de temps est un banc ; il prend toute la largeur de la fenêtre,
             // sans la colonne de lecture des autres écrans, et la fenêtre s'agrandit à tout l'écran
             if (lt) {
@@ -445,6 +452,35 @@ static void essai_du_film() {
                     VERIFIER(attendre([&] { lt = e.findChild<LigneDeTemps *>(); return lt && !lt->place(2).isNull(); }));
                 }
             }
+            // le dépôt du banc (4 décembre 2026) : un chemin dans la zone, « Ajouter ces fichiers » ; le fichier, mesuré et
+            // rangé, se pose à la fin du montage : un plan de plus
+            {
+                // la zone du groupe où est le bouton : en remontant du bouton, la première zone sur plusieurs lignes
+                QPlainTextEdit *depot = nullptr;
+                VERIFIER(attendre([&] { return bouton("Ajouter ces fichiers") != nullptr; }));
+                for (QWidget *w = bouton("Ajouter ces fichiers") ? bouton("Ajouter ces fichiers")->parentWidget() : nullptr; w && !depot; w = w->parentWidget())
+                    for (QPlainTextEdit *p2 : w->findChildren<QPlainTextEdit *>())
+                        if (p2->isVisible() && !p2->isReadOnly() && !depot) depot = p2;
+                VERIFIER(depot != nullptr);
+                if (depot) {
+                    {   // le fichier glissé depuis le bureau, comme dans la médiathèque
+                        QMimeData m;
+                        m.setUrls({ QUrl::fromLocalFile(dossier.filePath("rushes/rouge.png")) });
+                        const QPoint ou = depot->viewport()->rect().center();
+                        QDragEnterEvent entre(ou, Qt::CopyAction, &m, Qt::LeftButton, Qt::NoModifier);
+                        QApplication::sendEvent(depot->viewport(), &entre);
+                        QDropEvent lache(QPointF(ou), Qt::CopyAction, &m, Qt::LeftButton, Qt::NoModifier);
+                        QApplication::sendEvent(depot->viewport(), &lache);
+                        VERIFIER(depot->toPlainText().trimmed() == image);
+                        if (depot->toPlainText().trimmed() != image) fprintf(stderr, "dépôt : « %s »\n", qPrintable(depot->toPlainText()));
+                    }
+                    // quitter la zone, comme le fait le clic d'une souris : elle envoie sa valeur, puis le bouton répond
+                    if (QPushButton *b = bouton("Ajouter ces fichiers")) b->setFocus();
+                    attendre([] { return false; }, 300);
+                    VERIFIER(cliquer("Ajouter ces fichiers"));
+                    VERIFIER(attendre([&] { lt = e.findChild<LigneDeTemps *>(); return lt && !lt->place(3).isNull(); }));
+                }
+            }
         }
         VERIFIER(cliquer("Film"));
         VERIFIER(attendre([&] { return bouton("Lancer le rendu") != nullptr; }));
@@ -468,6 +504,62 @@ static void essai_du_film() {
         VERIFIER(cliquer("Lancer le rendu"));   // un second rendu : le film n'est pas écrasé
         VERIFIER(attendre([&] { return QFileInfo(second).isFile() && QFileInfo(second).size() > 1000; }, 120000));
         qunsetenv("GRYM_FILM_FERMER");
+        QElapsedTimer z;
+        z.start();
+        while (z.elapsed() < 300) QApplication::processEvents(QEventLoop::AllEvents, 20);
+    }
+    // Le chemin court (4 décembre 2026, « faut rendre ça plus facile ») : à l'accueil, un fichier dans le dépôt, « Monter ces
+    // fichiers » ; le montage se crée, nommé « Montage », le fichier est posé, le banc s'ouvre
+    if (QFileInfo(QCoreApplication::applicationDirPath() + "/grym-film").isFile()
+        || QFileInfo(QCoreApplication::applicationDirPath() + "/grym-film.exe").isFile()) {
+        QTemporaryDir dossier;
+        for (const QString &f : QDir(QString(GRYM_SOURCE) + "/projets/Montage").entryList({"*.grym"}))
+            VERIFIER(QFile::copy(QString(GRYM_SOURCE) + "/projets/Montage/" + f, dossier.filePath(f)));
+        QImage rouge(320, 180, QImage::Format_RGB32);
+        rouge.fill(QColor(220, 20, 20));
+        const QString image = QDir::toNativeSeparators(dossier.filePath("rouge.png"));
+        VERIFIER(rouge.save(image));
+        Execution e(dossier.filePath("Montage.grym"));
+        e.resize(1200, 900);
+        e.show();
+        e.demarrer();
+        auto attendre = [&](const std::function<bool()> &cond, int ms = 20000) {
+            QElapsedTimer z;
+            z.start();
+            while (z.elapsed() < ms && !cond()) QApplication::processEvents(QEventLoop::AllEvents, 20);
+            return cond();
+        };
+        auto bouton = [&](const QString &texte) -> QPushButton * {
+            for (QPushButton *b : e.findChildren<QPushButton *>())
+                if (b->text() == texte && b->isVisible() && b->isEnabled()) return b;
+            return nullptr;
+        };
+        VERIFIER(attendre([&] { return bouton("Monter ces fichiers") != nullptr; }));
+        QPlainTextEdit *depot = nullptr;
+        for (QPlainTextEdit *p2 : e.findChildren<QPlainTextEdit *>()) if (p2->isVisible() && !p2->isReadOnly()) depot = p2;
+        VERIFIER(depot != nullptr);
+        if (depot && bouton("Monter ces fichiers")) {
+            {   // le fichier glissé depuis le bureau, comme dans la médiathèque
+                QMimeData m;
+                m.setUrls({ QUrl::fromLocalFile(dossier.filePath("rouge.png")) });
+                const QPoint ou = depot->viewport()->rect().center();
+                QDragEnterEvent entre(ou, Qt::CopyAction, &m, Qt::LeftButton, Qt::NoModifier);
+                QApplication::sendEvent(depot->viewport(), &entre);
+                QDropEvent lache(QPointF(ou), Qt::CopyAction, &m, Qt::LeftButton, Qt::NoModifier);
+                QApplication::sendEvent(depot->viewport(), &lache);
+                VERIFIER(depot->toPlainText().trimmed() == image);
+            }
+            // quitter la zone, comme le fait le clic d'une souris : elle envoie sa valeur, puis le bouton répond
+            bouton("Monter ces fichiers")->setFocus();
+            attendre([] { return false; }, 300);
+            VERIFIER(attendre([&] { return bouton("Monter ces fichiers") != nullptr; }));
+            if (QPushButton *b = bouton("Monter ces fichiers")) b->click();
+            LigneDeTemps *lt = nullptr;
+            VERIFIER(attendre([&] { lt = e.findChild<LigneDeTemps *>(); return lt && !lt->place(0).isNull(); }));
+            if (!lt || lt->place(0).isNull())
+            if (lt) VERIFIER(lt->pistes() == 5 && lt->place(1).isNull());
+        }
+        if (QPushButton *f = bouton("Fermer")) f->click();
         QElapsedTimer z;
         z.start();
         while (z.elapsed() < 300) QApplication::processEvents(QEventLoop::AllEvents, 20);
