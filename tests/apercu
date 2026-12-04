@@ -166,5 +166,82 @@ mkdir retour && cp p2.grymc retour/p.grymc
 (cd retour && "$grym" traduire p.grymc > /dev/null 2>&1)
 verifier "$(cat retour/p.grym 2>/dev/null)" "$(cat p2.grym)" "aller-retour par la forme compacte"
 
+# L'aperçu du film (3.100, décision du 4 décembre 2026) : « l'aperçu du film, d'après …, à la tête de lecture ». Il ne lit
+# plus quatre champs de chaque plan : il reçoit le montage entier, le texte d'un « .clap », et le rend par le moteur du
+# film ; ce que le film rend se voit. Avant ou après la ligne de temps de son écran, comme l'autre.
+cat > e.txt <<'FIN2'
+Le montage écrit vaut « {} ».
+
+L'écran du montage montre :
+    l'aperçu du film, d'après le montage écrit, à la tête de lecture,
+    la liste des plans conservés, par début, avec la piste, le début, la durée et le nom, en ligne de temps,
+    une tête de lecture (nombre entier), 0 au départ.
+FIN2
+verifier "$(analyse)" "« a.grym » : rien à signaler." "l'aperçu du film s'analyse, avant la ligne de temps"
+"$grym" formater a.grym > film.grym 2>&1
+contient "$(cat film.grym)" "    l'aperçu du film, d'après le montage écrit, à la tête de lecture," "l'aperçu du film se réimprime"
+"$grym" formater film.grym > film2.grym 2>&1
+verifier "$(cat film2.grym)" "$(cat film.grym)" "l'aperçu du film : forme canonique stable"
+"$grym" traduire film.grym > /dev/null 2>&1
+contient "$(cat film.grymc 2>/dev/null)" "_aperçu _film" "l'aperçu du film : forme compacte"
+mkdir retour-film && cp film.grymc retour-film/p.grymc
+(cd retour-film && "$grym" traduire p.grymc > /dev/null 2>&1)
+verifier "$(cat retour-film/p.grym 2>/dev/null)" "$(cat film.grym)" "l'aperçu du film : aller-retour par la forme compacte"
+cat > e.txt <<'FIN2'
+Le montage écrit d'un nom vaut « {} » suivi du nom.
+
+L'écran du montage montre :
+    la liste des plans conservés, par début, avec la piste, le début, la durée et le nom, en ligne de temps,
+    l'aperçu du film, d'après le montage écrit de (« a » suivi de « b »), à la tête de lecture,
+    une tête de lecture (nombre entier), 0 au départ.
+FIN2
+verifier "$(analyse)" "« a.grym » : rien à signaler." "après la ligne de temps, d'après un calcul et ses parenthèses"
+cat > e.txt <<'FIN2'
+Le montage écrit vaut « {} ».
+
+L'écran du montage montre :
+    la liste des plans conservés, avec la piste, le début et la durée,
+    l'aperçu du film, d'après le montage écrit, à la tête,
+    une tête (nombre entier).
+FIN2
+contient "$(analyse)" "L'aperçu montre la ligne de temps de son écran : il lui en faut une" "le film aussi demande une ligne de temps"
+cat > e.txt <<'FIN2'
+Le montage écrit vaut « {} ».
+
+L'écran du montage montre :
+    la liste des plans conservés, avec la piste, le début et la durée, en ligne de temps,
+    l'aperçu du film, à la tête,
+    une tête (nombre entier).
+FIN2
+contient "$(analyse)" "Forme attendue : « l'aperçu du film, d'après le montage écrit du projet de l'écran, à la tête de lecture »." "sans « d'après »"
+cat > e.txt <<'FIN2'
+Le montage écrit vaut « {} ».
+
+L'écran du montage montre :
+    la liste des plans conservés, avec la piste, le début et la durée, en ligne de temps,
+    l'aperçu du film, d'après le montage écrit, à la tête,
+    une tête (texte).
+FIN2
+contient "$(analyse)" "L'aperçu se règle sur une zone de son écran en nombre entier" "la tête du film est une zone en nombre entier"
+cat > e.txt <<'FIN2'
+Le montage écrit vaut « {} ».
+
+L'écran du montage montre :
+    la liste des plans conservés, avec la piste, le début et la durée, en ligne de temps,
+    l'aperçu du film, d'après le montage inconnu, à la tête,
+    une tête (nombre entier).
+FIN2
+contient "$(analyse)" "montage inconnu" "d'après une valeur inconnue : refusé"
+cat > e.txt <<'FIN2'
+Le montage écrit vaut « {} ».
+
+L'écran du montage montre :
+    la liste des plans conservés, avec la piste, le début et la durée, en ligne de temps,
+    l'aperçu du film, d'après le montage écrit, à la tête,
+    l'aperçu de la ligne de temps, avec le chemin du média et l'entrée, à la tête,
+    une tête (nombre entier).
+FIN2
+contient "$(analyse)" "Un écran n'a qu'un aperçu." "un seul aperçu, quel qu'il soit"
+
 echo "$((total - echecs))/$total tests réussis"
 [ "$echecs" -eq 0 ]

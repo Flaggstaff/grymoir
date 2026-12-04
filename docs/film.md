@@ -131,8 +131,9 @@ la température, la mosaïque, la vignette, le reflet vert des bords d'un fond v
 du son, les animations d'un titre, le motif d'un carton, le zoom lent d'une image, les images clés ; une
 transition autre qu'un fondu est rendue en fondu.
 
-La taille et la place des cartons sont **approchées** (un corps de 9 % du petit côté, police « Sans » grasse). L'aperçu de l'atelier (grammaire,
-§ 22.32) est encore plus pauvre que le film : il ne montre ni titres, ni fondus, ni vitesse.
+La taille et la place des cartons sont **approchées** (un corps de 9 % du petit côté, police « Sans » grasse). L'aperçu de l'atelier a deux formes (grammaire, § 22.32) : `l'aperçu de la ligne de temps, avec …` ne lit que le fichier,
+l'entrée, la vitesse et la cadence de chaque plan ; `l'aperçu du film, d'après …` (3.100) passe par ce moteur, et montre
+ce qu'il rend.
 
 ## 5. Dans une application
 
@@ -171,3 +172,4 @@ points du film rendu, à partir d'images unies.
 | 0.1 | 2026-12-03 | Première rédaction, avec `grym-film`, `projets/Montage/film.grym` et leurs essais |
 | 0.2 | 2026-12-04 | Le film rend la retouche (lumière, contraste, saturation, flou, la part des filtres qui s'y ramène), le placement (zoom, décalage, rotation) et le fond vert ; `tests/film-image` |
 | 0.3 | 2026-12-04 | Les effets du son (gain, hauteur, radio, écho) ; les titres dessinés comme dans Le Clap, bandeau compris ; `tests/film-son` |
+| 0.4 | 2026-12-04 | `Rendu::monter` : le montage confié à GES sert aussi à l'aperçu du film (grammaire 3.100) |

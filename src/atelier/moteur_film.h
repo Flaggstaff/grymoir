@@ -71,14 +71,19 @@ public:
     const Bilan &bilan() const;
     // Confie le montage à GES et prépare la sortie. Le fichier n'écrase jamais : « film (2).mp4 ».
     bool preparer(const QString &sortie, const Reglages &r, QString *erreur);
+    // Pour l'aperçu du film (grammaire 3.100) : le montage lu, confié à GES en `lignes` lignes ; rend une GESTimeline*,
+    // à qui l'appelle de la garder puis de la rendre (elle vit tant que ce Rendu vit : il garde les titres dessinés).
+    void *monter(int lignes);
+    int cadence_num() const;
+    int cadence_den() const;
     bool demarrer(QString *erreur);
     enum Etat { EN_COURS, FINI, ERREUR };
     Etat avancer(int attente_ms);   // attend au plus ce temps un message du tuyau
     double part() const;            // de 0 à 1
     QString erreur() const;
     void arreter();                 // arrête, et retire le fichier inachevé
-private:
     struct Prive;
+private:
     Prive *p_;
 };
 

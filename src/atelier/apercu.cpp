@@ -7,10 +7,14 @@
 
 #include "apercu.h"
 #include "gst_environnement.h"
+#ifdef GRYMOIR_GES
+#include "moteur_film.h"
+#endif
 #include "palette_montage.h"
 #include "theme.h"
 
 #include <QApplication>
+#include <QDir>
 #include <QKeyEvent>
 #include <functional>
 #include <QFileInfo>
@@ -43,6 +47,7 @@ struct Apercu::Moteur {
     GESTimeline *ligne = nullptr;
     GESPipeline *tuyau = nullptr;
     GstElement *puits = nullptr;   // appsink : les images, en BGRx
+    Film::Rendu *film = nullptr;   // 3.100 : le montage de l'aperçu du film ; il garde ce que sa ligne de temps emploie
     void detruire() {
         if (tuyau) {
             gst_element_set_state(GST_ELEMENT(tuyau), GST_STATE_NULL);
@@ -52,6 +57,8 @@ struct Apercu::Moteur {
         tuyau = nullptr;
         ligne = nullptr;
         puits = nullptr;
+        delete film;
+        film = nullptr;
     }
 #endif
 };
@@ -177,7 +184,64 @@ bool Apercu::eventFilter(QObject *o, QEvent *e) {
     }
 }
 
+void Apercu::donner_film(const QString &clap) {
+    film_ = true;
+    if (clap == signature_) return;   // le même montage : la tête reste où elle est, sans rien relire
+    signature_ = clap;
+    reconstruire_film(clap);
+    aller_a(tete_);
+}
+
+// Le montage entier, lu et monté par le moteur du film, en 540 lignes : ce que le film rend, l'aperçu le montre (la
+// retouche, le placement, le fond vert, les titres, les fondus, la vitesse, les effets du son). Un montage illisible ou
+// vide laisse l'aperçu noir.
+void Apercu::reconstruire_film(const QString &clap) {
+    rendus_ = 0;
+    introuvables_ = 0;
+    fin_ = 0;
+    num_ = 30;
+    den_ = 1;
+#ifdef GRYMOIR_GES
+    m_->detruire();
+    auto *film = new Film::Rendu;
+    QString erreur;
+    if (!film->lire(clap.toUtf8(), QDir::currentPath(), &erreur) || film->bilan().images <= 0) {
+        delete film;
+        update();
+        return;
+    }
+    num_ = film->cadence_num();
+    den_ = film->cadence_den();
+    fin_ = (long)film->bilan().images;
+    introuvables_ = film->bilan().medias_a_relier.size();
+    m_->ligne = static_cast<GESTimeline *>(film->monter(540));
+    m_->film = film;
+    rendus_ = film->bilan().rendus;
+    brancher();
+#else
+    Q_UNUSED(clap);
+#endif
+    update();
+}
+
+void Apercu::brancher() {
+#ifdef GRYMOIR_GES
+    m_->tuyau = ges_pipeline_new();
+    ges_pipeline_set_timeline(m_->tuyau, m_->ligne);
+    m_->puits = gst_element_factory_make("appsink", nullptr);
+    GstCaps *bgrx = gst_caps_new_simple("video/x-raw", "format", G_TYPE_STRING, "BGRx", nullptr);
+    g_object_set(m_->puits, "caps", bgrx, "max-buffers", 1, "drop", TRUE, "sync", TRUE, nullptr);
+    gst_caps_unref(bgrx);
+    ges_pipeline_preview_set_video_sink(m_->tuyau, m_->puits);
+    if (!qEnvironmentVariableIsEmpty("GRYMOIR_ESSAIS"))   // les essais n'ont pas de carte son
+        ges_pipeline_preview_set_audio_sink(m_->tuyau, gst_element_factory_make("fakesink", nullptr));
+    ges_pipeline_set_mode(m_->tuyau, GES_PIPELINE_MODE_PREVIEW);
+    gst_element_set_state(GST_ELEMENT(m_->tuyau), GST_STATE_PAUSED);
+#endif
+}
+
 void Apercu::donner_lignes(const QStringList &cellules, int nb_lignes, int nb_colonnes) {
+    if (film_) return;   // 3.100 : l'aperçu du film reçoit son montage par donner_film
     const QString signature = QString::number(nb_lignes) + "|" + QString::number(nb_colonnes) + "|" + cellules.join(QChar(0x1f));
     if (signature == signature_) return;   // rien n'a changé : la tête reste où elle est, sans relire les fichiers
     signature_ = signature;
@@ -233,17 +297,7 @@ void Apercu::reconstruire(const QStringList &c, int n, int nc) {
     }
     ges_timeline_commit_sync(tl);
     m_->ligne = tl;
-    m_->tuyau = ges_pipeline_new();
-    ges_pipeline_set_timeline(m_->tuyau, tl);
-    m_->puits = gst_element_factory_make("appsink", nullptr);
-    GstCaps *bgrx = gst_caps_new_simple("video/x-raw", "format", G_TYPE_STRING, "BGRx", nullptr);
-    g_object_set(m_->puits, "caps", bgrx, "max-buffers", 1, "drop", TRUE, "sync", TRUE, nullptr);
-    gst_caps_unref(bgrx);
-    ges_pipeline_preview_set_video_sink(m_->tuyau, m_->puits);
-    if (!qEnvironmentVariableIsEmpty("GRYMOIR_ESSAIS"))   // les essais n'ont pas de carte son
-        ges_pipeline_preview_set_audio_sink(m_->tuyau, gst_element_factory_make("fakesink", nullptr));
-    ges_pipeline_set_mode(m_->tuyau, GES_PIPELINE_MODE_PREVIEW);
-    gst_element_set_state(GST_ELEMENT(m_->tuyau), GST_STATE_PAUSED);
+    brancher();
 #else
     Q_UNUSED(c);
 #endif

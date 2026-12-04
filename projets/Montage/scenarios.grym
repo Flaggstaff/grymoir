@@ -528,7 +528,8 @@ Scénario « dupliquer : sur V1, la copie suit l'original sans décalage ; aille
     Vérifier que le début du n = 160.
     Vérifier que le début de la pièce de « c.mkv » = 220.
     Vérifier que le début de la pièce de « Fin » = 340.
-    Vérifier que la clé du n est absente.
+    Vérifier que la clé du n est présente.
+    Vérifier que la clé du n ≠ la clé du b.
     Ajouter le titre du p et « Bonjour » et 30, qui donne le t.
     Dupliquer le t, qui donne le u.
     Vérifier que le début du u = 120.
@@ -1114,11 +1115,11 @@ Scénario « exporter puis réimporter : le même montage » :
     Vérifier que le type MIME du média conservé dont le projet est le q et la clé est « m1 » = « video/mp4 ».
     Vérifier que l'image du marqueur conservé dont le projet est le q = 224.
 
-Scénario « un montage fait dans l'application s'exporte : chaque objet reçoit sa clé » :
+Scénario « un montage fait dans l'application s'exporte : chaque objet a reçu sa clé en naissant » :
     Préparer le banc, qui donne le p.
     Ajouter le titre du p et « Bonjour » et 100, qui donne le t.
     Lier le t.
-    Vérifier que la clé du t est absente.
+    Vérifier que la clé du t est présente.
     Exporter le p, qui donne le texte.
     Vérifier que la clé de la ligne du p et de 3 = « v ».
     Pour chaque plan conservé dont le projet de la piste est le p :

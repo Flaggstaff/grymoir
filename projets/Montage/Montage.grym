@@ -57,10 +57,10 @@ Quand on clique sur « Retirer » dans l'écran de la médiathèque :
     Si le média choisi de l'écran est absent, refuser « Choisis d'abord un média. ».
     Retirer le média choisi de l'écran.
 
-Remarque : Le banc de montage, à la façon de Le Clap : l'aperçu en haut, la ligne de temps dessous, puis les commandes. Les raccourcis sont ceux de Le Clap (Ctrl+K couper, Ctrl+D dupliquer, Ctrl+E le film, Ctrl+S le « .clap », Ctrl+B un repère ; Suppr enlève le plan choisi, la virgule et le point-virgule mènent au repère précédent et au suivant, sans Ctrl) ; l'espace, les flèches, Début et Fin mènent la tête de lecture, dans l'atelier.
+Remarque : Le banc de montage, à la façon de Le Clap : l'aperçu en haut, la ligne de temps dessous, puis les commandes. L'aperçu est celui du film : il lit le montage entier, et montre ce que le film rendra (les réglages du plan, les titres, les fondus). Les raccourcis sont ceux de Le Clap (Ctrl+K couper, Ctrl+D dupliquer, Ctrl+E le film, Ctrl+S le « .clap », Ctrl+B un repère ; Suppr enlève le plan choisi, la virgule et le point-virgule mènent au repère précédent et au suivant, sans Ctrl) ; l'espace, les flèches, Début et Fin mènent la tête de lecture, dans l'atelier.
 
 L'écran du montage, « Montage », pour un projet, montre :
-    l'aperçu de la ligne de temps, avec le chemin du média, l'entrée, la vitesse et la cadence du projet de la piste, à la tête de lecture,
+    l'aperçu du film, d'après le montage écrit du projet de l'écran et d'aujourd'hui, à la tête de lecture,
     la liste des plans conservés dont le projet de la piste est le projet de l'écran, par début, avec le rang de la piste, le début, la durée et le nom, en ligne de temps, les pistes nommées par le nom de la piste, les couleurs selon la nature,
     côte à côte :
         le groupe « Le plan choisi » :

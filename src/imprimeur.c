@@ -2382,6 +2382,18 @@ static void phrase(Impression *im, const Noeud *n, int niveau) {
                     ecrire_texte(im, el->indication);
                 }
                 etats_ecran(im, el, fz);
+            } else if (el->type == N_CHERCHER && el->apercu == 2) {
+                /* l'aperçu du film (3.100) : ce que nomme « d'après », puis sa tête ; « _aperçu _film … _à « la tête de
+                 * lecture » » en forme compacte */
+                const Noeud *calcul = NULL;
+                for (size_t q = 0; q < el->nb_enfants; q++)
+                    if (el->enfants[q]->type == N_SI_ECRAN && el->enfants[q]->forme == 4 && el->enfants[q]->nb_enfants)
+                        calcul = el->enfants[q]->enfants[0];
+                aj(im, c ? "_aperçu _film " : "l'aperçu du film, d'après ");
+                if (calcul) expression(im, calcul);
+                aj(im, c ? " _à " : ", à ");
+                if (c) ecrire_texte(im, el->indication ? el->indication : "");
+                else aj(im, el->indication ? el->indication : "");
             } else if (el->type == N_CHERCHER && el->apercu) {
                 /* l'aperçu (3.76) : ses champs, après les trois colonnes reprises de la ligne de temps, et sa tête ;
                  * « _aperçu _avec média.chemin ; entrée _à « la tête de lecture » » en forme compacte */

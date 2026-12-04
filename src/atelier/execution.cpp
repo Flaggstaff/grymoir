@@ -1455,6 +1455,8 @@ Execution::Execution(const QString &chemin) : travail(chemin) {
         }
         if (k < tables.size() && tables[k])   // la grille d'un agenda (2.74)
             if (auto *ag = qobject_cast<Agenda *>(tables[k]->property("agenda").value<QObject *>())) { ag->donner_grille(t); return; }
+        if (k < tables.size() && tables[k])   // l'aperçu du film (3.100) : son montage, le texte d'un « .clap »
+            if (auto *ap = qobject_cast<Apercu *>(tables[k]->property("apercu").value<QObject *>())) { ap->donner_film(t); return; }
         if (auto *l = qobject_cast<QLabel *>(controles_ecran.value(k))) l->setText(t);
     });
     connect(&travail, &Travail::ecran_image, this, [this](int k, const QByteArray &o) {   // l'image calculée (§ 22.8)

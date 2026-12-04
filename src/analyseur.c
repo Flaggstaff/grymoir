@@ -10166,7 +10166,9 @@ static int conditions_ecran(Analyse *a, Noeud *ecran) {
                 if (a->i != (size_t)si->local) {
                     noeud_liberer(c);
                     erreur(a, a->i < a->n ? cour(a) : debut,
-                           grym_dupliquer("« le texte » attend une valeur : « le texte « Reçu de » suivi du nom de l'écran »."));
+                           grym_dupliquer(si->op == 'f' ? "« d'après » attend une valeur, le texte d'un montage : « l'aperçu du film, "
+                                                          "d'après le montage écrit du projet de l'écran, à la tête de lecture »."
+                                                        : "« le texte » attend une valeur : « le texte « Reçu de » suivi du nom de l'écran »."));
                     return 0;
                 }
                 noeud_ajouter(si, c);
@@ -10260,8 +10262,11 @@ static void lier_zones(Analyse *a, Noeud *ecran) {
 
 /* « l'aperçu de la ligne de temps, avec …, à … » (3.76, § 22.32), à partir de « l' » : ses champs, sa tête. `temps` est la
  * ligne de temps de son écran, qu'il copie (mêmes objets, même filtre, même tri). NULL et l'erreur sinon. */
+static Noeud *apercu_film_lire(Analyse *a, const Jeton *u, const Noeud *temps);
+
 static Noeud *apercu_lire(Analyse *a, const Jeton *u, const Noeud *temps) {
     Noeud *el = NULL;
+    if (est_mot(voir(a, 2), "du") && est_mot(voir(a, 3), "film")) return apercu_film_lire(a, u, temps);   /* 3.100 */
     const Classe *ct = classe_de(a->portee, temps->texte);
     a->i += 7;
     if (!ct || cour(a)->type != J_VIRGULE || !est_mot(voir(a, 1), "avec")) {
@@ -10341,6 +10346,80 @@ static Noeud *apercu_lire(Analyse *a, const Jeton *u, const Noeud *temps) {
     free(champs);
     free(el->indication);
     el->indication = nom_ecran(a, dz, kz);
+    a->i = kz;
+    el->fin = fin_jeton(&a->j[a->i - 1]);
+    return el;
+}
+
+/* Où finit ce que nomme « d'après », dans « l'aperçu du film, d'après …, à … » (3.100) : la dernière virgule suivie de
+ * « à », hors parenthèses, avant la fin de l'élément. Rend l'indice de cette virgule, ou 0. */
+static size_t apercu_film_tete(const Analyse *a, size_t d) {
+    size_t trouve = 0;
+    int prof = 0;
+    for (size_t k = d; k < a->n && a->j[k].type != J_POINT && a->j[k].type != J_FIN; k++) {
+        if (a->j[k].type == J_PAR_OUV) prof++;
+        else if (a->j[k].type == J_PAR_FERM && prof > 0) prof--;
+        else if (prof == 0 && a->j[k].type == J_VIRGULE) {
+            if (k + 1 < a->n && est_mot(&a->j[k + 1], "à")) { trouve = k; continue; }
+            if (trouve) break;   /* la virgule qui suit la tête : l'élément est fini */
+        }
+    }
+    return trouve;
+}
+
+/* « l'aperçu du film, d'après le montage écrit du projet de l'écran, à la tête de lecture » (3.100, § 22.32 ; décision du
+ * 4 décembre 2026), à partir de « l' ». Il copie la ligne de temps de son écran, comme l'autre aperçu, sans champ de
+ * plus : le montage entier lui arrive par la valeur que nomme « d'après », le texte d'un « .clap », relue à chaque tour
+ * comme un texte calculé (N_SI_ECRAN de forme 4). NULL et l'erreur sinon. */
+static Noeud *apercu_film_lire(Analyse *a, const Jeton *u, const Noeud *temps) {
+    static const char *forme = "Forme attendue : « l'aperçu du film, d'après le montage écrit du projet de l'écran, à la tête de "
+                               "lecture ».";
+    a->i += 4;   /* l', aperçu, du, film */
+    if (cour(a)->type != J_VIRGULE || voir(a, 1)->type != J_ELISION || strcmp(voir(a, 1)->valeur, "d") != 0
+        || !est_mot(voir(a, 2), "après")) {
+        erreur(a, cour(a), grym_dupliquer(forme));
+        return NULL;
+    }
+    a->i += 3;
+    const size_t dv = a->i, fv = apercu_film_tete(a, dv);
+    if (!fv || fv == dv) {
+        erreur(a, cour(a), grym_dupliquer(forme));
+        return NULL;
+    }
+    size_t dz = fv + 2, kz = dz;
+    while (kz < a->n && a->j[kz].type != J_VIRGULE && a->j[kz].type != J_POINT && a->j[kz].type != J_FIN) kz++;
+    if (kz == dz) {
+        erreur(a, &a->j[fv], grym_dupliquer("L'aperçu se règle sur une zone de l'écran : « , à la tête de lecture »."));
+        return NULL;
+    }
+    char *trois = NULL;   /* les trois premières colonnes de la ligne de temps : la piste, le début, la durée */
+    {
+        const char *q = temps->texte3;
+        for (int c3 = 0; q && *q && c3 < 3; c3++) {
+            const char *f3 = strchr(q, '\x1e');
+            q = f3 ? f3 + 1 : q + strlen(q);
+        }
+        trois = grym_formater("%.*s", (int)(q && *q ? q - 1 - temps->texte3 : (long)strlen(temps->texte3)), temps->texte3);
+    }
+    Noeud *el = noeud_copier(temps);
+    el->ligne = u->ligne;
+    el->colonne = u->colonne;
+    el->debut = u->debut;
+    el->agenda = 0;
+    el->entier &= ~2;
+    el->apercu = 2;
+    el->pistes_nommees = 0;
+    el->couleurs_selon = 0;
+    free(el->texte3);
+    el->texte3 = trois;
+    free(el->indication);
+    el->indication = nom_ecran(a, dz, kz);
+    Noeud *source = noeud_creer(N_SI_ECRAN, a->j[dv].ligne, a->j[dv].colonne, a->j[dv].debut);
+    source->forme = 4;
+    source->op = 'f';   /* pour le message d'une valeur mal écrite */
+    source->entier = (int)dv;
+    source->local = (int)fv;
+    noeud_ajouter(el, source);
     a->i = kz;
     el->fin = fin_jeton(&a->j[a->i - 1]);
     return el;
@@ -10594,8 +10673,9 @@ static Noeud *declaration_ecran(Analyse *a, const Jeton *t) {
             }
             if (!a->echec && apercu_attente) erreur(a, u, grym_dupliquer("Un écran n'a qu'un aperçu."));
             if (a->echec) break;
-            if (!est_mot(voir(a, 2), "de") || !est_mot(voir(a, 3), "la") || !est_mot(voir(a, 4), "ligne") || !est_mot(voir(a, 5), "de")
-                || !est_mot(voir(a, 6), "temps")) {
+            const int du_film = est_mot(voir(a, 2), "du") && est_mot(voir(a, 3), "film");   /* 3.100 */
+            if (!du_film && (!est_mot(voir(a, 2), "de") || !est_mot(voir(a, 3), "la") || !est_mot(voir(a, 4), "ligne") || !est_mot(voir(a, 5), "de")
+                || !est_mot(voir(a, 6), "temps"))) {
                 erreur(a, voir(a, 2), grym_dupliquer("Forme attendue : « l'aperçu de la ligne de temps, avec le chemin du média et "
                                                      "l'entrée, à la tête de lecture »."));
                 break;
@@ -10604,6 +10684,14 @@ static Noeud *declaration_ecran(Analyse *a, const Jeton *t) {
                 /* 3.82 : l'aperçu écrit avant sa ligne de temps (il se montre au-dessus d'elle) se lit une fois l'écran
                  * entier connu ; d'ici là, un élément vide tient sa place. On passe ses champs et sa tête sans les lire. */
                 size_t k = a->i + 7;
+                if (du_film) {   /* 3.100 : la valeur de « d'après » peut porter des virgules entre parenthèses */
+                    k = apercu_film_tete(a, a->i + 4);
+                    if (!k) {
+                        erreur(a, u, grym_dupliquer("Forme attendue : « l'aperçu du film, d'après le montage écrit du projet de "
+                                                    "l'écran, à la tête de lecture »."));
+                        break;
+                    }
+                } else
                 while (k < a->n && a->j[k].type != J_POINT && a->j[k].type != J_FIN
                        && !(a->j[k].type == J_VIRGULE && k + 1 < a->n && est_mot(&a->j[k + 1], "à"))) k++;
                 if (k >= a->n || a->j[k].type != J_VIRGULE) {

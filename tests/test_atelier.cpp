@@ -371,6 +371,11 @@ static void essai_du_film() {
                 VERIFIER(attendre([&] { lt = e.findChild<LigneDeTemps *>(); return lt && !lt->place(1).isNull(); }));
                 if (lt) VERIFIER(lt->textes_de(0) == QStringList{"Bonjour"} || lt->textes_de(1) == QStringList{"Bonjour"});
             }
+            // l'aperçu du banc est celui du film (3.100) : il a reçu le montage entier, l'image et son titre
+            if (Apercu *ap = e.findChild<Apercu *>(); ap && ap->moteur()) {
+                VERIFIER(attendre([&] { return ap->du_film() && ap->plans_rendus() == 2; }));
+                VERIFIER(ap->fichiers_introuvables() == 0);
+            }
         }
         VERIFIER(cliquer("Film"));
         VERIFIER(attendre([&] { return bouton("Lancer le rendu") != nullptr; }));
@@ -1878,6 +1883,62 @@ int main(int argc, char **argv) {
         for (QPushButton *x : e.findChildren<QPushButton *>())
             if (x->text() == "Fermer" && x->isVisible() && x->isEnabled()) { x->click(); break; }
         z.restart();
+        while (z.elapsed() < 500) QApplication::processEvents(QEventLoop::AllEvents, 20);
+    }
+
+    // L'aperçu du film (3.100, 4 décembre 2026) : « l'aperçu du film, d'après …, à la tête ». Le montage entier, le texte
+    // d'un « .clap », passe par le moteur du film : une image rouge, sa saturation à −1, se montre grise. L'aperçu des
+    // lignes ne lit pas la retouche : seul le film la rend.
+    {
+        QTemporaryDir dossier;
+        QImage rouge(64, 36, QImage::Format_RGB32);
+        rouge.fill(QColor(220, 20, 20));
+        VERIFIER(rouge.save(dossier.filePath("rouge.png")));
+        const QString prog = dossier.filePath("film.grym");
+        {
+            QFile f(prog);
+            VERIFIER(f.open(QIODevice::WriteOnly));
+            const QByteArray d = dossier.path().toUtf8();
+            f.write("Un plan, conservé, a : un nom (texte), une piste (nombre entier), un début (nombre entier), une durée (nombre entier).\n"
+                    "Le r vaut un nouveau plan :\n    Le nom vaut « R ».\n    La piste vaut 1.\n    Le début vaut 0.\n    La durée vaut 60.\nConserver le r.\n"
+                    "Le montage écrit vaut « {\"app\":\"le-clap\",\"version\":2,\"projet\":{\"nom\":\"essai\",\"format\":\"16:9\",\"cadence\":\"30\","
+                    "\"medias\":[{\"id\":\"m1\",\"nom\":\"rouge.png\",\"genre\":\"image\",\"chemin\":\"" + d + "/rouge.png\"}],"
+                    "\"pistes\":[{\"id\":\"v\",\"genre\":\"principale\",\"muet\":false,\"volume\":1,\"plans\":[{\"id\":\"c1\",\"type\":\"media\","
+                    "\"media\":\"m1\",\"duree\":60,\"cadre\":\"ajuster\",\"retouche\":{\"filtre\":\"aucun\",\"lum\":0,\"con\":0,\"sat\":-1,"
+                    "\"temp\":0,\"flou\":0,\"mosaique\":0,\"vignette\":0}}]}]}} ».\n"
+                    "L'écran du montage montre :\n"
+                    "    l'aperçu du film, d'après le montage écrit, à la tête,\n"
+                    "    la liste des plans conservés, par début, avec la piste, le début, la durée et le nom, en ligne de temps,\n"
+                    "    une tête (nombre entier), 10 au départ,\n"
+                    "    un bouton « Fermer ».\n"
+                    "Quand on clique sur « Fermer » dans l'écran du montage :\n    Fermer l'écran.\n"
+                    "Ouvrir l'écran du montage.\n");
+        }
+        Execution e(prog);
+        e.resize(1100, 800);
+        e.show();
+        e.demarrer();
+        auto attendre = [&](const std::function<bool()> &cond) {
+            QElapsedTimer z;
+            z.start();
+            while (z.elapsed() < 20000 && !cond()) QApplication::processEvents(QEventLoop::AllEvents, 20);
+            return cond();
+        };
+        Apercu *ap = nullptr;
+        VERIFIER(attendre([&] { ap = e.findChild<Apercu *>(); return ap != nullptr; }));
+        if (ap && ap->moteur()) {
+            const auto teinte = [&] { const QImage i = ap->image(); return i.isNull() ? QColor() : i.pixelColor(i.width() / 2, i.height() / 2); };
+            VERIFIER(attendre([&] { return ap->du_film() && teinte().isValid() && teinte().red() > 40; }));
+            const QColor c = teinte();
+            VERIFIER(qAbs(c.red() - c.green()) < 14 && qAbs(c.red() - c.blue()) < 14);   // grise : la saturation à −1 est rendue
+            VERIFIER(ap->plans_rendus() == 1 && ap->fichiers_introuvables() == 0);
+            VERIFIER(ap->fin() == 60);
+            VERIFIER(ap->position() == 10);
+        } else if (ap) VERIFIER(!ap->moteur());
+        for (QPushButton *x : e.findChildren<QPushButton *>())
+            if (x->text() == "Fermer" && x->isVisible() && x->isEnabled()) { x->click(); break; }
+        QElapsedTimer z;
+        z.start();
         while (z.elapsed() < 500) QApplication::processEvents(QEventLoop::AllEvents, 20);
     }
 

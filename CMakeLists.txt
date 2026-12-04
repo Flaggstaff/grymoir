@@ -74,7 +74,7 @@ if(GRYMOIR_VOIX AND (APPLE OR (UNIX AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|A
                               "24615ee884c897d9d2ba09bb4d30da6bb1b15e685065962db5b02e76e4996488")
         grym_voix_telecharger("${GRYM_SHERPA_DEPOT}/speaker-recongition-models/3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx"
                               "${GRYM_VOIX_TELECHARGES}/empreinte.onnx"
-                              "357a834f702b80161e5b981182c038e18553c1f2ca752ed6cec2052365d4129b")
+                              "98daf9bcf1c8abf3db374fec4c27a5eda7c58705bb3f180d057b085a72a88bb5")   # 4 décembre 2026 : le fichier servi a changé (357a834f… le 17 novembre), accepté par Flaggstaff
         if(GRYM_VOIX_OK)
             file(MAKE_DIRECTORY "${GRYM_VOIX_DOSSIER}")
             execute_process(COMMAND ${CMAKE_COMMAND} -E tar xjf sherpa.tar.bz2 WORKING_DIRECTORY "${GRYM_VOIX_TELECHARGES}")
@@ -137,6 +137,7 @@ if(GES_FOUND)
     message(STATUS "Aperçu : GES ${GES_gst-editing-services-1.0_VERSION}")
     target_link_libraries(grym-atelier PRIVATE PkgConfig::GES)
     target_compile_definitions(grym-atelier PRIVATE GRYMOIR_GES=1)
+    target_sources(grym-atelier PRIVATE src/atelier/moteur_film.cpp)   # l'aperçu du film (grammaire 3.100) rend par le moteur du film
 else()
     message(STATUS "Aperçu : sans GES (gst-editing-services-1.0 introuvable)")
 endif()
@@ -235,6 +236,7 @@ target_compile_definitions(test_atelier PRIVATE GRYMOIR_VOIX_CONSTRUCTION="${GRY
 if(GES_FOUND)
     target_link_libraries(test_atelier PRIVATE PkgConfig::GES)
     target_compile_definitions(test_atelier PRIVATE GRYMOIR_GES=1)
+    target_sources(test_atelier PRIVATE src/atelier/moteur_film.cpp)
 endif()
 # le modèle d'essai miniature de whisper.cpp : il se charge et tourne comme un vrai, sans rien transcrire d'utile
 target_compile_definitions(test_atelier PRIVATE MODELE_ESSAI="${whisper_SOURCE_DIR}/models/for-tests-ggml-tiny.bin")

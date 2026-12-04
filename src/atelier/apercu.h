@@ -24,6 +24,10 @@ public:
     explicit Apercu(QWidget *parent = nullptr);
     ~Apercu() override;
     void donner_lignes(const QStringList &cellules, int nb_lignes, int nb_colonnes);
+    // L'aperçu du film (grammaire 3.100) : le montage entier, le texte d'un « .clap » version 2, rendu par le moteur du
+    // film (moteur_film) ; une fois reçu, les lignes ne comptent plus.
+    void donner_film(const QString &clap);
+    bool du_film() const { return film_; }
     void aller_a(long image);          // la tête de lecture, en images du montage
     long position() const;             // la tête, en images
     bool en_lecture() const { return lecture_; }
@@ -59,6 +63,9 @@ private:
     QLabel *temps_ = nullptr;
     QTimer *horloge_ = nullptr;
     QString signature_;
+    bool film_ = false;        // 3.100 : il reçoit un montage entier, plus des lignes
+    void reconstruire_film(const QString &clap);
+    void brancher();           // le tuyau d'aperçu de la ligne de temps du moteur, en pause
     long tete_ = 0;
     int num_ = 30, den_ = 1;           // la cadence
     long fin_ = 0;                     // la dernière image occupée

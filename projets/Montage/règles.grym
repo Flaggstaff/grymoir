@@ -141,6 +141,60 @@ L'étendue d'un plan :
         Si le genre du média du plan = « vidéo », rendre le plus grand de 1 et de (l'arrondi de (la sortie du plan − l'entrée du plan) ÷ la vitesse du plan à 1).
     Rendre la durée du plan.
 
+Remarque : Chaque objet sans clé en reçoit une, libre dans son montage : « m1 », « c1 », « p1 », « k1 », « f1 »… Une clé donnée ne change plus. Les clés se donnent dès qu'un objet naît (« disposer », un média inscrit, un projet créé, un repère posé) : l'aperçu du film lit le montage entier à chaque geste, comme l'export.
+
+Pour numéroter un montage :
+    Le n vaut 0.
+    Pour chaque média du montage, par nom :
+        Si la clé du média est absente :
+            Le libre vaut faux.
+            Tant que le libre est faux :
+                Le n devient n + 1.
+                Le libre devient vrai.
+                S'il existe un média conservé dont le projet est le montage et la clé est (« m » suivi de n) :
+                    Le libre devient faux.
+            La clé du média devient « m » suivi de n.
+    Le n devient 0.
+    Pour chaque piste du montage, par rang :
+        Si la clé de la piste est absente :
+            Le libre vaut faux.
+            Tant que le libre est faux :
+                Le n devient n + 1.
+                Le libre devient vrai.
+                S'il existe une piste conservée dont le projet est le montage et la clé est (« p » suivi de n) :
+                    Le libre devient faux.
+            La clé de la piste devient « p » suivi de n.
+    Le n devient 0.
+    Pour chaque plan conservé dont le projet de la piste est le montage, par début :
+        Si la clé du plan est absente :
+            Le libre vaut faux.
+            Tant que le libre est faux :
+                Le n devient n + 1.
+                Le libre devient vrai.
+                S'il existe un plan conservé dont le projet de la piste est le montage et la clé est (« c » suivi de n) :
+                    Le libre devient faux.
+            La clé du plan devient « c » suivi de n.
+    Le n devient 0.
+    Pour chaque marqueur du montage, par image :
+        Si la clé du marqueur est absente :
+            Le libre vaut faux.
+            Tant que le libre est faux :
+                Le n devient n + 1.
+                Le libre devient vrai.
+                S'il existe un marqueur conservé dont le projet est le montage et la clé est (« k » suivi de n) :
+                    Le libre devient faux.
+            La clé du marqueur devient « k » suivi de n.
+    Le n devient 0.
+    Pour chaque fonte du montage, par nom :
+        Si la clé de la fonte est absente :
+            Le libre vaut faux.
+            Tant que le libre est faux :
+                Le n devient n + 1.
+                Le libre devient vrai.
+                S'il existe une fonte conservée dont le projet est le montage et la clé est (« f » suivi de n) :
+                    Le libre devient faux.
+            La clé de la fonte devient « f » suivi de n.
+
 Remarque : La nature d'un plan lui donne sa couleur dans la ligne de temps, comme Le Clap colore les siens : sur une piste son, la musique (la piste « m ») ou la voix ; ailleurs un carton, un titre, une image ou une vidéo. « Disposer » la tient à jour.
 
 Pour teinter un plan :
@@ -162,6 +216,7 @@ Remarque : Disposer, la règle de Le Clap (disposer()) : sur la piste principale
 Remarque : Puis chaque plan lié suit son plan de V1, à son écart, jamais avant le début du film ; un plan lié à un plan qui a quitté la piste principale perd son lien.
 
 Pour disposer un montage :
+    Numéroter le montage.
     La principale vaut la piste conservée dont le projet est le montage et le genre est « principale ».
     Le minimum vaut le dixième du montage.
     La fin atteinte vaut 0.
@@ -223,6 +278,7 @@ Pour inscrire le média d'un montage et un nom et un genre et une durée :
         Le genre vaut le genre.
         La durée vaut la durée.
     Conserver le fichier.
+    Numéroter le montage.
     Rendre le fichier.
 
 Remarque : Le dernier ordre de la piste principale, 0 si elle est vide.
@@ -828,6 +884,7 @@ Pour repérer un montage et un instant :
         L'image vaut le plus grand de 0 et d'instant.
         Le nom vaut "Repère " suivi de (compte + 1).
     Conserver le repère.
+    Numéroter le montage.
     Rendre le repère.
 
 Pour ôter un repère :

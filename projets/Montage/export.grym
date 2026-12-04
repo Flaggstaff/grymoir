@@ -198,65 +198,15 @@ Le contenu clap d'un montage et d'un jour :
         Pour chaque clé parmi les clés des ajouts, dans les sorties, clé vaut la valeur de clé dans les ajouts.
     Rendre les sorties.
 
-Remarque : Avant l'export, chaque objet sans clé en reçoit une, libre dans son montage : « m1 », « c1 », « p1 », « k1 », « f1 »… Une clé donnée ne change plus.
-
-Pour numéroter un montage :
-    Le n vaut 0.
-    Pour chaque média du montage, par nom :
-        Si la clé du média est absente :
-            Le libre vaut faux.
-            Tant que le libre est faux :
-                Le n devient n + 1.
-                Le libre devient vrai.
-                S'il existe un média conservé dont le projet est le montage et la clé est (« m » suivi de n) :
-                    Le libre devient faux.
-            La clé du média devient « m » suivi de n.
-    Le n devient 0.
-    Pour chaque piste du montage, par rang :
-        Si la clé de la piste est absente :
-            Le libre vaut faux.
-            Tant que le libre est faux :
-                Le n devient n + 1.
-                Le libre devient vrai.
-                S'il existe une piste conservée dont le projet est le montage et la clé est (« p » suivi de n) :
-                    Le libre devient faux.
-            La clé de la piste devient « p » suivi de n.
-    Le n devient 0.
-    Pour chaque plan conservé dont le projet de la piste est le montage, par début :
-        Si la clé du plan est absente :
-            Le libre vaut faux.
-            Tant que le libre est faux :
-                Le n devient n + 1.
-                Le libre devient vrai.
-                S'il existe un plan conservé dont le projet de la piste est le montage et la clé est (« c » suivi de n) :
-                    Le libre devient faux.
-            La clé du plan devient « c » suivi de n.
-    Le n devient 0.
-    Pour chaque marqueur du montage, par image :
-        Si la clé du marqueur est absente :
-            Le libre vaut faux.
-            Tant que le libre est faux :
-                Le n devient n + 1.
-                Le libre devient vrai.
-                S'il existe un marqueur conservé dont le projet est le montage et la clé est (« k » suivi de n) :
-                    Le libre devient faux.
-            La clé du marqueur devient « k » suivi de n.
-    Le n devient 0.
-    Pour chaque fonte du montage, par nom :
-        Si la clé de la fonte est absente :
-            Le libre vaut faux.
-            Tant que le libre est faux :
-                Le n devient n + 1.
-                Le libre devient vrai.
-                S'il existe une fonte conservée dont le projet est le montage et la clé est (« f » suivi de n) :
-                    Le libre devient faux.
-            La clé de la fonte devient « f » suivi de n.
-
-Remarque : Exporter : les clés d'abord, puis le texte du « .clap », daté du jour.
+Remarque : Exporter : les clés d'abord (« numéroter », dans règles.grym), puis le texte du « .clap », daté du jour.
 
 Pour exporter un montage :
     Numéroter le montage.
     Rendre le JSON de (le contenu clap du montage et d'aujourd'hui).
+
+Remarque : Le montage tel que l'aperçu du film le lit (grammaire 3.100) : le même texte que l'export, sans renuméroter (un calcul ne dépend pas du jour : l'écran le lui donne) ; un plan sans clé y garde sa place, que « disposer » a déjà écrite.
+
+Le montage écrit d'un montage et d'un jour vaut le JSON de (le contenu clap du montage et du jour).
 
 Remarque : Le nom du fichier exporté : le nom du montage, sans les caractères qu'un système refuse dans un nom de fichier.
 

@@ -2266,6 +2266,40 @@ static void instruction(Reecriture *r, size_t d, size_t f) {
             }
             if (!etats_compacts(r, places, fin_places, 1, 0)) return;
             f = fin_places;
+        } else if (est_cle(t, "aperçu") && d + 1 < f && est_cle(&r->e[d + 1], "film")) {
+            /* _aperçu _film le_montage_écrit _à « la tête de lecture » → « l'aperçu du film, d'après le montage écrit, à la
+             * tête de lecture » (3.100) */
+            size_t fin_places = f;
+            for (size_t q = d + 2; q < f; q++)
+                if (est_cle(&r->e[q], "place") || est_cle(&r->e[q], "largeur") || est_cle(&r->e[q], "hauteur")) { f = q; break; }
+            const size_t places = f;
+            size_t a_ = f;
+            for (size_t q = d + 2; q < f; q++) if (est_cle(&r->e[q], "à")) a_ = q;   /* le dernier « _à » : la tête */
+            if (a_ >= f || a_ == d + 2 || a_ + 1 >= f || r->e[a_ + 1].type != J_TEXTE) {
+                echouer(r, t, grym_dupliquer("Forme attendue : « _aperçu _film le_montage_écrit _à « la tête de lecture » »."));
+                return;
+            }
+            emettre(r, J_ELISION, "l", t, 1);
+            mot(r, "aperçu", t);
+            mot(r, "du", t);
+            mot(r, "film", t);
+            emettre(r, J_VIRGULE, NULL, &r->e[d + 1], 1);
+            emettre(r, J_ELISION, "d", &r->e[d + 1], 1);
+            mot(r, "après", &r->e[d + 1]);
+            expression(r, d + 2, a_);
+            emettre(r, J_VIRGULE, NULL, &r->e[a_], 1);
+            mot(r, "à", &r->e[a_]);
+            {
+                const Jeton *z = &r->e[a_ + 1];
+                char *x = grym_dupliquer(z->valeur ? z->valeur : "");
+                char *p = x;
+                if (!strncmp(p, "l'", 2)) { emettre(r, J_ELISION, "l", z, 1); p += 2; }
+                for (char *w = strtok(p, " "); w; w = strtok(NULL, " ")) mot(r, w, z);
+                free(x);
+            }
+            if (a_ + 2 < places) { echouer(r, &r->e[a_ + 2], grym_dupliquer("Rien n'est attendu après la tête de l'aperçu.")); return; }
+            if (!etats_compacts(r, places, fin_places, 1, 0)) return;
+            f = fin_places;
         } else if (est_cle(t, "aperçu")) {
             /* _aperçu _avec média.chemin ; entrée _à « la tête de lecture » → « l'aperçu de la ligne de temps, avec chemin de
              * média et entrée, à la tête de lecture » (3.76) */

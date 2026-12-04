@@ -563,32 +563,13 @@ static void rampe(GESClip *clip, GType genre, const char *propriete, const char 
     gst_object_unref(te);
 }
 
-bool Rendu::preparer(const QString &sortie, const Reglages &r, QString *erreur) {
-    initialiser();
-    Prive &p = *p_;
-    const Format *f = format_nomme(r.format);
-    if (!f) { *erreur = QString::fromUtf8("Format de sortie inconnu : « %1 ».").arg(r.format); return false; }
-    if (!possible(*f)) {
-        *erreur = QString::fromUtf8("Le format « %1 » demande un encodeur que cet ordinateur n'a pas. Les formats possibles ici : %2.")
-                      .arg(r.format, formats_possibles().join(", "));
-        return false;
-    }
-    if (!p.bilan.medias_a_relier.isEmpty()) {
-        *erreur = QString::fromUtf8("Des médias sont à relier, leur fichier manque : %1.").arg(p.bilan.medias_a_relier.join(", "));
-        return false;
-    }
-    if (p.bilan.images <= 0) { *erreur = QString::fromUtf8("Le montage est vide : il n'y a rien à rendre."); return false; }
-    p.son_seul = f->image == nullptr;
-    const char *enc = p.son_seul ? nullptr : encodeur_images(*f, r.logiciel);
-    if (!p.son_seul && !enc) {
-        *erreur = QString::fromUtf8("Le format « %1 » n'a pas d'encodeur logiciel sur cet ordinateur.").arg(r.format);
-        return false;
-    }
-    const int petit = r.hauteur, grand = (r.hauteur * 16 / 9) & ~1;
+// Le montage lu, confié à GES : une ligne de temps de `lignes` lignes (le petit côté), ses pistes, ses plans, leurs effets.
+// Elle sert au rendu (preparer) comme à l'aperçu du film (grammaire 3.100) : ce que l'un rend, l'autre le montre.
+static GESTimeline *monter_ligne(Rendu::Prive &p, int lignes) {
+    const int petit = lignes & ~1, grand = (petit * 16 / 9) & ~1;
     const int largeur = p.vertical ? petit : grand, hauteur = p.vertical ? grand : petit;
     p.bilan.largeur = p.son_seul ? 0 : largeur;
     p.bilan.hauteur = p.son_seul ? 0 : hauteur;
-    p.bilan.encodeur = enc ? QString::fromUtf8(enc) : QString();
 
     GESTimeline *tl = ges_timeline_new();
     if (!p.son_seul) {
@@ -889,6 +870,33 @@ bool Rendu::preparer(const QString &sortie, const Reglages &r, QString *erreur) 
     for (auto it = p.manques.begin(); it != p.manques.end(); ++it)
         p.bilan.pas_rendus << QString::fromUtf8("%1 (%2 plan%3)").arg(it.key()).arg(it.value()).arg(it.value() > 1 ? "s" : "");
 
+    return tl;
+}
+
+bool Rendu::preparer(const QString &sortie, const Reglages &r, QString *erreur) {
+    initialiser();
+    Prive &p = *p_;
+    const Format *f = format_nomme(r.format);
+    if (!f) { *erreur = QString::fromUtf8("Format de sortie inconnu : « %1 ».").arg(r.format); return false; }
+    if (!possible(*f)) {
+        *erreur = QString::fromUtf8("Le format « %1 » demande un encodeur que cet ordinateur n'a pas. Les formats possibles ici : %2.")
+                      .arg(r.format, formats_possibles().join(", "));
+        return false;
+    }
+    if (!p.bilan.medias_a_relier.isEmpty()) {
+        *erreur = QString::fromUtf8("Des médias sont à relier, leur fichier manque : %1.").arg(p.bilan.medias_a_relier.join(", "));
+        return false;
+    }
+    if (p.bilan.images <= 0) { *erreur = QString::fromUtf8("Le montage est vide : il n'y a rien à rendre."); return false; }
+    p.son_seul = f->image == nullptr;
+    const char *enc = p.son_seul ? nullptr : encodeur_images(*f, r.logiciel);
+    if (!p.son_seul && !enc) {
+        *erreur = QString::fromUtf8("Le format « %1 » n'a pas d'encodeur logiciel sur cet ordinateur.").arg(r.format);
+        return false;
+    }
+    p.bilan.encodeur = enc ? QString::fromUtf8(enc) : QString();
+    GESTimeline *tl = monter_ligne(p, r.hauteur);
+
     p.tuyau = ges_pipeline_new();
     ges_pipeline_set_timeline(p.tuyau, tl);
     if (sortie.isEmpty()) return true;   // vérifier seulement
@@ -931,6 +939,18 @@ bool Rendu::preparer(const QString &sortie, const Reglages &r, QString *erreur) 
     }
     return true;
 }
+
+void *Rendu::monter(int lignes) {
+    initialiser();
+    p_->son_seul = false;
+    p_->manques.clear();
+    p_->bilan.rendus = 0;
+    p_->bilan.refuses.clear();
+    return monter_ligne(*p_, lignes);
+}
+
+int Rendu::cadence_num() const { return p_->num; }
+int Rendu::cadence_den() const { return p_->den; }
 
 bool Rendu::demarrer(QString *erreur) {
     Prive &p = *p_;
