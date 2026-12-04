@@ -69,6 +69,7 @@ L'écran du montage, « Montage », pour un projet, montre :
             un bouton « Enlever », au clavier « Suppr »,
             un bouton « Couper le son », à la touche « M »,
             un bouton « Détacher le son »,
+            un bouton « Lier », à la touche « L »,
             un bouton « Fondu enchaîné »,
             un bouton « Réglages », au clavier « R »,
         le groupe « Écrire » :
@@ -118,7 +119,7 @@ Quand on clique sur « Enlever » dans l'écran du montage :
     Si le plan choisi de l'écran est absent, refuser « Choisis d'abord un plan dans la ligne de temps. ».
     Enlever le plan choisi de l'écran.
 
-Remarque : Les lettres seules de Le Clap : S coupe, M coupe ou remet le son du plan, T écrit un titre, B pose un repère.
+Remarque : Les lettres seules de Le Clap : S coupe, M coupe ou remet le son du plan, L lie ou délie, T écrit un titre, B pose un repère.
 
 Quand on clique sur « Couper le son » dans l'écran du montage :
     Si le plan choisi de l'écran est absent, refuser « Choisis d'abord un plan qui a du son. ».
@@ -127,6 +128,17 @@ Quand on clique sur « Couper le son » dans l'écran du montage :
         Signaler « Son du plan coupé ».
     Sinon :
         Signaler « Son du plan remis ».
+
+Remarque : Lier, la touche L de Le Clap : le son, le titre ou le plan de V2 choisi suit le plan de V1 qui passe sous son début ; lié, le même geste le délie.
+
+Quand on clique sur « Lier » dans l'écran du montage :
+    Si le plan choisi de l'écran est absent, refuser « Choisis un son, un plan de V2 ou un titre. ».
+    Si le lien du plan choisi de l'écran est présent :
+        Délier le plan choisi de l'écran.
+        Signaler « Délié : il ne suit plus V1 ».
+    Sinon :
+        Lier le plan choisi de l'écran.
+        Signaler « Lié au plan de V1 : il le suivra ».
 
 Quand on clique sur « Détacher le son » dans l'écran du montage :
     Si le plan choisi de l'écran est absent, refuser « Choisis d'abord un plan dans la ligne de temps. ».

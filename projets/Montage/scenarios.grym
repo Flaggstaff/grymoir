@@ -1272,3 +1272,25 @@ Scénario « monter des fichiers sans donner de nom : le montage en reçoit un, 
     Vérifier que le troisième = « Montage-3 ».
     Trouver le nom libre de « Bobine », qui donne le quatrième.
     Vérifier que le quatrième = « Bobine ».
+
+Scénario « la touche L : lier le plan choisi au plan de V1 sous lui » :
+    Préparer le banc, qui donne le p.
+    Poser la source de « musique.wav » et 4 et 20 et 0 et 100, qui donne le m.
+    On clique sur « Lier » dans l'écran du montage.
+    On voit l'erreur « Choisis un son, un plan de V2 ou un titre. » dans l'écran du montage.
+    On choisit le m dans l'écran du montage.
+    On clique sur « Lier » dans l'écran du montage.
+    Ouvrir l'écran du montage pour le p.
+    Vérifier que le lien du m = la pièce de « a.mkv ».
+
+Scénario « la touche L : un plan lié se délie ; un plan de V1 ne se lie pas » :
+    Préparer le banc, qui donne le p.
+    Poser la source de « musique.wav » et 4 et 20 et 0 et 100, qui donne le m.
+    Lier le m.
+    On choisit le m dans l'écran du montage.
+    On clique sur « Lier » dans l'écran du montage.
+    On choisit la pièce de « a.mkv » dans l'écran du montage.
+    On clique sur « Lier » dans l'écran du montage.
+    On voit l'erreur « Un plan de V1 ne se lie pas : ce sont les autres qui le suivent. » dans l'écran du montage.
+    Ouvrir l'écran du montage pour le p.
+    Vérifier que le lien du m est absent.
