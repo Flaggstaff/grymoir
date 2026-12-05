@@ -2149,6 +2149,11 @@ void Execution::montrer_ecran(const QString &titre, const QVector<int> &sortes, 
                         zone->setModified(true);
                     });
                     connect(ap, &Apercu::zoom_voulu, lt, &LigneDeTemps::zoomer);
+                    // atelier 1.103 : la capture se signale comme un « Signaler » du programme ; un échec, comme un refus
+                    connect(ap, &Apercu::capture_dite, this, [this](const QString &m, bool reussie) {
+                        if (reussie) emit travail.ecran_signal(m);
+                        else emit travail.ecran_erreur(m);
+                    });
                 }
             }
         }

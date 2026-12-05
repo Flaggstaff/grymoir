@@ -462,6 +462,26 @@ static void essai_du_film() {
             if (Apercu *ap = e.findChild<Apercu *>(); ap && ap->moteur()) {
                 VERIFIER(attendre([&] { return ap->du_film() && ap->plans_rendus() == 2; }));
                 VERIFIER(ap->fichiers_introuvables() == 0);
+                // atelier 1.103 : la capture de Le Clap ; l'image du montage sous la tête, rendue en 1080 lignes, s'écrit en
+                // PNG dans le dossier des images (ici celui de l'essai), sous le nom du montage et le temps de la tête ;
+                // l'écran le signale
+                {
+                    qputenv("GRYM_DOSSIER_CAPTURES", dossier.path().toUtf8());
+                    const QString ecrit = ap->capturer();
+                    VERIFIER(!ecrit.isEmpty() && QFileInfo(ecrit).isFile());
+                    VERIFIER(QFileInfo(ecrit).absolutePath() == QFileInfo(dossier.path()).absoluteFilePath() && QFileInfo(ecrit).fileName().startsWith("Essai-"));
+                    const QImage prise(ecrit);
+                    VERIFIER(prise.height() == 1080 && prise.width() == 1920);
+                    if (!prise.isNull()) {
+                        const QColor c = prise.pixelColor(prise.width() / 2, prise.height() / 4 + prise.height() / 8);
+                        VERIFIER(c.red() > 150 && c.blue() < 90);
+                    }
+                    bool dit = false;
+                    for (QLabel *l : e.findChildren<QLabel *>()) dit = dit || (l->isVisible() && l->text().contains(QString::fromUtf8("Image capturée en 1920 × 1080")));
+                    VERIFIER(dit);
+                    VERIFIER(ap->capturer() != ecrit);   // au même instant : un autre nom, rien n'est écrasé
+                    qunsetenv("GRYM_DOSSIER_CAPTURES");
+                }
                 // atelier 1.100 : l'aperçu en plein écran, la touche F de Le Clap ; l'image du film y remplit l'écran, sur
                 // fond noir ; F ou Échap en sort
                 VERIFIER(!ap->en_plein_ecran());

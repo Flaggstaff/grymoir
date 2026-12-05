@@ -2,6 +2,7 @@
 //
 //   grym-film mesurer fichier [cadence]            un média mesuré, en JSON : genre, images, largeur, hauteur, cadence…
 //   grym-film figer film.mp4 image cadence         l'arrêt sur image : « arret-<nom>-<image>.png » à côté ; dit son chemin
+//   grym-film image montage.clap image lignes s.png  la capture : une image du montage entier, à la hauteur dite
 //   grym-film sorties                              les formats de sortie possibles sur cet ordinateur, un par ligne
 //   grym-film verifier montage.clap                le montage lu et placé : ses plans, ses médias à relier
 //   grym-film rendre montage.clap sortie réglages  rend le film dans sa fenêtre d'avancement, et rend la main aussitôt
@@ -46,7 +47,7 @@ static void dire(FILE *ou, const QString &t) {
 
 static int usage() {
     dire(stderr, QString::fromUtf8("Usage : grym-film mesurer fichier [cadence] | sorties | verifier montage.clap | "
-                                   "figer film.mp4 image cadence | rendre montage.clap sortie « réglages » [--attendre]"));
+                                   "figer film.mp4 image cadence | image montage.clap image lignes sortie.png | rendre montage.clap sortie « réglages » [--attendre]"));
     return 2;
 }
 
@@ -220,6 +221,19 @@ int main(int argc, char **argv) {
         dire(stdout, ou);
         return 0;
     }
+    if (commande == "image" && a.size() == 4) {   // la capture : une image du montage entier, en PNG
+        QFile f(a[0]);
+        if (!f.open(QIODevice::ReadOnly)) { dire(stderr, QString::fromUtf8("« %1 » ne se lit pas.").arg(a[0])); return 1; }
+        bool e1 = false, e2 = false;
+        const qint64 image = a[1].toLongLong(&e1);
+        const int lignes = a[2].toInt(&e2);
+        if (!e1 || !e2 || lignes < 16) { dire(stderr, QString::fromUtf8("Image et hauteur attendues : « grym-film image montage.clap 120 1080 sortie.png ».")); return 1; }
+        QImage vue;
+        if (!Film::image_du_montage(f.readAll(), QFileInfo(a[0]).absolutePath(), image, lignes, &vue, &mal)) { dire(stderr, mal); return 1; }
+        if (!vue.save(a[3], "PNG")) { dire(stderr, QString::fromUtf8("« %1 » ne s'écrit pas.").arg(a[3])); return 1; }
+        dire(stdout, QFileInfo(a[3]).absoluteFilePath());
+        return 0;
+    }
     if (commande == "sorties" && a.isEmpty()) {
         for (const QString &f : Film::formats_possibles()) dire(stdout, f);
         return 0;
@@ -270,8 +284,11 @@ int main(int argc, char **argv) {
             detache.setArguments(args);
             detache.setWorkingDirectory(QDir::currentPath());
             detache.setStandardInputFile(QProcess::nullDevice());
-            detache.setStandardOutputFile(QProcess::nullDevice());
-            detache.setStandardErrorFile(QProcess::nullDevice());
+            // GRYM_FILM_JOURNAL (atelier 1.103) : un fichier où la fenêtre écrit ce qu'elle dit, pour savoir pourquoi un rendu
+            // n'aboutit pas (les essais, ou un diagnostic à la main) ; sinon ses sorties ne vont nulle part
+            const QString journal = qEnvironmentVariable("GRYM_FILM_JOURNAL");
+            detache.setStandardOutputFile(journal.isEmpty() ? QProcess::nullDevice() : journal, QIODevice::Append);
+            detache.setStandardErrorFile(journal.isEmpty() ? QProcess::nullDevice() : journal, QIODevice::Append);
             if (!detache.startDetached()) {
                 dire(stderr, QString::fromUtf8("La fenêtre du rendu ne démarre pas."));
                 return 1;

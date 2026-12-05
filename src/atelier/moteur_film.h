@@ -6,6 +6,7 @@
 #define GRYMOIR_MOTEUR_FILM_H
 
 #include <QByteArray>
+#include <QImage>
 #include <QString>
 #include <QStringList>
 
@@ -28,6 +29,10 @@ bool mesurer(const QString &fichier, Mesures *m, QString *erreur);
 // côté du fichier, « arret-<nom>-<image>.png » ; *sortie reçoit son chemin. Une image, un son, un fichier absent, une
 // image après la fin : faux, et la phrase qui le dit.
 bool figer(const QString &fichier, qint64 image, const QString &cadence, QString *sortie, QString *erreur);
+// La capture : l'image `image` du montage entier (le texte d'un « .clap » version 2, ses chemins relatifs à `dossier`), telle
+// que le film la rend, titres et retouches compris, en `lignes` lignes de haut. Une image hors du montage, un montage
+// illisible : faux, et la phrase qui le dit. Il faut une QGuiApplication pour que les titres soient dessinés.
+bool image_du_montage(const QByteArray &clap, const QString &dossier, qint64 image, int lignes, QImage *vue, QString *erreur);
 // La durée comptée en images à une cadence écrite « 30 » ou « 30000/1001 » ; la moitié monte.
 qint64 en_images(qint64 millisecondes, const QString &cadence);
 

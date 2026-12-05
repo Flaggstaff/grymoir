@@ -44,6 +44,9 @@ public:
     // un double clic en sortent. Les touches de l'aperçu (espace, flèches) y marchent.
     void plein_ecran(bool oui);
     bool en_plein_ecran() const { return plein_ != nullptr; }
+    // atelier 1.103 : la capture de Le Clap. L'image du montage sous la tête, rendue en 1080 lignes, écrite en PNG dans le
+    // dossier des images de la personne, « <montage>-<temps>.png » ; rend son chemin, vide si rien ne s'est écrit.
+    QString capturer();
     static bool plein_ecran_quitte_a_l_instant();   // moins de 400 ms : le même appui d'Échap ne ferme pas aussi l'écran
     QSize sizeHint() const override { return QSize(640, 400); }
 
@@ -54,6 +57,7 @@ public slots:
 signals:
     void tete_changee(long image);     // à l'arrêt de la lecture, ou sur un pas : la zone de la tête suit
     void tete_montree(long image);     // à chaque image montrée, lecture comprise : la ligne de temps suit
+    void capture_dite(const QString &message, bool reussie);   // ce que l'écran signale après une capture
     void zoom_voulu(bool plus);        // les touches + et - : la ligne de temps se resserre ou s'étire
 
 protected:

@@ -56,6 +56,18 @@ verifie "$([ $c -ne 0 ] && case "$r" in *"n'a pas d'image 5000"*) echo 0;; *) ec
 r=$(cd "$d" && borne "$film" figer rouge.png 0 30 2>&1); c=$?
 verifie "$([ $c -ne 0 ] && case "$r" in *"n'est pas une vidéo"*) echo 0;; *) echo 1;; esac || echo 1)" "une image n'est pas une vidéo : refus dit ($r)"
 
+# la capture : « grym-film image montage.clap image lignes sortie.png » rend une image du montage entier (ses titres, ses
+# retouches), à la hauteur demandée ; l'image 5 du montage d'essai est rouge, l'image 20 est bleue
+( cd "$d" && borne "$film" image deux.clap 5 240 capture-5.png > c5.txt 2>&1 ); c=$?
+verifie "$([ $c -eq 0 ] && [ -s "$d/capture-5.png" ] && echo 0 || echo 1)" "la capture de l'image 5 s'écrit ($(cat "$d/c5.txt"))"
+verifie "$([ "$(dominante "$(couleur "$d/capture-5.png")")" = rouge ] && echo 0 || echo 1)" "la capture de l'image 5 est rouge ($(dominante "$(couleur "$d/capture-5.png")"))"
+( cd "$d" && borne "$film" image deux.clap 20 240 capture-20.png > c20.txt 2>&1 )
+verifie "$([ "$(dominante "$(couleur "$d/capture-20.png")")" = bleu ] && echo 0 || echo 1)" "la capture de l'image 20 est bleue ($(dominante "$(couleur "$d/capture-20.png")"))"
+mes=$(cd "$d" && borne "$film" mesurer capture-20.png 30 2>&1)
+case "$mes" in *'"hauteur":240'*) verifie 0 "" ;; *) verifie 1 "la capture a la hauteur demandée ($mes)" ;; esac
+r=$(cd "$d" && borne "$film" image deux.clap 900 240 hors.png 2>&1); c=$?
+verifie "$([ $c -ne 0 ] && case "$r" in *"n'a pas d'image 900"*) echo 0;; *) echo 1;; esac || echo 1)" "une image après la fin du montage : refus dit ($r)"
+
 # de bout en bout : l'action « Figer l'image » de projets/Montage, avec ce grym-film ; le film d'essai, monté, puis figé à
 # l'image 20 : le plan coupé en deux, l'arrêt entre ses moitiés, 2 secondes
 grym="$racine/grym"

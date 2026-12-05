@@ -6,6 +6,10 @@
 #endif
 
 #include "apercu.h"
+#include <QJsonObject>
+#include <QJsonDocument>
+#include <QRegularExpression>
+#include <QStandardPaths>
 #include <QElapsedTimer>
 #include <QCloseEvent>
 #include <QMouseEvent>
@@ -96,6 +100,7 @@ Apercu::Apercu(QWidget *parent) : QWidget(parent), m_(new Moteur) {
     petit("▶", "Une image après (flèche droite ; Maj : une seconde)", [this] { pas(1); });
     petit("⏭", "À la fin (Fin)", [this] { pas(fin_ - tete_); });
     petit("⛶", "Plein écran (F ; Échap pour en sortir)", [this] { plein_ecran(true); });
+    petit("📷", "Capturer cette image en PNG, dans le dossier Images", [this] { capturer(); });
     temps_ = new QLabel;
     temps_->setObjectName("apercu-temps");
     barre->addSpacing(10);
@@ -152,6 +157,42 @@ private:
     Apercu *apercu_;
 };
 }   // namespace
+
+QString Apercu::capturer() {
+#ifdef GRYMOIR_GES
+    if (!film_ || signature_.isEmpty() || fin_ <= 0) {
+        emit capture_dite(QString::fromUtf8("Rien à capturer : le montage est vide."), false);
+        return QString();
+    }
+    if (lecture_) arreter();
+    QApplication::setOverrideCursor(Qt::WaitCursor);
+    QImage vue;
+    QString erreur;
+    const bool ok = Film::image_du_montage(signature_.toUtf8(), QDir::currentPath(), qBound(0L, tete_, fin_ - 1), 1080, &vue, &erreur);
+    QApplication::restoreOverrideCursor();
+    if (!ok) { emit capture_dite(erreur, false); return QString(); }
+    QString dossier = qEnvironmentVariable("GRYM_DOSSIER_CAPTURES");   // les essais
+    if (dossier.isEmpty()) dossier = QStandardPaths::writableLocation(QStandardPaths::PicturesLocation);
+    if (dossier.isEmpty() || !QDir().mkpath(dossier)) dossier = QDir::homePath();
+    // le nom du montage, sans ce qu'un nom de fichier refuse ; le temps de la tête, comme l'écrit Le Clap
+    QString nom = QJsonDocument::fromJson(signature_.toUtf8()).object().value("projet").toObject().value("nom").toString().trimmed();
+    nom.replace(QRegularExpression(QStringLiteral("[\\\\/:*?\"<>|]")), "-");
+    if (nom.isEmpty()) nom = QString::fromUtf8("montage");
+    QString temps = Banc::temps(tete_, num_, den_);
+    temps.replace(QRegularExpression(QStringLiteral("[:.]")), "-");
+    QString chemin = QDir(dossier).filePath(nom + "-" + temps + ".png");
+    for (int k = 2; QFileInfo::exists(chemin) && k < 1000; k++) chemin = QDir(dossier).filePath(QString("%1-%2 (%3).png").arg(nom, temps).arg(k));
+    if (!vue.save(chemin, "PNG")) {
+        emit capture_dite(QString::fromUtf8("L'image ne s'écrit pas dans « %1 ».").arg(QDir::toNativeSeparators(dossier)), false);
+        return QString();
+    }
+    emit capture_dite(QString::fromUtf8("Image capturée en %1 × %2 : %3").arg(vue.width()).arg(vue.height()).arg(QDir::toNativeSeparators(chemin)), true);
+    return chemin;
+#else
+    emit capture_dite(QString::fromUtf8("Cet atelier a été construit sans GStreamer : pas de capture."), false);
+    return QString();
+#endif
+}
 
 static QElapsedTimer sortie_du_plein_ecran;
 bool Apercu::plein_ecran_quitte_a_l_instant() { return sortie_du_plein_ecran.isValid() && sortie_du_plein_ecran.elapsed() < 400; }

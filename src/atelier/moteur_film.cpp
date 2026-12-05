@@ -124,6 +124,60 @@ bool figer(const QString &fichier, qint64 image, const QString &cadence, QString
     return true;
 }
 
+bool image_du_montage(const QByteArray &clap, const QString &dossier, qint64 image, int lignes, QImage *vue, QString *erreur) {
+    initialiser();
+    Rendu film;
+    if (!film.lire(clap, dossier, erreur)) return false;
+    if (image < 0 || image >= film.bilan().images) {
+        *erreur = QString::fromUtf8("Le montage n'a pas d'image %1 : il en compte %2.").arg(image).arg(film.bilan().images);
+        return false;
+    }
+    GESTimeline *ligne = static_cast<GESTimeline *>(film.monter(lignes));
+    if (!ligne) { *erreur = QString::fromUtf8("Le montage ne se monte pas."); return false; }
+    GESPipeline *tuyau = ges_pipeline_new();
+    ges_pipeline_set_timeline(tuyau, ligne);   // le tuyau garde la ligne : il la libère avec lui
+    GstElement *puits = gst_element_factory_make("appsink", nullptr);
+    GstCaps *bgrx = gst_caps_new_simple("video/x-raw", "format", G_TYPE_STRING, "BGRx", nullptr);
+    g_object_set(puits, "caps", bgrx, "max-buffers", 1, "drop", TRUE, nullptr);
+    gst_caps_unref(bgrx);
+    ges_pipeline_preview_set_video_sink(tuyau, puits);
+    ges_pipeline_preview_set_audio_sink(tuyau, gst_element_factory_make("fakesink", nullptr));
+    ges_pipeline_set_mode(tuyau, GES_PIPELINE_MODE_PREVIEW);
+    QImage recu;
+    const double ips = (double)film.cadence_num() / film.cadence_den();
+    const gint64 instant = (gint64)std::llround((double)image / ips * GST_SECOND);
+    gst_element_set_state(GST_ELEMENT(tuyau), GST_STATE_PAUSED);
+    if (gst_element_get_state(GST_ELEMENT(tuyau), nullptr, nullptr, 60 * GST_SECOND) == GST_STATE_CHANGE_SUCCESS
+        && gst_element_seek_simple(GST_ELEMENT(tuyau), GST_FORMAT_TIME, GstSeekFlags(GST_SEEK_FLAG_FLUSH | GST_SEEK_FLAG_ACCURATE), instant)) {
+        // l'image demandée : celle dont l'instant est le bon, à une demi-image près (un saut se sert parfois en deux temps)
+        for (int tour = 0; tour < 200 && recu.isNull(); tour++) {
+            GstSample *e = nullptr;
+            g_signal_emit_by_name(puits, "try-pull-preroll", (guint64)(100 * GST_MSECOND), &e);
+            if (!e) continue;
+            GstBuffer *b = gst_sample_get_buffer(e);
+            const gint64 pts = b ? (gint64)GST_BUFFER_PTS(b) : -1;
+            if (b && llabs(pts - instant) <= (gint64)(GST_SECOND / ips / 2) + 1) {
+                GstCaps *c = gst_sample_get_caps(e);
+                GstStructure *st = c ? gst_caps_get_structure(c, 0) : nullptr;
+                int l = 0, h = 0;
+                GstMapInfo carte;
+                if (st && gst_structure_get_int(st, "width", &l) && gst_structure_get_int(st, "height", &h) && l > 0 && h > 0
+                    && gst_buffer_map(b, &carte, GST_MAP_READ)) {
+                    if ((gsize)l * 4 * (gsize)h <= carte.size) recu = QImage(carte.data, l, h, l * 4, QImage::Format_RGB32).copy();
+                    gst_buffer_unmap(b, &carte);
+                }
+            } else
+                g_usleep(5000);
+            gst_sample_unref(e);
+        }
+    }
+    gst_element_set_state(GST_ELEMENT(tuyau), GST_STATE_NULL);
+    gst_object_unref(tuyau);
+    if (recu.isNull()) { *erreur = QString::fromUtf8("L'image %1 du montage ne se rend pas.").arg(image); return false; }
+    *vue = recu;
+    return true;
+}
+
 qint64 en_images(qint64 millisecondes, const QString &cadence) {
     int num, den;
     lire_cadence(cadence, &num, &den);
