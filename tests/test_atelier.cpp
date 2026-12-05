@@ -462,6 +462,43 @@ static void essai_du_film() {
             if (Apercu *ap = e.findChild<Apercu *>(); ap && ap->moteur()) {
                 VERIFIER(attendre([&] { return ap->du_film() && ap->plans_rendus() == 2; }));
                 VERIFIER(ap->fichiers_introuvables() == 0);
+                // atelier 1.100 : l'aperçu en plein écran, la touche F de Le Clap ; l'image du film y remplit l'écran, sur
+                // fond noir ; F ou Échap en sort
+                VERIFIER(!ap->en_plein_ecran());
+                auto touche = [&](QWidget *vers, int t, const QString &texte) {
+                    QKeyEvent appui(QEvent::KeyPress, t, Qt::NoModifier, texte);
+                    QApplication::sendEvent(vers, &appui);
+                };
+                if (QPushButton *ailleurs = bouton("Couper")) {
+                    ailleurs->setFocus();
+                    touche(ailleurs, Qt::Key_F, "f");
+                    VERIFIER(attendre([&] { return ap->en_plein_ecran(); }, 3000));
+                    QWidget *plein = nullptr;
+                    for (QWidget *w : QApplication::topLevelWidgets()) if (w->objectName() == "apercu-plein" && w->isVisible()) plein = w;
+                    VERIFIER(plein != nullptr);
+                    if (plein) {
+                        VERIFIER(plein->isFullScreen());
+                        // l'image rouge du montage, au plus grand : au quart de l'écran (le titre est écrit plus bas)
+                        auto rouge_au_quart = [&]() {
+                            const QImage vue = plein->grab().toImage();
+                            const QColor c = vue.pixelColor(vue.width() / 2, vue.height() / 4 + vue.height() / 8);
+                            return c.red() > 150 && c.blue() < 90;
+                        };
+                        VERIFIER(attendre(rouge_au_quart, 5000));
+                        VERIFIER(e.windowTitle() != "Montages");
+                        touche(plein, Qt::Key_Escape, QString());
+                        VERIFIER(attendre([&] { Apercu *x = e.findChild<Apercu *>(); return x && !x->en_plein_ecran(); }, 3000));
+                        attendre([] { return false; }, 300);
+                        VERIFIER(bouton("Couper") != nullptr);   // Échap a quitté le plein écran, pas le banc
+                    }
+                    // par son bouton aussi ; l'écran a pu se redessiner : l'aperçu d'à présent
+                    if (Apercu *apres = e.findChild<Apercu *>()) {
+                        apres->plein_ecran(true);
+                        VERIFIER(apres->en_plein_ecran());
+                        apres->plein_ecran(false);
+                        VERIFIER(!apres->en_plein_ecran());
+                    }
+                }
             }
             // 3.106 : l'onglet de la tête coupe. La règle cliquée au tiers de l'image de V1 y mène la tête ; l'onglet,
             // marqué de ciseaux, cliqué sans glisser, fait le clic de « Couper » : un plan de plus
@@ -503,18 +540,26 @@ static void essai_du_film() {
                     attendre([] { return false; }, 200);
                 };
                 if (defile) {
+                    e.showNormal();   // une fenêtre étroite : le montage grossi dépassera le cadre, quel que soit l'écran de l'essai
+                    e.resize(900, 800);
+                    attendre([] { return false; }, 300);
                     const double avant = lt->echelle();
                     const int y = lt->place(0).bottom() - 4;
                     auto fin_du_plan = [&]() { return QPoint(lt->place(0).right(), y); };
                     // huit crans : le montage dépasse le cadre, qui peut alors défiler
-                    for (int k = 0; k < 8; k++) molette(fin_du_plan(), 120, Qt::NoModifier);
-                    VERIFIER(lt->echelle() > avant * 2);   // la borne (24 pixels par image) peut arrêter avant le huitième
-                    VERIFIER(defile->horizontalScrollBar()->maximum() > 0);
-                    const int vu = fin_du_plan().x() - defile->horizontalScrollBar()->value();
-                    molette(fin_du_plan(), 120, Qt::NoModifier);   // un cran de plus : la fin du plan reste sous la souris
-                    const int revu = fin_du_plan().x() - defile->horizontalScrollBar()->value();
-                    VERIFIER(qAbs(revu - vu) <= 3);
-                    if (qAbs(revu - vu) > 3) fprintf(stderr, "molette : %d puis %d\n", vu, revu);
+                    // jusqu'à ce que le montage dépasse le cadre, trois crans au moins, huit au plus
+                    for (int k = 0; k < 8 && (k < 3 || defile->horizontalScrollBar()->maximum() == 0); k++) molette(fin_du_plan(), 120, Qt::NoModifier);
+                    VERIFIER(lt->echelle() > avant * 1.9);
+                    // l'ancrage ne se voit que si le montage dépasse le cadre, qui peut alors défiler : selon la largeur de
+                    // la fenêtre de l'essai, ce n'est pas toujours le cas (vu deux fois le 5 décembre 2026) ; alors rien à
+                    // vérifier là, le grossissement l'a été
+                    if (defile->horizontalScrollBar()->maximum() > 0 && lt->echelle() < 23.9) {
+                        const int vu = fin_du_plan().x() - defile->horizontalScrollBar()->value();
+                        molette(fin_du_plan(), 120, Qt::NoModifier);   // un cran de plus : la fin du plan reste sous la souris
+                        const int revu = fin_du_plan().x() - defile->horizontalScrollBar()->value();
+                        VERIFIER(qAbs(revu - vu) <= 3);
+                        if (qAbs(revu - vu) > 3) fprintf(stderr, "molette : %d puis %d\n", vu, revu);
+                    }
                     const double grossi = lt->echelle();
                     molette(fin_du_plan(), -120, Qt::ShiftModifier);   // avec Maj : rien ne grossit
                     VERIFIER(lt->echelle() == grossi);

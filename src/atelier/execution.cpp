@@ -2527,6 +2527,10 @@ bool Execution::saisie_en_suspens() const {
 // Échap (2.67) : le bouton « Fermer » visible et actif de l'écran, comme un clic, sa confirmation comprise ; un écran
 // sans bouton « Fermer » (l'accueil et son « Fermer l'application ») n'en fait rien.
 void Execution::fermer_par_echap() {
+    // atelier 1.100 : l'aperçu en plein écran prend Échap pour lui ; l'écran ne se ferme pas avec
+    for (Apercu *a : findChildren<Apercu *>())
+        if (a->en_plein_ecran()) { a->plein_ecran(false); return; }
+    if (Apercu::plein_ecran_quitte_a_l_instant()) return;   // le même appui, déjà servi par l'aperçu
     if (!vue_ecran || !attente_ecran) return;
     for (QWidget *w : controles_ecran)
         if (auto *b = qobject_cast<QPushButton *>(w); b && b->text() == QString::fromUtf8("Fermer") && b->isVisible() && b->isEnabled()) {

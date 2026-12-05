@@ -6,6 +6,10 @@
 #endif
 
 #include "apercu.h"
+#include <QElapsedTimer>
+#include <QCloseEvent>
+#include <QMouseEvent>
+#include <QScreen>
 #include "gst_environnement.h"
 #ifdef GRYMOIR_GES
 #include "moteur_film.h"
@@ -91,6 +95,7 @@ Apercu::Apercu(QWidget *parent) : QWidget(parent), m_(new Moteur) {
     barre->addWidget(bouton_);
     petit("▶", "Une image après (flèche droite ; Maj : une seconde)", [this] { pas(1); });
     petit("⏭", "À la fin (Fin)", [this] { pas(fin_ - tete_); });
+    petit("⛶", "Plein écran (F ; Échap pour en sortir)", [this] { plein_ecran(true); });
     temps_ = new QLabel;
     temps_->setObjectName("apercu-temps");
     barre->addSpacing(10);
@@ -122,7 +127,55 @@ Apercu::Apercu(QWidget *parent) : QWidget(parent), m_(new Moteur) {
     ecrire_temps();
 }
 
+namespace {
+// La fenêtre du plein écran : elle ne fait que dessiner la dernière image de son aperçu, au plus grand, sur du noir.
+class PleinEcran : public QWidget {
+public:
+    explicit PleinEcran(Apercu *a) : QWidget(nullptr, Qt::Window | Qt::FramelessWindowHint), apercu_(a) {
+        setObjectName("apercu-plein");
+        setAttribute(Qt::WA_DeleteOnClose, false);
+        setCursor(Qt::BlankCursor);
+    }
+protected:
+    void paintEvent(QPaintEvent *) override {
+        QPainter p(this);
+        p.fillRect(rect(), Qt::black);
+        const QImage i = apercu_->image();
+        if (i.isNull()) return;
+        const QSize t = i.size().scaled(size(), Qt::KeepAspectRatio);
+        p.setRenderHint(QPainter::SmoothPixmapTransform);
+        p.drawImage(QRect((width() - t.width()) / 2, (height() - t.height()) / 2, t.width(), t.height()), i);
+    }
+    void mouseDoubleClickEvent(QMouseEvent *) override { apercu_->plein_ecran(false); }
+    void closeEvent(QCloseEvent *e) override { e->ignore(); apercu_->plein_ecran(false); }   // la croix, Cmd+W : il en sort
+private:
+    Apercu *apercu_;
+};
+}   // namespace
+
+static QElapsedTimer sortie_du_plein_ecran;
+bool Apercu::plein_ecran_quitte_a_l_instant() { return sortie_du_plein_ecran.isValid() && sortie_du_plein_ecran.elapsed() < 400; }
+
+void Apercu::plein_ecran(bool oui) {
+    if (oui == (plein_ != nullptr)) return;
+    if (!oui) {
+        sortie_du_plein_ecran.start();
+        QWidget *w = plein_;
+        plein_ = nullptr;
+        w->hide();
+        w->deleteLater();
+        if (window()) { window()->raise(); window()->activateWindow(); }
+        return;
+    }
+    plein_ = new PleinEcran(this);
+    if (QScreen *e = window() ? window()->screen() : nullptr) plein_->setGeometry(e->geometry());   // l'écran où est le banc
+    plein_->showFullScreen();
+    plein_->raise();
+    plein_->activateWindow();
+}
+
 Apercu::~Apercu() {
+    if (plein_) { plein_->hide(); delete plein_; plein_ = nullptr; }
 #ifdef GRYMOIR_GES
     m_->detruire();
 #endif
@@ -163,7 +216,7 @@ void Apercu::pas(long images) {
 bool Apercu::eventFilter(QObject *o, QEvent *e) {
     if (e->type() != QEvent::KeyPress || !isVisible()) return QWidget::eventFilter(o, e);
     if (QWidget *modale = QApplication::activeModalWidget(); modale && modale != window()) return false;
-    if (QWidget *active = QApplication::activeWindow(); active && active != window()) return false;
+    if (QWidget *active = QApplication::activeWindow(); active && active != window() && active != plein_) return false;
     auto *k = static_cast<QKeyEvent *>(e);
     if (k->modifiers() & (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier)) return false;
     QWidget *f = QApplication::focusWidget();
@@ -173,6 +226,8 @@ bool Apercu::eventFilter(QObject *o, QEvent *e) {
     const long seconde = qMax(1L, (long)((num_ + den_ / 2) / den_));
     const bool maj = k->modifiers() & Qt::ShiftModifier;
     switch (k->key()) {
+    case Qt::Key_F: if (tete) return false; plein_ecran(!plein_); return true;   // atelier 1.100 : le plein écran de Le Clap
+    case Qt::Key_Escape: if (!plein_) return false; plein_ecran(false); return true;
     case Qt::Key_Space: if (!bouton_->isEnabled()) return false; lecture_ ? arreter() : lire(); return true;
     case Qt::Key_Left: if (tete) return false; pas(maj ? -seconde : -1); return true;
     case Qt::Key_Right: if (tete) return false; pas(maj ? seconde : 1); return true;
@@ -393,6 +448,7 @@ void Apercu::tic() {
 }
 
 void Apercu::paintEvent(QPaintEvent *) {
+    if (plein_) plein_->update();   // la même image, au plus grand
     QPainter p(this);
     const QRect cadre = rect().adjusted(0, 0, 0, -(bouton_->sizeHint().height() + 14));
     p.fillRect(rect(), Banc::barre());

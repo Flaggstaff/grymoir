@@ -44,12 +44,12 @@ if [ ! -x construction/grym-film ] && [ ! -x construction/grym-film.exe ]; then
     fi
 fi
 echo "Construction de l'atelier…"
-moteur_avant="$(ls -l construction/grym-film construction/grym-film.exe 2>/dev/null)"
+moteur_avant="$(ls -l construction/grym-film 2>/dev/null || true)"   # « || true » : sans moteur, ls échoue, et « set -e » arrêtait tout
 processeurs="$(sysctl -n hw.ncpu 2>/dev/null || nproc 2>/dev/null || echo 2)"
 cmake --build construction --parallel "$processeurs"
 # Le moteur du film, tout neuf : son premier lancement fait l'inventaire des greffons de GStreamer, ce qui peut durer.
 # Le faire ici, une fois, pour que le premier geste de montage ne l'attende pas (5 décembre 2026).
-if [ -x construction/grym-film ] && [ "$moteur_avant" != "$(ls -l construction/grym-film 2>/dev/null)" ]; then
+if [ -x construction/grym-film ] && [ "$moteur_avant" != "$(ls -l construction/grym-film 2>/dev/null || true)" ]; then
     echo "Préparation du moteur du film (une fois, cela peut durer une minute)…"
     QT_QPA_PLATFORM=offscreen construction/grym-film sorties > /dev/null 2>&1 || true
 fi

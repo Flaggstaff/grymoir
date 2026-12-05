@@ -40,6 +40,11 @@ public:
     int plans_rendus() const { return rendus_; }
     int fichiers_introuvables() const { return introuvables_; }
     QImage image() const { return image_; }   // la dernière image reçue (pour les essais)
+    // atelier 1.100 : l'aperçu en plein écran, la touche F de Le Clap : l'image remplit l'écran, sur fond noir ; F, Échap ou
+    // un double clic en sortent. Les touches de l'aperçu (espace, flèches) y marchent.
+    void plein_ecran(bool oui);
+    bool en_plein_ecran() const { return plein_ != nullptr; }
+    static bool plein_ecran_quitte_a_l_instant();   // moins de 400 ms : le même appui d'Échap ne ferme pas aussi l'écran
     QSize sizeHint() const override { return QSize(640, 400); }
 
 public slots:
@@ -59,6 +64,7 @@ private:
     struct Moteur;
     Moteur *m_ = nullptr;
     QImage image_;
+    QWidget *plein_ = nullptr;   // la fenêtre du plein écran, quand elle est là
     QPushButton *bouton_ = nullptr;
     QLabel *temps_ = nullptr;
     QTimer *horloge_ = nullptr;
