@@ -861,6 +861,44 @@ Pour basculer le son d'un plan sonore :
     Sinon :
         La coupure du son du plan sonore devient vrai.
 
+Remarque : Le fondu du son d'un plan, le « Fondu d'entrée » et le « Fondu de sortie » des réglages de Le Clap (fIn, fOut) : le son monte du silence sur une seconde, ou y descend. Le même geste le retire.
+
+Pour lever le son d'un plan sonore :
+    Le genre vaut le genre de la piste du plan sonore.
+    Si le genre = « titres », refuser « Choisis d'abord un plan qui a du son. ».
+    Si le genre ≠ « sons » :
+        Le vidéo lu vaut faux.
+        Si la sorte du plan sonore = « média » :
+            Si le genre du média du plan sonore = « vidéo », le vidéo lu devient vrai.
+        Si le vidéo lu est faux, refuser « Ce plan n'a pas de son. ».
+        Si le son du média du plan sonore est présent :
+            Si le son du média du plan sonore est faux, refuser « Ce plan n'a pas de son. ».
+    La seconde vaut le compte d'images de la cadence du projet de la piste du plan sonore et de 10.
+    Le posé vaut 0.
+    Si le fondu entrant du plan sonore est présent, le posé devient le fondu entrant du plan sonore.
+    Si le posé > 0 :
+        Le fondu entrant du plan sonore devient 0.
+    Sinon :
+        Le fondu entrant du plan sonore devient la seconde.
+
+Pour éteindre le son d'un plan sonore :
+    Le genre vaut le genre de la piste du plan sonore.
+    Si le genre = « titres », refuser « Choisis d'abord un plan qui a du son. ».
+    Si le genre ≠ « sons » :
+        Le vidéo lu vaut faux.
+        Si la sorte du plan sonore = « média » :
+            Si le genre du média du plan sonore = « vidéo », le vidéo lu devient vrai.
+        Si le vidéo lu est faux, refuser « Ce plan n'a pas de son. ».
+        Si le son du média du plan sonore est présent :
+            Si le son du média du plan sonore est faux, refuser « Ce plan n'a pas de son. ».
+    La seconde vaut le compte d'images de la cadence du projet de la piste du plan sonore et de 10.
+    Le posé vaut 0.
+    Si le fondu sortant du plan sonore est présent, le posé devient le fondu sortant du plan sonore.
+    Si le posé > 0 :
+        Le fondu sortant du plan sonore devient 0.
+    Sinon :
+        Le fondu sortant du plan sonore devient la seconde.
+
 Remarque : Détacher le son d'une vidéo de V1 ou d'une piste d'images : un plan son, sur la dernière piste son (A2 Voix), au même instant, du même passage du rush ; la vidéo devient muette.
 Remarque : Détaché d'un plan de V1, le son le suit. Si ce passage du rush est déjà sur une piste son, au même calage (à une image près), rien ne se détache : la vidéo devient seulement muette, et rien n'est rendu.
 

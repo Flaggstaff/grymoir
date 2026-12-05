@@ -1,6 +1,6 @@
 #!/bin/sh
 # Le « .clap » de la version 1 à la version 2 (1er décembre 2026 ; docs/clap-2.md ; chantier 9, étape H2) : le programme
-# GrymoiR projets/Montage/convertir.grym lit un montage de Le Clap et l'écrit en version 2 : des images au lieu des secondes, les pistes
+# GrymoiR projets/HyperClap/convertir.grym lit un montage de Le Clap et l'écrit en version 2 : des images au lieu des secondes, les pistes
 # dans une liste, les propriétés en toutes lettres. tests/clap/exemple-1.clap est écrit à la main d'après le code de
 # Le Clap 1.0 (aucun montage exporté par Le Clap n'a encore été lu) ; tests/clap/attendu-2.clap est ce que le programme
 # en tire, comparé le jour de son écriture à une conversion de référence écrite dans un autre langage.
@@ -9,7 +9,7 @@ grym="$racine/grym"
 d=$(cd "$(mktemp -d)" && pwd -P)
 trap 'rm -rf "$d"' EXIT
 cd "$d" || exit 1
-cp "$racine/projets/Montage/"*.grym "$racine/tests/clap/exemple-1.clap" .
+cp "$racine/projets/HyperClap/"*.grym "$racine/projets/HyperClap/"*.png "$racine/tests/clap/exemple-1.clap" .
 total=0; echecs=0
 verifier() { total=$((total + 1)); if [ "$1" != "$2" ]; then echecs=$((echecs + 1)); echo "ÉCHEC : $3 (attendu « $2 », obtenu « $1 »)"; fi; }
 contient() { total=$((total + 1)); case "$1" in *"$2"*) ;; *) echecs=$((echecs + 1)); echo "ÉCHEC : $3 (« $2 » attendu dans « $1 »)";; esac; }

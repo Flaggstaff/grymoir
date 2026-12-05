@@ -1,4 +1,4 @@
-Ces scénarios éprouvent « Montage ».
+Ces scénarios éprouvent « HyperClap ».
 
 Remarque : Les règles de montage de L'HyperClap, reprises de Le Clap 1.0 (fonction disposer() et gestes de la ligne de temps). Chantier 9, étape H7.
 Remarque : Le banc d'essai, à 30 images par seconde : sur V1 (la piste 3), « a.mkv » de 0 à 90, « b.png » (une image, 60 images), « c.mkv » de 30 à 150, puis le carton « Fin » (90 images).
@@ -1230,6 +1230,30 @@ Scénario « la touche M : couper le son d'un plan, puis le remettre ; un titre,
     En cas d'échec :
         Le refus devient le motif de l'échec.
     Vérifier que le refus = « Choisis d'abord un plan qui a du son. ».
+
+Scénario « le fondu du son : l'entrée et la sortie se posent chacune sur une seconde, un second geste les retire ; une image n'a pas de son » :
+    Préparer le banc, qui donne le p.
+    Le a vaut la pièce de « a.mkv ».
+    La seconde vaut le compte d'images de la cadence du p et de 10.
+    Lever le son du a.
+    Vérifier que le fondu entrant du a = la seconde.
+    Éteindre le son du a.
+    Vérifier que le fondu sortant du a = la seconde.
+    Vérifier que le fondu entrant du a = la seconde.
+    Lever le son du a.
+    Vérifier que le fondu entrant du a = 0.
+    Vérifier que le fondu sortant du a = la seconde.
+    Éteindre le son du a.
+    Vérifier que le fondu sortant du a = 0.
+    Poser la source de « musique.wav » et 4 et 0 et 0 et 300, qui donne le m.
+    Éteindre le son du m.
+    Vérifier que le fondu sortant du m = la seconde.
+    Le refus vaut « ».
+    Essayer :
+        Lever le son de la pièce de « b.png ».
+    En cas d'échec :
+        Le refus devient le motif de l'échec.
+    Vérifier que le refus = « Ce plan n'a pas de son. ».
 
 Scénario « l'onglet de la tête : sans plan choisi sous la tête, la coupe prend le plan de V1 qui y passe » :
     Préparer le banc, qui donne le p.

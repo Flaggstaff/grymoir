@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="fond" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2A221C"/>
+      <stop offset="1" stop-color="#15110E"/>
+    </linearGradient>
+    <linearGradient id="or" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#F6CB55"/>
+      <stop offset="1" stop-color="#D99A1C"/>
+    </linearGradient>
+    <clipPath id="barre"><rect x="-150" y="-30" width="300" height="60" rx="14"/></clipPath>
+  </defs>
+  <!-- le fond : un carré arrondi, sombre comme le banc -->
+  <rect x="16" y="16" width="480" height="480" rx="108" fill="url(#fond)"/>
+  <rect x="16" y="16" width="480" height="480" rx="108" fill="none" stroke="#3A3028" stroke-width="4"/>
+  <!-- trois traits de vitesse : « hyper » -->
+  <g stroke="#E5B12E" stroke-width="12" stroke-linecap="round" opacity="0.55">
+    <line x1="58" y1="262" x2="104" y2="262"/>
+    <line x1="42" y1="312" x2="104" y2="312"/>
+    <line x1="66" y1="362" x2="104" y2="362"/>
+  </g>
+  <!-- le corps du clap -->
+  <rect x="124" y="214" width="300" height="196" rx="26" fill="url(#or)"/>
+  <!-- le triangle de lecture, dans le corps -->
+  <path d="M240 266 L240 358 L322 312 Z" fill="#1B1613" stroke="#1B1613" stroke-width="14" stroke-linejoin="round"/>
+  <!-- la barre du clap, levée, rayée -->
+  <g transform="translate(262 150) rotate(-17)">
+    <rect x="-150" y="-30" width="300" height="60" rx="14" fill="#F3EBDD"/>
+    <g clip-path="url(#barre)" fill="#1B1613">
+      <polygon points="-150,-30 -110,-30 -140,30 -180,30"/>
+      <polygon points="-70,-30 -30,-30 -60,30 -100,30"/>
+      <polygon points="10,-30 50,-30 20,30 -20,30"/>
+      <polygon points="90,-30 130,-30 100,30 60,30"/>
+      <polygon points="170,-30 210,-30 180,30 140,30"/>
+    </g>
+  </g>
+  <!-- la charnière -->
+  <circle cx="136" cy="206" r="16" fill="#F3EBDD" stroke="#1B1613" stroke-width="6"/>
+</svg>

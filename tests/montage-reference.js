@@ -1,4 +1,4 @@
-// La référence des scénarios de projets/Montage (chantier 9, étape H7 ; 2 décembre 2026) : les fonctions de Le Clap 1.0
+// La référence des scénarios de projets/HyperClap (chantier 9, étape H7 ; 2 décembre 2026) : les fonctions de Le Clap 1.0
 // qui placent les plans (disposer, versV1, versV2, planV1Sous, lier), les commandes couper, supprimer, dupliquer,
 // detacherSon, fonduEnchaine, fonduNoir, celles des marqueurs (marqueur, marqPrec, marqSuiv), ajouterAuMontage et
 // retirerMedia sont lues dans le fichier de Le Clap, à

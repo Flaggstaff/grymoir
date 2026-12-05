@@ -1,42 +1,42 @@
 #!/bin/sh
-# projets/Montage, l'application de démonstration de L'HyperClap (chantier 9, étape H7 ; 2 décembre 2026) : les entités
+# projets/HyperClap, l'application de démonstration de L'HyperClap (chantier 9, étape H7 ; 2 décembre 2026) : les entités
 # d'un montage (projet, médias, pistes, plans, titres, marqueurs), l'écran du montage avec sa ligne de temps et
 # « permet d'annuler », et les règles de Le Clap 1.0 écrites en GrymoiR dans les deux événements de la ligne de temps :
 # V1 aimantée, plans liés, décalage, transitions, refus des gestes impossibles ; l'import et l'export d'un « .clap » (import.grym, export.grym,
 # même jour). Les parcours sont les scénarios de
-# projets/Montage/scenarios.grym ; tests/montage-reference.js recalcule leurs positions avec disposer() de Le Clap.
+# projets/HyperClap/scenarios.grym ; tests/montage-reference.js recalcule leurs positions avec disposer() de Le Clap.
 racine=$(cd "$(dirname "$0")/.." && pwd)
 grym="$racine/grym"
 d=$(cd "$(mktemp -d)" && pwd -P)
 trap 'rm -rf "$d"' EXIT
-mkdir -p "$d/projets/Montage" "$d/tests/clap"
-cp "$racine/projets/Montage/"*.grym "$d/projets/Montage/"
+mkdir -p "$d/projets/HyperClap" "$d/tests/clap"
+cp "$racine/projets/HyperClap/"*.grym "$racine/projets/HyperClap/"*.png "$d/projets/HyperClap/"
 cp "$racine/tests/clap/"*.clap "$d/tests/clap/"
-cd "$d/projets/Montage" || exit 1
+cd "$d/projets/HyperClap" || exit 1
 total=0; echecs=0
 verifier() { total=$((total + 1)); if [ "$1" != "$2" ]; then echecs=$((echecs + 1)); echo "ÉCHEC : $3 (attendu « $2 », obtenu « $1 »)"; fi; }
 contient() { total=$((total + 1)); case "$1" in *"$2"*) ;; *) echecs=$((echecs + 1)); echo "ÉCHEC : $3 (« $2 » attendu dans « $1 »)";; esac; }
 
 # 1. chaque fichier s'analyse sans avertissement
-for f in Montage règles import export film convertir clap scenarios; do
+for f in HyperClap règles import export film convertir clap scenarios; do
     verifier "$("$grym" verifier $f.grym 2>&1)" "« $f.grym » : rien à signaler." "$f.grym s'analyse"
 done
 
 # 2. les scénarios des règles (un fichier utilisé n'a pas d'exemples : les calculs s'éprouvent aussi en scénario)
 n=$(grep -c '^Scénario «' scenarios.grym)
 r=$("$grym" scenarios scenarios.grym 2>&1)
-contient "$r" "$n scénarios, $n réussis" "les scénarios de projets/Montage"
+contient "$r" "$n scénarios, $n réussis" "les scénarios de projets/HyperClap"
 printf '%s\n' "$r" | grep '^✗' | head -5
 
 # 3. la forme canonique : les fichiers sont déjà écrits comme « grym formater » les écrit
-for f in Montage règles import export film scenarios; do
+for f in HyperClap règles import export film scenarios; do
     "$grym" formater $f.grym > canon.grym 2>&1
     verifier "$(cat canon.grym)" "$(cat $f.grym)" "$f.grym est sous sa forme canonique"
 done
 
 # 4. ce qui arrête un scénario : un plan d'un autre montage n'est pas sur la ligne de temps de celui-ci
 cat > autre.grym <<'FIN'
-Ces scénarios éprouvent « Montage ».
+Ces scénarios éprouvent « HyperClap ».
 
 Scénario « un plan d'un autre montage » :
     Créer le projet de « Un » et « 30 », qui donne le p.
@@ -50,14 +50,14 @@ contient "$("$grym" scenarios autre.grym 2>&1)" "n'est pas sur la ligne de temps
 
 # 5. les refus du modèle, hors des gestes
 cat > refus.grym <<'FIN'
-Ces scénarios éprouvent « Montage ».
+Ces scénarios éprouvent « HyperClap ».
 
 Scénario « une cadence illisible » :
     Créer le projet de « Faux » et « trente », qui donne le p.
 FIN
 contient "$("$grym" scenarios refus.grym 2>&1)" "n'est pas un nombre" "une cadence qui n'est pas un nombre"
 cat > refus.grym <<'FIN'
-Ces scénarios éprouvent « Montage ».
+Ces scénarios éprouvent « HyperClap ».
 
 Scénario « un son sur V2 » :
     Créer le projet de « Faux » et « 30 », qui donne le p.
@@ -66,7 +66,7 @@ Scénario « un son sur V2 » :
 FIN
 contient "$("$grym" scenarios refus.grym 2>&1)" "Un son se pose sur une piste son." "un son ne va pas sur V2"
 cat > refus.grym <<'FIN'
-Ces scénarios éprouvent « Montage ».
+Ces scénarios éprouvent « HyperClap ».
 
 Scénario « un genre inconnu » :
     Créer le projet de « Faux » et « 30 », qui donne le p.
@@ -78,7 +78,7 @@ contient "$("$grym" scenarios refus.grym 2>&1)" "texte" "un genre de média inco
 importer() {
     printf '%s\n' "$1" > essai.clap
     cat > import-essai.grym <<'FIN'
-Ces scénarios éprouvent « Montage ».
+Ces scénarios éprouvent « HyperClap ».
 
 Scénario « importer essai.clap » :
     Importer le fichier « essai.clap », qui donne le p.
@@ -100,7 +100,7 @@ contient "$(importer "$debut[$v1,{\"id\":\"t\",\"genre\":\"titres\",\"plans\":[{
 
 # 7. l'export par l'écran : le fichier est écrit à côté du programme, jamais écrasé, et se relit
 cat > export-essai.grym <<'FIN'
-Ces scénarios éprouvent « Montage ».
+Ces scénarios éprouvent « HyperClap ».
 
 Scénario « exporter par l'écran » :
     Importer le fichier « ../../tests/clap/attendu-2.clap », qui donne le p.
@@ -113,7 +113,7 @@ total=$((total + 1)); if [ -f "$f" ]; then :; else echecs=$((echecs + 1)); echo 
 contient "$(head -c 40 "$f" 2>&1)" '{"app": "le-clap", "version": 2' "le fichier exporté est un .clap version 2"
 contient "$("$grym" scenarios export-essai.grym 2>&1)" "existe déjà : il n'est jamais écrasé." "un second export ne l'écrase pas"
 cat > relire-essai.grym <<'FIN'
-Ces scénarios éprouvent « Montage ».
+Ces scénarios éprouvent « HyperClap ».
 
 Scénario « relire l'export » :
     Importer le fichier « Bobine -stream- de décembre.clap », qui donne le p.
@@ -135,7 +135,7 @@ cat > futur.clap <<'FIN'
   "polices":[{"id":"f1","nom":"Inter","graisse":700}]}}
 FIN
 cat > futur-essai.grym <<'FIN'
-Ces scénarios éprouvent « Montage ».
+Ces scénarios éprouvent « HyperClap ».
 
 Scénario « rien ne se perd » :
     Importer le fichier « futur.clap », qui donne le p.

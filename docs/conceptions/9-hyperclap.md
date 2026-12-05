@@ -163,7 +163,7 @@ elle, rien ne change : aucun programme accepté ne change de sens (charte, art. 
   les redevances.
 - **L'application n'est pas dans ce dépôt.** Le dépôt est public, sous EUPL. Le moteur et les ajouts au langage y sont,
   libres. L'application « L'HyperClap » (ses écrans, ses activités, ses fiches) reste au mainteneur : elle vit dans un
-  dépôt à part, privé. Un petit projet de démonstration, `projets/Montage`, sert d'essai.
+  dépôt à part, privé. Un petit projet de démonstration, `projets/HyperClap`, sert d'essai.
 - **Un `.clap` vient d'ailleurs** : tailles bornées, chemins de médias jamais suivis hors du dossier choisi par
   l'utilisateur.
 - **Le poids.** GStreamer et ses greffons s'ajoutent à chaque application fabriquée. Proposition : seulement à celles
@@ -175,22 +175,22 @@ elle, rien ne change : aucun programme accepté ne change de sens (charte, art. 
 |-------|---------|------------|
 | H0 | Dans Le Clap du site : refuser un `.clap` d'une version inconnue. Hors de ce dépôt. | Dans le navigateur |
 | H1 | **L'éprouvette** : `outils/eprouvette-montage/`, un programme C seul. Il lit un `.clap` version 1, le rend par GES, l'exporte en MP4. **Écrite le 3 décembre 2026** (`outils/eprouvette-montage/LISEZMOI.md`) et éprouvée sous Linux sans carte graphique : l'exemple se place comme Le Clap, se rend en 1080p plus vite que le film, se joue sans image sautée (`tests/eprouvette`). Reste l'essai qui compte : un vrai montage, sur la machine du monteur. | Sur la machine du monteur (Windows 11, RTX 5060 Ti) |
-| H2 | Le `.clap` version 2, écrit dans `docs/` ; un programme GrymoiR qui lit la version 1 et écrit la version 2. **Fait le 1er décembre 2026, sans rien changer au langage : `docs/clap-2.md`, `projets/Montage`, `tests/clap-conversion`.** Reste : le convertir sur de vrais montages (l'exemple est écrit à la main d'après le code de Le Clap 1.0), et H0 avant qu'une version 2 circule. | Ici, par des essais |
+| H2 | Le `.clap` version 2, écrit dans `docs/` ; un programme GrymoiR qui lit la version 1 et écrit la version 2. **Fait le 1er décembre 2026, sans rien changer au langage : `docs/clap-2.md`, `projets/HyperClap`, `tests/clap-conversion`.** Reste : le convertir sur de vrais montages (l'exemple est écrit à la main d'après le code de Le Clap 1.0), et H0 avant qu'une version 2 circule. | Ici, par des essais |
 | H3 | Le type `(vidéo)` et ses parties. **Fait : grammaire 3.68, § 15.11.** Le champ garde le chemin, pas le contenu (décision du 1er décembre 2026 : un rush dépasse la limite de 1 Go d'un fichier en base). Reste : `le nombre de pistes son`, avec H8 ; le bouton qui parcourt le disque, avec H5. | Ici |
 | H4 | L'annulation. **Fait : grammaire 3.67, § 22.30.** | Ici (cœur et atelier sans écran) |
 | H5 | L'aperçu ; le moteur derrière son interface. **Fait : grammaire 3.76, § 22.32 ; atelier 1.34.** Décision du 3 décembre 2026 : l'aperçu nomme ses champs (le fichier, l'entrée, la vitesse, la cadence). Reste : la vitesse appliquée, les fondus, les titres, l'essai à l'œil sur la machine du monteur. | Atelier ; à l'œil sur une vraie machine |
 | H6 | `, en ligne de temps` et ses événements. **Le cœur est fait : grammaire 3.69, § 22.31** (la présentation, `Quand on déplace`, `Quand on retaille`, les valeurs d'arrivée, les gestes de scénario). `retaille` remplace le `raccourcit` de la proposition : un bord tiré allonge aussi. L'élément dessiné est écrit le 2 décembre 2026 (`src/atelier/ligne_temps.cpp`, `docs/atelier.md` 1.29), compilé et essayé le 3 avec Qt 6.4.2 sans écran (1.31), vu en capture ; reste à le voir et à le manier sur une vraie machine. Les repères et la tête de lecture n'y sont pas encore dessinés. | Atelier ; à l'œil |
-| H7 | `projets/Montage`, puis l'application, dans son dépôt. **`projets/Montage` est une application GrymoiR depuis le 2 décembre 2026** (§ 6.1) : les entités d'un montage, l'écran du montage en ligne de temps qui permet d'annuler, les règles de Le Clap dans les deux événements ; l'import d'un `.clap` (version 2, ou version 1 convertie en passant) et son export, le même jour ; 60 scénarios (`tests/montage`). Reste : l'application dans son dépôt. | Ici, par des scénarios ; avec le monteur |
+| H7 | `projets/HyperClap`, puis l'application, dans son dépôt. **`projets/HyperClap` est une application GrymoiR depuis le 2 décembre 2026** (§ 6.1) : les entités d'un montage, l'écran du montage en ligne de temps qui permet d'annuler, les règles de Le Clap dans les deux événements ; l'import d'un `.clap` (version 2, ou version 1 convertie en passant) et son export, le même jour ; 60 scénarios (`tests/montage`). Reste : l'application dans son dépôt. | Ici, par des scénarios ; avec le monteur |
 | H5 bis | **Le film** (3 décembre 2026, pour l'essai du monteur) : les fichiers du disque entrent dans la médiathèque (glissés, mesurés par `grym-film`), un montage importé se relie à ses fichiers, et le film sort en huit formats au choix (`docs/film.md`). Sans phrase nouvelle : `la sortie de la commande`. **Fait : atelier 1.37, grammaire 3.79 (§ 15.10).** Reste : ce que le moteur ne rend pas encore (`docs/film.md`, § 4), l'aperçu à hauteur du film, Windows éprouvé. | Ici, par des essais ; sur la machine du monteur |
 | H8 | Les streams : pistes son multiples, longs rushes, calage par le son, correction de dérive. | Avec ses rushes |
 | H9 | macOS et Linux. | Sur chaque système |
 
-### 6.1 `projets/Montage` (H7, 2 décembre 2026)
+### 6.1 `projets/HyperClap` (H7, 2 décembre 2026)
 
 Trois fichiers GrymoiR, sans rien changer au langage ni au cœur :
 
 - `règles.grym`, des déclarations : six entités (`projet`, `média`, `piste`, `plan`, `titre`, `marqueur`), et les
-  règles, en actions. `Montage.grym`, le programme : la liste des montages, l'écran du montage (`, en ligne de temps`,
+  règles, en actions. `HyperClap.grym`, le programme : la liste des montages, l'écran du montage (`, en ligne de temps`,
   `permet d'annuler`) et ses deux événements, qui appellent `Déplacer` et `Retailler`. `import.grym` : l'import d'un `.clap` (§ 6.2) ; `export.grym` : son export (§ 6.3). `scenarios.grym` : 60 scénarios.
   Le convertisseur du `.clap` (H2) devient `convertir.grym`, toujours en console.
 - **Le modèle.** Un projet a sa cadence (`« 30 »`, `« 30000/1001 »`) et ses pistes, rangées de 1 (en haut) à 5 : les

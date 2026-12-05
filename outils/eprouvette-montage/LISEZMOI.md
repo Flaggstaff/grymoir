@@ -51,7 +51,7 @@ au noir et du son, les transitions autres qu'un fondu, le zoom lent d'une image,
 
 Le 3 décembre 2026, sous Linux (GStreamer 1.24.2, sans carte graphique, encodeur x264enc) : l'exemple
 `tests/clap/exemple-1.clap`, avec des médias fabriqués (une vidéo de 1920x1080, puis de 320x180), se place comme
-dans Le Clap et `projets/Montage`, se rend en 1080p de 1,1 à 1,2 fois plus vite que le film (25,3 s en 21 à 23 s) et
+dans Le Clap et `projets/HyperClap`, se rend en 1080p de 1,1 à 1,2 fois plus vite que le film (25,3 s en 21 à 23 s) et
 se joue en 1080p sans image sautée ; `tests/eprouvette` le refait à
 chaque `make test` où GES est installé. **Pas éprouvé** : Windows, la carte NVIDIA, un vrai montage, 60 images par
 seconde.

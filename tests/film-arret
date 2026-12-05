@@ -71,13 +71,13 @@ case "$mes" in *'"hauteur":240'*) verifie 0 "" ;; *) verifie 1 "la capture a la 
 r=$(cd "$d" && borne "$film" image deux.clap 900 240 hors.png 2>&1); c=$?
 refus_dit "$c" "$r" "n'a pas d'image 900"; verifie $? "une image après la fin du montage : refus dit ($r)"
 
-# de bout en bout : l'action « Figer l'image » de projets/Montage, avec ce grym-film ; le film d'essai, monté, puis figé à
+# de bout en bout : l'action « Figer l'image » de projets/HyperClap, avec ce grym-film ; le film d'essai, monté, puis figé à
 # l'image 20 : le plan coupé en deux, l'arrêt entre ses moitiés, 2 secondes
 grym="$racine/grym"
 if [ -x "$grym" ]; then
-    mkdir "$d/m" && cp "$racine"/projets/Montage/*.grym "$d/m/" && mkdir "$d/outils" && ln -s "$film" "$d/outils/grym-film"
+    mkdir "$d/m" && cp "$racine"/projets/HyperClap/*.grym "$racine"/projets/HyperClap/*.png "$d/m/" && mkdir "$d/outils" && ln -s "$film" "$d/outils/grym-film"
     cat > "$d/m/essai.grym" <<FIN
-Ces scénarios éprouvent « Montage ».
+Ces scénarios éprouvent « HyperClap ».
 
 Scénario « figer » :
     Créer le projet de « M » et « 30 », qui donne le p.

@@ -8,7 +8,7 @@ Utiliser « réglages ».
 
 Remarque : Un banc de montage est sombre, pour que l'écran ne fausse pas l'œil sur l'image : comme Le Clap dans son thème sombre, avec son jaune pour accent.
 
-Les écrans ont la couleur « #E5B12E ».
+Les écrans ont la couleur « #E5B12E » et le logo « hyperclap.png ».
 Les écrans sont sombres.
 
 L'écran de la médiathèque, « Médiathèque », pour un projet, montre :
@@ -68,7 +68,7 @@ Quand on clique sur « Retirer » dans l'écran de la médiathèque :
 
 Remarque : Le banc de montage, à la façon de Le Clap : l'aperçu en haut, la ligne de temps dessous, puis les commandes. L'aperçu est celui du film : il lit le montage entier, et montre ce que le film rendra (les réglages du plan, les titres, les fondus). Les raccourcis sont ceux de Le Clap (Ctrl+K couper, Ctrl+D dupliquer, Ctrl+E le film, Ctrl+S le « .clap », Ctrl+B un repère ; Suppr enlève le plan choisi, la virgule et le point-virgule mènent au repère précédent et au suivant, sans Ctrl) ; l'espace, les flèches, Début et Fin mènent la tête de lecture, dans l'atelier.
 
-L'écran du montage, « Montage », pour un projet, montre :
+L'écran du montage, « HyperClap », pour un projet, montre :
     l'aperçu du film, d'après le montage écrit du projet de l'écran et d'aujourd'hui, à la tête de lecture,
     la liste des plans conservés dont le projet de la piste est le projet de l'écran, par début, avec le rang de la piste, le début, la durée et le nom, en ligne de temps sur les pistes conservées dont le projet est le projet de l'écran, par rang, les pistes nommées par le nom de la piste, les couleurs selon la nature, la coupe par « Couper »,
     côte à côte :
@@ -77,6 +77,8 @@ L'écran du montage, « Montage », pour un projet, montre :
             un bouton « Dupliquer », au clavier « D »,
             un bouton « Enlever », au clavier « Suppr »,
             un bouton « Couper le son », à la touche « M »,
+            un bouton « Son : fondu d'entrée »,
+            un bouton « Son : fondu de sortie »,
             un bouton « Détacher le son »,
             un bouton « Lier », à la touche « L »,
             un bouton « Fondu enchaîné »,
@@ -140,6 +142,22 @@ Quand on clique sur « Couper le son » dans l'écran du montage :
     Sinon :
         Signaler « Son du plan remis ».
 
+Quand on clique sur « Son : fondu d'entrée » dans l'écran du montage :
+    Si le plan choisi de l'écran est absent, refuser « Choisis d'abord un plan qui a du son. ».
+    Lever le son du plan choisi de l'écran.
+    Si le fondu entrant du plan choisi de l'écran > 0 :
+        Signaler « Fondu d'entrée du son : 1 s ».
+    Sinon :
+        Signaler « Fondu d'entrée du son retiré ».
+
+Quand on clique sur « Son : fondu de sortie » dans l'écran du montage :
+    Si le plan choisi de l'écran est absent, refuser « Choisis d'abord un plan qui a du son. ».
+    Éteindre le son du plan choisi de l'écran.
+    Si le fondu sortant du plan choisi de l'écran > 0 :
+        Signaler « Fondu de sortie du son : 1 s ».
+    Sinon :
+        Signaler « Fondu de sortie du son retiré ».
+
 Remarque : Lier, la touche L de Le Clap : le son, le titre ou le plan de V2 choisi suit le plan de V1 qui passe sous son début ; lié, le même geste le délie.
 
 Quand on clique sur « Lier » dans l'écran du montage :
@@ -180,6 +198,12 @@ Quand on clique sur « Fondu enchaîné » dans l'écran du montage :
 
 Quand on clique sur « Fondu au noir » dans l'écran du montage :
     Assombrir le projet de l'écran.
+    La principale vaut la piste conservée dont le projet est le projet de l'écran et le genre est « principale ».
+    Le premier vaut le plan conservé au plus petit ordre dont la piste est la principale.
+    Si l'ouverture au noir du premier > 0 :
+        Signaler « Ouverture et fin en fondu au noir : le film s'ouvre du noir sur 1 s et s'y ferme sur 1,5 s. ».
+    Sinon :
+        Signaler « Fondus au noir retirés. ».
 
 Remarque : Les réglages du plan choisi, comme le panneau de droite de Le Clap : le son et la vitesse, la retouche de l'image, le placement, le fond vert. La vitesse, le volume et la coupure du son sont des champs du plan : leurs zones s'y lient. Les autres sont gardés en groupes (réglages.grym) : l'ouverture les lit, « Appliquer » les écrit. Des nombres à taper, faute de curseur dans le langage ; chaque règle les borne comme Le Clap.
 
@@ -334,7 +358,7 @@ Quand on clique sur « Lancer le rendu » dans l'écran du film :
 Quand on clique sur « Film » dans l'écran du montage :
     Ouvrir l'écran du film pour le projet de l'écran.
 
-L'écran des projets, « Montages », montre :
+L'écran des projets, « L'HyperClap », montre :
     le texte « Pour commencer : Importer des vidéos. Ou glisse tes vidéos, tes images et tes sons dans la zone, puis Monter ces fichiers. »,
     un bouton « Importer des vidéos », principal, qui choisit des fichiers pour le dépôt de fichiers,
     un dépôt de fichiers (texte), facultatif, sur plusieurs lignes, avec l'indication « Glisse ici tes vidéos, tes images et tes sons, ou écris leur chemin, un par ligne. »,

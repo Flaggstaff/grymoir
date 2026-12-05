@@ -43,6 +43,7 @@ extern "C" {
 #include <QTextEdit>
 #include <QPixmap>
 #include <QPushButton>
+#include <QLayout>
 #include <QScrollArea>
 #include <QTableWidget>
 #include <QRegularExpression>
@@ -57,6 +58,54 @@ extern "C" {
 #include <QFrame>
 #include <QTextCharFormat>
 #include <QVBoxLayout>
+
+// Des boutons qui se suivent et passent à la ligne quand la place manque (5 décembre 2026). La largeur voulue est celle de
+// trois boutons ; la plus petite, celle du plus large : le bloc « côte à côte » qui les porte tient alors dans la fenêtre.
+class RangeesDeBoutons : public QLayout {
+public:
+    explicit RangeesDeBoutons(int espace) : m_espace(espace) { setContentsMargins(0, 0, 0, 0); }
+    ~RangeesDeBoutons() override { while (QLayoutItem *i = takeAt(0)) delete i; }
+    void addItem(QLayoutItem *i) override { m_items.append(i); }
+    int count() const override { return m_items.size(); }
+    QLayoutItem *itemAt(int k) const override { return m_items.value(k); }
+    QLayoutItem *takeAt(int k) override { return k >= 0 && k < m_items.size() ? m_items.takeAt(k) : nullptr; }
+    Qt::Orientations expandingDirections() const override { return {}; }
+    bool hasHeightForWidth() const override { return true; }
+    int heightForWidth(int largeur) const override { return ranger(QRect(0, 0, largeur, 0), false); }
+    void setGeometry(const QRect &r) override { QLayout::setGeometry(r); ranger(r, true); }
+    QSize minimumSize() const override {
+        QSize s;
+        for (QLayoutItem *i : m_items) s = s.expandedTo(i->minimumSize());
+        return s;
+    }
+    QSize sizeHint() const override {
+        int l = 0, h = 0, k = 0;
+        for (QLayoutItem *i : m_items) {
+            if (k < 3) l += i->sizeHint().width() + (k ? m_espace : 0);
+            h = qMax(h, i->sizeHint().height());
+            k++;
+        }
+        const QSize mini = minimumSize();
+        l = qMax(l, mini.width());
+        return QSize(l, qMax(heightForWidth(l), mini.height()));
+    }
+private:
+    int ranger(const QRect &r, bool poser) const {
+        int x = r.x(), y = r.y(), haut = 0;
+        for (QLayoutItem *i : m_items) {
+            if (i->widget() && i->widget()->isHidden()) continue;
+            const QSize s = i->sizeHint();
+            if (x > r.x() && x + s.width() > r.right() + 1) { x = r.x(); y += haut + m_espace; haut = 0; }
+            if (poser) i->setGeometry(QRect(QPoint(x, y), s));
+            x += s.width() + m_espace;
+            haut = qMax(haut, s.height());
+        }
+        return y + haut - r.y();
+    }
+    QList<QLayoutItem *> m_items;
+    int m_espace;
+};
+
 
 extern "C" {
 #include "interface.h"
@@ -333,6 +382,7 @@ VueEcran dessiner_ecran(const QString &titre, const QVector<ElementVue> &element
         entete->addWidget(r.titre, 1);
         pile->addLayout(entete);
     }
+    RangeesDeBoutons *flux = nullptr;   // dans un bloc « côte à côte » : des boutons qui passent à la ligne
     QHBoxLayout *rangee = nullptr;   // des boutons qui se suivent : une ligne, en bas à droite (§ 3.3)
     // « Fermer », partout au même endroit (3 novembre 2026) : le dernier bouton de la dernière rangée, en bas à droite de
     // l'écran, où qu'il soit écrit ; seul, sur une rangée à lui. Son rang ne change pas : la machine le connaît toujours.
@@ -372,6 +422,7 @@ VueEcran dessiner_ecran(const QString &titre, const QVector<ElementVue> &element
     for (int k = 0; k < n; k++) {
         const ElementVue &e = elements[k];
         if (e.sorte != ELEMENT_BOUTON || niveaux.last().toile || e.tuile || e.a_cote_du_titre) rangee = nullptr;
+        if (e.sorte != ELEMENT_BOUTON || niveaux.last().toile || e.tuile || e.a_cote_du_titre) flux = nullptr;
         if (e.sorte != ELEMENT_BOUTON && e.sorte != ELEMENT_FIN_DE_BLOC) rangee_finale = nullptr;   // un élément après : plus la fin
         if (e.sorte != ELEMENT_BOUTON || !e.tuile) grille = nullptr;   // une grille de tuiles s'arrête au premier autre élément
         if (e.sorte == ELEMENT_MENU) {   // « le menu « Membres » : » : un menu de la barre, en tête de l'écran (§ 22.12)
@@ -916,6 +967,21 @@ VueEcran dessiner_ecran(const QString &titre, const QVector<ElementVue> &element
                 if (ligne_titre) { ligne_titre->addWidget(b, 0, Qt::AlignVCenter); continue; }
             }
             if (!toile && !fermer && e.texte == QString::fromUtf8("Fermer")) { fermer = b; continue; }   // posé à la fin
+            // Dans un bloc « côte à côte », les boutons d'un groupe passent à la ligne selon la place (5 décembre 2026) : dix
+            // boutons d'affilée rendaient le banc de montage plus large que la fenêtre, et tout l'écran défilait de côté
+            if (!toile) {
+                bool cote_a_cote = false;
+                for (const auto &niv : niveaux)
+                    if (qobject_cast<QHBoxLayout *>(niv.boite)) cote_a_cote = true;
+                if (cote_a_cote) {
+                    if (!flux) {
+                        flux = new RangeesDeBoutons(t.mesure("espace-2"));
+                        ici->addLayout(flux);
+                    }
+                    flux->addWidget(b);
+                    continue;
+                }
+            }
             if (!rangee && !toile) {
                 rangee = new QHBoxLayout;
                 rangee->setSpacing(t.mesure("espace-2"));

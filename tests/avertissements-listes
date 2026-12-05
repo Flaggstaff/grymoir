@@ -36,7 +36,7 @@ verifier "$(grep -c "l.grym:10:24 : avertissement : « la récolte » contient u
 "$grym" compiler f.grym > /dev/null 2> f.txt
 verifier "$(grep -c 'f.grym:10:.* : avertissement' f.txt)" "1" "la forme canonique (« la liste la récolte ») avertit aussi"
 verifier "$(grep -c 'erreur' f.txt)" "0" "rien n'est refusé"
-for f in "Calepin/Calepin.grym" "Drogman/Drogman.grym" "Praxis/Nicolas/Praxis.grym" "Écoutille/Écoutille.grym" "Gestion de projet/Gestion de projet.grym" "Montage/Montage.grym"; do
+for f in "Calepin/Calepin.grym" "Drogman/Drogman.grym" "Praxis/Nicolas/Praxis.grym" "Écoutille/Écoutille.grym" "Gestion de projet/Gestion de projet.grym" "HyperClap/HyperClap.grym"; do
     dir="$racine/projets/$(dirname "$f")"; b=$(basename "$f")
     mkdir -p "$d/p" && cp -R "$dir/." "$d/p/" && (cd "$d/p" && "$grym" compiler "$b" > /dev/null 2> sortie.txt)
     verifier "$(grep -c 'contient une liste, rendue par une action' "$d/p/sortie.txt")" "0" "aucun faux avertissement : $f"

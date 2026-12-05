@@ -29,7 +29,7 @@ mkdir "$d/medias" "$d/vide"
 verifie $? "les médias se fabriquent (x264enc, avenc_aac, lamemp3enc)"
 clap="$racine/tests/clap/exemple-1.clap"
 
-# 1. Les places : celles de Le Clap (et de projets/Montage), à l'image près
+# 1. Les places : celles de Le Clap (et de projets/HyperClap), à l'image près
 x=$(borne "$d/eprouvette" "$clap" "$d/medias" --plan 2>&1); verifie $? "l'exemple se place sans plan manquant ni refusé"
 contient "$x" "7 plans sur 7 (0 manquant(s), 0 refusé(s))" "les sept plans placés"
 contient "$x" "v c2       début     2.500 s (image     75)" "c2 : 3 s de carton moins 0,5 s de transition"

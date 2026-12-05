@@ -70,7 +70,7 @@ Liste, un par ligne, les formats dont cet ordinateur a les encodeurs.
 grym-film rendre montage.clap sortie « réglages » [--attendre] [--feuille]
 ```
 
-- `montage.clap` est un `.clap` **version 2** (`docs/clap-2.md`), celui qu'écrit `projets/Montage/export.grym`. Une
+- `montage.clap` est un `.clap` **version 2** (`docs/clap-2.md`), celui qu'écrit `projets/HyperClap/export.grym`. Une
   version 1 est refusée : l'application l'importe d'abord.
 - Chaque média porte son `chemin`. Un chemin relatif part du dossier de travail ; `~/` du dossier de l'utilisateur. Un
   média employé sans chemin, ou dont le fichier manque, arrête tout : « Des médias sont à relier, leur fichier
@@ -92,7 +92,7 @@ durée en images.
 
 ## 4. Ce qui est rendu
 
-Le placement est celui de `projets/Montage` (« disposer », `règles.grym`), refait ici en images : la piste principale
+Le placement est celui de `projets/HyperClap` (« disposer », `règles.grym`), refait ici en images : la piste principale
 aimantée, les transitions, les décalages, les plans liés.
 
 Rendus : les plans de la piste principale (deux plans qui se chevauchent s'enchaînent en fondu) ; les pistes d'images
@@ -137,7 +137,7 @@ ce qu'il rend.
 
 ## 5. Dans une application
 
-`projets/Montage/film.grym` : `Mesurer` appelle `grym-film mesurer`, `Ranger le fichier` en fait un média ; l'écran
+`projets/HyperClap/film.grym` : `Mesurer` appelle `grym-film mesurer`, `Ranger le fichier` en fait un média ; l'écran
 du film compose les réglages et appelle `grym-film rendre … --feuille`. L'atelier lance la commande depuis le dossier
 où le programme écrit ses fichiers, et cherche `grym-film` à côté de lui avant le `PATH` (atelier 1.37).
 
@@ -156,9 +156,9 @@ et le `.dmg` d'une application n'ont ni aperçu ni film.
 ## 7. Essais
 
 `tests/film` (63 essais sur une machine qui a tous les encodeurs logiciels ; dans `make test` quand `construction/grym-film` existe, sauté sinon) : mesurer, les sorties, le placement
-(les mêmes places que l'éprouvette et que `projets/Montage`), les refus, le rendu en MP4 H.264 relu en entier, le film
+(les mêmes places que l'éprouvette et que `projets/HyperClap`), les refus, le rendu en MP4 H.264 relu en entier, le film
 jamais écrasé, le WAV, puis chaque autre format offert par la machine, la feuille de rendu. `tests/test_atelier.cpp` :
-`projets/Montage` de bout en bout dans l'atelier, du fichier glissé au film écrit, deux fois.
+`projets/HyperClap` de bout en bout dans l'atelier, du fichier glissé au film écrit, deux fois.
 
 `tests/film-son` (10 essais) : le gain, l'effet radio et l'écho, sur le niveau du son rendu.
 

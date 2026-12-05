@@ -1,5 +1,5 @@
 Remarque : convertir.grym : convertit un montage de Le Clap de la version 1 à la version 2 (docs/clap-2.md), en console : « grym lancer convertir.grym ».
-Remarque : Premier pas du projet de démonstration du chantier 9 (docs/conceptions/9-hyperclap.md) ; le programme principal, avec ses écrans, est Montage.grym.
+Remarque : Premier pas du projet de démonstration du chantier 9 (docs/conceptions/9-hyperclap.md) ; le programme principal, avec ses écrans, est HyperClap.grym.
 Utiliser « clap ».
 
 Le chemin vaut la réponse à « Montage à convertir (un fichier .clap) : ».

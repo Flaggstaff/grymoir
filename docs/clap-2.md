@@ -6,9 +6,9 @@ Toute modification passe par une révision numérotée.
 Un `.clap` garde un montage de Le Clap : le montage seul, jamais les vidéos. C'est un JSON en UTF-8. La version 1 est
 celle qu'écrit Le Clap 1.0 (toucheatout.ch/logiciels/le-clap/). La version 2 est celle de L'HyperClap.
 
-**État.** Le programme `projets/Montage/convertir.grym` lit la version 1 et écrit la version 2 (`tests/clap-conversion`) ;
-`projets/Montage/import.grym` relit la version 2 (et la version 1, convertie en passant) dans les entités de
-l'application, et `projets/Montage/export.grym` l'écrit depuis elles (§ 9 ; `tests/montage`). Ce document peut
+**État.** Le programme `projets/HyperClap/convertir.grym` lit la version 1 et écrit la version 2 (`tests/clap-conversion`) ;
+`projets/HyperClap/import.grym` relit la version 2 (et la version 1, convertie en passant) dans les entités de
+l'application, et `projets/HyperClap/export.grym` l'écrit depuis elles (§ 9 ; `tests/montage`). Ce document peut
 changer tant que L'HyperClap n'existe pas. Aucun
 `.clap` exporté par Le Clap n'a encore été converti : l'exemple des essais est écrit à la main d'après son code.
 
@@ -69,7 +69,7 @@ Le fichier d'origine, désigné, jamais contenu.
 | `extrait_entree` | `selIn` | images (secondes en v1) |
 | `extrait_sortie` | `selOut` | images (secondes en v1) |
 | `genre` | `kind` | texte : `"vidéo"`, `"image"`, `"son"` (version 1 : `video`, `image`, `audio`) |
-| `chemin` | (rien) | texte : le chemin du fichier. Écrit par `projets/Montage` pour un média entré depuis le disque ou relié (`film.grym`) ; `grym-film` (`docs/film.md`) en a besoin pour rendre. Absent : un média à relier. |
+| `chemin` | (rien) | texte : le chemin du fichier. Écrit par `projets/HyperClap` pour un média entré depuis le disque ou relié (`film.grym`) ; `grym-film` (`docs/film.md`) en a besoin pour rendre. Absent : un média à relier. |
 | `pistes_son` | (rien) | nombre entier : les pistes son du fichier. **Pas encore écrit.** |
 
 `duree` d'un média est comptée à la cadence du projet, pas à celle du fichier.
@@ -235,7 +235,7 @@ Un titre peut porter un `lien`, comme un plan.
 
 ## 9. L'export de l'application
 
-`projets/Montage/export.grym` écrit un projet en version 2, que `import.grym` relit sans perte de ce que ce document
+`projets/HyperClap/export.grym` écrit un projet en version 2, que `import.grym` relit sans perte de ce que ce document
 nomme. Comparé au fichier d'origine, un export importé puis réécrit diffère ainsi, et seulement ainsi
 (`tests/clap/attendu-2.clap`, vérifié le 2 décembre 2026) :
 

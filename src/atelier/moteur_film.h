@@ -1,5 +1,5 @@
 // GrymoiR : le moteur du film (chantier 9 ; docs/film.md). Il lit un « .clap » version 2 (docs/clap-2.md), place ses plans
-// comme projets/Montage (« disposer »), les confie à GES (GStreamer Editing Services) et rend le film dans le format
+// comme projets/HyperClap (« disposer »), les confie à GES (GStreamer Editing Services) et rend le film dans le format
 // demandé. Il mesure aussi un média (vidéo, image, son). C'est le moteur de l'éprouvette (outils/eprouvette-montage),
 // devenu celui de l'application ; grym-film (src/atelier/grym-film.cpp) est sa ligne de commande.
 #ifndef GRYMOIR_MOTEUR_FILM_H

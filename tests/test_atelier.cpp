@@ -232,7 +232,7 @@ static bool copier_praxis_essai(const QString &vers) {
     return true;
 }
 
-// Le film (atelier 1.37, chantier 9) : projets/Montage de bout en bout, avec grym-film à côté de l'atelier. Un fichier
+// Le film (atelier 1.37, chantier 9) : projets/HyperClap de bout en bout, avec grym-film à côté de l'atelier. Un fichier
 // glissé sur le lot y laisse son chemin ; « Ajouter les fichiers » le fait mesurer et le range ; « Lancer le rendu »
 // écrit la feuille de rendu et lance grym-film, qui part du dossier du programme : le film arrive dans « Films ».
 // Deux rendus de suite : le second s'écrit à côté. Sans GES, ou sans grym-film construit, l'essai est sauté.
@@ -294,15 +294,15 @@ static void essai_du_film() {
     if (QFileInfo(QCoreApplication::applicationDirPath() + "/grym-film").isFile()
         || QFileInfo(QCoreApplication::applicationDirPath() + "/grym-film.exe").isFile()) {
         QTemporaryDir dossier;
-        for (const QString &f : QDir(QString(GRYM_SOURCE) + "/projets/Montage").entryList({"*.grym"}))
-            VERIFIER(QFile::copy(QString(GRYM_SOURCE) + "/projets/Montage/" + f, dossier.filePath(f)));
+        for (const QString &f : QDir(QString(GRYM_SOURCE) + "/projets/HyperClap").entryList({"*.grym", "*.png"}))
+            VERIFIER(QFile::copy(QString(GRYM_SOURCE) + "/projets/HyperClap/" + f, dossier.filePath(f)));
         QDir().mkpath(dossier.filePath("rushes"));
         QImage rouge(320, 180, QImage::Format_RGB32);
         rouge.fill(QColor(220, 20, 20));
         const QString image = QDir::toNativeSeparators(dossier.filePath("rushes/rouge.png"));
         VERIFIER(rouge.save(image));
         qputenv("GRYM_FILM_FERMER", "1");
-        Execution e(dossier.filePath("Montage.grym"));
+        Execution e(dossier.filePath("HyperClap.grym"));
         e.resize(1200, 900);
         e.show();
         e.demarrer();
@@ -505,7 +505,7 @@ static void essai_du_film() {
                             return c.red() > 150 && c.blue() < 90;
                         };
                         VERIFIER(attendre(rouge_au_quart, 5000));
-                        VERIFIER(e.windowTitle() != "Montages");
+                        VERIFIER(e.windowTitle() != QString::fromUtf8("L'HyperClap"));   // le banc, pas l'accueil
                         touche(plein, Qt::Key_Escape, QString());
                         VERIFIER(attendre([&] { Apercu *x = e.findChild<Apercu *>(); return x && !x->en_plein_ecran(); }, 3000));
                         attendre([] { return false; }, 300);
@@ -650,13 +650,13 @@ static void essai_du_film() {
     if (QFileInfo(QCoreApplication::applicationDirPath() + "/grym-film").isFile()
         || QFileInfo(QCoreApplication::applicationDirPath() + "/grym-film.exe").isFile()) {
         QTemporaryDir dossier;
-        for (const QString &f : QDir(QString(GRYM_SOURCE) + "/projets/Montage").entryList({"*.grym"}))
-            VERIFIER(QFile::copy(QString(GRYM_SOURCE) + "/projets/Montage/" + f, dossier.filePath(f)));
+        for (const QString &f : QDir(QString(GRYM_SOURCE) + "/projets/HyperClap").entryList({"*.grym", "*.png"}))
+            VERIFIER(QFile::copy(QString(GRYM_SOURCE) + "/projets/HyperClap/" + f, dossier.filePath(f)));
         QImage rouge(320, 180, QImage::Format_RGB32);
         rouge.fill(QColor(220, 20, 20));
         const QString image = QDir::toNativeSeparators(dossier.filePath("rouge.png"));
         VERIFIER(rouge.save(image));
-        Execution e(dossier.filePath("Montage.grym"));
+        Execution e(dossier.filePath("HyperClap.grym"));
         e.resize(1200, 900);
         e.show();
         e.demarrer();
@@ -695,6 +695,14 @@ static void essai_du_film() {
             VERIFIER(attendre([&] { lt = e.findChild<LigneDeTemps *>(); return lt && !lt->place(0).isNull(); }));
             if (!lt || lt->place(0).isNull())
             if (lt) VERIFIER(lt->pistes() == 5 && lt->place(1).isNull());
+            // Le banc tient dans la largeur de la fenêtre (5 décembre 2026, « les boutons sont placés étrangement ») : dans
+            // un bloc « côte à côte », une rangée de boutons trop longue passe à la ligne, et l'écran ne défile pas de côté
+            attendre([] { return false; }, 300);
+            int cote = -1;
+            for (QScrollArea *d : e.findChildren<QScrollArea *>())
+                if (d->objectName() == "defilement-ecran" && d->isVisible()) cote = d->horizontalScrollBar()->maximum();
+            if (cote != 0) fprintf(stderr, "le banc dépasse la fenêtre de %d pixels\n", cote);
+            VERIFIER(cote == 0);
         }
         if (QPushButton *f = bouton("Fermer")) f->click();
         QElapsedTimer z;
