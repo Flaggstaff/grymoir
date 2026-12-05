@@ -103,6 +103,8 @@ typedef struct {
                                        s'il les nomme. Une interface qui ne le dessine pas dit « aperçu : dans l'atelier
                                        seulement » */
     int choisit;                    /* un bouton « , qui choisit des fichiers pour … » (3.112) : 1, et `tete` est l'élément de sa zone */
+    long voix;                      /* un aperçu « , qui enregistre la voix dans … » (3.115) : 1 + l'élément de sa zone (son) ;
+                                       0 : il n'enregistre pas */
     int support;                    /* une liste (3.109) : les pistes de la ligne de temps qui la précède dans l'écran, « , en ligne
                                        de temps sur les pistes conservées dont … » ; elle ne se montre pas : la ligne de temps
                                        dessine chacune de ses lignes (le rang, puis le nom), même sans objet */
@@ -333,6 +335,9 @@ typedef struct {
      * NULL s'il est absent (atelier 1.32) : l'interface peut alors l'écouter. Les octets ne sont prêtés que pendant
      * l'appel. NULL : l'interface ne reçoit que sa description (« un fichier de 64 Ko »). */
     void (*ecran_son)(void *contexte, size_t element, const unsigned char *octets, size_t taille, const char *nom);
+    /* La durée d'un son, en millisecondes (§ 15.7, 3.115), pour ceux que la machine ne mesure pas seule (elle lit le WAV) ;
+     * −1 : pas un son, ou illisible. NULL : l'interface ne sait pas (console, navigateur) ; la durée est alors absente. */
+    long (*duree_son)(void *contexte, const unsigned char *octets, size_t taille);
 } Interface;
 
 /* Forme console d'un champ : « Titre [L'Offrande musicale] (- pour vider) ? », ou la question telle quelle.

@@ -1234,6 +1234,10 @@ static void expression(Reecriture *r, size_t d, size_t f) {
             if (!est_cle(t, "inclut")) mot(r, "par", t);
             continue;
         }
+        if (est_cle(t, "existe")) {                 /* _fichier « a.jpg » _existe → le fichier « a.jpg » existe (3.115) */
+            mot(r, "existe", t);
+            continue;
+        }
         if (est_cle(t, "fichier")) {                /* _fichier « a.jpg » → le fichier « a.jpg » */
             mot(r, "le", t);
             mot(r, "fichier", t);
@@ -1425,7 +1429,15 @@ static void expression(Reecriture *r, size_t d, size_t f) {
                         if (r->e[q].type == J_PAR_OUV) p++;
                         else if (r->e[q].type == J_PAR_FERM) p--;
                         else if (p == 0 && (est_cle(&r->e[q], "inclut") || est_cle(&r->e[q], "commence")
-                                            || est_cle(&r->e[q], "finit"))) v = q;
+                                            || est_cle(&r->e[q], "finit") || est_cle(&r->e[q], "existe"))) v = q;
+                    }
+                    if (v && est_cle(&r->e[v], "existe")) {   /* _non (_fichier « x » _existe) → le fichier « x » n'existe pas (3.115) */
+                        expression(r, k + 2, v);
+                        emettre(r, J_ELISION, "n", &r->e[v], 1);
+                        mot(r, "existe", &r->e[v]);
+                        mot(r, "pas", &r->e[v]);
+                        k = fin;
+                        continue;
                     }
                     if (v) {
                         expression(r, k + 2, v);
@@ -2321,6 +2333,22 @@ static void instruction(Reecriture *r, size_t d, size_t f) {
                 for (char *w = strtok(p, " "); w; w = strtok(NULL, " ")) mot(r, w, z);
                 free(x);
             }
+            if (a_ + 3 < places && est_cle(&r->e[a_ + 2], "voix") && r->e[a_ + 3].type == J_TEXTE) {
+                /* … _voix « la prise de voix » → « , qui enregistre la voix dans la prise de voix » (3.115) */
+                const Jeton *z = &r->e[a_ + 3];
+                emettre(r, J_VIRGULE, NULL, z, 1);
+                mot(r, "qui", z);
+                mot(r, "enregistre", z);
+                mot(r, "la", z);
+                mot(r, "voix", z);
+                mot(r, "dans", z);
+                char *x = grym_dupliquer(z->valeur ? z->valeur : "");
+                char *p = x;
+                if (!strncmp(p, "l'", 2)) { emettre(r, J_ELISION, "l", z, 1); p += 2; }
+                for (char *w = strtok(p, " "); w; w = strtok(NULL, " ")) mot(r, w, z);
+                free(x);
+                if (a_ + 4 < places) { echouer(r, &r->e[a_ + 4], grym_dupliquer("Rien n'est attendu après la voix de l'aperçu.")); return; }
+            } else
             if (a_ + 2 < places) { echouer(r, &r->e[a_ + 2], grym_dupliquer("Rien n'est attendu après la tête de l'aperçu.")); return; }
             if (!etats_compacts(r, places, fin_places, 1, 0)) return;
             f = fin_places;
@@ -2368,6 +2396,22 @@ static void instruction(Reecriture *r, size_t d, size_t f) {
                 for (char *w = strtok(p, " "); w; w = strtok(NULL, " ")) mot(r, w, z);
                 free(x);
             }
+            if (a_ + 3 < places && est_cle(&r->e[a_ + 2], "voix") && r->e[a_ + 3].type == J_TEXTE) {
+                /* … _voix « la prise de voix » → « , qui enregistre la voix dans la prise de voix » (3.115) */
+                const Jeton *z = &r->e[a_ + 3];
+                emettre(r, J_VIRGULE, NULL, z, 1);
+                mot(r, "qui", z);
+                mot(r, "enregistre", z);
+                mot(r, "la", z);
+                mot(r, "voix", z);
+                mot(r, "dans", z);
+                char *x = grym_dupliquer(z->valeur ? z->valeur : "");
+                char *p = x;
+                if (!strncmp(p, "l'", 2)) { emettre(r, J_ELISION, "l", z, 1); p += 2; }
+                for (char *w = strtok(p, " "); w; w = strtok(NULL, " ")) mot(r, w, z);
+                free(x);
+                if (a_ + 4 < places) { echouer(r, &r->e[a_ + 4], grym_dupliquer("Rien n'est attendu après la voix de l'aperçu.")); return; }
+            } else
             if (a_ + 2 < places) { echouer(r, &r->e[a_ + 2], grym_dupliquer("Rien n'est attendu après la tête de l'aperçu.")); return; }
             if (!etats_compacts(r, places, fin_places, 1, 0)) return;
             f = fin_places;
@@ -4522,7 +4566,16 @@ static void instruction(Reecriture *r, size_t d, size_t f) {
             mot(r, "enregistrer", t);
             expression(r, d + 1, dans);
             mot(r, "dans", &r->e[dans]);
-            expression(r, dans + 1, f);
+            const size_t champ = chercher(r, dans + 1, f, "sur_le_champ");   /* … _sur_le_champ → …, sur-le-champ (3.115) */
+            expression(r, dans + 1, champ);
+            if (champ < f) {
+                emettre(r, J_VIRGULE, NULL, &r->e[champ], 0);
+                mot(r, "sur", &r->e[champ]);
+                emettre(r, J_MOINS, NULL, &r->e[champ], 0);
+                mot(r, "le", &r->e[champ]);
+                emettre(r, J_MOINS, NULL, &r->e[champ], 0);
+                mot(r, "champ", &r->e[champ]);
+            }
             point(r, f);
         } else if (!strcmp(c, "rendre")) {
             mot(r, "rendre", t);

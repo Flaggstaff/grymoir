@@ -47,6 +47,12 @@ public:
     // atelier 1.103 : la capture de Le Clap. L'image du montage sous la tête, rendue en 1080 lignes, écrite en PNG dans le
     // dossier des images de la personne, « <montage>-<temps>.png » ; rend son chemin, vide si rien ne s'est écrit.
     QString capturer();
+    // atelier 1.109, grammaire 3.115 : la voix off. Le bouton du micro paraît dans la barre ; il ne fait que demander
+    // (voix_voulue) : la fenêtre mène la prise, la lecture en muet et le retour de la tête.
+    void permettre_voix();
+    void muet(bool oui);               // la lecture sans son, le temps d'une prise : le micro n'entend pas le film
+    bool est_muet() const { return muet_; }
+    void montrer_prise(bool en_cours); // le bouton dit « ■ » pendant la prise
     static bool plein_ecran_quitte_a_l_instant();   // moins de 400 ms : le même appui d'Échap ne ferme pas aussi l'écran
     QSize sizeHint() const override { return QSize(640, 400); }
 
@@ -57,7 +63,8 @@ public slots:
 signals:
     void tete_changee(long image);     // à l'arrêt de la lecture, ou sur un pas : la zone de la tête suit
     void tete_montree(long image);     // à chaque image montrée, lecture comprise : la ligne de temps suit
-    void capture_dite(const QString &message, bool reussie);   // ce que l'écran signale après une capture
+    void capture_dite(const QString &message, bool reussie);
+    void voix_voulue();                // le micro de la barre : commencer la prise, ou l'arrêter   // ce que l'écran signale après une capture
     void zoom_voulu(bool plus);        // les touches + et - : la ligne de temps se resserre ou s'étire
 
 protected:
@@ -70,6 +77,8 @@ private:
     QImage image_;
     QWidget *plein_ = nullptr;   // la fenêtre du plein écran, quand elle est là
     QPushButton *bouton_ = nullptr;
+    QPushButton *voix_ = nullptr;   // le micro de la voix off, caché tant que l'écran ne le demande pas
+    bool muet_ = false;
     QLabel *temps_ = nullptr;
     QTimer *horloge_ = nullptr;
     QString signature_;

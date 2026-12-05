@@ -254,6 +254,7 @@ static void iface_ecran_ouvrir(void *contexte, Chaine *sortie, const char *titre
         t->pistes_nommees << (el[k].ligne_de_temps | ((el[k].touche & 0x7F) << 8)
                               | ((el[k].ligne_de_temps || (el[k].sorte == ELEMENT_BOUTON && el[k].choisit)) && el[k].tete >= 0
                                      ? (int)(el[k].tete + 1) << 16 : 0)
+                              | (el[k].apercu && el[k].voix > 0 ? (int)el[k].voix << 16 : 0)   // 3.115 : la zone de la voix d'un aperçu, rang + 1
                               | (el[k].support ? 0x40 : 0));   // 3.109 : la liste des pistes de la ligne de temps qui précède
         t->graphiques << (el[k].sorte == ELEMENT_GRAPHIQUE ? el[k].graphique : el[k].apercu ? -(int)(el[k].tete + 2) : 0);
         t->images << (el[k].octets ? QByteArray(reinterpret_cast<const char *>(el[k].octets), (qsizetype)el[k].taille) : QByteArray());
@@ -550,6 +551,15 @@ static void iface_ecran_transcrire(void *contexte, size_t cible, const unsigned 
 }
 
 // La transcription d'un son (§ 15.8) : dans le fil de la machine, la fenêtre reste libre pendant ce temps.
+// La durée d'un son que la machine ne mesure pas seule (grammaire 3.115 ; elle lit le WAV) : décodé comme pour la
+// transcription, 16 000 échantillons par seconde ; −1 s'il ne se décode pas.
+static long iface_duree_son(void *, const unsigned char *octets, size_t taille) {
+    std::vector<float> pcm;
+    QString probleme;
+    if (!decoder_en_16k(QByteArray(reinterpret_cast<const char *>(octets), (qsizetype)taille), &pcm, &probleme, {})) return -1;
+    return (long)((pcm.size() * 1000ull + 8000ull) / 16000ull);
+}
+
 static char *iface_transcrire(void *contexte, const unsigned char *octets, size_t taille, char **erreur) {
     QString probleme;
     const QString amorce = contexte ? static_cast<Travail *>(contexte)->amorce : QString();
@@ -984,7 +994,8 @@ void Travail::run() {
                    nullptr, nullptr,            // 3.65 : la relève se fait dans le veilleur de l'application, pas ici
                    iface_ecran_annulation,      // 3.67
                    iface_copier,                // 3.73
-                   iface_ecran_son};            // atelier 1.32
+                   iface_ecran_son,             // atelier 1.32
+                   iface_duree_son};            // 3.115 : « la durée du mémo »
     machine_interface(m, &i);
     machine_demande_mot_de_passe(m, atelier_demander_mot_de_passe, nullptr);   // « La base est chiffrée. » (2.37)
     // 3.64 : les échecs d'échéances que la base n'a pas encore montrés, chacun dans une fenêtre, à l'ouverture
@@ -1739,6 +1750,7 @@ int veiller_application(const char *programme, const char *base, const char *ecr
     i.envoyer = iface_envoyer;
     i.courriel = iface_courriel;
     i.transcrire = iface_transcrire;
+    i.duree_son = iface_duree_son;
     i.transcrire_segments = iface_transcrire_segments;
     i.separer_voix = iface_separer_voix;
     i.compresser = iface_compresser;
@@ -2131,6 +2143,37 @@ void Execution::montrer_ecran(const QString &titre, const QVector<int> &sortes, 
                     if (ok && i != ap->position()) ap->aller_a(i);
                 });
                 connect(ap, &Apercu::tete_changee, zone, [zone](long i) { zone->setText(QString::number(i)); });
+                // 3.115 : « , qui enregistre la voix dans la prise de voix ». Le micro de la barre de lecture lance la prise
+                // et le film, en muet ; un second clic arrête les deux, ramène la tête au départ de la prise, puis la zone
+                // (son) reçoit la voix : son changement se joue avec la tête là où la voix commence.
+                const int vz = k < elements.size() ? elements[k].coupe - 1 : -1;
+                auto *bz = vz >= 0 && vz < v.zones.size() ? qobject_cast<QPushButton *>(v.zones[vz]) : nullptr;
+                if (bz && bz->property("son").toBool()) {   // son enregistreur naît plus bas, avec les zones : on le prend au clic
+                    ap->permettre_voix();
+                    connect(ap, &Apercu::voix_voulue, bz, [this, ap, bz, zone] {
+                        auto *micro = qobject_cast<EnregistreurSon *>(bz->property("micro").value<QObject *>());
+                        if (!micro) return;
+                        if (!micro->enregistre_en_cours()) {
+                            ap->setProperty("depart-voix", QVariant::fromValue<qlonglong>(ap->position()));
+                            micro->basculer();
+                            if (!micro->enregistre_en_cours()) {   // pas de micro, ou refusé : l'enregistreur a dit pourquoi
+                                etat->setText(micro->message()->text());
+                                return;
+                            }
+                            ap->muet(true);
+                            ap->montrer_prise(true);
+                            ap->lire();
+                            return;
+                        }
+                        ap->arreter();
+                        ap->muet(false);
+                        ap->montrer_prise(false);
+                        const long depart = (long)ap->property("depart-voix").toLongLong();
+                        ap->aller_a(depart);
+                        zone->setText(QString::number(depart));
+                        micro->basculer();   // la fin de la prise : la zone change, son événement se joue
+                    });
+                }
                 // atelier 1.40 : la ligne de temps du même écran dessine la tête, à la cadence de l'aperçu ; sa règle,
                 // cliquée ou parcourue, mène la tête par la zone ; + et - la resserrent ou l'étirent
                 LigneDeTemps *lt = nullptr;

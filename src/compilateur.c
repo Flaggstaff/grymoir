@@ -149,6 +149,12 @@ static void logique(Compilation *c, const Noeud *n) {
 
 static void comparaison(Compilation *c, const Noeud *n) {
     int l = n->op_ligne, col = n->op_colonne;
+    if (n->op == 'E') {   /* « le fichier « x » existe » (3.115) : le chemin seul, le fichier n'est pas lu */
+        expression(c, n->enfants[0]->enfants[0]);
+        emettre(c, I_FICHIER_EXISTE, 0, l, col);
+        if (n->negation) emettre(c, I_NON, 0, l, col);
+        return;
+    }
     expression(c, n->enfants[0]);
     CodeInstruction code;
     if (n->op == 'm') {   /* « m est parmi les élus » (§ 13.9) : la valeur, l'ensemble, puis PARMI */
@@ -1124,6 +1130,13 @@ static long description_ecran(Compilation *c, const Noeud *e, const Noeud *ph) {
             else if (!strncmp(z, "l'", 2)) z += 2;
             chaine_ajouter(&d, "\x15" "p");
             chaine_ajouter(&d, z);
+            if (el->coupe) {   /* « ␖ prise de voix » : la zone (son) qui reçoit la voix enregistrée (3.115), sans article */
+                const char *v = el->coupe;
+                if (!strncmp(v, "le ", 3) || !strncmp(v, "la ", 3)) v += 3;
+                else if (!strncmp(v, "l'", 2)) v += 2;
+                chaine_ajouter(&d, "\x16");
+                chaine_ajouter(&d, v);
+            }
         }
         if (el->type == N_CHERCHER && el->ecoutes) {   /* « ␕ u 3000 » : des écoutes, et le silence en ms (2.70) */
             char *u = grym_formater("\x15u%d", (el->ecoutes - 1) * 1000);
@@ -2058,7 +2071,7 @@ static void phrase(Compilation *c, const Noeud *ph) {
         }
         expression(c, ph->enfants[0]);
         expression(c, ph->enfants[1]);
-        emettre(c, I_ENREGISTRER, 0, ph->ligne, ph->colonne);
+        emettre(c, ph->forme == 2 ? I_ENREGISTRER_ICI : I_ENREGISTRER, 0, ph->ligne, ph->colonne);   /* forme 2 : « , sur-le-champ » (3.115) */
         return;
     case P_GAGNER: {   /* « Les genres de o gagnent baroque. » (§ 16.13) */
         expression(c, ph->enfants[0]);

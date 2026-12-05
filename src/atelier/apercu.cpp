@@ -101,6 +101,13 @@ Apercu::Apercu(QWidget *parent) : QWidget(parent), m_(new Moteur) {
     petit("⏭", "À la fin (Fin)", [this] { pas(fin_ - tete_); });
     petit("⛶", "Plein écran (F ; Échap pour en sortir)", [this] { plein_ecran(true); });
     petit("📷", "Capturer cette image en PNG, dans le dossier Images", [this] { capturer(); });
+    voix_ = new QPushButton(QString::fromUtf8("🎙"));
+    voix_->setObjectName("apercu-voix");
+    voix_->setToolTip(QString::fromUtf8("Voix off : enregistrer au micro pendant que le film défile, sans son ; un second clic arrête"));
+    voix_->setFocusPolicy(Qt::NoFocus);
+    voix_->hide();
+    connect(voix_, &QPushButton::clicked, this, [this] { emit voix_voulue(); });
+    barre->addWidget(voix_);
     temps_ = new QLabel;
     temps_->setObjectName("apercu-temps");
     barre->addSpacing(10);
@@ -333,6 +340,44 @@ void Apercu::brancher() {
         ges_pipeline_preview_set_audio_sink(m_->tuyau, gst_element_factory_make("fakesink", nullptr));
     ges_pipeline_set_mode(m_->tuyau, GES_PIPELINE_MODE_PREVIEW);
     gst_element_set_state(GST_ELEMENT(m_->tuyau), GST_STATE_PAUSED);
+    if (muet_) muet(true);   // un montage relu pendant une prise de voix reste sans son
+#endif
+}
+
+// La voix off (atelier 1.109) : le bouton du micro, et la lecture sans son pendant la prise.
+void Apercu::permettre_voix() {
+    if (voix_) voix_->show();
+}
+
+void Apercu::montrer_prise(bool en_cours) {
+    if (!voix_) return;
+    voix_->setText(QString::fromUtf8(en_cours ? "■ Voix" : "🎙"));
+    voix_->setProperty("prise", en_cours);
+}
+
+void Apercu::muet(bool oui) {
+    muet_ = oui;
+#ifdef GRYMOIR_GES
+    if (!m_ || !m_->tuyau) return;
+    // le « playsink » que GES range dans son tuyau porte « mute » : on le cherche par sa fabrique, pas par son nom
+    GstIterator *it = gst_bin_iterate_recurse(GST_BIN(m_->tuyau));
+    GValue v = G_VALUE_INIT;
+    bool fini = false;
+    while (!fini) {
+        switch (gst_iterator_next(it, &v)) {
+        case GST_ITERATOR_OK: {
+            GstElement *e = GST_ELEMENT(g_value_get_object(&v));
+            GstElementFactory *f = gst_element_get_factory(e);
+            if (f && g_strcmp0(GST_OBJECT_NAME(f), "playsink") == 0) g_object_set(e, "mute", oui ? TRUE : FALSE, nullptr);
+            g_value_reset(&v);
+            break;
+        }
+        case GST_ITERATOR_RESYNC: gst_iterator_resync(it); break;
+        default: fini = true; break;
+        }
+    }
+    g_value_unset(&v);
+    gst_iterator_free(it);
 #endif
 }
 

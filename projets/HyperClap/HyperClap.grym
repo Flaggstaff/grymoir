@@ -69,7 +69,7 @@ Quand on clique sur « Retirer » dans l'écran de la médiathèque :
 Remarque : Le banc de montage, à la façon de Le Clap : l'aperçu en haut, la ligne de temps dessous, puis les commandes. L'aperçu est celui du film : il lit le montage entier, et montre ce que le film rendra (les réglages du plan, les titres, les fondus). Les raccourcis sont ceux de Le Clap (Ctrl+K couper, Ctrl+D dupliquer, Ctrl+E le film, Ctrl+S le « .clap », Ctrl+B un repère ; Suppr enlève le plan choisi, la virgule et le point-virgule mènent au repère précédent et au suivant, sans Ctrl) ; l'espace, les flèches, Début et Fin mènent la tête de lecture, dans l'atelier.
 
 L'écran du montage, « HyperClap », pour un projet, montre :
-    l'aperçu du film, d'après le montage écrit du projet de l'écran et d'aujourd'hui, à la tête de lecture,
+    l'aperçu du film, d'après le montage écrit du projet de l'écran et d'aujourd'hui, à la tête de lecture, qui enregistre la voix dans la prise de voix,
     la liste des plans conservés dont le projet de la piste est le projet de l'écran, par début, avec le rang de la piste, le début, la durée et le nom, en ligne de temps sur les pistes conservées dont le projet est le projet de l'écran, par rang, les pistes nommées par le nom de la piste, les couleurs selon la nature, la coupe par « Couper »,
     côte à côte :
         le groupe « Le plan choisi » :
@@ -100,9 +100,7 @@ L'écran du montage, « HyperClap », pour un projet, montre :
             un bouton « Repère précédent », au clavier « , »,
             un bouton « Repère suivant », au clavier « ; »,
     le groupe « Voix off » :
-        une prise de voix (son), facultative, avec l'indication « ● Dicter enregistre ta voix au micro ; un second clic arrête. »,
-        un bouton « Garder la prise »,
-        un bouton « Poser la voix »,
+        une prise de voix (son), facultative, avec l'indication « Le micro de la barre de lecture enregistre ta voix pendant que le film défile ; elle se pose sur A2 Voix, là où la tête était. »,
     un bouton « Fondu au noir »,
     un bouton « Médiathèque »,
     un bouton « Exporter », au clavier « S »,
@@ -176,16 +174,13 @@ Quand on clique sur « Placer après ▶ » dans l'écran du montage :
     Reculer le plan choisi de l'écran.
     Signaler « Plan placé un cran plus tard ».
 
-Remarque : La voix off, en deux temps, parce qu'un fichier ne s'écrit sur le disque qu'à la fin de l'événement : « Garder la prise » écrit la voix dans « ~/HyperClap/Voix », « Poser la voix » la mesure et la pose sur A2 Voix, à la tête de lecture.
+Remarque : La voix off, en un geste. Le micro de la barre de lecture lance la prise pendant que le film défile, sans son ; à l'arrêt, la tête revient au départ de la prise et la zone reçoit la voix. Ce changement l'écrit dans « ~/HyperClap/Voix », la mesure et la pose sur A2 Voix, à la tête de lecture. « ● Dicter » et le choix d'un fichier de son font de même, le film à l'arrêt.
 
-Quand on clique sur « Garder la prise » dans l'écran du montage :
-    Si la prise de voix de l'écran est absente, refuser « Enregistre d'abord ta voix : le bouton ● Dicter, dans le groupe Voix off. ».
-    Garder la voix du projet de l'écran et la prise de voix de l'écran.
-    Signaler « Prise gardée. Place la tête de lecture, puis clique sur Poser la voix. ».
-
-Quand on clique sur « Poser la voix » dans l'écran du montage :
-    Placer la voix gardée du projet de l'écran et la tête de lecture de l'écran, qui donne la voix posée.
-    Signaler « Voix off posée sur A2 Voix, à la tête de lecture. ».
+Quand on change la prise de voix dans l'écran du montage :
+    Si la prise de voix de l'écran est présente :
+        Garder la voix du projet de l'écran et la prise de voix de l'écran.
+        Placer la voix gardée du projet de l'écran et la tête de lecture de l'écran, qui donne la voix posée.
+        Signaler « Voix off posée sur A2 Voix, à la tête de lecture. ».
 
 Remarque : Lier, la touche L de Le Clap : le son, le titre ou le plan de V2 choisi suit le plan de V1 qui passe sous son début ; lié, le même geste le délie.
 

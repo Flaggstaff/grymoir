@@ -165,6 +165,8 @@ const char *instruction_nom(CodeInstruction code) {
     case I_ELEMENT:        return "ÉLÉMENT";
     case I_ABSENT:         return "ABSENT";
     case I_EST_ABSENT:     return "EST_ABSENT";
+    case I_FICHIER_EXISTE: return "FICHIER_EXISTE";
+    case I_ENREGISTRER_ICI: return "ENREGISTRER_ICI";
     case I_SUPPRIMER_DEFINITIVEMENT: return "SUPPRIMER_DÉFINITIVEMENT";
     case I_RETABLIR:       return "RÉTABLIR";
     case I_GAGNER:         return "GAGNER";
@@ -460,7 +462,7 @@ int bloc_verifier(const Bloc *b, char **erreur) {
             case I_NOUVEAU: case I_AUJOURDHUI: case I_BASE_MODIFIEE: case I_HEURE: case I_MAINTENANT: case I_REGLE_UTILE:
                 effet = 1; break;
             case I_LIRE_FICHIER: besoin = 1; break;
-            case I_ENREGISTRER: besoin = 2; effet = -2; break;
+            case I_ENREGISTRER: case I_ENREGISTRER_ICI: besoin = 2; effet = -2; break;
             case I_CONSERVER: case I_SUPPRIMER: case I_SUPPRIMER_DEFINITIVEMENT: case I_RETABLIR:
                 besoin = 1; effet = -1; break;
             case I_CHERCHER: {
@@ -474,7 +476,7 @@ int bloc_verifier(const Bloc *b, char **erreur) {
                 effet = 1 - np;
                 break;
             }
-            case I_TAILLE_LISTE: case I_EST_ABSENT: besoin = 1; break;
+            case I_TAILLE_LISTE: case I_EST_ABSENT: case I_FICHIER_EXISTE: besoin = 1; break;
             case I_ABSENT: effet = 1; break;
             case I_ELEMENT: besoin = 2; effet = -1; break;
             case I_INITIALISER_CHAMP: besoin = 2; effet = -1; break;

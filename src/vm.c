@@ -697,6 +697,8 @@ static void xml_oublier(Machine *m);
 
 /* ---------- Les gestes d'un scénario (§ 9.7, 3.08) ---------- */
 
+static const unsigned char *octets_du_fichier(const Fichier *f, char **erreur);
+
 typedef struct Geste {
     int sorte;      /* 1 écrire, 2 choisir, 3 cliquer, 4 fermer, 5 confirmer, 6 renoncer, 7 un créneau, 8 déplacer (3.12),
                        9 voir l'erreur attendue (3.19) */
@@ -927,6 +929,13 @@ static Issue sim_attendre(void *c, Chaine *sortie, Evenement *e) {
     e->sorte = EVENEMENT_CHANGEMENT;
     e->element = k;
     e->texte = texte;
+    if (g->v.type == V_FICHIER) {   /* « On choisit le fichier « a.wav » dans … » (3.115) : une zone de fichier, d'image, de son */
+        char *err = NULL;
+        if (!octets_du_fichier(g->v.fichier, &err)) return sim_refuser_l(m, g->ligne, err);
+        snprintf(texte, sizeof texte, "%s", g->v.fichier->nom ? g->v.fichier->nom : "");
+        e->octets = g->v.fichier->octets;
+        e->taille = g->v.fichier->taille;
+    }
     return ISSUE_REPONDU;
 }
 
@@ -4939,9 +4948,16 @@ static EcranVM *ecran_lire(const Machine *m, const char *desc, char **erreur) {
     free(coupes);
     for (size_t k = 0; k < e->n && !*erreur; k++) {   /* l'aperçu (3.76) : sa tête, une zone de l'écran */
         if (!e->elements[k].apercu || !e->indications[k]) continue;
+        char *voix = strchr(e->indications[k], '\x16');   /* « ␖ prise de voix » (3.115) : la zone (son) de la voix */
+        if (voix) *voix++ = '\0';
         char *libelle = capitale(e->indications[k]);   /* une zone se montre par son nom, la majuscule en tête */
-        for (size_t z = 0; z < e->n; z++)
-            if (e->elements[z].sorte == ELEMENT_ZONE && e->textes[z] && strcmp(e->textes[z], libelle) == 0) e->elements[k].tete = (long)z;
+        char *libelle_voix = voix ? capitale(voix) : NULL;
+        for (size_t z = 0; z < e->n; z++) {
+            if (e->elements[z].sorte != ELEMENT_ZONE || !e->textes[z]) continue;
+            if (strcmp(e->textes[z], libelle) == 0) e->elements[k].tete = (long)z;
+            if (libelle_voix && strcmp(e->textes[z], libelle_voix) == 0) e->elements[k].voix = (long)z + 1;
+        }
+        free(libelle_voix);
         free(libelle);
     }
     for (size_t k = 0; k < np; k++) free(parts[k]);
@@ -4977,6 +4993,71 @@ static char *planifier_ecriture(Machine *m, const char *ecrit, Fichier *f) {
     m->nb_a_ecrire++;
     m->irreversibles++;   /* 3.67 : un fichier écrit ne se défait pas */
     return NULL;
+}
+
+/* La durée d'un WAV en millisecondes (3.115), lue dans son en-tête : les octets du bloc « data » sur le débit du bloc
+ * « fmt » ; −1 si ce n'est pas un WAV lisible. Les autres formats se mesurent par l'interface (duree_son). */
+static long duree_wav(const unsigned char *o, size_t n) {
+    if (!o || n < 12 || memcmp(o, "RIFF", 4) != 0 || memcmp(o + 8, "WAVE", 4) != 0) return -1;
+    unsigned long debit = 0;
+    for (size_t p = 12; p + 8 <= n;) {
+        const unsigned long t = (unsigned long)o[p + 4] | ((unsigned long)o[p + 5] << 8) | ((unsigned long)o[p + 6] << 16)
+                              | ((unsigned long)o[p + 7] << 24);
+        if (memcmp(o + p, "fmt ", 4) == 0 && t >= 16 && p + 8 + 16 <= n)
+            debit = (unsigned long)o[p + 16] | ((unsigned long)o[p + 17] << 8) | ((unsigned long)o[p + 18] << 16)
+                  | ((unsigned long)o[p + 19] << 24);
+        else if (memcmp(o + p, "data", 4) == 0) {
+            if (!debit) return -1;
+            unsigned long octets = t;
+            if (octets > n - p - 8) octets = (unsigned long)(n - p - 8);   /* un enregistreur interrompu laisse une taille fausse */
+            return (long)(((unsigned long long)octets * 1000u + debit / 2) / debit);
+        }
+        p += 8 + (size_t)t + (t & 1);
+    }
+    return -1;
+}
+
+/* « Enregistrer … dans …, sur-le-champ. » (3.115) : le fichier est sur le disque à la phrase suivante, qui peut le lire, le
+ * mesurer ou le passer à une commande. Jamais par-dessus un fichier, ni par-dessus une écriture déjà prévue. Il ne se
+ * défait pas : si la suite de l'exécution échoue, il reste. */
+static char *ecrire_sur_le_champ(Machine *m, const char *ecrit, Fichier *f) {
+    char *probleme = NULL;
+    if (!octets_du_fichier(f, &probleme)) return probleme;
+    char *chemin = chemin_ecriture(m, ecrit);
+    FILE *existe = grym_fopen(chemin, "rb");
+    if (existe) {
+        fclose(existe);
+        probleme = grym_echec("fichier", "« %s » existe déjà : il n'est jamais écrasé.", ecrit);
+    }
+    for (size_t k = 0; k < m->nb_a_ecrire && !probleme; k++)
+        if (strcmp(m->a_ecrire[k].chemin, chemin) == 0)
+            probleme = grym_formater("« %s » est déjà enregistré par cette exécution.", ecrit);
+    if (!probleme) {
+        grym_creer_dossiers(chemin);
+        FILE *s = grym_fopen(chemin, "wb");
+        int ok = s && fwrite(f->octets, 1, f->taille, s) == f->taille;
+        if (s && fclose(s) != 0) ok = 0;
+        if (!ok) {
+            if (s) grym_supprimer(chemin);
+            probleme = grym_formater("Écriture de « %s » impossible.", ecrit);
+        } else m->irreversibles++;   /* 3.67 : un fichier écrit ne se défait pas */
+    }
+    free(chemin);
+    return probleme;
+}
+
+/* « le fichier « x » existe » (3.115) : sur le disque, là où il serait lu ou là où il serait écrit. Un fichier qu'un
+ * « Enregistrer » sans « sur-le-champ » écrira à la fin de l'exécution n'existe pas encore. */
+static int fichier_existe(const Machine *m, const char *ecrit) {
+    if (!*ecrit) return 0;
+    int oui = 0;
+    char *lu = chemin_effectif(m, ecrit), *ecr = chemin_ecriture(m, ecrit);
+    FILE *x = grym_fopen(lu, "rb");
+    if (!x) x = grym_fopen(ecr, "rb");
+    if (x) { fclose(x); oui = 1; }
+    free(lu);
+    free(ecr);
+    return oui;
 }
 
 /* La valeur d'une cellule de tableau (§ 15.4) : un nombre en forme canonique à virgule, sans séparateur de milliers ;
@@ -6591,7 +6672,7 @@ static const char *refus_de_publication(CodeInstruction code) {
     case I_COMMANDE: return "Une commande ne se lance pas à la publication.";
     case I_NATIF: return "Une fonction C ne s'appelle pas à la publication.";
     case I_PORTS: case I_PORT_SERIE: case I_WSJTX: return "Un port ne s'interroge pas à la publication.";
-    case I_ENREGISTRER: case I_EXPORTER: case I_SAUVEGARDER: case I_SAUVEGARDER_COFFRE: case I_SAUVEGARDER_JOUR:
+    case I_ENREGISTRER: case I_ENREGISTRER_ICI: case I_EXPORTER: case I_SAUVEGARDER: case I_SAUVEGARDER_COFFRE: case I_SAUVEGARDER_JOUR:
         return "Un fichier ne s'écrit pas à la publication.";
     case I_RESTAURER: return "La base ne se restaure pas à la publication : elle est ouverte en lecture seule.";
     case I_CHANGER_MDP_BASE: return "Le mot de passe de la base ne change pas à la publication : elle est ouverte en lecture seule.";
@@ -7396,7 +7477,7 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
             empiler(&pile, v);
             break;
         }
-        case I_ENREGISTRER: {
+        case I_ENREGISTRER: case I_ENREGISTRER_ICI: {
             Valeur c = depiler(&pile), v = depiler(&pile);
             char *probleme = NULL;
             if (v.type != V_FICHIER) probleme = grym_echec(ABSENCE(v.type), "Seul un fichier s'enregistre : la valeur est %s.",
@@ -7404,8 +7485,11 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
             else if (c.type != V_TEXTE) probleme = grym_echec(ABSENCE(c.type), "Le chemin d'un fichier est un texte, pas %s.",
                                                                   nom_type(c.type));
             else if (!*c.texte) probleme = grym_dupliquer("Chemin de fichier vide.");
-            if (!probleme) probleme = planifier_ecriture(m, c.texte, v.fichier);
-            if (!probleme) v.fichier = NULL;   /* la référence passe à l'écriture */
+            if (!probleme && code == I_ENREGISTRER_ICI) probleme = ecrire_sur_le_champ(m, c.texte, v.fichier);   /* 3.115 : la valeur reste à l'appelant */
+            else if (!probleme) {
+                probleme = planifier_ecriture(m, c.texte, v.fichier);
+                if (!probleme) v.fichier = NULL;   /* la référence passe à l'écriture */
+            }
             valeur_liberer(&c);
             valeur_liberer(&v);
             if (probleme) ok = echouer(diag, b, debut, probleme);
@@ -10971,6 +11055,18 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
         case I_ABSENT:
             empiler(&pile, vi_absent(NULL));
             break;
+        case I_FICHIER_EXISTE: {   /* 3.115 */
+            Valeur c = depiler(&pile);
+            if (c.type != V_TEXTE) {
+                ok = echouer(diag, b, debut, grym_echec(ABSENCE(c.type), "Le chemin d'un fichier est un texte, pas %s.", nom_type(c.type)));
+                valeur_liberer(&c);
+                break;
+            }
+            const int oui = fichier_existe(m, c.texte);
+            valeur_liberer(&c);
+            empiler(&pile, valeur_booleen(oui));
+            break;
+        }
         case I_EST_ABSENT: {
             Valeur v = depiler(&pile);
             int absent = v.type == V_ABSENT;
@@ -11294,6 +11390,16 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
                     char t[32];
                     snprintf(t, sizeof t, "%lu", (unsigned long)f->taille);
                     r = valeur_nombre(dec_depuis_canonique(t));
+                } else if (strcmp(champ, "durée") == 0) {   /* la durée d'un son, en millisecondes, ou absente (3.115) */
+                    char *err = NULL;
+                    long ms = octets_du_fichier((Fichier *)f, &err) ? duree_wav(f->octets, f->taille) : -1;
+                    free(err);
+                    if (ms < 0 && f->octets && m->iface.duree_son) ms = m->iface.duree_son(m->iface.contexte, f->octets, f->taille);
+                    if (ms >= 0) {
+                        char t[32];
+                        snprintf(t, sizeof t, "%ld", ms);
+                        r = valeur_nombre(dec_depuis_canonique(t));
+                    } else r = vi_absent(NULL);
                 } else if (strcmp(champ, "transcription") == 0) {   /* la transcription d'un son, sur demande (2.78) */
                     char *err = NULL;
                     char *t = m->iface.transcrire ? m->iface.transcrire(m->iface.contexte, f->octets, f->taille, &err) : NULL;
@@ -11313,7 +11419,7 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
                     r.texte = grym_dupliquer(strcmp(champ, "format") == 0 ? (fm ? fm : "inconnu") : f->nom);
                 } else {
                     ok = echouer(diag, b, debut, grym_formater(
-                        "Un fichier n'a pas de champ « %s » : taille, format, nom de fichier, morse ou transcription.", champ));
+                        "Un fichier n'a pas de champ « %s » : taille, format, nom de fichier, durée, morse ou transcription.", champ));
                     break;
                 }
                 valeur_liberer(vo);
@@ -11621,7 +11727,7 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
             else if (code == I_NATIF) m->sorte_fixee = "natif";         /* § 21.10 */
             else if (code == I_PORTS || code == I_PORT_SERIE || code == I_WSJTX) m->sorte_fixee = "port";
             else if (code == I_REFUSER) m->sorte_fixee = "refus";
-            else if (code == I_LIRE_FICHIER || code == I_ENREGISTRER) m->sorte_fixee = "fichier";
+            else if (code == I_LIRE_FICHIER || code == I_ENREGISTRER || code == I_ENREGISTRER_ICI) m->sorte_fixee = "fichier";
         }
         if (!ok && !fatal && m->nb_essais) {
             /* L'essai le plus récent rattrape l'erreur : tout ce qu'il a fait est annulé, puis son bloc

@@ -109,6 +109,8 @@ extern "C" {
 #include <QStandardPaths>
 #include <QTcpServer>
 #include <QTcpSocket>
+#include <QAudioDevice>
+#include <QMediaDevices>
 #include <QTemporaryDir>
 #include <QListWidget>
 #include <QTextBlock>
@@ -703,6 +705,32 @@ static void essai_du_film() {
                 if (d->objectName() == "defilement-ecran" && d->isVisible()) cote = d->horizontalScrollBar()->maximum();
             if (cote != 0) fprintf(stderr, "le banc dépasse la fenêtre de %d pixels\n", cote);
             VERIFIER(cote == 0);
+            // La voix off (grammaire 3.115, atelier 1.109) : « l'aperçu …, qui enregistre la voix dans la prise de voix ».
+            // Le micro paraît dans la barre de lecture ; la prise, à sa fin, change la zone (son), et le banc l'écrit dans
+            // « ~/HyperClap/Voix », la mesure et la pose sur A2 Voix. Le dossier de l'utilisateur est celui de l'essai.
+            const QByteArray maison = qgetenv("HOME"), profil = qgetenv("USERPROFILE");
+            qputenv("HOME", dossier.path().toUtf8());
+            qputenv("USERPROFILE", dossier.path().toUtf8());
+            Apercu *apv = e.findChild<Apercu *>();
+            QPushButton *mic = nullptr;
+            for (QPushButton *b : e.findChildren<QPushButton *>()) if (b->objectName() == "apercu-voix") mic = b;
+            VERIFIER(apv && mic && mic->isVisible());
+            if (apv && mic && QMediaDevices::defaultAudioInput().isNull()) {   // sans micro : rien ne part, et l'écran le dit
+                mic->click();
+                attendre([] { return false; }, 200);
+                VERIFIER(!apv->est_muet() && !apv->en_lecture());
+            }
+            EnregistreurSon *prise = e.findChild<EnregistreurSon *>();
+            VERIFIER(prise && prise->enregistre);
+            if (prise && prise->enregistre && lt) {
+                QByteArray wav("RIFF\x64\x1f\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0\x40\x1f\0\0\x40\x1f\0\0\x01\0\x08\0data\x40\x1f\0\0", 44);
+                wav += QByteArray(8000, '\x80');   // une seconde de silence
+                prise->enregistre(wav, "enregistrement.wav");   // ce que rend la fin d'une prise
+                VERIFIER(attendre([&] { lt = e.findChild<LigneDeTemps *>(); return lt && !lt->place(1).isNull(); }, 30000));
+                VERIFIER(!QDir(dossier.filePath("HyperClap/Voix")).entryList({"voix-off-*.WAV"}).isEmpty());
+            }
+            maison.isNull() ? qunsetenv("HOME") : qputenv("HOME", maison);
+            profil.isNull() ? qunsetenv("USERPROFILE") : qputenv("USERPROFILE", profil);
         }
         if (QPushButton *f = bouton("Fermer")) f->click();
         QElapsedTimer z;

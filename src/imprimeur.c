@@ -479,6 +479,13 @@ static void comparaison(Impression *im, const Noeud *n, int sans_sujet) {
         preposition(im, "à", droite);
         return;
     }
+    if (n->op == 'E') {   /* « le fichier « x » existe », « n'existe pas » (3.115) ; en compacte « _fichier « x » _existe » */
+        if (im->compact && n->negation) aj(im, "_non (");
+        expression(im, sujet);
+        aj(im, im->compact ? " _existe" : n->negation ? " n'existe pas" : " existe");
+        if (im->compact && n->negation) aj(im, ")");
+        return;
+    }
     if (n->op == 'c' || n->op == 'd' || n->op == 'f') {   /* « contient », « commence par », « finit par » (§ 4.5) */
         if (im->compact) {
             if (n->negation) aj(im, "_non (");
@@ -2407,6 +2414,10 @@ static void phrase(Impression *im, const Noeud *n, int niveau) {
                 aj(im, c ? " _à " : ", à ");
                 if (c) ecrire_texte(im, el->indication ? el->indication : "");
                 else aj(im, el->indication ? el->indication : "");
+                if (el->coupe) {   /* 3.115 : « , qui enregistre la voix dans la prise de voix » */
+                    if (c) { aj(im, " _voix "); ecrire_texte(im, el->coupe); }
+                    else { aj(im, ", qui enregistre la voix dans "); aj(im, el->coupe); }
+                }
             } else if (el->type == N_CHERCHER && el->apercu) {
                 /* l'aperçu (3.76) : ses champs, après les trois colonnes reprises de la ligne de temps, et sa tête ;
                  * « _aperçu _avec média.chemin ; entrée _à « la tête de lecture » » en forme compacte */
@@ -2447,6 +2458,10 @@ static void phrase(Impression *im, const Noeud *n, int niveau) {
                 }
                 if (c) { aj(im, " _à "); ecrire_texte(im, el->indication ? el->indication : ""); }
                 else { aj(im, ", à "); aj(im, el->indication ? el->indication : ""); }
+                if (el->coupe) {   /* 3.115 : « , qui enregistre la voix dans la prise de voix » */
+                    if (c) { aj(im, " _voix "); ecrire_texte(im, el->coupe); }
+                    else { aj(im, ", qui enregistre la voix dans "); aj(im, el->coupe); }
+                }
                 place_ecran(im, el, 1);
             } else if (c) {
                 aj(im, el->graphique ? "_graphique " : el->ecoutes ? "_écoutes " : "_liste ");
@@ -3855,6 +3870,7 @@ static void phrase(Impression *im, const Noeud *n, int niveau) {
         if (n->forme == 1) { aj(im, c ? "\n" : ".\n"); return; }   /* « Enregistrer le salarié de l'écran. » (3.25) */
         aj(im, c ? " _dans " : " dans ");
         expression(im, n->enfants[1]);
+        if (n->forme == 2) aj(im, c ? " _sur_le_champ" : ", sur-le-champ");   /* 3.115 */
         aj(im, c ? "\n" : ".\n");
         return;
     case P_PASSER:

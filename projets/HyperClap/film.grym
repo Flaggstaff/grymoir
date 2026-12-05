@@ -49,19 +49,23 @@ Pour monter le lot d'un montage et un dépôt :
             Ranger le fichier du montage et ligne et le relevé, qui donne le rangé.
             Ajouter au montage le rangé et 0 et la durée du rangé.
 
-Remarque : La voix off, premier temps : la prise s'écrit dans « ~/HyperClap/Voix », sous un nom que rien n'a déjà pris (le jour, la minute, le compte des prises du montage) ; le montage retient où.
+Remarque : La voix off, premier temps : la prise s'écrit sur-le-champ dans « ~/HyperClap/Voix », sous un nom libre (le jour, la minute, puis un numéro qui monte tant que le fichier existe) ; le montage retient où.
 
 Pour garder la voix d'un montage et une prise :
-    Le compte vaut 0.
-    Si le compte de prises du montage est présent, le compte devient le compte de prises du montage.
-    Le compte de prises du montage devient compte + 1.
+    Le compte vaut 1.
+    Si le compte de prises du montage est présent, le compte devient le compte de prises du montage + 1.
     L'écoulé vaut le nombre de minutes entre 0:00 et maintenant.
     La sorte de son vaut le format de la prise.
-    L'endroit vaut « ~/HyperClap/Voix/voix-off- » suivi d'aujourd'hui suivi de « - » suivi de l'écoulé suivi de « - » suivi de (compte + 1) suivi de « . » suivi de la sorte de son.
-    Enregistrer la prise dans (l'endroit).
+    La racine vaut « ~/HyperClap/Voix/voix-off- » suivi d'aujourd'hui suivi de « - » suivi de l'écoulé suivi de « - ».
+    L'endroit vaut la racine suivi de compte suivi de « . » suivi de la sorte de son.
+    Tant que le fichier (l'endroit) existe :
+        Le compte devient compte + 1.
+        L'endroit devient la racine suivi de compte suivi de « . » suivi de la sorte de son.
+    Le compte de prises du montage devient compte.
+    Enregistrer la prise dans (l'endroit), sur-le-champ.
     La voix gardée du montage devient l'endroit.
 
-Remarque : La voix off, second temps : la prise gardée sur le disque est mesurée, rangée dans la médiathèque, puis posée sur A2 Voix à l'instant donné.
+Remarque : La voix off, second temps : la prise gardée, déjà sur le disque, est mesurée, rangée dans la médiathèque, puis posée sur A2 Voix à l'instant donné.
 
 Pour placer la voix gardée d'un montage et un instant :
     Si la voix gardée du montage est absente, refuser « Aucune prise n'est gardée : enregistre ta voix, puis clique sur Garder la prise. ».

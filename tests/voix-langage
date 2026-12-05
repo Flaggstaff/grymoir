@@ -1,0 +1,122 @@
+#!/bin/sh
+# Trois tournures pour les fichiers et les sons (grammaire 3.115, décidées le 5 décembre 2026 pour la voix off de
+# L'HyperClap) :
+#   « la durée du mémo » : la durée d'un son, en millisecondes ; absente si le fichier n'est pas un son mesurable ;
+#   « Si le fichier (l'endroit) existe, … », « n'existe pas » : le fichier est-il sur le disque ;
+#   « Enregistrer la prise dans (l'endroit), sur-le-champ. » : le fichier est écrit à cette phrase, pas à la fin.
+racine=$(cd "$(dirname "$0")/.." && pwd)
+grym="$racine/grym"
+d=$(cd "$(mktemp -d)" && pwd -P)
+trap 'rm -rf "$d"' EXIT
+cd "$d" || exit 1
+total=0; echecs=0
+verifier() { total=$((total + 1)); if [ "$1" != "$2" ]; then echecs=$((echecs + 1)); echo "ÉCHEC : $3 (attendu « $2 », obtenu « $1 »)"; fi; }
+contient() { total=$((total + 1)); case "$1" in *"$2"*) ;; *) echecs=$((echecs + 1)); echo "ÉCHEC : $3 (« $2 » attendu dans « $1 »)";; esac; }
+
+# Un WAV de 2,5 secondes : 8000 échantillons par seconde, un octet chacun, 20000 octets de silence
+printf 'RIFF\104\116\000\000WAVEfmt \020\000\000\000\001\000\001\000\100\037\000\000\100\037\000\000\001\000\010\000data\040\116\000\000' > son.wav
+head -c 20000 /dev/zero >> son.wav
+printf 'pas un son' > notes.txt
+
+# 1. La durée d'un son
+printf 'Le mémo vaut le fichier « son.wav ».\nAfficher la durée du mémo.\n' > duree.grym
+verifier "$("$grym" lancer duree.grym 2>&1)" "2500" "la durée d'un WAV, en millisecondes"
+printf 'Le papier vaut le fichier « notes.txt ».\nSi la durée du papier est absente, afficher « sans durée ».\n' > duree2.grym
+verifier "$("$grym" lancer duree2.grym 2>&1)" "sans durée" "un fichier qui n'est pas un son n'a pas de durée"
+
+# 2. Le fichier existe
+printf "Si le fichier « son.wav » existe, afficher « un ».\nSi le fichier « rien.wav » existe, afficher « faux ».\nSi le fichier « rien.wav » n'existe pas, afficher « deux ».\nLe nom vaut « son ».\nSi le fichier (nom suivi de « .wav ») existe, afficher « trois ».\nSi le fichier « son.wav » existe et le fichier « notes.txt » existe, afficher « quatre ».\n" > existe.grym
+verifier "$("$grym" verifier existe.grym 2>&1)" "« existe.grym » : rien à signaler." "« existe » s'analyse"
+verifier "$("$grym" lancer existe.grym 2>&1 | tr '\n' ' ')" "un deux trois quatre " "le fichier existe, n'existe pas, par une expression"
+"$grym" formater existe.grym > e2.grym 2>&1
+verifier "$(cat e2.grym)" "$(cat existe.grym)" "« existe » : la forme canonique"
+cp e2.grym e3.grym && "$grym" traduire e3.grym > /dev/null 2>&1
+contient "$(cat e3.grymc 2>/dev/null)" "_existe" "« existe » : la forme compacte"
+mkdir retour && cp e3.grymc retour/ && (cd retour && "$grym" traduire e3.grymc > /dev/null 2>&1)
+verifier "$(cat retour/e3.grym 2>/dev/null)" "$(cat e2.grym)" "« existe » : aller-retour par la forme compacte"
+printf "Si le total existe, afficher « x ».\n" > e4.grym
+contient "$("$grym" verifier e4.grym 2>&1)" "erreur" "« existe » ne suit qu'un fichier"
+
+# 3. Enregistrer sur-le-champ
+printf "Le mémo vaut le fichier « son.wav ».\nEnregistrer le mémo dans « plus-tard.wav ».\nSi le fichier « plus-tard.wav » n'existe pas, afficher « pas encore ».\nEnregistrer le mémo dans « sorties/tout-de-suite.wav », sur-le-champ.\nSi le fichier « sorties/tout-de-suite.wav » existe, afficher « écrit ».\nLe relu vaut le fichier « sorties/tout-de-suite.wav ».\nAfficher la durée du relu.\n" > champ.grym
+verifier "$("$grym" verifier champ.grym 2>&1)" "« champ.grym » : rien à signaler." "« sur-le-champ » s'analyse"
+verifier "$("$grym" lancer champ.grym 2>&1 | tr '\n' ' ')" "pas encore écrit 2500 " "écrit à la phrase, relu aussitôt ; sans la clause, à la fin"
+[ -f plus-tard.wav ]; verifier "$?" "0" "sans la clause, le fichier arrive à la fin"
+printf "Le mémo vaut le fichier « son.wav ».\nEnregistrer le mémo dans « sorties/tout-de-suite.wav », sur-le-champ.\n" > champ2.grym
+contient "$("$grym" lancer champ2.grym 2>&1)" "existe déjà : il n'est jamais écrasé" "sur-le-champ n'écrase pas non plus"
+printf "Le mémo vaut le fichier « son.wav ».\nEnregistrer le mémo dans « a.wav », sur-le-champ.\nLe quotient vaut 1 / 0.\n" > champ3.grym
+"$grym" lancer champ3.grym > /dev/null 2>&1
+[ -f a.wav ]; verifier "$?" "0" "un fichier écrit sur-le-champ reste, même si la suite échoue"
+"$grym" formater champ.grym > c2.grym 2>&1
+verifier "$(cat c2.grym)" "$(cat champ.grym)" "« sur-le-champ » : la forme canonique"
+cp c2.grym c3.grym && "$grym" traduire c3.grym > /dev/null 2>&1
+contient "$(cat c3.grymc 2>/dev/null)" "_sur_le_champ" "« sur-le-champ » : la forme compacte"
+mkdir retour2 && cp c3.grymc retour2/ && (cd retour2 && "$grym" traduire c3.grymc > /dev/null 2>&1)
+verifier "$(cat retour2/c3.grym 2>/dev/null)" "$(cat c2.grym)" "« sur-le-champ » : aller-retour par la forme compacte"
+printf "Le mémo vaut le fichier « son.wav ».\nEnregistrer le mémo dans « b.wav », sur le champ.\n" > champ4.grym
+contient "$("$grym" verifier champ4.grym 2>&1)" "sur-le-champ" "la clause mal écrite : le message donne la forme"
+
+# 4. Dans un scénario, « On choisit le fichier « son.wav » dans la prise de voix de l'écran … » remplit une zone de son
+cat > geste.grym <<'FIN'
+L'écran de prise montre :
+    une prise de voix (son), facultative,
+    un bouton « Garder »,
+    un bouton « Fermer », qui ferme l'écran.
+
+Quand on clique sur « Garder » dans l'écran de prise :
+    Si la prise de voix de l'écran est absente, refuser « rien ».
+    Si la durée de la prise de voix de l'écran ≠ 2500, refuser « mauvaise durée ».
+    Si le nom de fichier de la prise de voix de l'écran ≠ « son.wav », refuser « mauvais nom ».
+
+Scénario « geste » :
+    On choisit le fichier « son.wav » dans la prise de voix de l'écran de prise.
+    On clique sur « Garder » dans l'écran de prise.
+    On ferme l'écran de prise.
+    Ouvrir l'écran de prise.
+
+Scénario « sans geste » :
+    On clique sur « Garder » dans l'écran de prise.
+    On voit l'erreur « rien » dans l'écran de prise.
+    On ferme l'écran de prise.
+    Ouvrir l'écran de prise.
+FIN
+contient "$("$grym" scenarios geste.grym 2>&1)" "2 scénarios, 2 réussis" "un geste remplit une zone de son"
+
+# 5. « l'aperçu …, à la tête de lecture, qui enregistre la voix dans la prise de voix » : le micro de la barre de lecture
+ecran() {   # ecran 'la ligne de l'aperçu' 'la ligne de la zone de son'
+    cat > v.grym <<FIN
+Un plan, conservé, a :
+    un nom (texte), unique,
+    une piste (nombre entier),
+    un début (nombre entier),
+    une durée (nombre entier),
+    un chemin (texte),
+    une entrée (nombre entier).
+
+L'écran du montage montre :
+$1
+    la liste des plans conservés, par début, avec la piste, le début, la durée et le nom, en ligne de temps,
+    une tête de lecture (nombre entier), 0 au départ,
+$2
+    un bouton « Fermer », qui ferme l'écran.
+FIN
+    "$grym" verifier v.grym 2>&1
+}
+ap="    l'aperçu de la ligne de temps, avec le chemin et l'entrée, à la tête de lecture"
+zs="    une prise de voix (son), facultative,"
+verifier "$(ecran "$ap, qui enregistre la voix dans la prise de voix," "$zs")" "« v.grym » : rien à signaler." "la clause s'analyse, l'aperçu avant sa ligne de temps"
+"$grym" formater v.grym > v2.grym 2>&1
+contient "$(cat v2.grym)" "à la tête de lecture, qui enregistre la voix dans la prise de voix," "la voix : la forme canonique"
+"$grym" formater v2.grym > v3.grym 2>&1
+verifier "$(cat v3.grym)" "$(cat v2.grym)" "la voix : forme canonique stable"
+cp v2.grym v4.grym && "$grym" traduire v4.grym > /dev/null 2>&1
+contient "$(cat v4.grymc 2>/dev/null)" "_voix « la prise de voix »" "la voix : la forme compacte"
+mkdir retour3 && cp v4.grymc retour3/ && (cd retour3 && "$grym" traduire v4.grymc > /dev/null 2>&1)
+verifier "$(cat retour3/v4.grym 2>/dev/null)" "$(cat v2.grym)" "la voix : aller-retour par la forme compacte"
+contient "$(ecran "$ap, qui enregistre la voix dans le panier," "$zs")" "l'écran n'a pas de zone « panier »" "une zone inconnue"
+contient "$(ecran "$ap, qui enregistre la voix dans la tête de lecture," "$zs")" "une zone (son)" "une zone qui n'est pas un son"
+contient "$(ecran "$ap, qui enregistre la voix," "$zs")" "Forme attendue : « , qui enregistre la voix dans la prise de voix »" "sans la zone"
+verifier "$(ecran "$ap," "$zs")" "« v.grym » : rien à signaler." "sans la clause, rien ne change"
+
+echo "$((total - echecs))/$total tests réussis"
+[ "$echecs" = 0 ]

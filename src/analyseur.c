@@ -1722,7 +1722,7 @@ static const char *type_integre(const char *t, const char *champ) {
         return strcmp(champ, "année") == 0 ? "année" : strcmp(champ, "mois") == 0 || strcmp(champ, "jour") == 0 ? "nombre entier"
              : strcmp(champ, "jour de la semaine") == 0 ? "texte" : NULL;
     if (type_fichier(t))   /* 3.36 */
-        return strcmp(champ, "taille") == 0 ? "nombre entier"
+        return strcmp(champ, "taille") == 0 || strcmp(champ, "durée") == 0 ? "nombre entier"   /* durée : d'un son, en ms (3.115) */
              : strcmp(champ, "format") == 0 || strcmp(champ, "nom de fichier") == 0 || strcmp(champ, "morse") == 0
                || strcmp(champ, "transcription") == 0 ? "texte" : NULL;
     return NULL;
@@ -1734,7 +1734,7 @@ static const char *champs_integres_de(const char *t) {
     if (type_textuel(t)) return "seulement « longueur »";
     if (strcmp(t, "nombre") == 0 || strcmp(t, "nombre entier") == 0) return "seulement « valeur absolue » et « partie entière »";
     if (strcmp(t, "date") == 0) return "« année », « mois », « jour » ou « jour de la semaine »";
-    if (type_fichier(t)) return "« taille », « format », « nom de fichier », « morse » ou « transcription »";
+    if (type_fichier(t)) return "« taille », « format », « nom de fichier », « durée », « morse » ou « transcription »";
     return NULL;   /* vrai ou faux, heure, année : aucun */
 }
 
@@ -5435,6 +5435,29 @@ static Noeud *comparaison_lue(Analyse *a) {
     attendre(a, A_COMPARAISON);
     Jeton *t = cour(a);
     char op = 0;
+    if (x->type == N_FICHIER) {   /* « le fichier « x » existe », « n'existe pas » (3.115) : est-il sur le disque */
+        const int neg = t->type == J_ELISION && strcmp(t->valeur, "n") == 0 && est_mot(voir(a, 1), "existe");
+        attendre_mot(a, a->i, "existe", strlen("existe"));
+        if (neg || est_mot(t, "existe")) {
+            if (neg) {
+                avancer(a);
+                avancer(a);
+                if (!est_mot(cour(a), "pas")) {
+                    noeud_liberer(x);
+                    return erreur(a, cour(a), grym_dupliquer("« n'existe » doit être suivi de « pas » : « Si le fichier « a.wav » n'existe pas, … »."));
+                }
+            }
+            avancer(a);
+            Noeud *n = noeud_creer(N_COMPARAISON, x->ligne, x->colonne, x->debut);
+            n->op = 'E';
+            n->negation = neg;
+            n->op_ligne = t->ligne;
+            n->op_colonne = t->colonne;
+            noeud_ajouter(n, x);
+            n->fin = x->fin;
+            return n;
+        }
+    }
     switch (t->type) {
     case J_EGAL:      op = '='; break;
     case J_DIFFERENT: op = '!'; break;
@@ -10188,11 +10211,35 @@ static int choix_ecran(Analyse *a, Noeud *ecran) {
     return 1;
 }
 
+/* « l'aperçu …, qui enregistre la voix dans la prise de voix » (3.115) : la zone nommée est une zone (son) de l'écran.
+ * Rend 0 sur erreur. */
+static int voix_ecran(Analyse *a, Noeud *ecran) {
+    for (size_t k = 0; k < ecran->nb_enfants; k++) {
+        const Noeud *b = ecran->enfants[k];
+        if (b->type != N_CHERCHER || !b->apercu || !b->coupe) continue;
+        const char *nom = sans_article(b->coupe);
+        const Noeud *zone = NULL;
+        for (size_t q = 0; q < ecran->nb_enfants && !zone; q++)
+            if (ecran->enfants[q]->type == N_NOM && ecran->enfants[q]->texte && strcmp(ecran->enfants[q]->texte, nom) == 0)
+                zone = ecran->enfants[q];
+        if (zone && zone->texte2 && strcmp(zone->texte2, "son") == 0) continue;
+        Jeton j = {0};
+        j.ligne = b->ligne;
+        j.colonne = b->colonne;
+        j.debut = b->debut;
+        if (!zone) erreur(a, &j, grym_formater("« qui enregistre la voix dans %s » : l'écran n'a pas de zone « %s ».", b->coupe, nom));
+        else erreur(a, &j, grym_formater("« qui enregistre la voix dans %s » : il y faut une zone (son), qui reçoit la prise : "
+                                         "« une prise de voix (son), facultative ».", b->coupe));
+        return 0;
+    }
+    return 1;
+}
+
 /* « , la coupe par « Couper » » (3.106) : le bouton nommé est un bouton de l'écran. Rend 0 sur erreur. */
 static int coupes_ecran(Analyse *a, Noeud *ecran) {
     for (size_t k = 0; k < ecran->nb_enfants; k++) {
         const Noeud *l = ecran->enfants[k];
-        if (l->type != N_CHERCHER || !l->coupe) continue;
+        if (l->type != N_CHERCHER || !l->coupe || l->apercu) continue;   /* sur un aperçu, coupe nomme la zone de la voix (3.115) */
         int vu = 0;
         for (size_t q = 0; q < ecran->nb_enfants && !vu; q++)
             vu = ecran->enfants[q]->type == N_BOUTON && ecran->enfants[q]->texte && strcmp(ecran->enfants[q]->texte, l->coupe) == 0;
@@ -10674,6 +10721,7 @@ static Noeud *declaration_ecran(Analyse *a, const Jeton *t) {
     int blocs[16], nb_blocs = 0;   /* colonnes des blocs « côte à côte » et « l'un sous l'autre » ouverts (§ 22.1) */
     Noeud *apercu_attente = NULL;   /* 3.82 : un aperçu écrit avant sa ligne de temps, lu une fois l'écran connu */
     size_t apercu_attente_i = 0;
+    char *apercu_voix = NULL;       /* 3.115 : la zone de sa voix, « , qui enregistre la voix dans … », en attendant qu'il soit lu */
     int formes[16];                /* la forme de chaque bloc ouvert : 4 en position libre (§ 22.9), 5 les onglets (§ 22.10) */
     for (;;) {
         const Jeton *u = cour(a);
@@ -10822,6 +10870,28 @@ static Noeud *declaration_ecran(Analyse *a, const Jeton *t) {
             } else {
                 el = apercu_lire(a, u, temps);
                 if (!el) break;
+            }
+            /* « , qui enregistre la voix dans la prise de voix » (3.115) : le micro de la barre de lecture. Le film joue en
+             * muet pendant la prise ; à l'arrêt, la zone (son) nommée reçoit la voix et la tête revient au départ de la
+             * prise. La zone est vérifiée à la fin de l'écran (voix_ecran). */
+            if (cour(a)->type == J_VIRGULE && est_mot(voir(a, 1), "qui") && est_mot(voir(a, 2), "enregistre")) {
+                static const char *forme_voix = "Forme attendue : « , qui enregistre la voix dans la prise de voix » (une zone (son) "
+                                                "de l'écran).";
+                size_t d = a->i + 6, k = d;
+                if (est_mot(voir(a, 3), "la") && est_mot(voir(a, 4), "voix") && est_mot(voir(a, 5), "dans")) {
+                    if (a->j[k].type == J_ELISION) k++;
+                    while (mot_de_nom(a, k)) k++;
+                } else k = d = 0;
+                if (!d || k <= d + (a->j[d].type == J_ELISION ? 1 : 0) || (a->j[d].type != J_ELISION && article_de(&a->j[d]) == ART_AUCUN)) {
+                    erreur(a, voir(a, 2), grym_dupliquer(forme_voix));
+                    if (el != apercu_attente) noeud_liberer(el);
+                    el = NULL;
+                    break;
+                }
+                char *zone = nom_ecran(a, d, k);
+                a->i = k;
+                if (el == apercu_attente) { free(apercu_voix); apercu_voix = zone; }
+                else { free(el->coupe); el->coupe = zone; }
             }
         } else {
         const int graph = est_mot(u, "le") && est_mot(voir(a, 1), "graphique") && est_mot(voir(a, 2), "des");   /* § 22.11 */
@@ -11781,9 +11851,12 @@ static Noeud *declaration_ecran(Analyse *a, const Jeton *t) {
             if (vrai) {
                 noeud_liberer(n->enfants[place]);
                 n->enfants[place] = vrai;
+                vrai->coupe = apercu_voix;   /* 3.115 */
+                apercu_voix = NULL;
             }
         }
     }
+    free(apercu_voix);
     a->libre = 0;
     a->document = 0;
     a->menu = 0;
@@ -11793,6 +11866,7 @@ static Noeud *declaration_ecran(Analyse *a, const Jeton *t) {
     if (!a->echec) raccourcis_ecran(a, n);
     if (!a->echec) touches_ecran(a, n);
     if (!a->echec) choix_ecran(a, n);   /* la zone d'un bouton qui choisit des fichiers (3.112) */
+    if (!a->echec) voix_ecran(a, n);    /* la zone de la voix d'un aperçu (3.115) */
     if (!a->echec) coupes_ecran(a, n);   /* le bouton de la coupe existe dans l'écran (3.106) */   /* une touche par bouton, distincte dans l'écran (3.103) */   /* un raccourci par bouton, distinct dans l'écran (2.68) */
     for (size_t q = 0; !a->echec && q < n->nb_enfants; q++) {   /* la tête de l'aperçu (3.76) : une zone de l'écran, en nombre entier */
         const Noeud *ap = n->enfants[q];
@@ -14873,8 +14947,23 @@ static Noeud *phrase(Analyse *a, int colonne) {
         if (!mots_fixes(a, DANS, 1)) { noeud_liberer(v); return NULL; }
         Noeud *chemin = valeur(a);
         if (!chemin) { noeud_liberer(v); return NULL; }
+        int sur_le_champ = 0;   /* « , sur-le-champ » (3.115) : écrit à cette phrase, pas à la fin de l'exécution */
+        if (cour(a)->type == J_VIRGULE) {
+            if (est_mot(voir(a, 1), "sur") && voir(a, 2)->type == J_MOINS && est_mot(voir(a, 3), "le")
+                && voir(a, 4)->type == J_MOINS && est_mot(voir(a, 5), "champ")) {
+                for (int q = 0; q < 6; q++) avancer(a);
+                sur_le_champ = 1;
+            } else {
+                Noeud *r = erreur(a, voir(a, 1), grym_dupliquer("Après le chemin, seul « , sur-le-champ » se dit : « Enregistrer la "
+                    "photo dans « copie.jpg », sur-le-champ. » écrit le fichier à cette phrase, pas à la fin de l'exécution."));
+                noeud_liberer(v);
+                noeud_liberer(chemin);
+                return r;
+            }
+        }
         if (!fin_phrase(a, 0)) { noeud_liberer(v); noeud_liberer(chemin); return NULL; }
         Noeud *n = noeud_creer(P_ENREGISTRER, t->ligne, t->colonne, t->debut);
+        if (sur_le_champ) n->forme = 2;
         noeud_ajouter(n, v);
         noeud_ajouter(n, chemin);
         n->fin = chemin->fin;

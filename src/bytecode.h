@@ -212,10 +212,12 @@ typedef enum {
     I_MESSAGERIE,       /* dépile la messagerie d'une relève, un objet : retient son serveur, son compte et sa clé de courriel
                            pour l'hôte qui relève (3.65, docs/vm.md) */
     I_COPIER,           /* dépile un texte et le met dans le presse-papiers de l'ordinateur (3.73, docs/vm.md) */
-    I_PRESSE_PAPIERS    /* empile le dernier texte copié dans le scénario, ou absent (3.75, docs/vm.md) */
+    I_PRESSE_PAPIERS,   /* empile le dernier texte copié dans le scénario, ou absent (3.75, docs/vm.md) */
+    I_ENREGISTRER_ICI,  /* comme ENREGISTRER, mais le fichier est écrit à l'instant : « , sur-le-champ » (3.115, docs/vm.md) */
+    I_FICHIER_EXISTE    /* dépile un chemin, un texte ; empile vrai si ce fichier est sur le disque (3.115, docs/vm.md) */
 } CodeInstruction;
 
-#define I_DERNIER I_PRESSE_PAPIERS
+#define I_DERNIER I_FICHIER_EXISTE
 
 /* Paramètres d'un descripteur de recherche (le plus grand « ?n »), ou −1 s'il est mal formé. */
 long requete_parametres(const char *descripteur);
