@@ -32,6 +32,9 @@ couleur() {
     t=$(wc -c < "$d/p.rvb" | tr -d ' ')
     od -An -tu1 -j $((t / 2 / 3 * 3)) -N 3 "$d/p.rvb" | tr -s ' ' | sed 's/^ //'
 }
+# refus_dit code "ce qui s'est affiché" "la phrase attendue" : vrai si la commande a échoué en la disant. Une fonction, et non
+# un « case » dans « $( ) » : le bash 3.2 de macOS ne lit pas celui-ci (quatre essais y tombaient, le 5 décembre 2026).
+refus_dit() { [ "$1" -ne 0 ] || return 1; case "$2" in *"$3"*) return 0 ;; esac; return 1; }
 dominante() {   # dominante "r v b" : rouge, bleu ou autre
     set -- $1
     if [ $# -ne 3 ]; then echo illisible; return; fi
@@ -50,11 +53,11 @@ case "$mes" in *'"hauteur":240'*|*'"hauteur": 240'*) verifie 0 "" ;; *) verifie 
 
 # ce qui ne se fige pas
 r=$(cd "$d" && borne "$film" figer absent.mp4 5 30 2>&1); c=$?
-verifie "$([ $c -ne 0 ] && case "$r" in *"introuvable"*) echo 0;; *) echo 1;; esac || echo 1)" "un fichier absent : refus dit ($r)"
+refus_dit "$c" "$r" "introuvable"; verifie $? "un fichier absent : refus dit ($r)"
 r=$(cd "$d" && borne "$film" figer deux.mp4 5000 30 2>&1); c=$?
-verifie "$([ $c -ne 0 ] && case "$r" in *"n'a pas d'image 5000"*) echo 0;; *) echo 1;; esac || echo 1)" "une image après la fin : refus dit ($r)"
+refus_dit "$c" "$r" "n'a pas d'image 5000"; verifie $? "une image après la fin : refus dit ($r)"
 r=$(cd "$d" && borne "$film" figer rouge.png 0 30 2>&1); c=$?
-verifie "$([ $c -ne 0 ] && case "$r" in *"n'est pas une vidéo"*) echo 0;; *) echo 1;; esac || echo 1)" "une image n'est pas une vidéo : refus dit ($r)"
+refus_dit "$c" "$r" "n'est pas une vidéo"; verifie $? "une image n'est pas une vidéo : refus dit ($r)"
 
 # la capture : « grym-film image montage.clap image lignes sortie.png » rend une image du montage entier (ses titres, ses
 # retouches), à la hauteur demandée ; l'image 5 du montage d'essai est rouge, l'image 20 est bleue
@@ -66,7 +69,7 @@ verifie "$([ "$(dominante "$(couleur "$d/capture-20.png")")" = bleu ] && echo 0 
 mes=$(cd "$d" && borne "$film" mesurer capture-20.png 30 2>&1)
 case "$mes" in *'"hauteur":240'*) verifie 0 "" ;; *) verifie 1 "la capture a la hauteur demandée ($mes)" ;; esac
 r=$(cd "$d" && borne "$film" image deux.clap 900 240 hors.png 2>&1); c=$?
-verifie "$([ $c -ne 0 ] && case "$r" in *"n'a pas d'image 900"*) echo 0;; *) echo 1;; esac || echo 1)" "une image après la fin du montage : refus dit ($r)"
+refus_dit "$c" "$r" "n'a pas d'image 900"; verifie $? "une image après la fin du montage : refus dit ($r)"
 
 # de bout en bout : l'action « Figer l'image » de projets/Montage, avec ce grym-film ; le film d'essai, monté, puis figé à
 # l'image 20 : le plan coupé en deux, l'arrêt entre ses moitiés, 2 secondes

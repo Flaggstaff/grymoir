@@ -93,6 +93,13 @@ contient "$i" 'AAC' "avec du son en AAC"
 borne gst-launch-1.0 -q filesrc location="$d/film.mp4" ! qtdemux name=q q.video_0 ! queue ! h264parse ! avdec_h264 ! fakesink q.audio_0 ! queue ! aacparse ! avdec_aac ! fakesink > /dev/null 2>&1
 verifie $? "le MP4 se relit en entier"
 
+# 6 bis. Les réglages écrits avec des accents décomposés (« e » puis l'accent, comme macOS les passe d'un programme à
+# l'autre) se lisent comme les autres : sans cela « légère » devenait un « format de sortie inconnu », et le rendu lancé
+# par l'application n'aboutissait pas sous macOS (5 décembre 2026)
+decompose=$(printf 'MP4 H.264, 240p, le\314\201ge\314\200re, logiciel')
+x=$(cd "$d" && borne "$film" rendre montage.clap decompose.mp4 "$decompose" --attendre 2>&1); verifie $? "des réglages aux accents décomposés sont lus ($x)"
+[ -s "$d/decompose.mp4" ]; verifie $? "et le film est rendu"
+
 # 7. Un film n'est jamais écrasé
 x=$(cd "$d" && borne "$film" rendre montage.clap film.mp4 "MP4 H.264, 240p, légère, logiciel" --attendre 2>&1); verifie $? "un second rendu au même nom aboutit"
 [ -s "$d/film (2).mp4" ]; verifie $? "il s'écrit à côté : « film (2).mp4 »"
@@ -127,17 +134,8 @@ contient "$x" "Rendu lancé." "elle dit que le rendu est lancé"
 cp "$d/montage.clap" "$d/feuille.tmp" && mv "$d/feuille.tmp" "$d/feuille.clap"
 n=0
 patience=300
-[ "$(uname -s)" = Darwin ] && patience=60   # sous macOS il n'aboutit pas encore (plus bas) : une minute suffit à le voir
 while [ ! -s "$d/par-feuille.mp4" ] && [ "$n" -lt "$patience" ]; do sleep 1; n=$((n + 1)); done
-if [ -s "$d/par-feuille.mp4" ]; then verifie 0 ""
-elif [ "$(uname -s)" = Darwin ]; then
-    # Sous macOS, le rendu dans sa fenêtre, lancé à part, n'aboutit pas encore (vu le 5 décembre 2026, GStreamer 1.28) : la
-    # cause n'est pas connue. Dit haut et fort, avec ce que la fenêtre a écrit, sans arrêter les autres livraisons.
-    echo "AVERTISSEMENT (macOS) : le film de la feuille n'est pas rendu. Ce que la fenêtre a écrit :"
-    sed 's/^/    /' "$d/journal.txt" 2>/dev/null | tail -n 20
-else
-    verifie 1 "le film de la feuille est rendu ($(tail -n 5 "$d/journal.txt" 2>/dev/null))"
-fi
+[ -s "$d/par-feuille.mp4" ]; verifie $? "le film de la feuille est rendu ($(tail -n 5 "$d/journal.txt" 2>/dev/null))"
 [ ! -e "$d/feuille.clap" ]; verifie $? "la feuille lue est retirée"
 x=$(cd "$d" && borne "$film" rendre feuille.clap x.mp4 "Betamax" --feuille 2>&1); code=$?
 [ "$code" = 1 ]; verifie $? "avec une feuille aussi, un format inconnu est refusé tout de suite (code $code)"

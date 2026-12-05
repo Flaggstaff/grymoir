@@ -187,6 +187,9 @@ int main(int argc, char **argv) {
                                          : new QCoreApplication(argc, argv));
     QCoreApplication::setApplicationName("grym-film");
     QStringList a = QCoreApplication::arguments().mid(1);
+    // macOS passe les arguments d'un programme à l'autre avec leurs accents décomposés (« e » puis l'accent) : « légère »
+    // n'était plus « légère », et le rendu lancé par l'application y butait (« Format de sortie inconnu », 5 décembre 2026)
+    for (QString &x : a) x = x.normalized(QString::NormalizationForm_C);
     const bool attendre = a.removeAll("--attendre") > 0;
     a.removeAll("--fenetre");
     const bool feuille = a.removeAll("--feuille") > 0;
