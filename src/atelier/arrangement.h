@@ -1,0 +1,54 @@
+#pragma once
+// Le mode « Arranger » (grammaire 3.118, atelier 1.112 ; décision du 5 décembre 2026). Un programme qui dit « Les boutons
+// se déplacent. » laisse la personne ranger ses boutons : changer leur ordre, les passer d'un groupe à l'autre. Un clic
+// droit sur un bouton ouvre le mode ; on tire alors un bouton sur un autre, il se place avant lui (après, si on le lâche
+// sur sa moitié droite), ou dans un groupe, au bout. « Version d'origine » remet tout comme le programme l'a écrit.
+// Le rangement est gardé par écran, dans les réglages de l'application, et repris à chaque dessin de l'écran. Les clics
+// des boutons ne changent pas : un bouton déplacé fait ce qu'il faisait.
+#include <QObject>
+#include <QPointer>
+#include <QString>
+#include <QStringList>
+#include <QVector>
+
+class QFrame;
+class QLayout;
+class QPushButton;
+class QWidget;
+
+class Arrangement : public QObject {
+    Q_OBJECT
+public:
+    explicit Arrangement(QWidget *fenetre);
+    // À chaque dessin de l'écran : sa clé (son titre) et ses boutons mobiles, dans l'ordre du programme. Le rangement
+    // gardé pour cette clé est repris ; le mode, s'il était ouvert, le reste.
+    void donner(const QString &cle, const QVector<QPushButton *> &mobiles);
+    bool en_cours() const { return en_cours_; }
+    void commencer();
+    void terminer();
+    void origine();   // la version du programme, et l'oubli du rangement gardé
+    // Le bouton b se place avant la cible, ou après ; rend faux si rien ne change
+    bool deplacer(QPushButton *b, QPushButton *cible, bool apres);
+    // Pour les essais et le rangement gardé : « 0␟Couper », « 0␟Enlever », « 1␟Titre »… le groupe, puis le libellé
+    QStringList rangement() const;
+    QFrame *bandeau() const { return bandeau_; }
+
+protected:
+    bool eventFilter(QObject *o, QEvent *e) override;
+
+private:
+    void appliquer(const QStringList &rangement);
+    void garder();
+    void habiller();
+    void placer_bandeau();
+    QPushButton *mobile_sous(const QPoint &global) const;
+    QLayout *conteneur_sous(const QPoint &global) const;
+    QWidget *fenetre_;
+    QFrame *bandeau_ = nullptr;
+    QString cle_;
+    QVector<QPointer<QPushButton>> mobiles_;
+    QVector<QPointer<QLayout>> conteneurs_;   // les rangées qui portent des boutons mobiles, dans l'ordre de l'écran
+    QStringList origine_;
+    QPointer<QPushButton> tire_, cible_;
+    bool en_cours_ = false;
+};

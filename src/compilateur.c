@@ -1085,12 +1085,14 @@ static long description_ecran(Compilation *c, const Noeud *e, const Noeud *ph) {
         if (el->texte) chaine_ajouter(&d, el->texte);   /* « J » : une image calculée, sans fichier écrit (§ 22.8) */
         if (el->type == N_TEXTE_ECRAN && (el->entier & 2048)) chaine_ajouter(&d, "\x1e" "s");   /* en petites capitales (2.20) */
         if (el->type == N_TEXTE_ECRAN && (el->entier & 4096)) chaine_ajouter(&d, "\x1e" "q");   /* la section paiement (2.28) */
-        if (el->type == N_BOUTON && ((el->entier & (256 | 512 | 1024)) || el->confirmation || el->raccourci || el->touche || el->destructif || el->coupe)) {   /* « Bclients ␞ pte ␝ description ␚ image » (2.14 à 2.17) */
+        const int mobiles = el->type == N_BOUTON && apparence_dans(c->programme->phrases, c->programme->nb, 2);   /* 3.118 */
+        if (el->type == N_BOUTON && ((el->entier & (256 | 512 | 1024)) || el->confirmation || el->raccourci || el->touche || el->destructif || el->coupe || mobiles)) {   /* « Bclients ␞ pte ␝ description ␚ image » (2.14 à 2.17) */
             chaine_ajouter(&d, "\x1e");
             if (el->entier & 256) chaine_ajouter(&d, "p");
             if (el->entier & 512) chaine_ajouter(&d, "t");
             if (el->entier & 1024) chaine_ajouter(&d, "e");   /* à côté du titre, dans l'en-tête */
             if (el->confirmation_si_modifie) chaine_ajouter(&d, "m");
+            if (mobiles) chaine_ajouter(&d, "b");   /* il bouge : « Les boutons se déplacent. » (3.118) */
             if (el->destructif) chaine_ajouter(&d, "d");   /* destructif (2.72) */   /* à confirmer si l'écran est modifié (2.67) */
             if (el->indication) { chaine_ajouter(&d, "\x1d"); chaine_ajouter(&d, el->indication); }
             if (el->texte2) { chaine_ajouter(&d, "\x1a"); chaine_ajouter(&d, el->texte2); }
@@ -1635,6 +1637,7 @@ static void phrase(Compilation *c, const Noeud *ph) {
     case P_APPARENCE: {   /* « Les écrans ont la couleur verte et le logo « … ». » (§ 22.5) : le logo lu, ou absent */
         /* 3.85 : « Les écrans sont sombres. » (forme 1) se joint à « Les écrans ont … », où qu'elle soit écrite : le drapeau
          * 0x400 de son instruction. Seule dans le programme, elle émet l'instruction elle-même, sans réglage. */
+        if (ph->forme == 2) return;   /* « Les boutons se déplacent. » (3.118) : un drapeau sur la description de chaque bouton */
         const int sombre = apparence_dans(c->programme->phrases, c->programme->nb, 1);
         if (ph->forme == 1) {
             if (apparence_dans(c->programme->phrases, c->programme->nb, 0)) return;

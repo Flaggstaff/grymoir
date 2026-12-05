@@ -59,52 +59,6 @@ extern "C" {
 #include <QTextCharFormat>
 #include <QVBoxLayout>
 
-// Des boutons qui se suivent et passent à la ligne quand la place manque (5 décembre 2026). La largeur voulue est celle de
-// trois boutons ; la plus petite, celle du plus large : le bloc « côte à côte » qui les porte tient alors dans la fenêtre.
-class RangeesDeBoutons : public QLayout {
-public:
-    explicit RangeesDeBoutons(int espace) : m_espace(espace) { setContentsMargins(0, 0, 0, 0); }
-    ~RangeesDeBoutons() override { while (QLayoutItem *i = takeAt(0)) delete i; }
-    void addItem(QLayoutItem *i) override { m_items.append(i); }
-    int count() const override { return m_items.size(); }
-    QLayoutItem *itemAt(int k) const override { return m_items.value(k); }
-    QLayoutItem *takeAt(int k) override { return k >= 0 && k < m_items.size() ? m_items.takeAt(k) : nullptr; }
-    Qt::Orientations expandingDirections() const override { return {}; }
-    bool hasHeightForWidth() const override { return true; }
-    int heightForWidth(int largeur) const override { return ranger(QRect(0, 0, largeur, 0), false); }
-    void setGeometry(const QRect &r) override { QLayout::setGeometry(r); ranger(r, true); }
-    QSize minimumSize() const override {
-        QSize s;
-        for (QLayoutItem *i : m_items) s = s.expandedTo(i->minimumSize());
-        return s;
-    }
-    QSize sizeHint() const override {
-        int l = 0, h = 0, k = 0;
-        for (QLayoutItem *i : m_items) {
-            if (k < 3) l += i->sizeHint().width() + (k ? m_espace : 0);
-            h = qMax(h, i->sizeHint().height());
-            k++;
-        }
-        const QSize mini = minimumSize();
-        l = qMax(l, mini.width());
-        return QSize(l, qMax(heightForWidth(l), mini.height()));
-    }
-private:
-    int ranger(const QRect &r, bool poser) const {
-        int x = r.x(), y = r.y(), haut = 0;
-        for (QLayoutItem *i : m_items) {
-            if (i->widget() && i->widget()->isHidden()) continue;
-            const QSize s = i->sizeHint();
-            if (x > r.x() && x + s.width() > r.right() + 1) { x = r.x(); y += haut + m_espace; haut = 0; }
-            if (poser) i->setGeometry(QRect(QPoint(x, y), s));
-            x += s.width() + m_espace;
-            haut = qMax(haut, s.height());
-        }
-        return y + haut - r.y();
-    }
-    QList<QLayoutItem *> m_items;
-    int m_espace;
-};
 
 
 extern "C" {

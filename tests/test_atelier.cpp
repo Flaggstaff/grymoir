@@ -45,6 +45,7 @@ QString texte_avancement(int fait, int total, qint64 passe_ms);   // src/atelier
 #include "agenda.h"
 #include "ligne_temps.h"
 #include "apercu.h"
+#include "arrangement.h"
 #ifdef GRYMOIR_GES
 #include "moteur_film.h"
 #endif
@@ -241,6 +242,143 @@ static bool copier_praxis_essai(const QString &vers) {
 #ifdef GRYMOIR_GES
 extern "C" void gst_object_unref(void *);
 #endif
+
+// Le mode « Arranger » (grammaire 3.118, atelier 1.112) : « Les boutons se déplacent. » laisse la personne changer l'ordre
+// des boutons et les passer d'un groupe à l'autre ; le rangement est gardé, « Version d'origine » le défait. Sans la
+// phrase, rien ne bouge.
+static void essai_des_boutons_mobiles() {
+    QTemporaryDir dossier;
+    auto attendre = [](const std::function<bool()> &cond, int ms = 20000) {
+        QElapsedTimer z;
+        z.start();
+        while (z.elapsed() < ms && !cond()) QApplication::processEvents(QEventLoop::AllEvents, 20);
+        return cond();
+    };
+    const char *ecran =
+        "L'écran des essais, « Boutons mobiles d'essai », montre :\n"
+        "    un compte (nombre entier), 0 au départ,\n"
+        "    côte à côte :\n"
+        "        le groupe « Premier » :\n"
+        "            un bouton « Un »,\n"
+        "            un bouton « Deux »,\n"
+        "            un bouton « Trois »,\n"
+        "        le groupe « Second » :\n"
+        "            un bouton « Quatre »,\n"
+        "    un bouton « Fermer », qui ferme l'écran.\n\n"
+        "Quand on clique sur « Un » dans l'écran des essais :\n    Le compte de l'écran devient le compte de l'écran + 1.\n\n"
+        "Quand on clique sur « Deux » dans l'écran des essais :\n    Le compte de l'écran devient le compte de l'écran + 10.\n\n"
+        "Quand on clique sur « Trois » dans l'écran des essais :\n    Le compte de l'écran devient le compte de l'écran + 100.\n\n"
+        "Quand on clique sur « Quatre » dans l'écran des essais :\n    Le compte de l'écran devient le compte de l'écran + 1000.\n\n"
+        "Ouvrir l'écran des essais.\n";
+    const QChar sep(0x1f);
+    auto ecrire = [&](const QString &nom, bool mobiles) {
+        QFile f(dossier.filePath(nom));
+        VERIFIER(f.open(QIODevice::WriteOnly));
+        f.write((QString::fromUtf8(mobiles ? "Les boutons se déplacent.\n\n" : "") + QString::fromUtf8(ecran)).toUtf8());
+    };
+    ecrire("mobiles.grym", true);
+    ecrire("figes.grym", false);
+    QSettings().remove(QString::fromUtf8("boutons rangés"));
+    auto ouvrir = [&](Execution &e) {
+        e.resize(1000, 700);
+        e.show();
+        e.demarrer();
+        return attendre([&] {
+            for (QPushButton *b : e.findChildren<QPushButton *>()) if (b->text() == "Quatre" && b->isVisible()) return true;
+            return false;
+        });
+    };
+    auto bouton = [](Execution &e, const char *t) -> QPushButton * {
+        for (QPushButton *b : e.findChildren<QPushButton *>()) if (b->text() == QString::fromUtf8(t) && b->isVisible()) return b;
+        return nullptr;
+    };
+    auto compte = [](Execution &e) -> QString {
+        for (QLineEdit *l : e.findChildren<QLineEdit *>()) if (l->isVisible()) return l->text();
+        return QString();
+    };
+    auto souris = [](QWidget *w, QEvent::Type sorte, const QPoint &global) {
+        QMouseEvent ev(sorte, QPointF(w->mapFromGlobal(global)), QPointF(global), Qt::LeftButton,
+                       sorte == QEvent::MouseButtonRelease ? Qt::NoButton : Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(w, &ev);
+    };
+    auto rang = [&](std::initializer_list<const char *> l) {
+        QStringList r;
+        for (const char *x : l) r << QString(QChar(x[0])) + sep + QString::fromUtf8(x + 1);
+        return r;
+    };
+    auto dire = [&](const QStringList &r) { fprintf(stderr, "rangement : %s\n", qPrintable(QStringList(r).join(" | ").replace(sep, ':'))); };
+    {
+        Execution e(dossier.filePath("mobiles.grym"));
+        VERIFIER(ouvrir(e));
+        Arrangement *a = e.arrangement_des_boutons();
+        VERIFIER(a != nullptr);
+        if (!a) return;
+        VERIFIER(a->rangement() == rang({"0Un", "0Deux", "0Trois", "1Quatre", "2Fermer"}));
+        if (a->rangement() != rang({"0Un", "0Deux", "0Trois", "1Quatre", "2Fermer"})) dire(a->rangement());
+        VERIFIER(!a->en_cours() && !a->bandeau()->isVisible());
+        QPushButton *un = bouton(e, "Un"), *trois = bouton(e, "Trois"), *deux = bouton(e, "Deux"), *quatre = bouton(e, "Quatre");
+        VERIFIER(un && deux && trois && quatre);
+        if (!(un && deux && trois && quatre)) return;
+        // en mode « Arranger », un clic ne joue pas le bouton : il se laisse tirer
+        a->commencer();
+        VERIFIER(a->en_cours() && a->bandeau()->isVisible() && un->property("arranger").toBool());
+        souris(un, QEvent::MouseButtonPress, un->mapToGlobal(QPoint(5, 5)));
+        souris(un, QEvent::MouseButtonRelease, un->mapToGlobal(QPoint(5, 5)));
+        attendre([] { return false; }, 300);
+        VERIFIER(compte(e) == "0");
+        VERIFIER(a->rangement() == rang({"0Un", "0Deux", "0Trois", "1Quatre", "2Fermer"}));
+        // tirer « Trois » sur la moitié gauche de « Un » : il passe devant
+        souris(trois, QEvent::MouseButtonPress, trois->mapToGlobal(QPoint(5, 5)));
+        souris(trois, QEvent::MouseMove, un->mapToGlobal(QPoint(4, un->height() / 2)));
+        VERIFIER(un->property("cible").toBool());
+        souris(trois, QEvent::MouseButtonRelease, un->mapToGlobal(QPoint(4, un->height() / 2)));
+        VERIFIER(a->rangement() == rang({"0Trois", "0Un", "0Deux", "1Quatre", "2Fermer"}));
+        if (a->rangement() != rang({"0Trois", "0Un", "0Deux", "1Quatre", "2Fermer"})) dire(a->rangement());
+        // « Deux » dans le second groupe, après « Quatre »
+        attendre([] { return false; }, 200);
+        souris(deux, QEvent::MouseButtonPress, deux->mapToGlobal(QPoint(5, 5)));
+        souris(deux, QEvent::MouseButtonRelease, quatre->mapToGlobal(QPoint(quatre->width() - 3, quatre->height() / 2)));
+        VERIFIER(a->rangement() == rang({"0Trois", "0Un", "1Quatre", "1Deux", "2Fermer"}));
+        if (a->rangement() != rang({"0Trois", "0Un", "1Quatre", "1Deux", "2Fermer"})) dire(a->rangement());
+        attendre([] { return false; }, 200);
+        VERIFIER(trois->x() < un->x() && deux->parentWidget() == quatre->parentWidget() && deux->isVisible());
+        // « Terminer » : les boutons refont ce qu'ils faisaient, là où ils sont
+        for (QPushButton *b : e.findChildren<QPushButton *>()) if (b->objectName() == "arranger-terminer") b->click();
+        VERIFIER(!a->en_cours() && !a->bandeau()->isVisible() && !un->property("arranger").toBool());
+        deux->click();
+        VERIFIER(attendre([&] { return compte(e) == "10"; }));
+        // l'écran, redessiné après l'événement, garde le rangement
+        a = e.arrangement_des_boutons();
+        VERIFIER(a && a->rangement() == rang({"0Trois", "0Un", "1Quatre", "1Deux", "2Fermer"}));
+        if (QPushButton *f = bouton(e, "Fermer")) f->click();
+        attendre([] { return false; }, 300);
+    }
+    {   // rouvert, l'écran reprend le rangement gardé ; « Version d'origine » le défait et l'oublie
+        Execution e(dossier.filePath("mobiles.grym"));
+        VERIFIER(ouvrir(e));
+        Arrangement *a = e.arrangement_des_boutons();
+        VERIFIER(a && a->rangement() == rang({"0Trois", "0Un", "1Quatre", "1Deux", "2Fermer"}));
+        if (a) {
+            a->commencer();
+            for (QPushButton *b : e.findChildren<QPushButton *>()) if (b->objectName() == "arranger-origine") b->click();
+            VERIFIER(a->rangement() == rang({"0Un", "0Deux", "0Trois", "1Quatre", "2Fermer"}));
+            if (a->rangement() != rang({"0Un", "0Deux", "0Trois", "1Quatre", "2Fermer"})) dire(a->rangement());
+            VERIFIER(QSettings().value(QString::fromUtf8("boutons rangés/Boutons mobiles d'essai")).toStringList().isEmpty());
+            a->terminer();
+        }
+        if (QPushButton *f = bouton(e, "Fermer")) f->click();
+        attendre([] { return false; }, 300);
+    }
+    {   // sans la phrase, aucun bouton n'est mobile : le mode ne s'ouvre pas
+        Execution e(dossier.filePath("figes.grym"));
+        VERIFIER(ouvrir(e));
+        Arrangement *a = e.arrangement_des_boutons();
+        VERIFIER(a && a->rangement().isEmpty());
+        if (a) { a->commencer(); VERIFIER(!a->en_cours()); }
+        if (QPushButton *f = bouton(e, "Fermer")) f->click();
+        attendre([] { return false; }, 300);
+    }
+}
 
 static void essai_du_film() {
     // atelier 1.88 (5 décembre 2026) : un outil livré avec l'atelier (grym-film) se trouve à côté de lui ; sous macOS,
@@ -750,6 +888,11 @@ int main(int argc, char **argv) {
     // et les essais des réglages d'écoute échouaient là seulement (8 novembre 2026, 3.0.1)
     QApplication::setOrganizationName(QString::fromUtf8("GrymoiR essais"));
     QApplication::setApplicationName("test_atelier");
+    if (qgetenv("GRYM_ESSAI_SEUL") == "boutons") {   // GRYM_ESSAI_SEUL=boutons : le mode « Arranger »
+        essai_des_boutons_mobiles();
+        std::printf("%d/%d tests réussis\n", total - echecs, total);
+        return echecs ? 1 : 0;
+    }
     if (qgetenv("GRYM_ESSAI_SEUL") == "film") {   // un seul essai, pour le mettre au point : GRYM_ESSAI_SEUL=film
         essai_du_film();
         std::printf("%d/%d tests réussis\n", total - echecs, total);
@@ -2379,6 +2522,7 @@ int main(int argc, char **argv) {
     }
 
     essai_du_film();
+    essai_des_boutons_mobiles();
 
     // Un ensemble envoyé (2.79) : une liste JSON, comme DeepL la veut (« "text": ["…"] ») ; son 456 (quota épuisé) se rattrape
     {

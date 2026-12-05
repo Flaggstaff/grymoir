@@ -86,6 +86,11 @@ QGroupBox[role="inverse"] QLineEdit {
 }
 QGroupBox[role="inverse"] QLineEdit:focus { border: 2px solid @sur-accent@; padding: 0 11px; }
 QGroupBox[role="inverse"] QLineEdit[readOnly="true"] { border-style: dashed; }
+/* Le mode « Arranger » (atelier 1.112) : les boutons qui se laissent tirer, et celui devant lequel on va lâcher */
+QPushButton[arranger="true"] { border: 2px dashed @texte-2@; }
+QPushButton[cible="true"]    { border: 2px solid @accent@; background: @accent-doux@; }
+QFrame#arranger { background: @survol@; border: 1px solid @texte-2@; border-radius: 8px; }
+
 QPushButton[role="carte"] {
     min-height: 96px;
     border: 1px solid @separateur@;

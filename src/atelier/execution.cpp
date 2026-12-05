@@ -10,6 +10,7 @@
 #include "ecoute.h"
 #include "rapport.h"
 #include "transcription.h"
+#include "arrangement.h"
 #include "voix.h"
 #include "theme.h"
 #include "vue_ecran.h"
@@ -255,6 +256,7 @@ static void iface_ecran_ouvrir(void *contexte, Chaine *sortie, const char *titre
                               | ((el[k].ligne_de_temps || (el[k].sorte == ELEMENT_BOUTON && el[k].choisit)) && el[k].tete >= 0
                                      ? (int)(el[k].tete + 1) << 16 : 0)
                               | (el[k].apercu && el[k].voix > 0 ? (int)el[k].voix << 16 : 0)   // 3.115 : la zone de la voix d'un aperçu, rang + 1
+                              | (el[k].sorte == ELEMENT_BOUTON && el[k].mobile ? 0x80 : 0)   // 3.118 : « Les boutons se déplacent. »
                               | (el[k].support ? 0x40 : 0));   // 3.109 : la liste des pistes de la ligne de temps qui précède
         t->graphiques << (el[k].sorte == ELEMENT_GRAPHIQUE ? el[k].graphique : el[k].apercu ? -(int)(el[k].tete + 2) : 0);
         t->images << (el[k].octets ? QByteArray(reinterpret_cast<const char *>(el[k].octets), (qsizetype)el[k].taille) : QByteArray());
@@ -2036,6 +2038,7 @@ void Execution::montrer_ecran(const QString &titre, const QVector<int> &sortes, 
         elements[k].touche = (char)((travail.pistes_nommees.value(k) >> 8) & 0x7F);   // 3.103
         elements[k].coupe = travail.pistes_nommees.value(k) >> 16;   // 3.106 ; un bouton (3.112) : le rang + 1 de la zone de ses fichiers
         elements[k].support = (travail.pistes_nommees.value(k) & 0x40) != 0;   // 3.109
+        elements[k].mobile = !elements[k].ligne_de_temps && (travail.pistes_nommees.value(k) & 0x80) != 0;   // 3.118
         elements[k].graphique = qMax(0, travail.graphiques.value(k));   // § 22.11
         elements[k].apercu = travail.graphiques.value(k) < 0;           // 3.76
         elements[k].tete = elements[k].apercu ? -travail.graphiques.value(k) - 2 : -1;
@@ -2059,6 +2062,14 @@ void Execution::montrer_ecran(const QString &titre, const QVector<int> &sortes, 
     // avec une signature (2.16), le logo ne se pose plus près du titre : il reste l'icône de la fenêtre
     VueEcran v = dessiner_ecran(titre, elements, signature.isNull() ? logo : QPixmap(), taille);   // le même dessin que l'aperçu
     serrer_ecran(v.vue);   // les zones serrées, la place en trop en bas (24 octobre 2026)
+    {   // 3.118 : « Les boutons se déplacent. » : le rangement que la personne a gardé pour cet écran, et le mode « Arranger »
+        QVector<QPushButton *> mobiles;
+        for (int k = 0; k < elements.size() && k < v.controles.size(); k++)
+            if (elements[k].sorte == ELEMENT_BOUTON && elements[k].mobile && !elements[k].tuile && !elements[k].a_cote_du_titre)
+                if (auto *b = qobject_cast<QPushButton *>(v.controles[k])) mobiles << b;
+        if (!arrangement) arrangement = new Arrangement(this);
+        arrangement->donner(titre, mobiles);
+    }
     taille_du_titre(v.titre, travail.taille_titre);
     vue_ecran = v.vue;
     erreur_ecran = v.erreur;

@@ -103,6 +103,7 @@ typedef struct {
                                        s'il les nomme. Une interface qui ne le dessine pas dit « aperçu : dans l'atelier
                                        seulement » */
     int choisit;                    /* un bouton « , qui choisit des fichiers pour … » (3.112) : 1, et `tete` est l'élément de sa zone */
+    int mobile;                     /* un bouton que la personne peut ranger ailleurs : « Les boutons se déplacent. » (3.118) */
     long voix;                      /* un aperçu « , qui enregistre la voix dans … » (3.115) : 1 + l'élément de sa zone (son) ;
                                        0 : il n'enregistre pas */
     int support;                    /* une liste (3.109) : les pistes de la ligne de temps qui la précède dans l'écran, « , en ligne

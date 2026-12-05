@@ -1,0 +1,41 @@
+#!/bin/sh
+# « Les boutons se déplacent. » (grammaire 3.118, décision du 5 décembre 2026 : « on va rendre tous les boutons mobiles,
+# comme ça chacun les place où ça l'arrange, avec une manière de les remettre dans la version originale »). La phrase
+# autorise la personne qui se sert du programme à changer l'ordre des boutons et à les passer d'un groupe à l'autre, par
+# le mode « Arranger » de l'atelier et des applications fabriquées. Sans elle, les boutons restent où le programme les met.
+racine=$(cd "$(dirname "$0")/.." && pwd)
+grym="$racine/grym"
+d=$(cd "$(mktemp -d)" && pwd -P)
+trap 'rm -rf "$d"' EXIT
+cd "$d" || exit 1
+total=0; echecs=0
+verifier() { total=$((total + 1)); if [ "$1" != "$2" ]; then echecs=$((echecs + 1)); echo "ÉCHEC : $3 (attendu « $2 », obtenu « $1 »)"; fi; }
+contient() { total=$((total + 1)); case "$1" in *"$2"*) ;; *) echecs=$((echecs + 1)); echo "ÉCHEC : $3 (« $2 » attendu dans « $1 »)";; esac; }
+ecran="L'écran x montre :\n    un bouton « Un »,\n    un bouton « Fermer », qui ferme l'écran.\n\nQuand on clique sur « Un » dans l'écran x :\n    Afficher « un ».\n"
+
+printf "Les boutons se déplacent.\n\n$ecran" > a.grym
+verifier "$("$grym" verifier a.grym 2>&1)" "« a.grym » : rien à signaler." "la phrase s'analyse"
+printf "Les écrans sont sombres.\nLes boutons se déplacent.\n\n$ecran" > b.grym
+verifier "$("$grym" verifier b.grym 2>&1)" "« b.grym » : rien à signaler." "avec « Les écrans sont sombres. »"
+printf "Les boutons se déplacent.\nLes boutons se déplacent.\n\n$ecran" > c.grym
+contient "$("$grym" verifier c.grym 2>&1)" "« Les boutons se déplacent. » se dit une seule fois." "deux fois"
+printf "Les boutons bougent.\n\n$ecran" > e.grym
+contient "$("$grym" verifier e.grym 2>&1)" "Forme attendue : « Les boutons se déplacent. »" "mal dite : le message donne la forme"
+printf "${ecran}    Les boutons se déplacent.\n" > f.grym
+contient "$("$grym" verifier f.grym 2>&1)" "au premier niveau du programme" "dans un événement"
+
+"$grym" formater a.grym > a2.grym 2>&1
+contient "$(cat a2.grym)" "Les boutons se déplacent." "la forme canonique"
+"$grym" formater a2.grym > a3.grym 2>&1
+verifier "$(cat a3.grym)" "$(cat a2.grym)" "forme canonique stable"
+cp a2.grym a4.grym && "$grym" traduire a4.grym > /dev/null 2>&1
+contient "$(cat a4.grymc 2>/dev/null)" "_boutons_mobiles" "la forme compacte"
+mkdir retour && cp a4.grymc retour/ && (cd retour && "$grym" traduire a4.grymc > /dev/null 2>&1)
+verifier "$(cat retour/a4.grym 2>/dev/null)" "$(cat a2.grym)" "aller-retour par la forme compacte"
+
+# En console, la phrase ne change rien : l'écran s'ouvre et se ferme comme avant
+printf "Les boutons se déplacent.\n\n${ecran}\nScénario « s » :\n    On ferme l'écran x.\n    Ouvrir l'écran x.\n" > g.grym
+contient "$("$grym" scenarios g.grym 2>&1)" "1 scénario, 1 réussi" "un scénario joue l'écran comme avant"
+
+echo "$((total - echecs))/$total tests réussis"
+[ "$echecs" = 0 ]

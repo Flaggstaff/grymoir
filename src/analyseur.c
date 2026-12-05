@@ -638,6 +638,7 @@ typedef struct {
     int interne_vu;          /* « Ce fichier est interne à sa bibliothèque. » : une seule fois (2.62) */
     int apparence_declaree;   /* « Les écrans ont … » : une seule fois (§ 22.5) */
     int sombres_declares;     /* « Les écrans sont sombres. » (3.85) : une seule fois */
+    int boutons_mobiles;      /* « Les boutons se déplacent. » (3.118) : une seule fois */
     char *couleur_a_mesurer;  /* 3.88 : la couleur libre sans fond, mesurée sur le fond clair à la fin, sauf écrans sombres */
     int couleur_l, couleur_c; /* où elle est écrite */
     int fond_declare;         /* « le fond « … » » est écrit : les écrans restent clairs, « sombres » ne va pas avec (3.85) */
@@ -9265,6 +9266,27 @@ static int fichier_svg(const char *chemin) {
     return (!strncmp(p, "<?xml", 5) || !strncmp(p, "<!--", 4)) && strstr(p, "<svg") != NULL;
 }
 
+/* « Les boutons se déplacent. » (3.118, § 22.5 ; décision du 5 décembre 2026) : la personne qui se sert du programme peut
+ * changer l'ordre des boutons et les passer d'un groupe à l'autre, par le mode « Arranger » de l'atelier et des applications
+ * fabriquées, et revenir à la version d'origine. Une fois, au premier niveau. Un P_APPARENCE de forme 2, sans réglage :
+ * rien à l'exécution, un drapeau sur la description de chaque bouton. */
+static Noeud *boutons_mobiles(Analyse *a, const Jeton *t) {
+    if (!est_mot(voir(a, 2), "se") || !est_mot(voir(a, 3), "déplacent"))
+        return erreur(a, voir(a, 2), grym_dupliquer("Forme attendue : « Les boutons se déplacent. » Avec elle, la personne qui se sert du "
+                                                     "programme range les boutons à sa main (le mode « Arranger ») ; sans elle, ils "
+                                                     "restent où le programme les met."));
+    a->i += 4;
+    if (!fin_phrase(a, 0)) return NULL;
+    if (a->formule || a->niveau) return erreur(a, t, grym_dupliquer("« Les boutons se déplacent. » se déclare au premier niveau du programme."));
+    if (a->boutons_mobiles) return erreur(a, t, grym_dupliquer("« Les boutons se déplacent. » se dit une seule fois."));
+    a->boutons_mobiles = 1;
+    Noeud *n = noeud_creer(P_APPARENCE, t->ligne, t->colonne, t->debut);
+    n->entier = -1;
+    n->forme = 2;
+    n->fin = fin_jeton(&a->j[a->i - 1]);
+    return n;
+}
+
 /* « Les écrans sont sombres. » (3.85, § 22.5) : les écrans restent sombres, quel que soit le réglage du système. Une fois,
  * au premier niveau, avant le premier « Ouvrir », avant ou après « Les écrans ont … » ; jamais avec un fond, qui est clair.
  * Un P_APPARENCE de forme 1. */
@@ -14751,6 +14773,9 @@ static Noeud *phrase(Analyse *a, int colonne) {
     if (est_mot(t, "les") && est_mot(voir(a, 1), "nombres")) return style_des_nombres(a, t);
     if (est_mot(t, "les") && est_mot(voir(a, 1), "écrans") && est_mot(voir(a, 2), "ont")) return apparence(a, t);
     if (est_mot(t, "les") && est_mot(voir(a, 1), "écrans") && est_mot(voir(a, 2), "sont")) return ecrans_sombres(a, t);   /* 3.85 */
+    if (est_mot(t, "les") && est_mot(voir(a, 1), "boutons") && !est_mot(voir(a, 2), "de") && !est_mot(voir(a, 2), "du")
+        && !est_mot(voir(a, 2), "des") && voir(a, 2)->type != J_ELISION && !classe_de(a->portee, "bouton"))
+        return boutons_mobiles(a, t);   /* 3.118 */
     if (est_mot(t, "exemple") && voir(a, 1)->type == J_DEUX_POINTS) return exemple(a, t);   /* § 9.6 */
     if (est_mot(t, "scénario") && voir(a, 1)->type == J_TEXTE && voir(a, 2)->type == J_DEUX_POINTS) return scenario(a, t, colonne);   /* § 9.7 */
     if (est_mot(t, "on") && (est_mot(voir(a, 1), "écrit") || est_mot(voir(a, 1), "choisit") || est_mot(voir(a, 1), "clique")
@@ -15721,6 +15746,7 @@ static int analyser_interne(const char *source, size_t taille, Portee *portee, i
     a.affichage_vu = 0;
     a.apparence_declaree = 0;
     a.sombres_declares = 0;
+    a.boutons_mobiles = 0;
     a.couleur_a_mesurer = NULL;
     a.couleur_l = a.couleur_c = 0;
     a.fond_declare = 0;

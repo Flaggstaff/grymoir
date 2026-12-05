@@ -155,6 +155,7 @@ private:
 class Execution : public QMainWindow {
     Q_OBJECT
 public:
+    class Arrangement *arrangement_des_boutons() const { return arrangement; }   // pour les essais
     void transcrire_dans(int cible, const QByteArray &octets);   // la transcription en arrière-plan (24 octobre 2026)
     explicit Execution(const QString &chemin);
     void placer_base(const QString &chemin) { travail.base_imposee = chemin; }   // avant demarrer()
@@ -234,6 +235,7 @@ private:
     void placer_signal();
     // atelier 1.94 : un geste qui dure plus d'une demi-seconde se voit ; « Un instant… » et une barre, au pied de la fenêtre
     QWidget *occupe = nullptr;
+    class Arrangement *arrangement = nullptr;   // le mode « Arranger » (3.118, atelier 1.112), né au premier écran dessiné
     QTimer *occupe_minuterie = nullptr;
     void placer_occupe();
     QVector<class QTableWidget *> tables;

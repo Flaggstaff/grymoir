@@ -3726,6 +3726,13 @@ static void instruction(Reecriture *r, size_t d, size_t f) {
                 debut = k + 1;
             }
             point(r, f);
+        } else if (!strcmp(c, "boutons_mobiles")) {   /* _boutons_mobiles → Les boutons se déplacent. (3.118) */
+            if (d + 1 != f) { echouer(r, t, grym_dupliquer("Forme attendue : « _boutons_mobiles », seul sur sa ligne.")); return; }
+            mot(r, "les", t);
+            mot(r, "boutons", t);
+            mot(r, "se", t);
+            mot(r, "déplacent", t);
+            point(r, f);
         } else if (!strcmp(c, "écrans_sombres")) {   /* _écrans_sombres → Les écrans sont sombres. (3.85) */
             if (d + 1 != f) { echouer(r, t, grym_dupliquer("Forme attendue : « _écrans_sombres », seul sur sa ligne.")); return; }
             mot(r, "les", t);

@@ -3176,6 +3176,7 @@ static void phrase(Impression *im, const Noeud *n, int niveau) {
     case P_APPARENCE: {   /* « Les écrans ont la couleur verte et le logo « … ». » ; « _écrans _couleur _verte _logo « … » » */
         static const char *const C[] = { "bleue", "verte", "turquoise", "violette", "grise" };
         if (n->forme == 1) { aj(im, c ? "_écrans_sombres\n" : "Les écrans sont sombres.\n"); return; }   /* 3.85 */
+        if (n->forme == 2) { aj(im, c ? "_boutons_mobiles\n" : "Les boutons se déplacent.\n"); return; }   /* 3.118 */
         aj(im, c ? "_écrans" : "Les écrans ont");
         /* couleur, fond, police, logo (2.13) : des virgules entre eux, « et » devant le dernier */
         const char *valeurs[5] = { n->texte2, n->texte3, apparence_reglage(n, 0), n->texte, apparence_reglage(n, 1) };

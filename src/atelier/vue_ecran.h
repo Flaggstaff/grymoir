@@ -4,6 +4,8 @@
 #define GRYM_ATELIER_VUE_ECRAN_H
 
 #include <QWidget>
+#include <QLayout>
+#include <QList>
 #include <QPaintEvent>
 #include <QByteArray>
 #include <QString>
@@ -16,6 +18,59 @@ class QPixmap;
 class QTableWidget;
 class QPushButton;
 class QSize;
+
+// Des boutons qui se suivent et passent à la ligne quand la place manque (5 décembre 2026). La largeur voulue est celle de
+// trois boutons ; la plus petite, celle du plus large : le bloc « côte à côte » qui les porte tient alors dans la fenêtre.
+class RangeesDeBoutons : public QLayout {
+public:
+    explicit RangeesDeBoutons(int espace) : m_espace(espace) { setContentsMargins(0, 0, 0, 0); }
+    ~RangeesDeBoutons() override { while (QLayoutItem *i = takeAt(0)) delete i; }
+    void addItem(QLayoutItem *i) override { m_items.append(i); }
+    int count() const override { return m_items.size(); }
+    QLayoutItem *itemAt(int k) const override { return m_items.value(k); }
+    QLayoutItem *takeAt(int k) override { return k >= 0 && k < m_items.size() ? m_items.takeAt(k) : nullptr; }
+    // le mode « Arranger » (atelier 1.112) : un bouton posé à une place donnée, non au bout
+    void inserer(int place, QWidget *w) {
+        addWidget(w);
+        if (place >= 0 && place < m_items.size() - 1) m_items.move(m_items.size() - 1, place);
+        invalidate();
+    }
+    Qt::Orientations expandingDirections() const override { return {}; }
+    bool hasHeightForWidth() const override { return true; }
+    int heightForWidth(int largeur) const override { return ranger(QRect(0, 0, largeur, 0), false); }
+    void setGeometry(const QRect &r) override { QLayout::setGeometry(r); ranger(r, true); }
+    QSize minimumSize() const override {
+        QSize s;
+        for (QLayoutItem *i : m_items) s = s.expandedTo(i->minimumSize());
+        return s;
+    }
+    QSize sizeHint() const override {
+        int l = 0, h = 0, k = 0;
+        for (QLayoutItem *i : m_items) {
+            if (k < 3) l += i->sizeHint().width() + (k ? m_espace : 0);
+            h = qMax(h, i->sizeHint().height());
+            k++;
+        }
+        const QSize mini = minimumSize();
+        l = qMax(l, mini.width());
+        return QSize(l, qMax(heightForWidth(l), mini.height()));
+    }
+private:
+    int ranger(const QRect &r, bool poser) const {
+        int x = r.x(), y = r.y(), haut = 0;
+        for (QLayoutItem *i : m_items) {
+            if (i->widget() && i->widget()->isHidden()) continue;
+            const QSize s = i->sizeHint();
+            if (x > r.x() && x + s.width() > r.right() + 1) { x = r.x(); y += haut + m_espace; haut = 0; }
+            if (poser) i->setGeometry(QRect(QPoint(x, y), s));
+            x += s.width() + m_espace;
+            haut = qMax(haut, s.height());
+        }
+        return y + haut - r.y();
+    }
+    QList<QLayoutItem *> m_items;
+    int m_espace;
+};
 
 // Un élément à dessiner ; `sorte` reprend SorteElement (src/interface.h).
 struct ElementVue {
@@ -35,6 +90,7 @@ struct ElementVue {
     QString confirmation;           // un bouton « , à confirmer par « … » » : la question, vide sinon (2.65)
     QString confirmation_mot;       // « … en tapant « effacer » » : le mot, vide sinon (2.65)
     bool confirmation_si_modifie = false;   // « … si l'écran est modifié » (2.67)
+    bool mobile = false;            // un bouton que la personne peut ranger ailleurs : « Les boutons se déplacent. » (3.118)
     bool support = false;           // une liste, les pistes de la ligne de temps qui la précède (3.109) : elle ne se montre pas
     int coupe = 0;                  // une ligne de temps « , la coupe par « Couper » » : le rang + 1 de ce bouton (3.106)
     char touche = 0;                // un bouton « , à la touche « S » » : S pressé seul (3.103)

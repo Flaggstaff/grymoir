@@ -302,7 +302,7 @@ QVector<EcranLu> lire_ecrans(const QString &dossier, QStringList *problemes) {
             const Noeud *n = p.phrases[k];
             if (n->type == P_APPARENCE && n->forme == 1) {
                 sombre = true;   // « Les écrans sont sombres. » (3.85) : une phrase à elle, qui ne touche pas aux réglages
-            } else if (n->type == P_APPARENCE) {
+            } else if (n->type == P_APPARENCE && n->forme == 0) {   // forme 2 : « Les boutons se déplacent. » (3.118), rien à montrer ici
                 couleur = n->entier;
                 if (n->texte) logo = QFileInfo(chemin).dir().absoluteFilePath(QString::fromUtf8(n->texte));
                 if (n->texte2) couleur_libre = QString::fromUtf8(n->texte2);
