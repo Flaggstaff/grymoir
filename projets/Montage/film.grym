@@ -7,7 +7,13 @@ Remarque : Mesurer un fichier : grym-film le lit et rend son relevé, un JSON (g
 
 Pour mesurer un endroit et une cadence :
     Les arguments valent la liste « mesurer », endroit et cadence.
-    Rendre la sortie de la commande « grym-film » avec les arguments.
+    Le relevé vaut « ».
+    Essayer :
+        Le relevé devient la sortie de la commande « grym-film » avec les arguments.
+    En cas d'échec :
+        Si le motif de l'échec contient « a échoué », refuser le motif de l'échec.
+        Refuser « Le moteur du film (grym-film) n'est pas installé à côté de l'application : sans lui, le montage ne peut ni mesurer ni rendre une vidéo. Sous macOS : brew install gstreamer, puis relancer ./atelier. ».
+    Rendre le relevé.
 
 Remarque : Ranger un fichier mesuré dans la médiathèque : son chemin, ce que le relevé en dit. Un fichier déjà rangé n'entre pas deux fois : son média est rendu tel qu'il est.
 

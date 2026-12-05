@@ -154,6 +154,16 @@ QLineEdit, QComboBox {
     background: @surface@;
     color: @texte@;
 }
+/* une zone sur plusieurs lignes d'un écran (atelier 1.88) : bordée comme une zone d'une ligne, pour qu'elle se voie */
+QPlainTextEdit[role="zone"] {
+    padding: 4px 6px;
+    border: 1px solid @bordure@;
+    border-radius: 8px;
+    background: @surface@;
+    color: @texte@;
+}
+QPlainTextEdit[role="zone"]:hover { border-color: @texte-2@; }
+QPlainTextEdit[role="zone"]:focus { border: 2px solid @accent@; padding: 3px 5px; }
 QLineEdit:hover, QComboBox:hover { border-color: @texte-2@; }
 QLineEdit:focus, QComboBox:focus { border: 2px solid @accent@; padding: 0 8px; }
 QLineEdit[erreur="true"] { border: 2px solid @danger@; padding: 0 8px; }

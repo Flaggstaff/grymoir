@@ -622,6 +622,7 @@ VueEcran dessiner_ecran(const QString &titre, const QVector<ElementVue> &element
                 w = m;
             } else if (e.plusieurs_lignes) {   // « sur plusieurs lignes » (§ 22.6) : Tab passe à la suite, Entrée va à la ligne
                 auto *p = new QPlainTextEdit;
+                p->setProperty("role", "zone");   // atelier 1.88 : bordée comme une zone d'une ligne (theme/grymoir.qss.modele)
                 installer_relecture(p);   // un texte transcrit : nombres et mots douteux surlignés (§ 15.8)
                 p->setTabChangesFocus(true);
                 p->setMinimumHeight(p->fontMetrics().lineSpacing() * 4 + 2 * p->frameWidth() + 8);
@@ -1104,6 +1105,19 @@ protected:
     }
 };
 }   // namespace
+
+QString outil_livre(const QString &nom, const QString &dossier_de_l_atelier) {
+    if (nom.isEmpty() || nom.contains('/') || nom.contains('\\')) return QString();
+    QStringList dossiers{dossier_de_l_atelier};
+    const QString d = QDir::fromNativeSeparators(dossier_de_l_atelier);
+    if (d.endsWith(".app/Contents/MacOS")) dossiers << QDir::cleanPath(d + "/../../..");   // à côté du paquet
+    for (const QString &dossier : dossiers)
+        for (const QString &suffixe : { QString(), QStringLiteral(".exe") }) {
+            const QFileInfo f(QDir(dossier).filePath(nom + suffixe));
+            if (f.isFile() && f.isExecutable()) return f.absoluteFilePath();
+        }
+    return QString();
+}
 
 void accepter_fichiers_deposes(QWidget *zone) {
     auto *depot = new DepotDeFichiers(zone);

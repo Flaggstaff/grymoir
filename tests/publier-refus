@@ -343,7 +343,7 @@ Afficher le site.
 EOF
 essai "une variable et une entité nommées site" mot.grym "« mot.grym » : rien à signaler."
 total=$((total + 1))
-if [ "$(cd "$d" && "$G" lancer mot.grym 2>&1)" != "$(printf 'toucheatout.ch\nautre.ch')" ]; then echecs=$((echecs + 1)); echo "ÉCHEC : une variable site a perdu son sens : $(cd "$d" && "$G" lancer mot.grym 2>&1)"; fi
+if [ "$(cd "$d" && "$G" lancer mot.grym 2>&1 | tr -d '\r')" != "$(printf 'toucheatout.ch\nautre.ch')" ]; then echecs=$((echecs + 1)); echo "ÉCHEC : une variable site a perdu son sens : $(cd "$d" && "$G" lancer mot.grym 2>&1)"; fi
 
 # --- les refus de la phrase, à l'analyse : des erreurs, avec la forme juste ---
 printf 'Le site montre l'"'"'écran des œuvres.\n' > "$d/inconnu.grym"

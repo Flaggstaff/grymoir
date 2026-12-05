@@ -138,6 +138,9 @@ void ajouter_calendrier(QLineEdit *champ);
 // Une zone (dossier) (2.32) : une icône au bout du champ ouvre le sélecteur de dossiers du système.
 void ajouter_choix_dossier(QLineEdit *champ);
 void ajouter_choix_video(QLineEdit *champ);            // atelier 1.37 : une zone (vidéo)
+// atelier 1.88 : un outil livré avec l'atelier (grym-film), cherché par son nom à côté de l'atelier ; sous macOS, dans le
+// paquet « X.app/Contents/MacOS » puis à côté du paquet, où la construction le pose. Vide s'il n'y est pas.
+QString outil_livre(const QString &nom, const QString &dossier_de_l_atelier);
 void accepter_fichiers_deposes(QWidget *zone);         // atelier 1.37 : une zone de texte reçoit le chemin des fichiers glissés
 
 // Une cellule de liste qui se trie comme on la lit (§ 22.1) : les nombres par leur valeur (« 70 » avant « 130 »,

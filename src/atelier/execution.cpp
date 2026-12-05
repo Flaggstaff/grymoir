@@ -455,10 +455,9 @@ static int iface_commande(void *contexte, const char *programme, const char *con
     if (QFileInfo(ici).isDir()) p.setWorkingDirectory(ici);
     QString lance = QString::fromUtf8(programme);
     if (!lance.contains('/') && !lance.contains('\\')) {
-        for (const QString &suffixe : { QString(), QStringLiteral(".exe") }) {
-            const QString voisin = QCoreApplication::applicationDirPath() + "/" + lance + suffixe;
-            if (QFileInfo(voisin).isFile() && QFileInfo(voisin).isExecutable()) { lance = voisin; break; }
-        }
+        // atelier 1.88 : sous macOS, aussi à côté du paquet « .app », où la construction pose grym-film
+        const QString voisin = outil_livre(lance, QCoreApplication::applicationDirPath());
+        if (!voisin.isEmpty()) lance = voisin;
     }
     p.start(lance, args);
     if (!p.waitForStarted(10000)) {

@@ -27,6 +27,22 @@ if [ ! -f construction/CMakeCache.txt ]; then
         cmake -B construction -DCMAKE_BUILD_TYPE=Release
     fi
 fi
+# Le moteur du film (grym-film, docs/film.md) ne se construit qu'avec GStreamer et ses services de montage (GES). S'ils
+# ont été installés après la première préparation, la refaire, pour que la construction les voie (5 décembre 2026).
+if [ ! -x construction/grym-film ] && [ ! -x construction/grym-film.exe ]; then
+    if command -v pkg-config >/dev/null 2>&1 && pkg-config --exists gst-editing-services-1.0 2>/dev/null; then
+        if ! grep -q "GES_FOUND:INTERNAL=1" construction/CMakeCache.txt 2>/dev/null; then
+            echo "GStreamer est là : préparation du moteur du film…"
+            cmake -B construction > /dev/null
+        fi
+    else
+        echo "Remarque : sans GStreamer, le moteur du film (grym-film) ne se construit pas, et le montage ne peut pas lire de vidéo."
+        case "$(uname -s)" in
+            Darwin) echo "  Pour l'avoir : brew install gstreamer pkg-config, puis relance ./atelier." ;;
+            Linux) echo "  Pour l'avoir : sudo apt install libges-1.0-dev gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav, puis relance ./atelier." ;;
+        esac
+    fi
+fi
 echo "Construction de l'atelier…"
 processeurs="$(sysctl -n hw.ncpu 2>/dev/null || nproc 2>/dev/null || echo 2)"
 cmake --build construction --parallel "$processeurs"

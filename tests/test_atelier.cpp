@@ -241,6 +241,29 @@ extern "C" void gst_object_unref(void *);
 #endif
 
 static void essai_du_film() {
+    // atelier 1.88 (5 décembre 2026) : un outil livré avec l'atelier (grym-film) se trouve à côté de lui ; sous macOS,
+    // l'atelier vit dans « X.app/Contents/MacOS » et la construction pose l'outil à côté du paquet « X.app » : il s'y
+    // trouve aussi (« La commande « grym-film » est introuvable. », sur le Mac du 5 décembre)
+    {
+        QTemporaryDir d;
+        QDir(d.path()).mkpath("Atelier.app/Contents/MacOS");
+        auto poser = [&](const QString &ou) {
+            QFile f(d.filePath(ou));
+            VERIFIER(f.open(QIODevice::WriteOnly));
+            f.write("#!/bin/sh\n");
+            f.close();
+            f.setPermissions(f.permissions() | QFileDevice::ExeOwner | QFileDevice::ExeUser);
+        };
+        const QString paquet = d.filePath("Atelier.app/Contents/MacOS");
+        VERIFIER(outil_livre("grym-film", paquet).isEmpty());                         // nulle part
+        poser("grym-film");
+        VERIFIER(outil_livre("grym-film", paquet) == d.filePath("grym-film"));        // à côté du paquet
+        VERIFIER(outil_livre("grym-film", d.path()) == d.filePath("grym-film"));      // à côté de l'atelier
+        poser("Atelier.app/Contents/MacOS/grym-film");
+        VERIFIER(outil_livre("grym-film", paquet) == d.filePath("Atelier.app/Contents/MacOS/grym-film"));   // dans le paquet d'abord
+        VERIFIER(outil_livre("autre", paquet).isEmpty());
+        VERIFIER(outil_livre("../grym-film", paquet).isEmpty());                      // un nom, pas un chemin
+    }
 #ifdef GRYMOIR_GES
     // les titres dessinés se gardent (4 décembre 2026) : chaque geste du banc remonte le film pour l'aperçu ; un titre
     // déjà dessiné, à la même taille, ne se redessine ni ne se remesure (vingt titres coûtaient deux secondes par geste)
@@ -353,6 +376,19 @@ static void essai_du_film() {
             LigneDeTemps *lt = nullptr;
             VERIFIER(attendre([&] { lt = e.findChild<LigneDeTemps *>(); return lt && !lt->place(0).isNull(); }));
             if (lt) VERIFIER(lt->nom_de_piste(3) == QString::fromUtf8("V1 Vidéo"));
+            // atelier 1.88 : une zone sur plusieurs lignes se voit, bordée comme une zone d'une ligne (le dépôt de fichiers
+            // ne se voyait pas sur le fond sombre)
+            {
+                QPlainTextEdit *zone = nullptr;
+                for (QPlainTextEdit *p2 : dessus()->findChildren<QPlainTextEdit *>()) if (p2->isVisible() && !p2->isReadOnly()) zone = p2;
+                VERIFIER(zone && zone->property("role").toString() == "zone");
+                if (zone) {
+                    const QImage vue = zone->grab().toImage();
+                    const QColor bord = vue.pixelColor(vue.width() / 2, 0), dedans = vue.pixelColor(vue.width() / 2, vue.height() / 2);
+                    VERIFIER(qAbs(bord.lightness() - dedans.lightness()) >= 20);
+                    if (qAbs(bord.lightness() - dedans.lightness()) < 20) fprintf(stderr, "zone : bord %d, dedans %d\n", bord.lightness(), dedans.lightness());
+                }
+            }
             // 3.109 : toutes les pistes du montage sont dessinées et nommées, même vides (une seule porte un plan)
             if (lt) {
                 VERIFIER(lt->pistes() == 5);
