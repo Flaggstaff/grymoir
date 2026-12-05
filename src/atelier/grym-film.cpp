@@ -190,6 +190,9 @@ int main(int argc, char **argv) {
     // macOS passe les arguments d'un programme à l'autre avec leurs accents décomposés (« e » puis l'accent) : « légère »
     // n'était plus « légère », et le rendu lancé par l'application y butait (« Format de sortie inconnu », 5 décembre 2026)
     for (QString &x : a) x = x.normalized(QString::NormalizationForm_C);
+    // « ~/ » : le dossier de l'utilisateur, comme dans un programme GrymoiR et dans un « .clap » (film 0.9) ; la voix off
+    // gardée par L'HyperClap se mesure par ce chemin-là
+    for (QString &x : a) if (x.startsWith("~/")) x = QDir::homePath() + x.mid(1);
     const bool attendre = a.removeAll("--attendre") > 0;
     a.removeAll("--fenetre");
     const bool feuille = a.removeAll("--feuille") > 0;

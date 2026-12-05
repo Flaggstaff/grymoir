@@ -11,7 +11,9 @@ Un projet, conservé, a :
     une cadence (texte),
     un format (« 16:9 » ou « 9:16 »),
     un surplus (texte), facultatif,
-    un surplus du fichier (texte), facultatif.
+    un surplus du fichier (texte), facultatif,
+    une voix gardée (texte), facultative,
+    un compte de prises (nombre entier), facultatif.
 
 Une fonte, conservée, a :
     un projet (projet),
@@ -491,6 +493,28 @@ Pour réordonner un plan tiré et un point :
     Ranger le plan tiré et le voisin.
     Le décalage du plan tiré devient 0.
 
+Remarque : Changer un plan de V1 de place d'un cran, sans la souris : devant celui qui le précède, ou derrière celui qui le suit ; le geste se répète autant qu'on veut. Le plan perd son décalage.
+
+Pour avancer un plan tiré :
+    La ligne vaut la piste du plan tiré.
+    Si le genre de la ligne ≠ « principale », refuser « Seul un plan de V1 change de place ainsi : sur les autres pistes, tire-le à la souris. ».
+    Le rang tiré vaut l'ordre du plan tiré.
+    S'il n'existe aucun plan conservé dont la piste est la ligne et l'ordre < rang tiré, refuser « Ce plan est déjà le premier. ».
+    Le précédent vaut le plan conservé au plus grand ordre dont la piste est la ligne et l'ordre < rang tiré.
+    Ranger le plan tiré et le précédent.
+    Le décalage du plan tiré devient 0.
+    Disposer le projet de la ligne.
+
+Pour reculer un plan tiré :
+    La ligne vaut la piste du plan tiré.
+    Si le genre de la ligne ≠ « principale », refuser « Seul un plan de V1 change de place ainsi : sur les autres pistes, tire-le à la souris. ».
+    Le rang tiré vaut l'ordre du plan tiré.
+    S'il n'existe aucun plan conservé dont la piste est la ligne et l'ordre > rang tiré, refuser « Ce plan est déjà le dernier. ».
+    Le suivant vaut le plan conservé au plus petit ordre dont la piste est la ligne et l'ordre > rang tiré.
+    Ranger le suivant et le plan tiré.
+    Le décalage du plan tiré devient 0.
+    Disposer le projet de la ligne.
+
 Remarque : Glisser sur V1 : avant le début du précédent, le plan change de place ; sinon il prend un décalage, au plus tôt 0,1 seconde après le début du précédent.
 
 Pour glisser un plan tiré et un début visé :
@@ -898,6 +922,17 @@ Pour éteindre le son d'un plan sonore :
         Le fondu sortant du plan sonore devient 0.
     Sinon :
         Le fondu sortant du plan sonore devient la seconde.
+
+Remarque : La voix off de Le Clap (voixOff, finirVoixOff) : la prise, entière, se pose sur la dernière piste son (A2 Voix), à la tête de lecture.
+
+Pour poser la voix d'un média et un instant :
+    Si le genre du média ≠ « son », refuser « Une voix off est un son. ».
+    Le montage vaut le projet du média.
+    S'il n'existe aucune piste conservée dont le projet est le montage et le genre est « sons » :
+        Refuser « Ce montage n'a pas de piste son. ».
+    La ligne vaut la piste conservée au plus grand rang dont le projet est le montage et le genre est « sons ».
+    Poser le média et le rang de la ligne et instant et 0 et la durée du média, qui donne la voix posée.
+    Rendre la voix posée.
 
 Remarque : Détacher le son d'une vidéo de V1 ou d'une piste d'images : un plan son, sur la dernière piste son (A2 Voix), au même instant, du même passage du rush ; la vidéo devient muette.
 Remarque : Détaché d'un plan de V1, le son le suit. Si ce passage du rush est déjà sur une piste son, au même calage (à une image près), rien ne se détache : la vidéo devient seulement muette, et rien n'est rendu.

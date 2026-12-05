@@ -90,9 +90,28 @@ Scénario « figer » :
     Vérifier que la durée du v = 20.
     Vérifier que le nombre de plans conservés = 3.
     Vérifier que le chemin du média du f = « $d/arret-deux-20.png ».
+
+Scénario « voix » :
+    Créer le projet de « V » et « 30 », qui donne le p.
+    La voix gardée du p devient « ~/Voix/prise.wav ».
+    Placer la voix gardée du p et 12, qui donne le v.
+    Vérifier que le début du v = 12.
+    Vérifier que le rang de la piste du v = 5.
+    Vérifier que la durée du média du v = 60.
+    Vérifier que la voix gardée du p est absente.
+
+Scénario « garder » :
+    Créer le projet de « G » et « 30 », qui donne le p.
+    Garder la voix du p et (le fichier « $d/Voix/prise.wav »).
+    Vérifier que la voix gardée du p commence par « ~/HyperClap/Voix/voix-off- ».
+    Vérifier que la voix gardée du p finit par « -1.WAV ».
+    Vérifier que le compte de prises du p = 1.
 FIN
-    r=$(cd "$d/m" && PATH="$d/outils:$PATH" borne "$grym" scenarios essai.grym 2>&1)
-    case "$r" in *"1 scénario, 1 réussi"*) verifie 0 "" ;; *) verifie 1 "l'action « Figer l'image » de bout en bout ($(printf '%s' "$r" | tail -n 3))" ;; esac
+    # la voix off (5 décembre 2026) : la prise gardée dans le dossier de l'utilisateur, « ~/ », que grym-film sait lire
+    mkdir "$d/Voix" && borne gst-launch-1.0 -q audiotestsrc num-buffers=86 samplesperbuffer=1024 ! audio/x-raw,rate=44100 ! audioconvert ! wavenc ! filesink location="$d/Voix/prise.wav" > /dev/null 2>&1
+    r=$(cd "$d/m" && HOME="$d" PATH="$d/outils:$PATH" borne "$grym" scenarios essai.grym 2>&1)
+    refus_dit 1 "$r" "3 scénarios, 3 réussis"; verifie $? "« Figer l'image » et la voix off de bout en bout ($(printf '%s' "$r" | tail -n 3))"
+    ls "$d"/HyperClap/Voix/voix-off-*-1.WAV > /dev/null 2>&1; verifie $? "la prise gardée est écrite dans le dossier de l'utilisateur ($(ls "$d/HyperClap/Voix" 2>&1 | head -n 3))"
 fi
 
 echo "$ok/$total tests réussis"

@@ -76,6 +76,8 @@ L'écran du montage, « HyperClap », pour un projet, montre :
             un bouton « Couper », au clavier « K », à la touche « S »,
             un bouton « Dupliquer », au clavier « D »,
             un bouton « Enlever », au clavier « Suppr »,
+            un bouton « ◀ Placer avant »,
+            un bouton « Placer après ▶ »,
             un bouton « Couper le son », à la touche « M »,
             un bouton « Son : fondu d'entrée »,
             un bouton « Son : fondu de sortie »,
@@ -97,6 +99,10 @@ L'écran du montage, « HyperClap », pour un projet, montre :
             un bouton « Repère », au clavier « B », à la touche « B »,
             un bouton « Repère précédent », au clavier « , »,
             un bouton « Repère suivant », au clavier « ; »,
+    le groupe « Voix off » :
+        une prise de voix (son), facultative, avec l'indication « ● Dicter enregistre ta voix au micro ; un second clic arrête. »,
+        un bouton « Garder la prise »,
+        un bouton « Poser la voix »,
     un bouton « Fondu au noir »,
     un bouton « Médiathèque »,
     un bouton « Exporter », au clavier « S »,
@@ -157,6 +163,29 @@ Quand on clique sur « Son : fondu de sortie » dans l'écran du montage :
         Signaler « Fondu de sortie du son : 1 s ».
     Sinon :
         Signaler « Fondu de sortie du son retiré ».
+
+Remarque : Changer de place sans la souris : le plan choisi de V1 passe devant celui qui le précède, ou derrière celui qui le suit ; il reste choisi, le geste se répète.
+
+Quand on clique sur « ◀ Placer avant » dans l'écran du montage :
+    Si le plan choisi de l'écran est absent, refuser « Choisis d'abord un plan de V1. ».
+    Avancer le plan choisi de l'écran.
+    Signaler « Plan placé un cran plus tôt ».
+
+Quand on clique sur « Placer après ▶ » dans l'écran du montage :
+    Si le plan choisi de l'écran est absent, refuser « Choisis d'abord un plan de V1. ».
+    Reculer le plan choisi de l'écran.
+    Signaler « Plan placé un cran plus tard ».
+
+Remarque : La voix off, en deux temps, parce qu'un fichier ne s'écrit sur le disque qu'à la fin de l'événement : « Garder la prise » écrit la voix dans « ~/HyperClap/Voix », « Poser la voix » la mesure et la pose sur A2 Voix, à la tête de lecture.
+
+Quand on clique sur « Garder la prise » dans l'écran du montage :
+    Si la prise de voix de l'écran est absente, refuser « Enregistre d'abord ta voix : le bouton ● Dicter, dans le groupe Voix off. ».
+    Garder la voix du projet de l'écran et la prise de voix de l'écran.
+    Signaler « Prise gardée. Place la tête de lecture, puis clique sur Poser la voix. ».
+
+Quand on clique sur « Poser la voix » dans l'écran du montage :
+    Placer la voix gardée du projet de l'écran et la tête de lecture de l'écran, qui donne la voix posée.
+    Signaler « Voix off posée sur A2 Voix, à la tête de lecture. ».
 
 Remarque : Lier, la touche L de Le Clap : le son, le titre ou le plan de V2 choisi suit le plan de V1 qui passe sous son début ; lié, le même geste le délie.
 

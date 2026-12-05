@@ -49,6 +49,29 @@ Pour monter le lot d'un montage et un dépôt :
             Ranger le fichier du montage et ligne et le relevé, qui donne le rangé.
             Ajouter au montage le rangé et 0 et la durée du rangé.
 
+Remarque : La voix off, premier temps : la prise s'écrit dans « ~/HyperClap/Voix », sous un nom que rien n'a déjà pris (le jour, la minute, le compte des prises du montage) ; le montage retient où.
+
+Pour garder la voix d'un montage et une prise :
+    Le compte vaut 0.
+    Si le compte de prises du montage est présent, le compte devient le compte de prises du montage.
+    Le compte de prises du montage devient compte + 1.
+    L'écoulé vaut le nombre de minutes entre 0:00 et maintenant.
+    La sorte de son vaut le format de la prise.
+    L'endroit vaut « ~/HyperClap/Voix/voix-off- » suivi d'aujourd'hui suivi de « - » suivi de l'écoulé suivi de « - » suivi de (compte + 1) suivi de « . » suivi de la sorte de son.
+    Enregistrer la prise dans (l'endroit).
+    La voix gardée du montage devient l'endroit.
+
+Remarque : La voix off, second temps : la prise gardée sur le disque est mesurée, rangée dans la médiathèque, puis posée sur A2 Voix à l'instant donné.
+
+Pour placer la voix gardée d'un montage et un instant :
+    Si la voix gardée du montage est absente, refuser « Aucune prise n'est gardée : enregistre ta voix, puis clique sur Garder la prise. ».
+    L'endroit vaut la voix gardée du montage.
+    Mesurer l'endroit et la cadence du montage, qui donne le relevé.
+    Ranger le fichier du montage et l'endroit et le relevé, qui donne le rangé.
+    Poser la voix du rangé et instant, qui donne la voix posée.
+    La voix gardée du montage devient absente.
+    Rendre la voix posée.
+
 Remarque : L'arrêt sur image : grym-film écrit en PNG, à côté de la vidéo, l'image sous la tête de lecture ; elle entre dans la médiathèque et se glisse dans le plan de V1, pour 2 secondes (règles.grym, « Poser l'arrêt »).
 
 Pour figer l'image d'un montage et un instant :

@@ -1165,6 +1165,64 @@ Scénario « un fichier mesuré entre dans la médiathèque, une seule fois » :
     Ajouter au montage le m et 0 et la durée du m, qui donne le plan.
     Vérifier que la durée du plan = 3601.
 
+Scénario « la voix off : la prise se pose entière sur A2 Voix, à la tête de lecture ; une image n'est pas une voix » :
+    Préparer le banc, qui donne le p.
+    Ranger le fichier du p et « /home/j/voix-off.wav » et « {"genre":"son","images":90,"largeur":0,"hauteur":0,"nom":"voix-off.wav","pistes_son":1,"taille":100} », qui donne le s.
+    Poser la voix du s et 45, qui donne le v.
+    Vérifier que le rang de la piste du v = 5.
+    Vérifier que le début du v = 45.
+    Vérifier que l'entrée du v = 0.
+    Vérifier que la sortie du v = 90.
+    Vérifier que le média du v = le s.
+    Ranger le fichier du p et « /home/j/logo2.png » et « {"genre":"image","images":0,"largeur":800,"hauteur":600,"nom":"logo2.png","pistes_son":0,"taille":100} », qui donne le i.
+    Le refus vaut « ».
+    Essayer :
+        Poser la voix du i et 0.
+    En cas d'échec :
+        Le refus devient le motif de l'échec.
+    Vérifier que le refus = « Une voix off est un son. ».
+
+Scénario « changer un plan de place d'un cran, vers le début ou vers la fin, autant de fois qu'on veut » :
+    Préparer le banc, qui donne le p.
+    Le a vaut la pièce de « a.mkv ».
+    Le b vaut la pièce de « b.png ».
+    Le c vaut la pièce de « c.mkv ».
+    Avancer le c.
+    Vérifier que l'ordre du a = 1.
+    Vérifier que l'ordre du c = 2.
+    Vérifier que l'ordre du b = 3.
+    Vérifier que le début du c = 90.
+    Avancer le c.
+    Vérifier que l'ordre du c = 1.
+    Vérifier que le début du c = 0.
+    Vérifier que le début du a = 120.
+    Le refus vaut « ».
+    Essayer :
+        Avancer le c.
+    En cas d'échec :
+        Le refus devient le motif de l'échec.
+    Vérifier que le refus = « Ce plan est déjà le premier. ».
+    Reculer le c.
+    Reculer le c.
+    Vérifier que l'ordre du a = 1.
+    Vérifier que l'ordre du b = 2.
+    Vérifier que l'ordre du c = 3.
+    Reculer le c.
+    Vérifier que l'ordre du c = 4.
+    Le refus devient « ».
+    Essayer :
+        Reculer le c.
+    En cas d'échec :
+        Le refus devient le motif de l'échec.
+    Vérifier que le refus = « Ce plan est déjà le dernier. ».
+    Poser la source de « musique.wav » et 4 et 0 et 0 et 300, qui donne le m.
+    Le refus devient « ».
+    Essayer :
+        Avancer le m.
+    En cas d'échec :
+        Le refus devient le motif de l'échec.
+    Vérifier que le refus = « Seul un plan de V1 change de place ainsi : sur les autres pistes, tire-le à la souris. ».
+
 Scénario « un son et une image mesurés » :
     Préparer le banc, qui donne le p.
     Ranger le fichier du p et « /home/j/voix.wav » et « {"genre":"son","images":758,"largeur":0,"hauteur":0,"nom":"voix.wav","pistes_son":1,"taille":100} », qui donne le s.
