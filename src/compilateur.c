@@ -1079,7 +1079,7 @@ static long description_ecran(Compilation *c, const Noeud *e, const Noeud *ph) {
         if (el->texte) chaine_ajouter(&d, el->texte);   /* « J » : une image calculée, sans fichier écrit (§ 22.8) */
         if (el->type == N_TEXTE_ECRAN && (el->entier & 2048)) chaine_ajouter(&d, "\x1e" "s");   /* en petites capitales (2.20) */
         if (el->type == N_TEXTE_ECRAN && (el->entier & 4096)) chaine_ajouter(&d, "\x1e" "q");   /* la section paiement (2.28) */
-        if (el->type == N_BOUTON && ((el->entier & (256 | 512 | 1024)) || el->confirmation || el->raccourci || el->touche || el->destructif)) {   /* « Bclients ␞ pte ␝ description ␚ image » (2.14 à 2.17) */
+        if (el->type == N_BOUTON && ((el->entier & (256 | 512 | 1024)) || el->confirmation || el->raccourci || el->touche || el->destructif || el->coupe)) {   /* « Bclients ␞ pte ␝ description ␚ image » (2.14 à 2.17) */
             chaine_ajouter(&d, "\x1e");
             if (el->entier & 256) chaine_ajouter(&d, "p");
             if (el->entier & 512) chaine_ajouter(&d, "t");
@@ -1093,6 +1093,14 @@ static long description_ecran(Compilation *c, const Noeud *e, const Noeud *ph) {
             if (el->confirmation_mot) { chaine_ajouter(&d, "\x18"); chaine_ajouter(&d, el->confirmation_mot); }
             if (el->raccourci) { const char r[3] = {'\x17', el->raccourci, 0}; chaine_ajouter(&d, r); }   /* « ␗ N » (2.68) */
             if (el->touche) { const char r[3] = {'\x16', el->touche, 0}; chaine_ajouter(&d, r); }   /* « ␖ S » : la touche seule (3.103) */
+            if (el->coupe) {   /* « ␔ dépôt de fichiers » : la zone qui reçoit les fichiers choisis (3.112) ; en dernier */
+                const char *z = el->coupe;
+                static const char *const ARTICLES[] = { "le ", "la ", "les ", "un ", "une ", "l'" };
+                for (size_t q = 0; q < sizeof ARTICLES / sizeof *ARTICLES; q++)
+                    if (strncmp(z, ARTICLES[q], strlen(ARTICLES[q])) == 0) { z += strlen(ARTICLES[q]); break; }
+                chaine_ajouter(&d, "\x14");
+                chaine_ajouter(&d, z);
+            }
         }
         if (el->type == N_CHERCHER && el->texte3) {   /* colonnes choisies : « ␛ écrit ␝ a ␜ b ␞ … » */
             chaine_ajouter(&d, "\x1b");

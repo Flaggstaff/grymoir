@@ -12,6 +12,8 @@ Pour mesurer un endroit et une cadence :
         Le relevé devient la sortie de la commande « grym-film » avec les arguments.
     En cas d'échec :
         Si le motif de l'échec contient « a échoué », refuser le motif de l'échec.
+        Si le motif de l'échec contient « secondes », refuser le motif de l'échec.
+        Si le motif de l'échec contient « démarrer », refuser le motif de l'échec.
         Refuser « Le moteur du film (grym-film) n'est pas installé à côté de l'application : sans lui, le montage ne peut ni mesurer ni rendre une vidéo. Sous macOS : brew install gstreamer, puis relancer ./atelier. ».
     Rendre le relevé.
 

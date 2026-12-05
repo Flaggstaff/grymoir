@@ -336,6 +336,8 @@ typedef struct Noeud {
                              (texte3) nomme les pistes et n'est pas un texte de l'objet */
     int support;          /* N_CHERCHER (3.109) : la liste des pistes d'une ligne de temps, « , en ligne de temps sur les
                              pistes conservées dont … » ; elle suit sa ligne de temps dans l'écran et ne se montre pas */
+    /* coupe sert aussi à un bouton (3.112) : « , qui choisit des fichiers pour le dépôt de fichiers » y laisse le nom de
+       la zone tel qu'écrit, article compris (« le dépôt de fichiers ») ; NULL sinon */
     char *coupe;          /* N_CHERCHER en ligne de temps (3.106) : « , la coupe par « Couper » » : le bouton que clique
                              l'onglet de la tête de lecture ; NULL sinon */
     int couleurs_selon;   /* N_CHERCHER en ligne de temps (3.97) : « , les couleurs selon … » ; la toute dernière colonne

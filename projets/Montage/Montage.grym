@@ -16,6 +16,7 @@ L'écran de la médiathèque, « Médiathèque », pour un projet, montre :
     un bouton « Ajouter au montage »,
     un bouton « Incruster »,
     un lot de fichiers (texte), facultatif, sur plusieurs lignes, avec l'indication « Glisse ici tes vidéos, tes images et tes sons, ou écris leur chemin, un par ligne. »,
+    un bouton « Importer des vidéos », qui choisit des fichiers pour le lot de fichiers,
     un bouton « Ajouter les fichiers »,
     un dossier des rushes (texte), facultatif, avec le choix d'un dossier, avec l'indication « Pour relier un montage importé : le dossier où sont ses fichiers. »,
     un bouton « Relier »,
@@ -38,6 +39,14 @@ Quand on clique sur « Incruster » dans l'écran de la médiathèque :
 Remarque : Ajouter les fichiers : chaque ligne du lot est un chemin ; grym-film le mesure, puis il entre dans la médiathèque. Un fichier absent, ou qui n'est pas un média, arrête tout, par sa phrase : rien n'est ajouté.
 
 Quand on clique sur « Ajouter les fichiers » dans l'écran de la médiathèque :
+    Si le lot de fichiers de l'écran est absent, refuser « Glisse d'abord des fichiers dans le lot, ou écris leur chemin. ».
+    Pour chaque ligne parmi les lignes du lot de fichiers de l'écran :
+        Si ligne ≠ « » :
+            Mesurer ligne et la cadence du projet de l'écran, qui donne le relevé.
+            Ranger le fichier du projet de l'écran et ligne et le relevé.
+    Le lot de fichiers de l'écran devient absent.
+
+Quand on clique sur « Importer des vidéos » dans l'écran de la médiathèque :
     Si le lot de fichiers de l'écran est absent, refuser « Glisse d'abord des fichiers dans le lot, ou écris leur chemin. ».
     Pour chaque ligne parmi les lignes du lot de fichiers de l'écran :
         Si ligne ≠ « » :
@@ -78,6 +87,7 @@ L'écran du montage, « Montage », pour un projet, montre :
             un bouton « Carton »,
         le groupe « Ajouter des fichiers » :
             un dépôt de fichiers (texte), facultatif, sur plusieurs lignes, avec l'indication « Glisse ici d'autres vidéos, images ou sons : ils se posent à la fin du montage. »,
+            un bouton « Importer des vidéos », qui choisit des fichiers pour le dépôt de fichiers,
             un bouton « Ajouter ces fichiers »,
         le groupe « La tête de lecture » :
             une tête de lecture (nombre entier), 0 au départ,
@@ -146,6 +156,11 @@ Quand on clique sur « Détacher le son » dans l'écran du montage :
     Détacher le son du plan choisi de l'écran.
 
 Quand on clique sur « Ajouter ces fichiers » dans l'écran du montage :
+    Si le dépôt de fichiers de l'écran est absent, refuser « Glisse d'abord tes vidéos, tes images ou tes sons dans la zone. ».
+    Monter le lot du projet de l'écran et (le dépôt de fichiers de l'écran).
+    Le dépôt de fichiers de l'écran devient absent.
+
+Quand on clique sur « Importer des vidéos » dans l'écran du montage :
     Si le dépôt de fichiers de l'écran est absent, refuser « Glisse d'abord tes vidéos, tes images ou tes sons dans la zone. ».
     Monter le lot du projet de l'écran et (le dépôt de fichiers de l'écran).
     Le dépôt de fichiers de l'écran devient absent.
@@ -320,9 +335,10 @@ Quand on clique sur « Film » dans l'écran du montage :
     Ouvrir l'écran du film pour le projet de l'écran.
 
 L'écran des projets, « Montages », montre :
-    le texte « Pour commencer : glisse tes vidéos, tes images et tes sons dans la zone, puis Monter ces fichiers. »,
+    le texte « Pour commencer : Importer des vidéos. Ou glisse tes vidéos, tes images et tes sons dans la zone, puis Monter ces fichiers. »,
+    un bouton « Importer des vidéos », principal, qui choisit des fichiers pour le dépôt de fichiers,
     un dépôt de fichiers (texte), facultatif, sur plusieurs lignes, avec l'indication « Glisse ici tes vidéos, tes images et tes sons, ou écris leur chemin, un par ligne. »,
-    un bouton « Monter ces fichiers », principal,
+    un bouton « Monter ces fichiers »,
     la liste des projets conservés, par nom, avec le nom et la cadence,
     un nom (texte), facultatif, avec l'indication « Le nom du montage. Sans nom, il s'appellera Montage. »,
     une cadence (texte), « 30 » au départ,
@@ -342,6 +358,18 @@ Quand on clique sur « Nouveau montage » dans l'écran des projets :
 Remarque : Le chemin court : les fichiers glissés deviennent un montage, posés à la suite sur la ligne de temps, et le banc s'ouvre.
 
 Quand on clique sur « Monter ces fichiers » dans l'écran des projets :
+    Si le dépôt de fichiers de l'écran est absent, refuser « Glisse d'abord tes vidéos, tes images ou tes sons dans la zone. ».
+    Le souhait vaut « Montage ».
+    Si le nom de l'écran est présent, le souhait devient le nom de l'écran.
+    Trouver le nom libre du souhait, qui donne le titre.
+    Créer le projet du titre et (la cadence de l'écran), qui donne le nouveau.
+    Monter le lot du nouveau et (le dépôt de fichiers de l'écran).
+    Le dépôt de fichiers de l'écran devient absent.
+    Ouvrir l'écran du montage pour le nouveau.
+
+Remarque : Importer des vidéos : le sélecteur de fichiers remplit le dépôt, puis tout se passe comme pour Monter ces fichiers.
+
+Quand on clique sur « Importer des vidéos » dans l'écran des projets :
     Si le dépôt de fichiers de l'écran est absent, refuser « Glisse d'abord tes vidéos, tes images ou tes sons dans la zone. ».
     Le souhait vaut « Montage ».
     Si le nom de l'écran est présent, le souhait devient le nom de l'écran.

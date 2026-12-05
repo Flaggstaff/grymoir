@@ -1,0 +1,40 @@
+#!/bin/sh
+# Un bouton qui ouvre le choix de fichiers (grammaire 3.112, § 22 ; 5 décembre 2026, « il faut un bouton importer une
+# vidéo ») : « un bouton « Importer des vidéos », qui choisit des fichiers pour le dépôt de fichiers ». Le clic ouvre le
+# sélecteur de fichiers du système ; les chemins choisis s'ajoutent à la zone nommée, un par ligne, puis l'événement du
+# bouton se joue. Annulé, rien ne se passe.
+racine=$(cd "$(dirname "$0")/.." && pwd)
+grym="$racine/grym"
+d=$(cd "$(mktemp -d)" && pwd -P)
+trap 'rm -rf "$d"' EXIT
+cd "$d" || exit 1
+total=0; echecs=0
+verifier() { total=$((total + 1)); if [ "$1" != "$2" ]; then echecs=$((echecs + 1)); echo "ÉCHEC : $3 (attendu « $2 », obtenu « $1 »)"; fi; }
+contient() { total=$((total + 1)); case "$1" in *"$2"*) ;; *) echecs=$((echecs + 1)); echo "ÉCHEC : $3 (« $2 » attendu dans « $1 »)";; esac; }
+essai() {   # essai 'la ligne de la zone' 'les options du bouton'
+    printf "L'écran x montre :\n%b\n    un bouton « Importer »%b,\n    un bouton « Fermer », qui ferme l'écran.\nQuand on clique sur « Importer » dans l'écran x :\n    Afficher le dépôt de fichiers de l'écran.\nOuvrir l'écran x.\n" "$1" "$2" > a.grym
+    "$grym" verifier a.grym 2>&1
+}
+zone="    un dépôt de fichiers (texte), facultatif, sur plusieurs lignes,"
+verifier "$(essai "$zone" ", qui choisit des fichiers pour le dépôt de fichiers")" "« a.grym » : rien à signaler." "la clause s'analyse"
+verifier "$(essai "$zone" ", principal, à la touche « I », qui choisit des fichiers pour le dépôt de fichiers")" "« a.grym » : rien à signaler." "avec d'autres options"
+
+contient "$(essai "$zone" ", qui choisit des fichiers pour le panier")" "l'écran n'a pas de zone « panier »" "une zone inconnue"
+contient "$(essai "    un dépôt de fichiers (texte), facultatif," ", qui choisit des fichiers pour le dépôt de fichiers")" "une zone (texte) sur plusieurs lignes" "une zone d'une seule ligne"
+contient "$(essai "    un dépôt de fichiers (nombre), facultatif," ", qui choisit des fichiers pour le dépôt de fichiers")" "une zone (texte) sur plusieurs lignes" "une zone qui n'est pas un texte"
+contient "$(essai "$zone" ", qui choisit des fichiers")" "Forme attendue : « , qui choisit des fichiers pour le dépôt de fichiers »" "sans la zone"
+contient "$(essai "$zone" ", qui choisit des fichiers pour le dépôt de fichiers, qui choisit des fichiers pour le dépôt de fichiers")" "« qui choisit des fichiers » est déjà dit." "deux fois"
+contient "$(essai "$zone" ", qui choisit des fichiers pour le dépôt de fichiers, qui ferme l'écran")" "erreur" "avec « qui ferme l'écran »"
+
+essai "$zone" ", principal, qui choisit des fichiers pour le dépôt de fichiers" > /dev/null
+"$grym" formater a.grym > p2.grym 2>&1
+contient "$(cat p2.grym)" "un bouton « Importer », principal, qui choisit des fichiers pour le dépôt de fichiers," "la forme canonique"
+"$grym" formater p2.grym > p3.grym 2>&1
+verifier "$(cat p3.grym)" "$(cat p2.grym)" "forme canonique stable"
+"$grym" traduire p2.grym > /dev/null 2>&1
+contient "$(cat p2.grymc 2>/dev/null)" "_choisit « le dépôt de fichiers »" "la forme compacte"
+mkdir retour && cp p2.grymc retour/ && (cd retour && "$grym" traduire p2.grymc > /dev/null 2>&1)
+verifier "$(cat retour/p2.grym 2>/dev/null)" "$(cat p2.grym)" "aller-retour par la forme compacte"
+
+echo "$((total - echecs))/$total tests réussis"
+[ "$echecs" = 0 ]

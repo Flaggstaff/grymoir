@@ -2807,6 +2807,116 @@ int main(int argc, char **argv) {
         patienter([] { return false; }, 300);
     }
 
+    // Un geste qui dure (atelier 1.94, « il faut une barre de progression ») : passé une demi-seconde, l'écran montre que
+    // le travail est en cours, au pied de la fenêtre ; il l'ôte dès que l'écran attend de nouveau. Un geste bref ne
+    // montre rien.
+#ifndef Q_OS_WIN
+    {
+        QTemporaryDir dossier;
+        const QString prog = dossier.filePath("lent.grym");
+        {
+            QFile f(prog);
+            VERIFIER(f.open(QIODevice::WriteOnly));
+            f.write("L'écran x montre :\n    un compte (nombre entier), 0 au départ,\n    un bouton « Lent »,\n    un bouton « Bref »,\n    un bouton « Fermer ».\n"
+                    "Quand on clique sur « Lent » dans l'écran x :\n    Les arguments valent la liste « 2 ».\n"
+                    "    Le rien vaut la sortie de la commande « sleep » avec les arguments.\n    Le compte de l'écran devient le compte de l'écran + 1.\n"
+                    "Quand on clique sur « Bref » dans l'écran x :\n    Le compte de l'écran devient le compte de l'écran + 10.\n"
+                    "Quand on clique sur « Fermer » dans l'écran x :\n    Fermer l'écran.\nOuvrir l'écran x.\n");
+        }
+        Execution e(prog);
+        e.show();
+        e.demarrer();
+        auto patienter = [](const std::function<bool()> &fini, int ms = 15000) {
+            QElapsedTimer z;
+            z.start();
+            while (z.elapsed() < ms && !fini()) QApplication::processEvents(QEventLoop::AllEvents, 20);
+            return fini();
+        };
+        auto bouton = [&e](const QString &t) -> QPushButton * {
+            for (QPushButton *b : e.findChildren<QPushButton *>()) if (b->text() == t && b->isVisible() && b->isEnabled()) return b;
+            return nullptr;
+        };
+        auto compte = [&e]() {
+            for (QLineEdit *l : e.findChildren<QLineEdit *>()) if (l->window() == &e && l->isVisible()) return l->text();
+            return QString();
+        };
+        auto occupe = [&e]() { QWidget *w = e.findChild<QWidget *>("occupe"); return w && w->isVisible(); };
+        VERIFIER(patienter([&] { return bouton("Lent") && bouton("Bref"); }));
+        VERIFIER(e.findChild<QWidget *>("occupe") != nullptr && !occupe());
+        if (bouton("Bref")) {
+            bouton("Bref")->click();
+            bool vu = false;
+            VERIFIER(patienter([&] { vu = vu || occupe(); return compte() == "10"; }));
+            VERIFIER(!vu);   // un geste bref : rien ne clignote
+        }
+        VERIFIER(patienter([&] { return bouton("Lent") != nullptr; }));
+        if (bouton("Lent")) {
+            bouton("Lent")->click();
+            VERIFIER(patienter([&] { return occupe(); }, 1900));   // avant la fin de la commande, qui dure 2 secondes
+            VERIFIER(patienter([&] { return compte() == "11"; }));
+            VERIFIER(patienter([&] { return !occupe(); }, 2000));
+        }
+        if (QPushButton *f = bouton("Fermer")) f->click();
+        patienter([] { return false; }, 300);
+    }
+#endif
+
+    // Un bouton qui choisit des fichiers (3.112) : le clic ouvre le sélecteur du système (ici GRYM_FICHIERS_CHOISIS, pour
+    // ne pas ouvrir de fenêtre) ; les chemins s'ajoutent à la zone, un par ligne, la zone part, puis l'événement du bouton
+    // se joue. Rien de choisi : rien ne se passe.
+    {
+        QTemporaryDir dossier;
+        const QString prog = dossier.filePath("choisit.grym");
+        {
+            QFile f(prog);
+            VERIFIER(f.open(QIODevice::WriteOnly));
+            f.write("L'écran x montre :\n    un dépôt de fichiers (texte), facultatif, sur plusieurs lignes,\n"
+                    "    un compte (nombre entier), 0 au départ,\n    un reçu (texte), facultatif,\n"
+                    "    un bouton « Importer », qui choisit des fichiers pour le dépôt de fichiers,\n    un bouton « Fermer ».\n"
+                    "Quand on clique sur « Importer » dans l'écran x :\n    Le compte de l'écran devient le compte de l'écran + 1.\n"
+                    "    Pour chaque ligne parmi les lignes du dépôt de fichiers de l'écran :\n        Si ligne ≠ « », le reçu de l'écran devient ligne.\n"
+                    "Quand on clique sur « Fermer » dans l'écran x :\n    Fermer l'écran.\nOuvrir l'écran x.\n");
+        }
+        Execution e(prog);
+        e.show();
+        e.demarrer();
+        auto patienter = [](const std::function<bool()> &fini, int ms = 15000) {
+            QElapsedTimer z;
+            z.start();
+            while (z.elapsed() < ms && !fini()) QApplication::processEvents(QEventLoop::AllEvents, 20);
+            return fini();
+        };
+        auto bouton = [&e](const QString &t) -> QPushButton * {
+            for (QPushButton *b : e.findChildren<QPushButton *>()) if (b->text() == t && b->isVisible() && b->isEnabled()) return b;
+            return nullptr;
+        };
+        auto lignes = [&e]() {
+            QVector<QLineEdit *> v;
+            for (QLineEdit *l : e.findChildren<QLineEdit *>()) if (l->window() == &e && l->isVisible()) v << l;
+            return v;
+        };
+        auto depot = [&e]() -> QPlainTextEdit * {
+            for (QPlainTextEdit *p : e.findChildren<QPlainTextEdit *>()) if (p->isVisible() && p->property("role").toString() == "zone") return p;
+            return nullptr;
+        };
+        VERIFIER(patienter([&] { return bouton("Importer") && depot() && lignes().size() == 2; }));
+        if (bouton("Importer") && depot() && lignes().size() == 2) {
+            qputenv("GRYM_FICHIERS_CHOISIS", "/rushes/un.mp4\n/rushes/deux plans.mov");
+            bouton("Importer")->click();
+            VERIFIER(patienter([&] { return lignes().size() == 2 && lignes()[0]->text() == "1"; }));
+            VERIFIER(depot() && depot()->toPlainText().trimmed() == QDir::toNativeSeparators("/rushes/un.mp4") + "\n" + QDir::toNativeSeparators("/rushes/deux plans.mov"));
+            VERIFIER(lignes().size() == 2 && lignes()[1]->text() == QDir::toNativeSeparators("/rushes/deux plans.mov"));   // la zone est partie avant le clic
+            qputenv("GRYM_FICHIERS_CHOISIS", "");   // la fenêtre refermée sans rien choisir
+            VERIFIER(patienter([&] { return bouton("Importer") != nullptr; }));
+            if (bouton("Importer")) bouton("Importer")->click();
+            patienter([] { return false; }, 500);
+            VERIFIER(lignes().size() == 2 && lignes()[0]->text() == "1");
+        }
+        qunsetenv("GRYM_FICHIERS_CHOISIS");
+        if (QPushButton *f = bouton("Fermer")) f->click();
+        patienter([] { return false; }, 300);
+    }
+
     // Un écran occupe toute la fenêtre : le fil et la zone des questions se cachent, Ctrl+J les montre (docs/atelier.md,
     // § 8) ; le contenu reste en haut, dans sa largeur de lecture, sans flotter au milieu
     {

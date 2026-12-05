@@ -102,11 +102,13 @@ typedef struct {
                                        temps), le fichier, l'entrée (en images du fichier), puis la vitesse et la cadence
                                        s'il les nomme. Une interface qui ne le dessine pas dit « aperçu : dans l'atelier
                                        seulement » */
+    int choisit;                    /* un bouton « , qui choisit des fichiers pour … » (3.112) : 1, et `tete` est l'élément de sa zone */
     int support;                    /* une liste (3.109) : les pistes de la ligne de temps qui la précède dans l'écran, « , en ligne
                                        de temps sur les pistes conservées dont … » ; elle ne se montre pas : la ligne de temps
                                        dessine chacune de ses lignes (le rang, puis le nom), même sans objet */
     long tete;                      /* l'aperçu : l'élément de la zone de la tête de lecture (nombre entier), ou −1 ; une ligne
-                                       de temps (3.106) : l'élément du bouton que clique l'onglet de sa tête, ou −1 */
+                                       de temps (3.106) : l'élément du bouton que clique l'onglet de sa tête, ou −1 ; un bouton
+                                       (3.112) : l'élément de la zone qui reçoit les fichiers qu'il fait choisir, ou −1 */
 } ElementEcran;
 
 /* Les états d'un élément (ecran_etats, § 22.6) : bit 1 inactif, bit 2 caché ; bit 4 sur un bouton « … si l'écran est

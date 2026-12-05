@@ -1,6 +1,6 @@
 # Machine virtuelle et bytecode de GrymoiR
 
-Version 2.55 de la spécification, révisée le 4 décembre 2026.
+Version 2.58 de la spécification, révisée le 5 décembre 2026.
 Référence : Charte de GrymoiR v1.28, art. 2, 3, 7, 8, 10, 12 et 13 ; grammaire 1.36, § 3.3, § 4, § 5, § 9, § 10, § 13 à 19.
 Toute modification passe par une révision numérotée.
 
@@ -548,3 +548,4 @@ Tout ce qui touche l'utilisateur passe par une interface (`src/interface.h`), qu
 | 2.49 | 2026-12-04 | La description d'un bouton : « ␖ S » (0x16 puis la lettre), sa touche seule (grammaire 3.103), après « ␗ N » ; `ElementEcran.touche` la porte à l'interface. Aucune instruction nouvelle |
 | 2.52 | 2026-12-04 | La description d'une ligne de temps : « ␕ tnc ␖ Couper », le bouton que clique l'onglet de sa tête (grammaire 3.106) ; la machine le relie à son élément, porté par `ElementEcran.tete` (−1 sans coupe). Aucune instruction nouvelle |
 | 2.55 | 2026-12-04 | La description d'un écran : « ␕ s », une liste qui porte les pistes de la ligne de temps qui la précède (grammaire 3.109) : le rang, puis le nom ; `ElementEcran.support`. L'analyseur l'ajoute à l'écran après sa ligne de temps ; c'est une liste comme une autre pour la machine. Aucune instruction nouvelle |
+| 2.58 | 2026-12-05 | La description d'un bouton : « ␔ dépôt de fichiers » (0x14 puis le nom de la zone), en dernier : la zone qui reçoit les fichiers qu'il fait choisir (grammaire 3.112) ; la machine la relie à son élément, porté par `ElementEcran.tete` (−1 pour un bouton ordinaire). Aucune instruction nouvelle |

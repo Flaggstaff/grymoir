@@ -1971,6 +1971,10 @@ static void etats_ecran(Impression *im, const Noeud *el, int feminin) {
     if (el->type == N_BOUTON && (el->entier & 32768))   /* 3.25 */
         aj(im, im->compact ? " _enregistre_ferme" : ", qui enregistre et ferme l'écran");
     else if (el->type == N_BOUTON && (el->entier & 8192)) aj(im, im->compact ? " _ferme" : ", qui ferme l'écran");   /* 3.22 */
+    if (el->type == N_BOUTON && el->coupe) {   /* 3.112 : « , qui choisit des fichiers pour le dépôt de fichiers » */
+        if (im->compact) { aj(im, " _choisit "); ecrire_texte(im, el->coupe); }
+        else { aj(im, ", qui choisit des fichiers pour "); aj(im, el->coupe); }
+    }
     if (el->type == N_BOUTON && el->indication) { aj(im, im->compact ? " _description " : ", avec la description "); ecrire_texte(im, el->indication); }
     if (el->type == N_BOUTON && el->texte2) { aj(im, im->compact ? " _image " : ", avec l'image "); ecrire_texte(im, el->texte2); }
     if (el->type == N_BOUTON && el->confirmation) {   /* 2.65 */

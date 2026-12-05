@@ -1655,7 +1655,7 @@ static int est_etat(const Jeton *t) {
         || est_cle(t, "lecture_seule") || est_cle(t, "place") || est_cle(t, "largeur") || est_cle(t, "hauteur")
         || est_cle(t, "principal") || est_cle(t, "tuile") || est_cle(t, "description") || est_cle(t, "image")
         || est_cle(t, "côté_titre") || est_cle(t, "inversé") || est_cle(t, "capitales") || est_cle(t, "confirmer")
-        || est_cle(t, "en_tapant") || est_cle(t, "si_modifié") || est_cle(t, "clavier") || est_cle(t, "touche") || est_cle(t, "destructif") || est_cle(t, "ferme")
+        || est_cle(t, "en_tapant") || est_cle(t, "si_modifié") || est_cle(t, "clavier") || est_cle(t, "touche") || est_cle(t, "destructif") || est_cle(t, "ferme") || est_cle(t, "choisit")
         || est_cle(t, "enregistre_ferme") || est_cle(t, "non_lié");   /* 3.25 */
 }
 
@@ -1806,6 +1806,23 @@ static int etats_compacts(Reecriture *r, size_t k, size_t f, int feminin, int zo
             emettre(r, J_ELISION, "l", x, 1);
             mot(r, "écran", x);
             k++;
+        } else if (!zone && est_cle(x, "choisit") && k + 1 < f && r->e[k + 1].type == J_TEXTE) {
+            /* _choisit « le dépôt de fichiers » → , qui choisit des fichiers pour le dépôt de fichiers (un bouton, 3.112) */
+            emettre(r, J_VIRGULE, NULL, x, 1);
+            mot(r, "qui", x);
+            mot(r, "choisit", x);
+            mot(r, "des", x);
+            mot(r, "fichiers", x);
+            mot(r, "pour", x);
+            {
+                const Jeton *z = &r->e[k + 1];
+                char *y = grym_dupliquer(z->valeur ? z->valeur : "");
+                char *p = y;
+                if (!strncmp(p, "l'", 2)) { emettre(r, J_ELISION, "l", z, 1); p += 2; }
+                for (char *w = strtok(p, " "); w; w = strtok(NULL, " ")) mot(r, w, z);
+                free(y);
+            }
+            k += 2;
         } else if (!zone && est_cle(x, "ferme")) {   /* _ferme → , qui ferme l'écran (un bouton, 3.22) */
             emettre(r, J_VIRGULE, NULL, x, 1);
             mot(r, "qui", x);

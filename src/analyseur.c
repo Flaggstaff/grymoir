@@ -9812,7 +9812,27 @@ static int etat_element(Analyse *a, Noeud *el, Genre g, int zone, int *vus_) {
             a->i += 7;
             return 1;
         }
+        if (est_mot(x, "qui") && est_mot(voir(a, 2), "choisit")) {
+            /* « , qui choisit des fichiers pour le dépôt de fichiers » (3.112, 5 décembre 2026) : le clic ouvre le sélecteur
+               de fichiers du système ; les chemins choisis s'ajoutent à la zone nommée, un par ligne, puis l'événement
+               du bouton se joue. Annulé, rien ne se passe. La zone est une zone (texte) sur plusieurs lignes de l'écran,
+               vérifiée à la fin de l'écran (choix_ecran). */
+            if (el->coupe) return erreur(a, x, grym_dupliquer("« qui choisit des fichiers » est déjà dit.")), -1;
+            if (el->entier & (8192 | 32768)) return erreur(a, x, grym_dupliquer("Ce bouton ferme déjà l'écran : un seul « qui … ».")), -1;
+            size_t d = a->i + 6, k = d;
+            if (est_mot(voir(a, 3), "des") && est_mot(voir(a, 4), "fichiers") && est_mot(voir(a, 5), "pour")) {
+                if (a->j[k].type == J_ELISION) k++;
+                while (mot_de_nom(a, k)) k++;
+            }
+            if (k <= d + (a->j[d].type == J_ELISION ? 1 : 0) || (a->j[d].type != J_ELISION && article_de(&a->j[d]) == ART_AUCUN))
+                return erreur(a, voir(a, 2), grym_dupliquer("Forme attendue : « , qui choisit des fichiers pour le dépôt de fichiers » "
+                                                             "(une zone (texte) sur plusieurs lignes de l'écran).")), -1;
+            el->coupe = nom_ecran(a, d, k);
+            a->i = k;
+            return 1;
+        }
         if (est_mot(x, "qui") && est_mot(voir(a, 2), "ferme") && voir(a, 3)->type == J_ELISION && est_mot(voir(a, 4), "écran")) {
+            if (el->coupe) return erreur(a, x, grym_dupliquer("Ce bouton choisit déjà des fichiers : un seul « qui … ».")), -1;
             /* « , qui ferme l'écran » (3.22) : le bouton ferme son écran, sans « Quand on clique » ; sa confirmation
              * (« à confirmer par « … » si l'écran a changé ») se pose avant, comme pour tout bouton */
             if (el->entier & 8192) return erreur(a, x, grym_dupliquer((el->entier & 32768) ? "Ce bouton ferme déjà l'écran : un seul « qui … »."
@@ -10133,6 +10153,39 @@ static int etat_element(Analyse *a, Noeud *el, Genre g, int zone, int *vus_) {
         *vus_ = vus;
         return 1;
     }
+}
+
+/* Le nom d'une zone écrit avec son article (« le dépôt de fichiers », « l'entrée ») : sans lui. */
+static const char *sans_article(const char *nom) {
+    static const char *const ARTICLES[] = { "le ", "la ", "les ", "un ", "une ", "l'" };
+    for (size_t k = 0; k < sizeof ARTICLES / sizeof *ARTICLES; k++)
+        if (strncmp(nom, ARTICLES[k], strlen(ARTICLES[k])) == 0) return nom + strlen(ARTICLES[k]);
+    return nom;
+}
+
+/* « , qui choisit des fichiers pour le dépôt de fichiers » (3.112) : la zone nommée est une zone (texte) sur plusieurs
+ * lignes de l'écran. Rend 0 sur erreur. */
+static int choix_ecran(Analyse *a, Noeud *ecran) {
+    for (size_t k = 0; k < ecran->nb_enfants; k++) {
+        const Noeud *b = ecran->enfants[k];
+        if (b->type != N_BOUTON || !b->coupe) continue;
+        const char *nom = sans_article(b->coupe);
+        const Noeud *zone = NULL;
+        for (size_t q = 0; q < ecran->nb_enfants && !zone; q++)
+            if (ecran->enfants[q]->type == N_NOM && ecran->enfants[q]->texte && strcmp(ecran->enfants[q]->texte, nom) == 0)
+                zone = ecran->enfants[q];
+        if (zone && zone->texte2 && strcmp(zone->texte2, "texte") == 0 && (zone->entier & 2) && !(zone->entier & 4)) continue;
+        Jeton j = {0};
+        j.ligne = b->ligne;
+        j.colonne = b->colonne;
+        j.debut = b->debut;
+        if (!zone) erreur(a, &j, grym_formater("« qui choisit des fichiers pour %s » : l'écran n'a pas de zone « %s ».", b->coupe, nom));
+        else erreur(a, &j, grym_formater("« qui choisit des fichiers pour %s » : il y faut une zone (texte) sur plusieurs lignes, "
+                                         "qui reçoit un chemin par ligne : « un %s (texte), facultatif, sur plusieurs lignes ».",
+                                         b->coupe, nom));
+        return 0;
+    }
+    return 1;
 }
 
 /* « , la coupe par « Couper » » (3.106) : le bouton nommé est un bouton de l'écran. Rend 0 sur erreur. */
@@ -11739,6 +11792,7 @@ static Noeud *declaration_ecran(Analyse *a, const Jeton *t) {
     if (!a->echec) conditions_ecran(a, n);   /* « actif si », « visible si » : tout l'écran est connu (§ 22.6) */
     if (!a->echec) raccourcis_ecran(a, n);
     if (!a->echec) touches_ecran(a, n);
+    if (!a->echec) choix_ecran(a, n);   /* la zone d'un bouton qui choisit des fichiers (3.112) */
     if (!a->echec) coupes_ecran(a, n);   /* le bouton de la coupe existe dans l'écran (3.106) */   /* une touche par bouton, distincte dans l'écran (3.103) */   /* un raccourci par bouton, distinct dans l'écran (2.68) */
     for (size_t q = 0; !a->echec && q < n->nb_enfants; q++) {   /* la tête de l'aperçu (3.76) : une zone de l'écran, en nombre entier */
         const Noeud *ap = n->enfants[q];

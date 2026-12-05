@@ -232,6 +232,10 @@ private:
     QLabel *signal_ecran = nullptr;   // « Signaler » (2.71) : posé au pied de la fenêtre, effacé après quelques secondes
     QTimer *signal_minuterie = nullptr;
     void placer_signal();
+    // atelier 1.94 : un geste qui dure plus d'une demi-seconde se voit ; « Un instant… » et une barre, au pied de la fenêtre
+    QWidget *occupe = nullptr;
+    QTimer *occupe_minuterie = nullptr;
+    void placer_occupe();
     QVector<class QTableWidget *> tables;
     QVector<QPushButton *> boutons_ecran;
     bool attente_ecran = false;

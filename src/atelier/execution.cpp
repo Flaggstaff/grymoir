@@ -32,6 +32,8 @@
 #include <QCompleter>
 #include <QFile>
 #include <QFileDialog>
+#include <QProgressBar>
+#include <QStandardPaths>
 #include <QFileInfo>
 #include <QFontDatabase>
 #include <QFormLayout>
@@ -250,7 +252,8 @@ static void iface_ecran_ouvrir(void *contexte, Chaine *sortie, const char *titre
         // seule d'un bouton (3.103), qui n'est jamais une ligne de temps
         // plus haut encore, pour une ligne de temps : le rang + 1 du bouton que clique l'onglet de sa tête (3.106)
         t->pistes_nommees << (el[k].ligne_de_temps | ((el[k].touche & 0x7F) << 8)
-                              | (el[k].ligne_de_temps && el[k].tete >= 0 ? (int)(el[k].tete + 1) << 16 : 0)
+                              | ((el[k].ligne_de_temps || (el[k].sorte == ELEMENT_BOUTON && el[k].choisit)) && el[k].tete >= 0
+                                     ? (int)(el[k].tete + 1) << 16 : 0)
                               | (el[k].support ? 0x40 : 0));   // 3.109 : la liste des pistes de la ligne de temps qui précède
         t->graphiques << (el[k].sorte == ELEMENT_GRAPHIQUE ? el[k].graphique : el[k].apercu ? -(int)(el[k].tete + 2) : 0);
         t->images << (el[k].octets ? QByteArray(reinterpret_cast<const char *>(el[k].octets), (qsizetype)el[k].taille) : QByteArray());
@@ -454,10 +457,11 @@ static int iface_commande(void *contexte, const char *programme, const char *con
     const QString ici = !t->dossier_ecriture.isEmpty() ? t->dossier_ecriture : QFileInfo(t->chemin_du_programme()).absolutePath();
     if (QFileInfo(ici).isDir()) p.setWorkingDirectory(ici);
     QString lance = QString::fromUtf8(programme);
+    bool livre = false;
     if (!lance.contains('/') && !lance.contains('\\')) {
         // atelier 1.88 : sous macOS, aussi à côté du paquet « .app », où la construction pose grym-film
         const QString voisin = outil_livre(lance, QCoreApplication::applicationDirPath());
-        if (!voisin.isEmpty()) lance = voisin;
+        if (!voisin.isEmpty()) { lance = voisin; livre = true; }
     }
     p.start(lance, args);
     if (!p.waitForStarted(10000)) {
@@ -466,10 +470,13 @@ static int iface_commande(void *contexte, const char *programme, const char *con
                                       : QStringLiteral("La commande « %1 » ne peut pas démarrer.")).arg(QString::fromUtf8(programme)).toUtf8().constData());
         return 0;
     }
-    if (!p.waitForFinished(30000)) {
+    // atelier 1.97 : un outil livré avec l'atelier (grym-film) a 2 minutes, pas 30 secondes : à son tout premier
+    // lancement, GStreamer passe en revue tous ses greffons, et l'arrêter là faisait croire à une panne
+    const int limite = livre ? 120 : 30;
+    if (!p.waitForFinished(limite * 1000)) {
         p.kill();
         p.waitForFinished(2000);
-        *erreur = grym_dupliquer(QStringLiteral("La commande « %1 » n'a pas fini en 30 secondes : arrêtée.").arg(QString::fromUtf8(programme)).toUtf8().constData());
+        *erreur = grym_dupliquer(QStringLiteral("La commande « %1 » n'a pas fini en %2 secondes : arrêtée.").arg(QString::fromUtf8(programme)).arg(limite).toUtf8().constData());
         return 0;
     }
     const QByteArray o = p.readAllStandardOutput(), e = p.readAllStandardError();
@@ -1475,6 +1482,8 @@ Execution::Execution(const QString &chemin) : travail(chemin) {
     });
     connect(&travail, &Travail::ecran_attente, this, [this] {
         attente_ecran = true;
+        occupe_minuterie->stop();   // atelier 1.94 : le geste est fini
+        occupe->hide();
         if (vue_ecran) vue_ecran->setEnabled(true);
         etat->setText("L'écran attend.");
         if (!transcrits_a_envoyer.isEmpty()) {   // un texte transcrit pendant que la machine travaillait : il part d'abord
@@ -1531,7 +1540,37 @@ Execution::Execution(const QString &chemin) : travail(chemin) {
         // le temps de lire : 4 secondes, plus une par tranche de 40 caractères, 10 au plus
         signal_minuterie->start(qMin(10000, 4000 + 1000 * (int)(m.size() / 40)));
     });
+    // Un geste qui dure (atelier 1.94) : passé une demi-seconde sans que l'écran attende de nouveau, « Un instant… » et
+    // une barre qui va et vient, au pied de la fenêtre ; ni focus ni clics. Elle s'ôte quand l'écran attend ou se ferme.
+    occupe = new QWidget(this);
+    occupe->setObjectName("occupe");
+    occupe->setAttribute(Qt::WA_TransparentForMouseEvents);
+    {
+        auto *pile = new QVBoxLayout(occupe);
+        pile->setContentsMargins(0, 0, 0, 0);
+        pile->setSpacing(4);
+        auto *mot = new QLabel(QString::fromUtf8("Un instant : le travail est en cours…"), occupe);
+        mot->setProperty("message", "occupe");   // habillé comme un signalement, sans en être un
+        mot->setAlignment(Qt::AlignCenter);
+        auto *barre = new QProgressBar(occupe);
+        barre->setRange(0, 0);   // sans mesure : elle va et vient
+        barre->setTextVisible(false);
+        barre->setFixedHeight(6);
+        pile->addWidget(mot);
+        pile->addWidget(barre);
+    }
+    occupe->hide();
+    occupe_minuterie = new QTimer(this);
+    occupe_minuterie->setSingleShot(true);
+    connect(occupe_minuterie, &QTimer::timeout, this, [this] {
+        if (attente_ecran || !vue_ecran) return;
+        occupe->show();
+        placer_occupe();
+        occupe->raise();
+    });
     connect(&travail, &Travail::ecran_ferme, this, [this] {
+        occupe_minuterie->stop();
+        occupe->hide();
         if (vue_ecran) { vue_ecran->deleteLater(); vue_ecran = nullptr; }
         tables.clear();
         boutons_ecran.clear();
@@ -1587,6 +1626,12 @@ Execution::Execution(const QString &chemin) : travail(chemin) {
 }
 
 void Execution::demarrer() {
+    // atelier 1.97 : le moteur du film, s'il est livré, se prépare dès l'ouverture, à part : son premier lancement fait
+    // l'inventaire des greffons de GStreamer, qui peut durer ; le premier geste de montage ne l'attend plus autant
+    if (!qEnvironmentVariableIsSet("GRYMOIR_ESSAIS")) {
+        const QString film = outil_livre("grym-film", QCoreApplication::applicationDirPath());
+        if (!film.isEmpty()) QProcess::startDetached(film, { "sorties" });
+    }
     ranger();
     travail.start();
 }
@@ -1977,7 +2022,7 @@ void Execution::montrer_ecran(const QString &titre, const QVector<int> &sortes, 
         elements[k].raccourci = (char)((o >> 24) & 0x7F);       // 2.68
         elements[k].ligne_de_temps = ((unsigned)o & 0x80000000u) != 0 ? qMax(1, travail.pistes_nommees.value(k) & 0xFF) : 0;   // 3.69 (H6), 3.91
         elements[k].touche = (char)((travail.pistes_nommees.value(k) >> 8) & 0x7F);   // 3.103
-        elements[k].coupe = travail.pistes_nommees.value(k) >> 16;   // 3.106
+        elements[k].coupe = travail.pistes_nommees.value(k) >> 16;   // 3.106 ; un bouton (3.112) : le rang + 1 de la zone de ses fichiers
         elements[k].support = (travail.pistes_nommees.value(k) & 0x40) != 0;   // 3.109
         elements[k].graphique = qMax(0, travail.graphiques.value(k));   // § 22.11
         elements[k].apercu = travail.graphiques.value(k) < 0;           // 3.76
@@ -2258,7 +2303,39 @@ void Execution::montrer_ecran(const QString &titre, const QVector<int> &sortes, 
                 new ToucheSeule(t, b);
                 b->setToolTip(b->toolTip().isEmpty() ? QString(QChar(t)) : b->toolTip() + ", " + QChar(t));
             }
-            connect(b, &QPushButton::clicked, this, [this, k, question, mot, b, si_modifie] {
+            const int zone_des_fichiers = elements[k].coupe - 1;   // 3.112 : −1 pour un bouton ordinaire
+            connect(b, &QPushButton::clicked, this, [this, k, question, mot, b, si_modifie, zone_des_fichiers] {
+                // « , qui choisit des fichiers pour le dépôt de fichiers » (3.112) : le sélecteur du système d'abord ; les
+                // chemins choisis s'ajoutent à la zone, qui part, et le clic la suit (un seul geste). Rien de choisi : rien.
+                if (const int z = zone_des_fichiers; z >= 0 && z < zones.size()) {
+                    auto *p = qobject_cast<QPlainTextEdit *>(zones[z]);
+                    if (!p || p->isReadOnly() || !p->isEnabled() || !attente_ecran) return;
+                    QStringList fichiers;
+                    if (qEnvironmentVariableIsSet("GRYM_FICHIERS_CHOISIS"))   // les essais : sans fenêtre du système
+                        fichiers = qEnvironmentVariable("GRYM_FICHIERS_CHOISIS").split('\n', Qt::SkipEmptyParts);
+                    else {
+                        static QString dernier_dossier;
+                        if (dernier_dossier.isEmpty() || !QDir(dernier_dossier).exists())
+                            dernier_dossier = QStandardPaths::writableLocation(QStandardPaths::MoviesLocation);
+                        fichiers = QFileDialog::getOpenFileNames(this, QString::fromUtf8("Choisir des fichiers"), dernier_dossier,
+                            QString::fromUtf8("Vidéos, images et sons (*.mp4 *.mov *.mkv *.webm *.m4v *.avi *.mts *.mxf *.png *.jpg *.jpeg "
+                                              "*.webp *.gif *.tif *.tiff *.wav *.mp3 *.m4a *.aac *.flac *.ogg);;Tous les fichiers (*)"));
+                        if (!fichiers.isEmpty()) dernier_dossier = QFileInfo(fichiers.first()).absolutePath();
+                    }
+                    if (fichiers.isEmpty()) return;
+                    for (QString &f : fichiers) f = QDir::toNativeSeparators(f);
+                    QTextCursor c = p->textCursor();
+                    c.movePosition(QTextCursor::End);
+                    const QString deja = p->toPlainText();
+                    c.insertText((deja.isEmpty() || deja.endsWith('\n') ? QString() : QString("\n")) + fichiers.join('\n') + '\n');
+                    p->setTextCursor(c);
+                    p->document()->setModified(false);   // elle part ici, pas en la quittant
+                    texte_envoye = p->toPlainText().toUtf8();
+                    clic_en_attente = k;
+                    ecran_du_clic = vue_ecran;
+                    envoyer_evenement(EVENEMENT_CHANGEMENT, z, 0);
+                    return;
+                }
                 // « … si l'écran est modifié » (2.67) : sans saisie en attente d'être écrite, le clic part sans question
                 const bool sans_question = question.isEmpty()
                     || (si_modifie && !(etats_recus.value(k) & ETAT_MODIFIE) && !saisie_en_suspens());
@@ -2496,6 +2573,7 @@ void Execution::envoyer_evenement(SorteEvenement sorte, int element, int ligne) 
         return;
     }
     attente_ecran = false;
+    if (occupe_minuterie) occupe_minuterie->start(500);   // atelier 1.94 : s'il dure, il se verra
     if (vue_ecran) vue_ecran->setEnabled(false);
     if (erreur_ecran) erreur_ecran->hide();
     etat->setText("En cours…");
@@ -2620,8 +2698,19 @@ void Execution::placer_signal() {   // 2.71 : centré, en bas, sans dépasser la
     signal_ecran->move((width() - largeur) / 2, height() - signal_ecran->height() - marge);
 }
 
+void Execution::placer_occupe() {   // atelier 1.94 : centré, au pied de la fenêtre, au-dessus d'un signalement
+    if (!occupe || occupe->isHidden()) return;
+    const int marge = 16;
+    const int largeur = qMin(420, width() - 2 * marge);
+    occupe->setFixedWidth(largeur);
+    occupe->adjustSize();
+    const int dessous = signal_ecran && !signal_ecran->isHidden() ? signal_ecran->height() + 8 : 0;
+    occupe->move((width() - largeur) / 2, height() - occupe->height() - marge - dessous);
+}
+
 void Execution::resizeEvent(QResizeEvent *e) {
     QMainWindow::resizeEvent(e);
+    placer_occupe();
     placer_signal();
 }
 

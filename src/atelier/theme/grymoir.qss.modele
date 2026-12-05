@@ -37,7 +37,7 @@ QFrame[message="erreur"] {
 }
 
 /* « Signaler » (2.71) : ce qu'a fait le dernier geste, au pied de la fenêtre, quelques secondes */
-QFrame[message="signal"] {
+QFrame[message="signal"], QFrame[message="occupe"] {
     background: @accent-doux@;
     border: 1px solid @accent@;
     border-radius: 8px;
