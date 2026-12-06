@@ -9349,6 +9349,7 @@ static Noeud *application_parle(Analyse *a, const Jeton *t) {
             }
         n->langues[n->nb_langues++] = l;
         avancer(a);
+        if (dernier_avec_et) break;   /* après « et », la dernière : ni virgule ni second « et » */
         if (cour(a)->type == J_VIRGULE && n->nb_langues < 4) { avancer(a); continue; }
         if (est_mot(cour(a), "et") && n->nb_langues < 4) { avancer(a); dernier_avec_et = 1; continue; }
         break;

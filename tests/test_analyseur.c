@@ -660,6 +660,11 @@ static void essais_langues(void) {
     VE("Pour faire :\n    L'application parle français.\n", 2, 5, "« L'application parle … » s'écrit au premier niveau.");
     VE("L'application parle français, allemand.", 1, 31, "Forme attendue : « L'application parle anglais, français et allemand. »");
     VE("L'application parle.", 1, 20, "Langue attendue");
+    V("L'application parle français, allemand, italien et anglais.", "(langues français allemand italien anglais)");
+    VE("L'application parle français et allemand, anglais.", 1, 41, "inattendu, attendu : un point final");
+    VE("L'application parle français et allemand et italien.", 1, 42, "inattendu, attendu : un point final");
+    VE("L'application parle français, allemand, italien, anglais.", 1, 50, "Forme attendue : « L'application parle anglais, français et allemand. »");
+    VE("L'application parle francais.", 1, 21, "« francais » n'en est pas une (français, allemand, italien ou anglais).");
     /* l'application reste un nom ordinaire ailleurs */
     V("L'application vaut 3.", "(créer [application] 3)");
 }
