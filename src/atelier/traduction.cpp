@@ -253,7 +253,7 @@ void VoletTraduction::enregistrer() {
         for (QChar ch : s->text())
             if (ch.unicode() < 0x20)
                 return refuser(QString("Un caractère de commande (U+%1) ne se met pas dans un texte affiché.")
-                                   .arg(QString("%1").arg(ch.unicode(), 4, 16, QChar('0')).toUpper()));
+                                   .arg(QString("%1").arg(uint(ch.unicode()), 4, 16, QChar('0')).toUpper()));
         voulu.insert(x, s->text());
     }
     const QString nom = QFileInfo(chemin_csv).fileName();
