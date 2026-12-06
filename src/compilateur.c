@@ -497,6 +497,9 @@ static void expression(Compilation *c, const Noeud *n) {
     case N_PRESSE_PAPIERS:   /* 3.75 */
         emettre(c, I_PRESSE_PAPIERS, 0, n->ligne, n->colonne);
         return;
+    case N_LANGUE_APPLICATION:   /* « la langue de l'application » (3.123) */
+        emettre(c, I_PASSER_LANGUE, 1, n->ligne, n->colonne);
+        return;
     case N_NATIF: {   /* les paramètres du calcul, dans l'ordre, puis NATIF « n␟bibliothèque␟fonction » (3.14) */
         char *d = grym_formater("%lu\x1f%s\x1f%s", (unsigned long)n->nb_enfants, n->texte2, n->texte);
         long k = bloc_constante(c->b, C_TEXTE, d);
@@ -2060,7 +2063,11 @@ static void phrase(Compilation *c, const Noeud *ph) {
         return;
     case P_SITE:   /* « Le site montre l'écran des œuvres. » (3.55, § 24) : une déclaration pour la publication ; rien à exécuter */
         return;
-    case P_LANGUES:   /* « L'application parle … » (conception 7) : rien à émettre pour l'instant, une déclaration du premier niveau */
+    case P_LANGUES:   /* « L'application parle … » (conception 7) : LANGUES, émise en tête du bloc principal (compiler) */
+        return;
+    case P_PASSER_LANGUE:   /* « Passer l'application en allemand. » (3.123) : le nom, puis PASSER_LANGUE 0 */
+        emettre(c, I_CONSTANTE, bloc_constante(c->b, C_TEXTE, langue_nom(ph->langues[0])), ph->ligne, ph->colonne);
+        emettre(c, I_PASSER_LANGUE, 0, ph->ligne, ph->colonne);
         return;
     case P_BASE_CHIFFREE:   /* « La base est chiffrée. » (2.37) : une marque du module, lue avant d'ouvrir la base */
         c->module->base_chiffree = 1;
@@ -2607,6 +2614,18 @@ Module *compiler(const Programme *p, Diagnostic *diag) {
         if (*s) emettre(&c, I_SIGLES, bloc_constante(c.b, C_TEXTE, s), 0, 0);
         free(s);
     }
+    for (size_t k = 0; k < p->nb; k++)   /* « L'application parle … » (3.123) : les langues, avant toute phrase ; sans elle, rien */
+        if (p->phrases[k]->type == P_LANGUES) {
+            Chaine codes = {0};
+            for (int q = 0; q < p->phrases[k]->nb_langues; q++) {
+                if (q) chaine_ajouter(&codes, " ");
+                chaine_ajouter(&codes, langue_code(p->phrases[k]->langues[q]));
+            }
+            char *t = chaine_rendre(&codes);
+            emettre(&c, I_LANGUES, bloc_constante(c.b, C_TEXTE, t), 0, 0);
+            free(t);
+            break;
+        }
     nb_scenarios_vus = 0;
     for (size_t k = 0; k < p->nb; k++) nb_scenarios_vus += p->phrases[k]->type == P_SCENARIO;
     if (mode_scenario) {   /* les déclarations, puis le scénario demandé, compilé comme une action et appelé (§ 9.7) */

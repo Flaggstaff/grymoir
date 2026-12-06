@@ -3543,6 +3543,19 @@ static Noeud *base(Analyse *a) {
         }
     }
     {
+        /* « la langue de l'application » (3.123) : la langue de session, son nom. Un nom « application » déclaré l'emporte. */
+        const int m0 = est_mot(t, "la") ? 1 : a->article_force == ART_LA ? 0 : -1;
+        const Jeton *te = m0 >= 0 ? voir(a, m0 + 2) : NULL;
+        if (m0 >= 0 && est_mot(voir(a, m0), "langue") && est_mot(voir(a, m0 + 1), "de") && te->type == J_ELISION && te->valeur
+            && strcmp(te->valeur, "l") == 0 && est_mot(voir(a, m0 + 3), "application") && !visible(a, "application")) {
+            Noeud *n = noeud_creer(N_LANGUE_APPLICATION, t->ligne, t->colonne, t->debut);
+            a->article_force = ART_AUCUN;
+            for (int k = 0; k < m0 + 4; k++) avancer(a);
+            n->fin = fin_jeton(&a->j[a->i - 1]);
+            return n;
+        }
+    }
+    {
         /* « la langue reconnue de t » (2.86) : la langue d'un texte par ses mots outils, en code ISO 639-1, ou absent */
         const int m0 = est_mot(t, "la") ? 1 : a->article_force == ART_LA ? 0 : -1;
         const Jeton *td = m0 >= 0 ? voir(a, m0 + 2) : NULL;
@@ -6298,7 +6311,7 @@ static Noeud *essayer(Analyse *a, int colonne) {
     n->local = sorte;
     noeud_ajouter(n, corps);
     static const char *const SORTES[] = { "division", "nombre", "lecture", "absence", "clé", "rang", "texte", "unicité", "lien",
-                                          "fichier", "réseau", "port", "saisie", "refus", "commande", "natif", "conflit", "autre" };
+                                          "fichier", "réseau", "port", "saisie", "refus", "commande", "natif", "conflit", "langue", "autre" };
     int seul_vu = 0, ligne_vue[sizeof SORTES / sizeof *SORTES] = { 0 };
     while (en_cas_d_echec(a, a->i) && premier_de_ligne(a, a->i) && cour(a)->retrait == colonne) {
         const Jeton *te = cour(a);
@@ -9370,6 +9383,32 @@ static Noeud *application_parle(Analyse *a, const Jeton *t) {
         return erreur(a, t, grym_dupliquer("« L'application parle … » se dit une seule fois."));
     }
     a->langues_declarees = 1;
+    n->fin = fin_jeton(&a->j[a->i - 1]);
+    return n;
+}
+
+/* « Passer l'application en allemand. » (3.123, conception 7) : la langue de session. Un nom de langue en toutes lettres,
+ * comme dans « L'application parle … », qui doit être dit plus haut ; une langue connue que l'application ne parle pas
+ * s'analyse, et échoue à l'exécution (sorte langue). N'importe où, comme une instruction. Un P_PASSER_LANGUE. */
+static Noeud *passer_application(Analyse *a, const Jeton *t) {
+    if (!a->langues_declarees)
+        return erreur(a, t, grym_dupliquer("« Passer l'application » demande « L'application parle … » en tête du programme."));
+    a->i += 3;   /* passer l' application */
+    if (!est_mot(cour(a), "en"))
+        return erreur(a, cour(a), grym_dupliquer("Forme attendue : « Passer l'application en allemand. »"));
+    avancer(a);
+    const Jeton *tl = cour(a);
+    if (tl->type != J_MOT)
+        return erreur(a, tl, grym_dupliquer("Langue attendue : « Passer l'application en allemand. »"));
+    Langue l = langue_par_nom(tl->valeur);
+    if (l != LANGUE_AUCUNE && strcmp(langue_nom(l), tl->valeur) != 0) l = LANGUE_AUCUNE;   /* les codes (« de ») ne s'écrivent pas ici */
+    if (l == LANGUE_AUCUNE)
+        return erreur(a, tl, grym_formater("« %s » n'est pas une langue connue (français, allemand, italien ou anglais).", tl->valeur));
+    avancer(a);
+    if (!fin_phrase(a, 1)) return NULL;
+    Noeud *n = noeud_creer(P_PASSER_LANGUE, t->ligne, t->colonne, t->debut);
+    n->langues[0] = l;
+    n->nb_langues = 1;
     n->fin = fin_jeton(&a->j[a->i - 1]);
     return n;
 }
@@ -15456,6 +15495,9 @@ static Noeud *phrase(Analyse *a, int colonne) {
     if (est_mot(t, "tant") && est_mot(voir(a, 1), "que")) return tant_que(a, colonne);
     if (est_mot(t, "répéter")) return repeter(a, colonne);
     if (est_mot(t, "pour") && est_mot(voir(a, 1), "chaque")) return pour_chaque(a, colonne);
+    if (est_mot(t, "passer") && voir(a, 1)->type == J_ELISION && voir(a, 1)->valeur && strcmp(voir(a, 1)->valeur, "l") == 0
+        && est_mot(voir(a, 2), "application"))
+        return passer_application(a, t);   /* 3.123 */
     if (est_mot(t, "sortir") || est_mot(t, "passer")) return sortie_de_boucle(a);
     if (est_mot(t, "selon")) return selon(a, colonne);
     if (est_mot(t, "cas") || est_mot(t, "autrement"))

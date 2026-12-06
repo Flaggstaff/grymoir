@@ -1,3 +1,14 @@
+# Prochaine version (en préparation)
+
+Rien de ceci n'est encore publié.
+
+- **Les langues de l'application** (grammaire 3.123, § 26 ; vm 2.68) : `L'application parle français et allemand.`
+  déclare les langues, la première étant celle de départ ; `Passer l'application en allemand.` change de langue ;
+  `la langue de l'application` la lit. Une langue que l'application ne parle pas échoue, de la sorte nouvelle `langue`.
+  `GRYM_LANGUE=allemand` ou `grym servir --langue allemand` choisit la langue de départ, si l'application la parle.
+  Pour l'instant, seules les dates en toutes lettres suivent (« Freitag, 16. Oktober 2026 ») ; les textes des écrans
+  viendront ensuite. Un programme sans la phrase ne change pas d'un octet.
+
 # GrymoiR 3.3
 
 Publiée le 15 novembre 2026. Le langage passe à la grammaire 3.38. Tout ce qui s'écrivait en 3.2 s'écrit encore :

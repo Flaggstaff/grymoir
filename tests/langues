@@ -1,0 +1,105 @@
+#!/bin/sh
+# La langue de l'application (conception 7, étape 1 ; grammaire 3.123, vm 2.68) : « L'application parle … » émet LANGUES
+# en tête du programme ; « Passer l'application en … » émet PASSER_LANGUE. GRYM_LANGUE (posée aussi par
+# « grym servir --langue ») choisit la langue de départ, si l'application la parle ; sinon elle est ignorée, sans message.
+# Sans la déclaration, rien ne change : ni instruction, ni effet de GRYM_LANGUE.
+racine=$(cd "$(dirname "$0")/.." && pwd)
+grym="$racine/grym"
+d=$(cd "$(mktemp -d)" && pwd -P)
+trap 'rm -rf "$d"' EXIT
+cd "$d" || exit 1
+unset GRYM_LANGUE
+total=0; echecs=0
+verifier() { total=$((total + 1)); if [ "$1" != "$2" ]; then echecs=$((echecs + 1)); echo "ÉCHEC : $3 (attendu « $2 », obtenu « $1 »)"; fi; }
+contient() { total=$((total + 1)); case "$1" in *"$2"*) ;; *) echecs=$((echecs + 1)); echo "ÉCHEC : $3 (« $2 » attendu dans « $1 »)";; esac; }
+absent() { total=$((total + 1)); case "$1" in *"$2"*) echecs=$((echecs + 1)); echo "ÉCHEC : $3 (« $2 » inattendu dans « $1 »)";; esac; }
+
+printf '%s\n' "L'application parle français et allemand." "Afficher 16.10.2026 en toutes lettres." \
+    "Afficher la langue de l'application." > a.grym
+printf '%s\n' "Afficher 16.10.2026 en toutes lettres." > b.grym
+
+# 1. sans la variable, la langue de départ ; avec elle, la langue nommée, par son nom ou son code
+verifier "$("$grym" lancer a.grym 2>&1)" "vendredi 16 octobre 2026
+français" "sans GRYM_LANGUE : la première langue déclarée"
+verifier "$(GRYM_LANGUE=allemand "$grym" lancer a.grym 2>&1)" "Freitag, 16. Oktober 2026
+allemand" "GRYM_LANGUE=allemand"
+verifier "$(GRYM_LANGUE=DE "$grym" lancer a.grym 2>&1)" "Freitag, 16. Oktober 2026
+allemand" "GRYM_LANGUE=DE, un code"
+
+# 2. une langue inconnue, ou que l'application ne parle pas : la langue de départ, aucun message
+verifier "$(GRYM_LANGUE=klingon "$grym" lancer a.grym 2>&1)" "vendredi 16 octobre 2026
+français" "GRYM_LANGUE=klingon : ignorée"
+verifier "$(GRYM_LANGUE=italien "$grym" lancer a.grym 2>&1)" "vendredi 16 octobre 2026
+français" "GRYM_LANGUE=italien, non parlée : ignorée"
+verifier "$(GRYM_LANGUE= "$grym" lancer a.grym 2>&1)" "vendredi 16 octobre 2026
+français" "GRYM_LANGUE vide : ignorée"
+
+# 3. sans la déclaration, la variable ne change rien
+sans=$("$grym" lancer b.grym 2>&1)
+verifier "$sans" "vendredi 16 octobre 2026" "sans déclaration"
+verifier "$(GRYM_LANGUE=allemand "$grym" lancer b.grym 2>&1)" "$sans" "sans déclaration, GRYM_LANGUE=allemand ignorée"
+
+# 4. le bytecode : LANGUES en tête, les codes dans l'ordre écrit ; rien sans la phrase
+printf '%s\n' "L'application parle français et allemand." "Passer l'application en allemand." "Afficher 1." > c.grym
+desa=$("$grym" desassembler c.grym 2>&1)
+contient "$desa" "LANGUES" "LANGUES désassemblé"
+contient "$desa" "« fr de »" "les codes de LANGUES"
+contient "$desa" "PASSER_LANGUE" "PASSER_LANGUE désassemblé"
+desb=$("$grym" desassembler b.grym 2>&1)
+absent "$desb" "LANGUES" "sans la phrase, pas de LANGUES"
+absent "$desb" "PASSER_LANGUE" "sans la phrase, pas de PASSER_LANGUE"
+
+# 5. un échec de langue non rattrapé arrête le programme, avec la sorte langue
+printf '%s\n' "L'application parle français et allemand." "Passer l'application en italien." > e.grym
+contient "$("$grym" lancer e.grym 2>&1)" "L'application ne parle pas italien : elle parle français et allemand." "l'échec de langue"
+
+# 6. la forme canonique et la forme compacte, l'aller-retour
+printf '%s\n' "L'application parle français et allemand." "Passer l'application en Allemand." \
+    "Afficher la langue de l'application." > p.grym
+"$grym" formater p.grym > p2.grym 2>&1
+contient "$(cat p2.grym)" "Passer l'application en allemand." "la phrase se réimprime"
+"$grym" traduire p2.grym > /dev/null 2>&1
+contient "$(cat p2.grymc 2>/dev/null)" "_passer_langue allemand" "la forme compacte de la phrase"
+contient "$(cat p2.grymc 2>/dev/null)" "_langue_de_application" "la forme compacte de l'expression"
+mkdir retour && cp p2.grymc retour/p.grymc
+(cd retour && "$grym" traduire p.grymc > /dev/null 2>&1)
+verifier "$(cat retour/p.grym 2>/dev/null)" "$(cat p2.grym)" "aller-retour par la forme compacte"
+
+# 7. « grym servir --langue allemand » pose GRYM_LANGUE pour la machine ; l'option passe au démarrage automatique
+contient "$("$grym" servir a.grym --langue allemand --systemd 2>&1)" '"--langue" "allemand"' "--langue gardée par --systemd"
+if command -v python3 > /dev/null && case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) false;; *) true;; esac; then
+    printf '%s\n' "L'application parle français et allemand." "L'écran d'accueil, « Accueil », montre :" \
+        "    le texte « Langue : » suivi de la langue de l'application." "Ouvrir l'écran d'accueil." > s.grym
+    for choix in "--langue allemand:allemand" "--langue klingon:français" ":français"; do
+        option=${choix%%:*}; attendu=${choix#*:}
+        rm -f servi.txt
+        # shellcheck disable=SC2086
+        ("$grym" servir s.grym $option --sans-navigateur > servi.txt 2>&1 < /dev/null) &
+        servi=$!
+        n=0
+        while ! grep -q 'jeton=' servi.txt 2> /dev/null && [ "$n" -lt 100 ]; do sleep 0.1; n=$((n + 1)); done
+        page=$(python3 - servi.txt <<'FIN'
+import http.client, re, sys
+port, jeton = re.search(r'127\.0\.0\.1:(\d+)/\?jeton=([0-9a-f]+)', open(sys.argv[1]).read()).groups()
+def req(chemin, cookie=None):
+    c = http.client.HTTPConnection('127.0.0.1', int(port), timeout=20)
+    h = {'Host': f'127.0.0.1:{port}'}
+    if cookie: h['Cookie'] = cookie
+    c.request('GET', chemin, headers=h)
+    r = c.getresponse()
+    return r.status, dict(r.getheaders()), r.read().decode('utf-8', 'replace')
+s, h, b = req('/?jeton=' + jeton)
+ck = h.get('Set-Cookie', '').split(';')[0]
+if s in (302, 303): s, h, b = req('/', ck)
+print(b)
+FIN
+)
+        kill $servi 2> /dev/null; wait $servi 2> /dev/null
+        contient "$page" "Langue :$attendu" "grym servir ${option:-sans --langue}"
+    done
+else
+    echo "langues : grym servir est sauté (python3 absent, ou Windows)"
+fi
+
+echo "$((total - echecs))/$total tests réussis"
+[ "$echecs" = 0 ]

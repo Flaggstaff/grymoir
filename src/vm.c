@@ -342,6 +342,10 @@ struct Machine {
     char *courriel_designation;   /* « « Rendez-vous », de a@b.ch » : ce que l'échec en dit */
     MimeCourriel *courriel; /* décodé avant de jouer */
     char *messagerie[3];    /* MESSAGERIE : le serveur, le compte et la clé de courriel lus ; NULL avant */
+    /* La langue de l'application (3.123, conception 7) : jamais défaite par un échec rattrapé, ce n'est pas un état de la base */
+    Langue langue_session;  /* LANGUE_FRANCAIS (0) tant que LANGUES ne s'est pas exécutée */
+    Langue langues[4];      /* LANGUES : celles que l'application parle, dans l'ordre écrit */
+    int nb_langues;         /* 0 sans « L'application parle … » */
 };
 
 /* Une occurrence qu'un geste du temps va jouer (3.52) : son échéance (rang, à partir de 1), son moment écrit, et
@@ -8103,6 +8107,57 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
             if (probleme) ok = echouer(diag, b, debut, probleme);
             break;
         }
+        case I_LANGUES: {   /* « L'application parle … » (3.123) : « fr de », la première de départ, sauf GRYM_LANGUE parlée */
+            const char *t = b->constantes[op].texte;
+            m->nb_langues = 0;
+            for (const char *p = t; *p && m->nb_langues < 4; ) {
+                const char *f = strchr(p, ' ');
+                char *mot = grym_formater("%.*s", (int)(f ? f - p : (long)strlen(p)), p);
+                const Langue l = langue_par_nom(mot);
+                if (l != LANGUE_AUCUNE) m->langues[m->nb_langues++] = l;
+                free(mot);
+                p = f ? f + 1 : p + strlen(p);
+            }
+            m->langue_session = m->nb_langues ? m->langues[0] : LANGUE_FRANCAIS;
+            const char *g = getenv("GRYM_LANGUE");   /* « grym servir --langue » la pose ; inconnue ou non parlée : ignorée */
+            const Langue voulue = g && *g ? langue_par_nom(g) : LANGUE_AUCUNE;
+            for (int k = 0; k < m->nb_langues; k++)
+                if (m->langues[k] == voulue) m->langue_session = voulue;
+            break;
+        }
+        case I_PASSER_LANGUE: {   /* 3.123 : 0 « Passer l'application en allemand. » ; 1 « la langue de l'application » */
+            if (op == 1) {
+                empiler(&pile, vi_texte(langue_nom(m->langue_session)));
+                break;
+            }
+            Valeur v = depiler(&pile);
+            if (v.type != V_TEXTE) {
+                valeur_liberer(&v);
+                ok = echouer(diag, b, debut, grym_echec("langue", "« Passer l'application » attend le nom d'une langue."));
+                break;
+            }
+            const Langue l = langue_par_nom(v.texte);
+            int parlee = m->nb_langues == 0 && l == LANGUE_FRANCAIS;   /* sans LANGUES, l'application parle français */
+            for (int k = 0; k < m->nb_langues; k++) parlee |= m->langues[k] == l;
+            if (l == LANGUE_AUCUNE) {
+                ok = echouer(diag, b, debut, grym_echec("langue", "« %s » n'est pas une langue connue (français, allemand, italien ou "
+                                                                   "anglais).", v.texte));
+            } else if (!parlee) {
+                Chaine noms = {0};
+                if (m->nb_langues == 0) chaine_ajouter(&noms, langue_nom(LANGUE_FRANCAIS));
+                for (int k = 0; k < m->nb_langues; k++) {
+                    if (k) chaine_ajouter(&noms, k == m->nb_langues - 1 ? " et " : ", ");
+                    chaine_ajouter(&noms, langue_nom(m->langues[k]));
+                }
+                char *liste = chaine_rendre(&noms);
+                ok = echouer(diag, b, debut, grym_echec("langue", "L'application ne parle pas %s : elle parle %s.", langue_nom(l), liste));
+                free(liste);
+            } else {
+                m->langue_session = l;
+            }
+            valeur_liberer(&v);
+            break;
+        }
         case I_SIGLES: {   /* les sigles du programme (§ 2.4), retenus pour les libellés */
             const char *t = b->constantes[op].texte;
             for (const char *p = t; *p; ) {
@@ -9292,7 +9347,7 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
                 }
                 int a, mo, j;
                 date_civile(vd.jours, &a, &mo, &j);
-                char *t = langue_date_en_lettres(LANGUE_FRANCAIS, jour_semaine(vd.jours), j, mo, a);   /* la tâche 3 y mettra la langue de session */
+                char *t = langue_date_en_lettres(m->langue_session, jour_semaine(vd.jours), j, mo, a);   /* 3.123 : la langue de session */
                 valeur_liberer(&vd);
                 empiler(&pile, vi_texte(t));
                 free(t);

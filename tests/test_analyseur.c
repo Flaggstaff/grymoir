@@ -667,6 +667,28 @@ static void essais_langues(void) {
     VE("L'application parle francais.", 1, 21, "« francais » n'en est pas une (français, allemand, italien ou anglais).");
     /* l'application reste un nom ordinaire ailleurs */
     V("L'application vaut 3.", "(créer [application] 3)");
+    /* 3.123 : « Passer l'application en … », « la langue de l'application » */
+    V("L'application parle français et allemand.\nPasser l'application en allemand.",
+      "(langues français allemand)\n(passer-langue allemand)");
+    V("L'application parle français et allemand.\nPasser l'application en Allemand.",
+      "(langues français allemand)\n(passer-langue allemand)");
+    V("L'application parle français et allemand.\nPasser l'application en italien.",
+      "(langues français allemand)\n(passer-langue italien)");   /* une langue non parlée échoue à l'exécution, sorte langue */
+    V("L'application parle français.\nPour changer :\n    Passer l'application en anglais.",
+      "(langues français)\n(action [changer] () (bloc (passer-langue anglais)))");
+    V("Afficher la langue de l'application.", "(afficher (langue-application))");
+    V("L'application parle français.\nSi la langue de l'application = « français », afficher 1.",
+      "(langues français)\n(si (= (langue-application) «français») (bloc (afficher 1)))");
+    VE("Passer l'application en allemand.", 1, 1, "« Passer l'application » demande « L'application parle … » en tête du programme.");
+    VE("L'application parle français.\nPasser l'application en klingon.", 2, 25,
+       "« klingon » n'est pas une langue connue (français, allemand, italien ou anglais).");
+    VE("L'application parle français.\nPasser l'application en de.", 2, 25,
+       "« de » n'est pas une langue connue (français, allemand, italien ou anglais).");   /* les noms, pas les codes */
+    VE("L'application parle français.\nPasser l'application en.", 2, 24, "Langue attendue");
+    VE("L'application parle français.\nPasser l'application en allemand et italien.", 2, 34, "attendu");
+    /* passer reste la sortie de boucle ailleurs */
+    V("Pour chaque i de 1 à 3 :\n    Si i = 2, passer au tour suivant.",
+      "(pour-chaque [i] 1 3 (bloc (si (= [i] 2) (bloc (passer)))))");
 }
 
 int main(void) {
@@ -774,7 +796,7 @@ int main(void) {
       "(essayer (bloc (afficher 1)) échec-de unicité|réseau (bloc (afficher (sorte-échec))) échec (bloc (afficher 2)))");
     VE("Essayer :\n    Afficher 1.\nEn cas d'échec de unicite, afficher 2.", 3, 19,
        "« unicite » n'est pas une sorte d'échec : division, nombre, lecture, absence, clé, rang, texte, unicité, lien, fichier, "
-       "réseau, port, saisie, refus, commande, natif, conflit ou autre.");
+       "réseau, port, saisie, refus, commande, natif, conflit, langue ou autre.");
     VE("Essayer :\n    Afficher 1.\nEn cas d'échec de réseau, afficher 2.\nEn cas d'échec de fichier ou de réseau, afficher 3.", 4, 33,
        "La sorte « réseau » a déjà son bloc, ligne 3.");
     VE("Essayer :\n    Afficher 1.\nEn cas d'échec, afficher 2.\nEn cas d'échec de réseau, afficher 3.", 4, 1,

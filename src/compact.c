@@ -514,6 +514,14 @@ static void expression(Reecriture *r, size_t d, size_t f) {
             mot(r, "sortis", t);
             continue;
         }
+        if (est_cle(t, "langue_de_application")) {   /* _langue_de_application → la langue de l'application (3.123) */
+            mot(r, "la", t);
+            mot(r, "langue", t);
+            mot(r, "de", t);
+            emettre(r, J_ELISION, "l", t, 1);
+            mot(r, "application", t);
+            continue;
+        }
         if (est_cle(t, "presse_papiers")) {   /* _presse_papiers → le presse-papiers (3.75) */
             mot(r, "le", t);
             mot(r, "presse", t);
@@ -3780,6 +3788,19 @@ static void instruction(Reecriture *r, size_t d, size_t f) {
                 emettre(r, J_MOT, bas, &r->e[k], 1);
                 free(bas);
             }
+            point(r, f);
+        } else if (!strcmp(c, "passer_langue")) {   /* _passer_langue allemand → Passer l'application en allemand. (3.123) */
+            if (d + 2 != f || (r->e[d + 1].type != J_CROCHETS && r->e[d + 1].type != J_MOT) || !r->e[d + 1].valeur) {
+                echouer(r, t, grym_dupliquer("Forme attendue : « _passer_langue allemand » : le nom d'une langue."));
+                return;
+            }
+            mot(r, "passer", t);
+            emettre(r, J_ELISION, "l", t, 1);
+            mot(r, "application", t);
+            mot(r, "en", t);
+            char *bas = texte_minuscules(r->e[d + 1].valeur);
+            emettre(r, J_MOT, bas, &r->e[d + 1], 1);
+            free(bas);
             point(r, f);
         } else if (!strcmp(c, "écrans_sombres")) {   /* _écrans_sombres → Les écrans sont sombres. (3.85) */
             if (d + 1 != f) { echouer(r, t, grym_dupliquer("Forme attendue : « _écrans_sombres », seul sur sa ligne.")); return; }

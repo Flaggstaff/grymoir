@@ -266,6 +266,12 @@ int main(void) {
     COMP("L'application parle Anglais, français et allemand.", "_langues anglais français allemand\n");
     COMP("L'application parle français.", "_langues français\n");
     FIXE("L'application parle italien, anglais et français.\n");
+    /* 3.123 : « Passer l'application en … », « la langue de l'application » */
+    LITT("L'application parle français et allemand.\nPasser l'application en Allemand.\nAfficher la langue de l'application.",
+         "L'application parle français et allemand.\nPasser l'application en allemand.\nAfficher la langue de l'application.\n");
+    COMP("L'application parle français et allemand.\nPasser l'application en allemand.\nAfficher la langue de l'application.",
+         "_langues français allemand\n_passer_langue allemand\n_afficher _langue_de_application\n");
+    FIXE("L'application parle français et allemand.\nPasser l'application en allemand.\n");
     /* --- Forme littéraire canonique (§ 12) : présentation normalisée, programme conservé --- */
     LITT("le  TOTAL   vaut 1\u00a0000.   Afficher \"x\" puis TOTAL.\n\n\n\nsi total > 3 :\n      afficher \" a \".\n"
          "SINON, afficher “b”.",

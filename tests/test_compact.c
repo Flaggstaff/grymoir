@@ -216,6 +216,12 @@ int main(void) {
     ERR("_langues français roumain\n", 1, 19, "attend des langues connues");
     ERR("_langues\n", 1, 1, "Forme attendue : « _langues anglais français allemand »");
     EXEC("_langues français allemand\n_afficher 1\n", "1\n");
+    ALLER_RETOUR("_langues français allemand\n_passer_langue allemand\n_afficher _langue_de_application\n",
+                 "L'application parle français et allemand.\nPasser l'application en allemand.\nAfficher la langue de l'application.\n");   /* 3.123 */
+    ALLER_RETOUR("_langues français\n_si _langue_de_application = « français » _alors\n    _afficher 1\n_fin\n", NULL);
+    ERR("_langues français\n_passer_langue\n", 2, 1, "Forme attendue : « _passer_langue allemand »");
+    ERR("_langues français\n_passer_langue allemand italien\n", 2, 1, "Forme attendue : « _passer_langue allemand »");
+    EXEC("_langues français allemand\n_passer_langue allemand\n_afficher _langue_de_application\n", "allemand\n");
     ALLER_RETOUR("_base_chiffrée\n_le m << « x »\n_changer_mot_de_passe « nouveau » _ancien m\n",
                  "La base est chiffrée.\nLe m vaut « x ».\nChanger le mot de passe de la base pour « nouveau », l'ancien étant le m.\n");   /* 2.37 */
     ALLER_RETOUR("_document de_reçu « Reçu »\n    _texte « Cabinet »\n_fin\n_ouvrir _document de_reçu\n_le d << _document de_reçu\n",

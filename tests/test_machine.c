@@ -5557,6 +5557,31 @@ int main(void) {
          "Afficher le nombre de jours ouvrables entre 01.01.2026 et 31.12.2026.\n"
          "Afficher le nombre de jours ouvrables entre 19.10.2026 et 16.10.2026.", "4\n1\n260\n−1");
     PROG("Afficher « x » en toutes lettres.", "~« en toutes lettres » s'applique à une date, pas à un texte.");
+    /* conception 7, étape 1 (grammaire 3.123, vm 2.68) : la langue de session, que « en toutes lettres » emploie */
+    PROG("L'application parle français et allemand.\nPasser l'application en allemand.\nAfficher 16.10.2026 en toutes lettres.",
+         "Freitag, 16. Oktober 2026");
+    PROG("Afficher 16.10.2026 en toutes lettres.", "vendredi 16 octobre 2026");
+    PROG("L'application parle allemand et français.\nAfficher 16.10.2026 en toutes lettres.", "Freitag, 16. Oktober 2026");   /* la langue de départ */
+    PROG("L'application parle français et allemand.\nAfficher la langue de l'application.\nPasser l'application en allemand.\n"
+         "Afficher la langue de l'application.", "français\nallemand");
+    PROG("L'application parle français et allemand.\nPasser l'application en italien.",
+         "ERREUR 2:1 L'application ne parle pas italien : elle parle français et allemand.");
+    PROG("L'application parle anglais, français et allemand.\nPasser l'application en italien.",
+         "ERREUR 2:1 L'application ne parle pas italien : elle parle anglais, français et allemand.");
+    PROG("L'application parle français.\nPasser l'application en anglais.",
+         "ERREUR 2:1 L'application ne parle pas anglais : elle parle français.");
+    PROG("L'application parle français et allemand.\nEssayer :\n    Passer l'application en italien.\nEn cas d'échec de langue :\n"
+         "    Afficher « rattrapé ».", "rattrapé");
+    PROG("L'application parle français et allemand.\nEssayer :\n    Passer l'application en italien.\nEn cas d'échec :\n"
+         "    Afficher la sorte de l'échec.", "langue");
+    /* point d'attention 3 : un échec rattrapé ne défait pas le passage, la langue n'est pas un état de la base */
+    PROG("L'application parle français et allemand.\nEssayer :\n    Passer l'application en allemand.\n    Afficher 1 / 0.\n"
+         "En cas d'échec :\n    Afficher 16.10.2026 en toutes lettres.", "Freitag, 16. Oktober 2026");
+    PROG("L'application parle italien et anglais.\nAfficher 16.10.2026 en toutes lettres.\nPasser l'application en anglais.\n"
+         "Afficher 16.10.2026 en toutes lettres.", "venerdì 16 ottobre 2026\nFriday 16 October 2026");
+    PROG("Afficher la langue de l'application.", "français");   /* sans déclaration : le français, rien d'autre */
+    PROG("Pour changer :\n    Passer l'application en allemand.\nL'application parle français et allemand.\nAfficher 1.",
+         "~« Passer l'application » demande « L'application parle … » en tête du programme.");
     PROG("Le d vaut 01.01.2000.\nAfficher taille de d.", "~Une date n'a pas de champ « taille » : « année », « mois », « jour » ou « jour de la semaine ».");
     PROG("Un p a : une taille.\nLa q vaut un nouveau p :\n    La taille vaut 3.\nAfficher 1747 puis taille de q.", "1747 3");
     {   /* migrations : nombre entier ↔ année */

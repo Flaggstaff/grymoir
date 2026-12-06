@@ -284,6 +284,9 @@ typedef enum {
                         une déclaration du premier niveau : rien ne s'exécute, la description de l'écran porte la marque */
     P_LANGUES,       /* « L'application parle anglais, français et allemand. » (conception 7) : langues[0 .. nb_langues - 1], dans
                         l'ordre écrit, la première étant la langue de départ ; une déclaration du premier niveau, une fois */
+    P_PASSER_LANGUE, /* « Passer l'application en allemand. » (3.123) : langues[0], la langue, nb_langues = 1 ; demande
+                        « L'application parle … » plus haut ; une langue que l'application ne parle pas échoue à l'exécution */
+    N_LANGUE_APPLICATION, /* « la langue de l'application » (3.123) : son nom, « français » sans « L'application parle … » */
     N_COURRIEL_RECU  /* « l'objet du courriel reçu » (3.65, § 25.3), seulement dans « Quand un courriel arrive dans … » : forme, la
                         partie (COURRIEL_EXPEDITEUR … COURRIEL_PIECES) ; texte : son nom (« expéditeur annoncé ») */
 } TypeNoeud;
