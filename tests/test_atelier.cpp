@@ -259,8 +259,8 @@ static void essai_des_boutons_mobiles() {
         "    un compte (nombre entier), 0 au départ,\n"
         "    côte à côte :\n"
         "        le groupe « Premier » :\n"
-        "            un bouton « Un »,\n"
-        "            un bouton « Deux »,\n"
+        "            un bouton « Un », à la touche « U »,\n"
+        "            un bouton « Deux », au clavier « D »,\n"
         "            un bouton « Trois »,\n"
         "        le groupe « Second » :\n"
         "            un bouton « Quatre »,\n"
@@ -301,6 +301,20 @@ static void essai_des_boutons_mobiles() {
                        sorte == QEvent::MouseButtonRelease ? Qt::NoButton : Qt::LeftButton, Qt::NoModifier);
         QApplication::sendEvent(w, &ev);
     };
+    auto touche = [](Execution &e, int code, const char *texte) {
+        QKeyEvent ev(QEvent::KeyPress, code, Qt::NoModifier, QString::fromUtf8(texte));
+        QApplication::sendEvent(&e, &ev);
+    };
+    auto raccourci_de = [](QPushButton *b) {
+        if (b) for (QShortcut *r : b->findChildren<QShortcut *>()) emit r->activated();
+    };
+    auto echap = [](Execution &e) {
+        for (QShortcut *r : e.findChildren<QShortcut *>()) if (r->key() == QKeySequence(Qt::Key_Escape)) { emit r->activated(); break; }
+    };
+    auto entree = [](Execution &e) -> QPushButton * {
+        for (QPushButton *b : e.findChildren<QPushButton *>()) if (b->objectName() == "arranger-ouvrir") return b;
+        return nullptr;
+    };
     auto rang = [&](std::initializer_list<const char *> l) {
         QStringList r;
         for (const char *x : l) r << QString(QChar(x[0])) + sep + QString::fromUtf8(x + 1);
@@ -316,6 +330,8 @@ static void essai_des_boutons_mobiles() {
         VERIFIER(a->rangement() == rang({"0Un", "0Deux", "0Trois", "1Quatre", "2Fermer"}));
         if (a->rangement() != rang({"0Un", "0Deux", "0Trois", "1Quatre", "2Fermer"})) dire(a->rangement());
         VERIFIER(!a->en_cours() && !a->bandeau()->isVisible());
+        // atelier 1.115 : le mode s'annonce à l'écran, par un bouton « Arranger » sur la ligne du titre
+        VERIFIER(entree(e) && entree(e)->isVisible() && entree(e)->text() == "Arranger");
         QPushButton *un = bouton(e, "Un"), *trois = bouton(e, "Trois"), *deux = bouton(e, "Deux"), *quatre = bouton(e, "Quatre");
         VERIFIER(un && deux && trois && quatre);
         if (!(un && deux && trois && quatre)) return;
@@ -327,6 +343,21 @@ static void essai_des_boutons_mobiles() {
         attendre([] { return false; }, 300);
         VERIFIER(compte(e) == "0");
         VERIFIER(a->rangement() == rang({"0Un", "0Deux", "0Trois", "1Quatre", "2Fermer"}));
+        // atelier 1.115 : en mode « Arranger », la touche d'un bouton (« à la touche « U » ») et son raccourci (« au
+        // clavier « D » ») ne le jouent pas non plus
+        touche(e, Qt::Key_U, "u");
+        raccourci_de(deux);
+        attendre([] { return false; }, 300);
+        VERIFIER(compte(e) == "0");
+        // le mode s'annonce : tant qu'il est ouvert, le bouton « Arranger » de la ligne du titre s'efface devant le bandeau
+        VERIFIER(entree(e) && !entree(e)->isVisible());
+        // Échap termine le mode et laisse l'écran ouvert ; « Arranger », revenu, le rouvre
+        echap(e);
+        attendre([] { return false; }, 200);
+        VERIFIER(!a->en_cours() && bouton(e, "Un") == un);
+        VERIFIER(entree(e) && entree(e)->isVisible());
+        if (entree(e)) entree(e)->click();
+        VERIFIER(a->en_cours() && a->bandeau()->isVisible());
         // tirer « Trois » sur la moitié gauche de « Un » : il passe devant
         souris(trois, QEvent::MouseButtonPress, trois->mapToGlobal(QPoint(5, 5)));
         souris(trois, QEvent::MouseMove, un->mapToGlobal(QPoint(4, un->height() / 2)));
@@ -347,6 +378,11 @@ static void essai_des_boutons_mobiles() {
         VERIFIER(!a->en_cours() && !a->bandeau()->isVisible() && !un->property("arranger").toBool());
         deux->click();
         VERIFIER(attendre([&] { return compte(e) == "10"; }));
+        // le mode fermé, la touche et le raccourci rejouent leur bouton (l'écran a été redessiné : les boutons sont neufs)
+        touche(e, Qt::Key_U, "u");
+        VERIFIER(attendre([&] { return compte(e) == "11"; }));
+        raccourci_de(bouton(e, "Deux"));
+        VERIFIER(attendre([&] { return compte(e) == "21"; }));
         // l'écran, redessiné après l'événement, garde le rangement
         a = e.arrangement_des_boutons();
         VERIFIER(a && a->rangement() == rang({"0Trois", "0Un", "1Quatre", "1Deux", "2Fermer"}));
@@ -375,6 +411,7 @@ static void essai_des_boutons_mobiles() {
         Arrangement *a = e.arrangement_des_boutons();
         VERIFIER(a && a->rangement().isEmpty());
         if (a) { a->commencer(); VERIFIER(!a->en_cours()); }
+        VERIFIER(!entree(e) || !entree(e)->isVisible());   // rien à arranger : rien ne l'annonce
         if (QPushButton *f = bouton(e, "Fermer")) f->click();
         attendre([] { return false; }, 300);
     }
@@ -550,6 +587,15 @@ static void essai_du_film() {
         {   // Les réglages du plan choisi (4 décembre 2026) : l'écran s'ouvre sur ce que le plan porte, « Appliquer »
             // l'écrit, et le rouvrir le montre. Les zones de saisie, dans l'ordre de l'écran : vitesse, volume, lumière…
             LigneDeTemps *lt = e.findChild<LigneDeTemps *>();
+            // 6 décembre 2026 : tant que rien n'est choisi dans la ligne de temps, les boutons du plan choisi sont grisés ;
+            // « Couper », qui tranche V1 sous la tête, reste actif. Un plan cliqué les rend.
+            auto etat = [&](const char *libelle) -> int {   // 1 actif, 0 grisé, −1 introuvable
+                for (QPushButton *b : dessus()->findChildren<QPushButton *>())
+                    if (b->isVisible() && b->text() == QString::fromUtf8(libelle)) return b->isEnabled() ? 1 : 0;
+                return -1;
+            };
+            VERIFIER(etat("Réglages") == 0 && etat("Dupliquer") == 0 && etat("Lier") == 0 && etat("Enlever") == 0);
+            VERIFIER(etat("Couper") == 1 && etat("Titre") == 1);
             if (lt) {
                 const QPoint ou = lt->place(0).center();
                 QMouseEvent appui(QEvent::MouseButtonPress, QPointF(ou), QPointF(lt->mapToGlobal(ou)), Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
@@ -557,6 +603,7 @@ static void essai_du_film() {
                 QApplication::sendEvent(lt, &appui);
                 QApplication::sendEvent(lt, &relache);
             }
+            VERIFIER(attendre([&] { return etat("Réglages") == 1 && etat("Dupliquer") == 1 && etat("Lier") == 1 && etat("Enlever") == 1; }, 10000));
             auto zones = [&]() {
                 QVector<QLineEdit *> v;
                 for (QLineEdit *l : dessus()->findChildren<QLineEdit *>()) if (l->isVisible() && !l->isReadOnly()) v << l;
@@ -727,6 +774,22 @@ static void essai_du_film() {
                     VERIFIER(lt->echelle() < grossi);
                     for (int k = 0; k < 12 && lt->echelle() > avant * 1.01; k++) molette(fin_du_plan(), -120, Qt::NoModifier);
                     VERIFIER(lt->echelle() <= avant * 1.01);
+                    // atelier 1.115 : « Tout voir », dans la barre de lecture. Le montage grossi jusqu'à dépasser le cadre, puis le
+                    // bouton : le montage entier tient dans le cadre, depuis son début, et en occupe au moins la moitié
+                    for (int k = 0; k < 10 && lt->echelle() < 23.9; k++) molette(fin_du_plan(), 120, Qt::NoModifier);
+                    QPushButton *tout = nullptr;
+                    for (QPushButton *b : e.findChildren<QPushButton *>()) if (b->objectName() == "apercu-tout-voir" && b->isVisible()) tout = b;
+                    VERIFIER(tout != nullptr);
+                    if (tout) {
+                        tout->click();
+                        attendre([] { return false; }, 300);
+                        const int cadre = defile->viewport()->width(), bout = lt->x_de_image(lt->fin());
+                        VERIFIER(defile->horizontalScrollBar()->value() == 0);
+                        VERIFIER(bout <= cadre);
+                        VERIFIER(bout >= cadre / 2 || lt->echelle() > 23.9);
+                        if (bout > cadre || (bout < cadre / 2 && lt->echelle() <= 23.9)) fprintf(stderr, "tout voir : fin à %d, cadre de %d, échelle %.3f\n", bout, cadre, lt->echelle());
+                    }
+                    for (int k = 0; k < 40 && lt->echelle() > avant * 1.01; k++) molette(fin_du_plan(), -120, Qt::NoModifier);
                 }
             }
             // le dépôt du banc (4 décembre 2026) : un chemin dans la zone, « Ajouter ces fichiers » ; le fichier, mesuré et

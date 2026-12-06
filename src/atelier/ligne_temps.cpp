@@ -225,6 +225,24 @@ void LigneDeTemps::zoomer(bool plus) {
     if (ppi_ != avant) recalculer();
 }
 
+// « Tout voir » (atelier 1.115) : l'échelle qui fait tenir le montage entier dans le cadre, de son début à sa dernière
+// image, avec une marge de 24 points à droite ; le cadre revient au début. Un montage vide garde son échelle.
+void LigneDeTemps::tout_voir() {
+    auto *defile = qobject_cast<QScrollArea *>(parentWidget() ? parentWidget()->parentWidget() : nullptr);
+    const int cadre = defile ? defile->viewport()->width() : width();
+    const int marge = 24;
+    if (fin_ > 0 && cadre > largeur_noms() + marge) {
+        const double avant = ppi_;
+        ppi_ = qBound(0.05, double(cadre - largeur_noms() - marge) / fin_, 24.0);
+        if (ppi_ != avant) recalculer();
+    }
+    if (defile) {
+        defile->horizontalScrollBar()->setValue(0);
+        QPointer<QScrollArea> c = defile;   // après la mise en page aussi : la plage de la barre change avec la largeur
+        QTimer::singleShot(0, this, [c] { if (c) c->horizontalScrollBar()->setValue(0); });
+    }
+}
+
 // Le dessin est celui de Le Clap, thème sombre (palette_montage.h) : des pistes noires, une règle en secondes, des plans
 // pleins à la couleur de leur piste, le plan choisi cerclé de jaune, la tête de lecture en rose.
 void LigneDeTemps::paintEvent(QPaintEvent *) {

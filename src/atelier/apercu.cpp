@@ -108,6 +108,14 @@ Apercu::Apercu(QWidget *parent) : QWidget(parent), m_(new Moteur) {
     voix_->hide();
     connect(voix_, &QPushButton::clicked, this, [this] { emit voix_voulue(); });
     barre->addWidget(voix_);
+    // atelier 1.115 : « Tout voir », caché tant qu'aucune ligne de temps n'est reliée (Apercu::permettre_tout_voir)
+    tout_voir_ = new QPushButton(QString::fromUtf8("Tout voir"));
+    tout_voir_->setObjectName("apercu-tout-voir");
+    tout_voir_->setToolTip(QString::fromUtf8("Tout voir : le montage entier dans la ligne de temps (+ et − pour grossir et réduire)"));
+    tout_voir_->setFocusPolicy(Qt::NoFocus);
+    tout_voir_->hide();
+    connect(tout_voir_, &QPushButton::clicked, this, [this] { emit tout_voir_voulu(); });
+    barre->addWidget(tout_voir_);
     temps_ = new QLabel;
     temps_->setObjectName("apercu-temps");
     barre->addSpacing(10);
@@ -347,6 +355,10 @@ void Apercu::brancher() {
 // La voix off (atelier 1.109) : le bouton du micro, et la lecture sans son pendant la prise.
 void Apercu::permettre_voix() {
     if (voix_) voix_->show();
+}
+
+void Apercu::permettre_tout_voir() {
+    if (tout_voir_) tout_voir_->show();
 }
 
 void Apercu::montrer_prise(bool en_cours) {

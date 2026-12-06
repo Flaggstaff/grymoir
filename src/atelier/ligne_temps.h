@@ -33,6 +33,8 @@ public:
     long tete() const { return tete_; }
     void donner_cadence(int num, int den);   // la règle compte alors en secondes, comme Le Clap
     void zoomer(bool plus);                  // les touches + et -
+    void tout_voir();                        // atelier 1.115 : le montage entier dans le cadre, depuis son début
+    int fin() const { return fin_; }         // la dernière image occupée
     int x_de_image(int image) const { return x_de(image); }
     // les pistes nommées (grammaire 3.91) : la dernière colonne de chaque ligne nomme sa piste, et n'est pas un texte du plan
     void nommer_pistes(bool oui) { nommees_ = oui; }

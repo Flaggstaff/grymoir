@@ -56,7 +56,22 @@ Arrangement::Arrangement(QWidget *fenetre) : QObject(fenetre), fenetre_(fenetre)
     fenetre->installEventFilter(this);   // la fenêtre change de taille : le bandeau reste en haut, au milieu
 }
 
-void Arrangement::donner(const QString &cle, const QVector<QPushButton *> &mobiles) {
+// Le bouton « Arranger » se pose sur la ligne du titre, à droite, comme un bouton « à côté du titre » (2.17) : le titre
+// seul dans la pile de l'écran passe dans une ligne à lui ; avec un logo, la ligne existe déjà.
+static void poser_pres_du_titre(QWidget *titre, QPushButton *b) {
+    QLayout *l = rangee_de(titre);
+    if (auto *h = qobject_cast<QHBoxLayout *>(l)) { h->addWidget(b, 0, Qt::AlignVCenter); return; }
+    auto *pile = qobject_cast<QVBoxLayout *>(l);
+    if (!pile) { b->hide(); return; }
+    const int q = pile->indexOf(titre);
+    pile->removeWidget(titre);
+    auto *ligne = new QHBoxLayout;
+    ligne->addWidget(titre, 1);
+    ligne->addWidget(b, 0, Qt::AlignVCenter);
+    pile->insertLayout(q, ligne);
+}
+
+void Arrangement::donner(const QString &cle, const QVector<QPushButton *> &mobiles, QWidget *titre) {
     cle_ = cle;
     mobiles_.clear();
     conteneurs_.clear();
@@ -74,6 +89,16 @@ void Arrangement::donner(const QString &cle, const QVector<QPushButton *> &mobil
     const QStringList garde = QSettings().value("boutons rangés/" + cle_).toStringList();
     if (!garde.isEmpty()) appliquer(garde);
     if (mobiles_.isEmpty()) en_cours_ = false;
+    if (entree_) entree_->deleteLater();
+    entree_ = nullptr;
+    if (!mobiles_.isEmpty() && titre && titre->parentWidget() && titre->isVisibleTo(titre->parentWidget())) {
+        entree_ = new QPushButton(QString::fromUtf8("Arranger"), titre->parentWidget());
+        entree_->setObjectName("arranger-ouvrir");
+        entree_->setToolTip(QString::fromUtf8("Changer la place des boutons de cet écran (ou clic droit sur un bouton)"));
+        entree_->setFocusPolicy(Qt::NoFocus);
+        connect(entree_, &QPushButton::clicked, this, &Arrangement::commencer);
+        poser_pres_du_titre(titre, entree_);
+    }
     habiller();
 }
 
@@ -150,6 +175,7 @@ void Arrangement::habiller() {
         b->style()->unpolish(b);
         b->style()->polish(b);
     }
+    if (entree_ && rangee_de(entree_)) entree_->setVisible(!en_cours_);
     bandeau_->setVisible(en_cours_);
     if (en_cours_) { placer_bandeau(); bandeau_->raise(); }
 }

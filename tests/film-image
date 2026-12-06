@@ -34,7 +34,7 @@ rendre() {
     printf '{"app":"le-clap","version":2,"projet":{"nom":"essai","format":"16:9","cadence":"30","medias":[{"id":"m1","nom":"%s","genre":"image","chemin":"%s"}],"pistes":[{"id":"v","genre":"principale","muet":false,"volume":1,"plans":[{"id":"c1","type":"media","media":"m1","duree":15,"cadre":"ajuster"%s}]}]}}\n' \
         "$2" "$2" "${3:+,$3}" > "$d/$1.clap"
     ( cd "$d" && borne "$film" rendre "$1.clap" "$1.mp4" "MP4 H.264, 240p, logiciel" --attendre > "$1.txt" 2>&1 ) || { cat "$d/$1.txt"; return 1; }
-    borne gst-launch-1.0 -q filesrc location="$d/$1.mp4" ! qtdemux ! h264parse ! avdec_h264 ! videoconvert ! video/x-raw,format=RGB \
+    borne gst-launch-1.0 -q filesrc location="$d/$1.mp4" ! qtdemux ! h264parse ! avdec_h264 direct-rendering=false ! videoconvert ! video/x-raw,format=RGB \
         ! filesink location="$d/$1.rvb" > /dev/null 2>&1
 }
 # point nom x y : « r v b » du point (x, y) de la quatrième image
@@ -115,7 +115,7 @@ deux() {   # deux nom 'réglages du plan de la piste d'images' : du blanc sur la
     printf '{"app":"le-clap","version":2,"projet":{"nom":"essai","format":"16:9","cadence":"30","medias":[{"id":"m1","nom":"blanc.png","genre":"image","chemin":"blanc.png"},{"id":"m2","nom":"vert-rouge.png","genre":"image","chemin":"vert-rouge.png"}],"pistes":[{"id":"v","genre":"principale","muet":false,"volume":1,"plans":[{"id":"c1","type":"media","media":"m1","duree":15,"cadre":"ajuster"}]},{"id":"w","genre":"images","muet":false,"volume":1,"plans":[{"id":"c2","type":"media","media":"m2","debut":0,"duree":15,"cadre":"ajuster","echelle":1,"px":0.5,"py":0.5%s}]}]}}\n' \
         "${2:+,$2}" > "$d/$1.clap"
     ( cd "$d" && borne "$film" rendre "$1.clap" "$1.mp4" "MP4 H.264, 240p, logiciel" --attendre > "$1.txt" 2>&1 ) || { cat "$d/$1.txt"; return 1; }
-    borne gst-launch-1.0 -q filesrc location="$d/$1.mp4" ! qtdemux ! h264parse ! avdec_h264 ! videoconvert ! video/x-raw,format=RGB \
+    borne gst-launch-1.0 -q filesrc location="$d/$1.mp4" ! qtdemux ! h264parse ! avdec_h264 direct-rendering=false ! videoconvert ! video/x-raw,format=RGB \
         ! filesink location="$d/$1.rvb" > /dev/null 2>&1
 }
 deux dessus ""; verifie $? "deux pistes d'images se rendent"
@@ -134,7 +134,7 @@ titre() {   # titre nom 'réglages du titre' : du gris sur la piste principale, 
     printf '{"app":"le-clap","version":2,"projet":{"nom":"essai","format":"16:9","cadence":"30","medias":[{"id":"m1","nom":"gris.png","genre":"image","chemin":"gris.png"}],"pistes":[{"id":"v","genre":"principale","muet":false,"volume":1,"plans":[{"id":"c1","type":"media","media":"m1","duree":15,"cadre":"ajuster"}]},{"id":"t","genre":"titres","muet":false,"volume":1,"plans":[{"id":"t1","debut":0,"duree":15,"texte":"MMMM","sous":"","taille":1,"encre":"#ffffff"%s}]}]}}\n' \
         "${2:+,$2}" > "$d/$1.clap"
     ( cd "$d" && borne "$film" rendre "$1.clap" "$1.mp4" "MP4 H.264, 240p, logiciel" --attendre > "$1.txt" 2>&1 ) || { cat "$d/$1.txt"; return 1; }
-    borne gst-launch-1.0 -q filesrc location="$d/$1.mp4" ! qtdemux ! h264parse ! avdec_h264 ! videoconvert ! video/x-raw,format=RGB \
+    borne gst-launch-1.0 -q filesrc location="$d/$1.mp4" ! qtdemux ! h264parse ! avdec_h264 direct-rendering=false ! videoconvert ! video/x-raw,format=RGB \
         ! filesink location="$d/$1.rvb" > /dev/null 2>&1
 }
 titre bandeau '"position":"tiers","bandeau":true,"fond_bandeau":"rgba(0,0,0,.55)"'; verifie $? "un titre sur son bandeau se rend"

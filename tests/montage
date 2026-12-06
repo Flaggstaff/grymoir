@@ -48,6 +48,16 @@ Scénario « un plan d'un autre montage » :
 FIN
 contient "$("$grym" scenarios autre.grym 2>&1)" "n'est pas sur la ligne de temps de l'écran" "un plan d'un autre montage"
 
+# 4 bis. rien n'est choisi dans la ligne de temps : les boutons qui agissent sur le plan choisi sont grisés (6 décembre
+# 2026, un manque face à Le Clap) ; « Couper », qui tranche V1 sous la tête sans plan choisi, reste actif
+for b in "Dupliquer" "Enlever" "◀ Placer avant" "Placer après ▶" "Couper le son" "Son : fondu d'entrée" "Son : fondu de sortie" \
+         "Détacher le son" "Lier" "Fondu enchaîné" "Réglages"; do
+    printf 'Ces scénarios éprouvent « HyperClap ».\n\nScénario « rien de choisi » :\n    Créer le projet de « Un » et « 30 », qui donne le p.\n    On clique sur « %s » dans l'"'"'écran du montage.\n    Ouvrir l'"'"'écran du montage pour le p.\n' "$b" > grise.grym
+    contient "$("$grym" scenarios grise.grym 2>&1)" "« $b » est inactif dans l'écran du montage" "sans plan choisi, « $b » est grisé"
+done
+printf 'Ces scénarios éprouvent « HyperClap ».\n\nScénario « rien de choisi » :\n    Créer le projet de « Un » et « 30 », qui donne le p.\n    On clique sur « Couper » dans l'"'"'écran du montage.\n    Ouvrir l'"'"'écran du montage pour le p.\n' > grise.grym
+contient "$("$grym" scenarios grise.grym 2>&1)" "Aucun plan de la piste principale" "sans plan choisi, « Couper » reste actif : c'est sa règle qui répond"
+
 # 5. les refus du modèle, hors des gestes
 cat > refus.grym <<'FIN'
 Ces scénarios éprouvent « HyperClap ».

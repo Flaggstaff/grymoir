@@ -324,7 +324,8 @@ static void preposition(Impression *im, const char *prep, const Noeud *x) {
     if (!im->compact && x->type == N_GROUPE && x->nb_enfants == 1 && !(im->garder_groupe && finit_par_dont(x->enfants[0]))
         && (x->enfants[0]->type == N_CHERCHER || x->enfants[0]->type == N_AUJOURDHUI || x->enfants[0]->type == N_MAINTENANT
             || x->enfants[0]->type == N_NOMBRE || x->enfants[0]->type == N_TEXTE || x->enfants[0]->type == N_CONNECTE
-            || x->enfants[0]->type == N_POSTES || (x->enfants[0]->type == N_PREVUE && x->enfants[0]->forme == 2)))
+            || x->enfants[0]->type == N_POSTES || (x->enfants[0]->type == N_PREVUE && x->enfants[0]->forme == 2)
+            || x->enfants[0]->type == N_FICHIER))   /* 3.121 : « du fichier « a.jpg » », pas « de (le fichier « a.jpg ») » */
         x = x->enfants[0];   /* « de 2,5 », « d'aujourd'hui » : un atome n'a pas besoin de ses parenthèses compactes */
     if (x->type == N_FICHIER && !im->compact) {   /* « du fichier « a.jpg » » */
         aj(im, a ? "au fichier " : "du fichier ");

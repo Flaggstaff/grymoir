@@ -90,7 +90,7 @@ n_images=$(printf '%s' "$i" | sed -n 's/.*"images":\([0-9][0-9]*\).*/\1/p')
 contient "$i" '"hauteur":240' "haut de 240"
 contient "$i" 'H.264' "en H.264"
 contient "$i" 'AAC' "avec du son en AAC"
-borne gst-launch-1.0 -q filesrc location="$d/film.mp4" ! qtdemux name=q q.video_0 ! queue ! h264parse ! avdec_h264 ! fakesink q.audio_0 ! queue ! aacparse ! avdec_aac ! fakesink > /dev/null 2>&1
+borne gst-launch-1.0 -q filesrc location="$d/film.mp4" ! qtdemux name=q q.video_0 ! queue ! h264parse ! avdec_h264 direct-rendering=false ! fakesink q.audio_0 ! queue ! aacparse ! avdec_aac ! fakesink > /dev/null 2>&1
 verifie $? "le MP4 se relit en entier"
 
 # 6 bis. Les réglages écrits avec des accents décomposés (« e » puis l'accent, comme macOS les passe d'un programme à

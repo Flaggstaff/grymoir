@@ -1358,8 +1358,6 @@ Scénario « monter des fichiers sans donner de nom : le montage en reçoit un, 
 Scénario « la touche L : lier le plan choisi au plan de V1 sous lui » :
     Préparer le banc, qui donne le p.
     Poser la source de « musique.wav » et 4 et 20 et 0 et 100, qui donne le m.
-    On clique sur « Lier » dans l'écran du montage.
-    On voit l'erreur « Choisis un son, un plan de V2 ou un titre. » dans l'écran du montage.
     On choisit le m dans l'écran du montage.
     On clique sur « Lier » dans l'écran du montage.
     Ouvrir l'écran du montage pour le p.

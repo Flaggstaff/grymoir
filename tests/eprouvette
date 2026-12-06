@@ -51,7 +51,7 @@ contient "$x" "Ce montage est en version 2 : l'éprouvette ne lit que la version
 x=$(borne "$d/eprouvette" "$clap" "$d/medias" "$d/film.mp4" --hauteur 360 2>&1); code=$?
 [ "$code" = 0 ] || [ "$code" = 3 ]; verifie $? "le rendu aboutit (code $code ; 3 : plus lent que le film, permis ici)"
 contient "$x" "Rendu : 25.27 s de film" "le film dure 25,27 s"
-borne gst-launch-1.0 -q filesrc location="$d/film.mp4" ! qtdemux name=q q.video_0 ! queue ! h264parse ! avdec_h264 ! fakesink q.audio_0 ! queue ! aacparse ! avdec_aac ! fakesink > /dev/null 2>&1
+borne gst-launch-1.0 -q filesrc location="$d/film.mp4" ! qtdemux name=q q.video_0 ! queue ! h264parse ! avdec_h264 direct-rendering=false ! fakesink q.audio_0 ! queue ! aacparse ! avdec_aac ! fakesink > /dev/null 2>&1
 verifie $? "le MP4 se relit : une piste H.264, une piste AAC"
 
 # 5. La lecture à sa vitesse : elle aboutit et compte ses images sautées (le nombre dépend de la machine : pas jugé)

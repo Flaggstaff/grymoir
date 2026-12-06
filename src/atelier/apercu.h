@@ -50,6 +50,8 @@ public:
     // atelier 1.109, grammaire 3.115 : la voix off. Le bouton du micro paraît dans la barre ; il ne fait que demander
     // (voix_voulue) : la fenêtre mène la prise, la lecture en muet et le retour de la tête.
     void permettre_voix();
+    // atelier 1.115 : le bouton « Tout voir » de la barre, montré quand une ligne de temps suit cet aperçu
+    void permettre_tout_voir();
     void muet(bool oui);               // la lecture sans son, le temps d'une prise : le micro n'entend pas le film
     bool est_muet() const { return muet_; }
     void montrer_prise(bool en_cours); // le bouton dit « ■ » pendant la prise
@@ -65,6 +67,7 @@ signals:
     void tete_montree(long image);     // à chaque image montrée, lecture comprise : la ligne de temps suit
     void capture_dite(const QString &message, bool reussie);
     void voix_voulue();                // le micro de la barre : commencer la prise, ou l'arrêter   // ce que l'écran signale après une capture
+    void tout_voir_voulu();            // « Tout voir » : la ligne de temps montre le montage entier
     void zoom_voulu(bool plus);        // les touches + et - : la ligne de temps se resserre ou s'étire
 
 protected:
@@ -77,6 +80,7 @@ private:
     QImage image_;
     QWidget *plein_ = nullptr;   // la fenêtre du plein écran, quand elle est là
     QPushButton *bouton_ = nullptr;
+    QPushButton *tout_voir_ = nullptr;   // caché tant qu'aucune ligne de temps n'est reliée
     QPushButton *voix_ = nullptr;   // le micro de la voix off, caché tant que l'écran ne le demande pas
     bool muet_ = false;
     QLabel *temps_ = nullptr;

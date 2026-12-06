@@ -420,6 +420,12 @@ int main(void) {
     ALLER_RETOUR("_quand_arrive « ~/Documents/entrée »\n    _le x << _fichier_arrivé\n    _afficher (_fichier_arrivé).taille\n_fin\n",
                  "Quand un fichier arrive dans « ~/Documents/entrée » :\n    Le x vaut le fichier arrivé.\n"
                  "    Afficher la taille du fichier arrivé.\n");
+    /* 3.121 : « la taille du fichier « x » » revient de la forme compacte telle qu'elle y est entrée, sans parenthèses */
+    ALLER_RETOUR("_afficher (_fichier « b.png »).taille\n", "Afficher la taille du fichier « b.png ».\n");
+    ALLER_RETOUR("_le f << « b.png »\n_afficher (_fichier (_nu f)).nom_de_fichier\n",
+                 "Le f vaut « b.png ».\nAfficher le nom de fichier du fichier (f).\n");
+    ALLER_RETOUR("_la d << « sons »\n_afficher (_fichier (_nu d _suivi « /a.wav »)).taille\n",
+                 "La d vaut « sons ».\nAfficher la taille du fichier (d suivi de « /a.wav »).\n");
     ERR("_quand_arrive\n    _afficher 1\n_fin\n", 1, 1, "Forme attendue : « _quand_arrive « à traiter » »");
     ERR("_quand_arrive x\n    _afficher 1\n_fin\n", 1, 1, "Forme attendue : « _quand_arrive « à traiter » »");
     ALLER_RETOUR("_quand_arrive « a »\n    _afficher 1\n_fin\n_scénario « s »\n    _on_dépose « essais/a.wav » _dans « a »\n_fin\n",
@@ -512,7 +518,7 @@ int main(void) {
 
     ALLER_RETOUR("_la photo << _fichier « a.jpg »\n_afficher (_fichier « b.png »).taille ; photo.format\n"
                  "_enregistrer photo _dans « c.jpg »\n",
-                 "La photo vaut le fichier « a.jpg ».\nAfficher la taille de (le fichier « b.png ») puis le format de la photo.\n"
+                 "La photo vaut le fichier « a.jpg ».\nAfficher la taille du fichier « b.png » puis le format de la photo.\n"
                  "Enregistrer la photo dans « c.jpg ».\n");
     ERR("_enregistrer photo\n", 1, 1, "Forme attendue : « _enregistrer photo _dans « copie.jpg » »");
 

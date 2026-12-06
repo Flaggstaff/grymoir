@@ -106,6 +106,7 @@ bool ToucheSeule::eventFilter(QObject *o, QEvent *e) {
                                           : isalnum((unsigned char)touche_) ? k->text().toUpper() == QString(QChar(touche_))   // 3.103 : une lettre, « s » ou « S »
                                           : k->text() == QString(QChar(touche_));
     if (!voulue || !bouton_->isVisible() || !bouton_->isEnabled()) return false;
+    if (bouton_->property("arranger").toBool()) return false;   // atelier 1.115 : en mode « Arranger », la touche ne joue rien
     QWidget *fenetre = bouton_->window();
     if (QApplication::activeModalWidget() && QApplication::activeModalWidget() != fenetre) return false;
     QWidget *f = QApplication::focusWidget();
@@ -2068,7 +2069,7 @@ void Execution::montrer_ecran(const QString &titre, const QVector<int> &sortes, 
             if (elements[k].sorte == ELEMENT_BOUTON && elements[k].mobile && !elements[k].tuile && !elements[k].a_cote_du_titre)
                 if (auto *b = qobject_cast<QPushButton *>(v.controles[k])) mobiles << b;
         if (!arrangement) arrangement = new Arrangement(this);
-        arrangement->donner(titre, mobiles);
+        arrangement->donner(titre, mobiles, v.titre);
     }
     taille_du_titre(v.titre, travail.taille_titre);
     vue_ecran = v.vue;
@@ -2203,6 +2204,8 @@ void Execution::montrer_ecran(const QString &titre, const QVector<int> &sortes, 
                         zone->setModified(true);
                     });
                     connect(ap, &Apercu::zoom_voulu, lt, &LigneDeTemps::zoomer);
+                    connect(ap, &Apercu::tout_voir_voulu, lt, &LigneDeTemps::tout_voir);   // atelier 1.115
+                    ap->permettre_tout_voir();
                     // atelier 1.103 : la capture se signale comme un « Signaler » du programme ; un échec, comme un refus
                     connect(ap, &Apercu::capture_dite, this, [this](const QString &m, bool reussie) {
                         if (reussie) emit travail.ecran_signal(m);
@@ -2352,6 +2355,7 @@ void Execution::montrer_ecran(const QString &titre, const QVector<int> &sortes, 
                 raccourci->setContext(Qt::WindowShortcut);
                 connect(raccourci, &QShortcut::activated, b, [b] {
                     if (!b->isVisible() || !b->isEnabled()) return;
+                    if (b->property("arranger").toBool()) return;   // atelier 1.115 : en mode « Arranger », le raccourci non plus
                     b->setFocus(Qt::ShortcutFocusReason);
                     b->click();
                 });
@@ -2590,6 +2594,7 @@ void Execution::fermer_par_echap() {
     for (Apercu *a : findChildren<Apercu *>())
         if (a->en_plein_ecran()) { a->plein_ecran(false); return; }
     if (Apercu::plein_ecran_quitte_a_l_instant()) return;   // le même appui, déjà servi par l'aperçu
+    if (arrangement && arrangement->en_cours()) { arrangement->terminer(); return; }   // atelier 1.115 : Échap termine « Arranger »
     if (!vue_ecran || !attente_ecran) return;
     for (QWidget *w : controles_ecran)
         if (auto *b = qobject_cast<QPushButton *>(w); b && b->text() == QString::fromUtf8("Fermer") && b->isVisible() && b->isEnabled()) {
