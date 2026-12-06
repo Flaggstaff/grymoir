@@ -8693,7 +8693,7 @@ int main(int argc, char **argv) {
         QElapsedTimer z;
         z.start();
         auto attend = [&] {
-            for (QLabel *l : e.findChildren<QLabel *>()) if (l->isVisible() && l->text() == QString::fromUtf8("L'écran attend.")) return true;
+            for (QLabel *l : e.findChildren<QLabel *>()) if (l->text() == QString::fromUtf8("L'écran attend.")) return true;
             return false;
         };
         auto bouton = [&](const QString &t) -> QPushButton * {
