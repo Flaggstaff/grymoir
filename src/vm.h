@@ -32,6 +32,10 @@ size_t machine_exemples(const Machine *m, size_t *rates);
  * la table des formules revient à son état d'avant (docs/vm.md, § 6), et *diag décrit l'erreur. */
 int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *diag);
 
+/* Le titre de l'écran ouvert tel que le programme l'écrit, en français, même quand l'écran en montre la traduction
+ * (3.133) ; NULL sans écran. L'atelier en fait la clé du rangement des boutons (3.118), la même dans toutes les langues. */
+const char *machine_ecran_titre_source(const Machine *m);
+
 /* Objets encore vivants après le dernier ramassage (pour les tests). */
 size_t machine_objets_vivants(const Machine *m);
 /* Vérifications complètes de règles depuis la création de la machine ; une règle sautée ne compte pas (docs/vm.md, § 3.3). */

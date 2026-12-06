@@ -1,0 +1,39 @@
+#!/bin/sh
+# Le crochet d'essai de l'atelier (grammaire 3.133) : « grym-atelier --capture … --clics Enregistrer » clique le bouton par
+# son nom français, même quand l'écran, en allemand, montre « Speichern ». L'atelier : construction/grym-atelier, ou
+# GRYM_ATELIER. Sans atelier, l'essai se dit sauté.
+racine=$(cd "$(dirname "$0")/.." && pwd)
+atelier="${GRYM_ATELIER:-$racine/construction/grym-atelier}"
+[ -x "$atelier" ] || atelier="$racine/construction/grym-atelier.app/Contents/MacOS/grym-atelier"
+if [ ! -x "$atelier" ]; then echo "langues-atelier : sauté (atelier absent)"; exit 0; fi
+case "$(uname)" in MINGW*|MSYS*|CYGWIN*) echo "langues-atelier : sauté (Windows)"; exit 0;; esac
+grym="$racine/grym"
+d=$(cd "$(mktemp -d)" && pwd -P)
+trap 'rm -rf "$d"' EXIT
+mkdir -p "$d/maison"
+total=0; echecs=0
+verifier() { total=$((total + 1)); if [ "$1" != "$2" ]; then echecs=$((echecs + 1)); echo "ÉCHEC : $3 (attendu « $2 », obtenu « $1 »)"; fi; }
+cat > "$d/p.grym" <<'FIN'
+L'application parle français et allemand.
+En allemand, « Enregistrer » se dit « Speichern ».
+Un essai, conservé, a :
+    un nom (texte).
+L'écran x montre :
+    un bouton « Enregistrer »,
+    un bouton « Fermer ».
+Quand on clique sur « Enregistrer » dans l'écran x :
+    Le e vaut un nouvel essai :
+        Le nom vaut « clic ».
+    Conserver le e.
+Quand on clique sur « Fermer » dans l'écran x :
+    Fermer l'écran.
+Passer l'application en allemand.
+Ouvrir l'écran x.
+FIN
+printf '%s\n' "Un essai, conservé, a :" "    un nom (texte)." "Afficher le nombre d'essais conservés." > "$d/q.grym"
+(cd "$d" && HOME="$d/maison" QT_QPA_PLATFORM=offscreen GRYMOIR_ESSAIS=1 GRYMOIR_SANS_APERCU=1 \
+    "$atelier" --capture "$d/c.png" --clics "Enregistrer" p.grym > "$d/sortie.txt" 2>&1 < /dev/null)
+cp "$d/p.grymd" "$d/q.grymd" 2>/dev/null
+verifier "$(cd "$d" && "$grym" lancer q.grym 2>&1)" "1" "--clics Enregistrer clique « Speichern »"
+echo "$((total - echecs))/$total tests réussis"
+[ "$echecs" = 0 ]

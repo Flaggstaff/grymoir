@@ -415,6 +415,35 @@ static void essai_des_boutons_mobiles() {
         if (QPushButton *f = bouton(e, "Fermer")) f->click();
         attendre([] { return false; }, 300);
     }
+    {   // 3.133 : un rangement fait en français vaut en allemand ; la clé est le titre français, les noms aussi, et rien
+        // de traduit ne se range dans les réglages
+        {
+            QFile f(dossier.filePath("allemand.grym"));
+            VERIFIER(f.open(QIODevice::WriteOnly));
+            QString src = QString::fromUtf8(ecran);
+            src.replace(QString::fromUtf8("Ouvrir l'écran des essais.\n"),
+                        QString::fromUtf8("Passer l'application en allemand.\nOuvrir l'écran des essais.\n"));
+            f.write((QString::fromUtf8("L'application parle français et allemand.\nLes boutons se déplacent.\n"
+                                       "En allemand, « Boutons mobiles d'essai » se dit « Bewegliche Testknöpfe ».\n"
+                                       "En allemand, « Un » se dit « Eins ».\nEn allemand, « Trois » se dit « Drei ».\n"
+                                       "En allemand, « Fermer » se dit « Schließen ».\n\n") + src).toUtf8());
+        }
+        const QStringList en_francais = rang({"0Trois", "0Un", "1Quatre", "1Deux", "2Fermer"});
+        QSettings().setValue(QString::fromUtf8("boutons rangés/Boutons mobiles d'essai"), en_francais);
+        Execution e(dossier.filePath("allemand.grym"));
+        VERIFIER(ouvrir(e));
+        VERIFIER(bouton(e, "Drei") && bouton(e, "Eins") && !bouton(e, "Un"));
+        Arrangement *a = e.arrangement_des_boutons();
+        VERIFIER(a && a->rangement() == en_francais);
+        if (a && a->rangement() != en_francais) dire(a->rangement());
+        if (QPushButton *drei = bouton(e, "Drei"), *eins = bouton(e, "Eins"), *deux = bouton(e, "Deux"), *quatre = bouton(e, "Quatre");
+            drei && eins && deux && quatre)
+            VERIFIER(drei->x() < eins->x() && deux->parentWidget() == quatre->parentWidget());
+        VERIFIER(!QSettings().contains(QString::fromUtf8("boutons rangés/Bewegliche Testknöpfe")));
+        if (QPushButton *f = bouton(e, "Schließen")) f->click();
+        attendre([] { return false; }, 300);
+        QSettings().remove(QString::fromUtf8("boutons rangés"));
+    }
 }
 
 static void essai_du_film() {

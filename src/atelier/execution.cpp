@@ -237,6 +237,10 @@ static void iface_ecran_ouvrir(void *contexte, Chaine *sortie, const char *titre
     t->indications.clear();
     t->confirmations.clear();
     t->sources.clear();
+    {   // 3.133 : le titre français, même quand l'écran montre sa traduction ; la clé du rangement des boutons (3.118)
+        const char *ts = t->machine ? machine_ecran_titre_source(t->machine) : nullptr;
+        t->titre_source = QString::fromUtf8(ts ? ts : titre);
+    }
     t->longueurs.clear();
     t->unites.clear();
     t->valeurs_fiche.clear();
@@ -985,6 +989,7 @@ void Travail::run() {
         return;
     }
     Machine *m = machine_creer();
+    machine = m;   // 3.133 : iface_ecran_ouvrir y lit le titre français
     Interface i = {this, iface_disponible, iface_formulaire, iface_effacer, 1, iface_image, iface_fiche,
                    iface_ecran_ouvrir, iface_ecran_lignes, iface_ecran_attendre, iface_ecran_erreur, iface_ecran_fermer,
                    iface_ecran_valeurs, iface_ecran_apparence, iface_ecran_etats, iface_ecran_image,
@@ -1024,6 +1029,7 @@ void Travail::run() {
         if (a) annulation = QString::fromUtf8(a);
         std::free(a);
     }
+    machine = nullptr;
     machine_detruire(m);
     module_detruire(module);
     emit fin(ok, message, annulation);
@@ -2074,7 +2080,8 @@ void Execution::montrer_ecran(const QString &titre, const QVector<int> &sortes, 
             if (elements[k].sorte == ELEMENT_BOUTON && elements[k].mobile && !elements[k].tuile && !elements[k].a_cote_du_titre)
                 if (auto *b = qobject_cast<QPushButton *>(v.controles[k])) mobiles << b;
         if (!arrangement) arrangement = new Arrangement(this);
-        arrangement->donner(titre, mobiles, v.titre);
+        // 3.133 : la clé est le titre français, la même dans toutes les langues ; jamais un titre traduit
+        arrangement->donner(travail.titre_source.isEmpty() ? titre : travail.titre_source, mobiles, v.titre);
     }
     taille_du_titre(v.titre, travail.taille_titre);
     vue_ecran = v.vue;

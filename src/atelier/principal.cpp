@@ -28,6 +28,7 @@
 #include <QSettings>
 #include <QMouseEvent>
 #include "agenda.h"
+#include "arrangement.h"   // nom_du_bouton (3.133)
 #include <QStandardPaths>
 #include <csignal>
 #include <cstdio>
@@ -400,7 +401,8 @@ int main(int argc, char **argv) {
                     }
                 } else
                 for (QPushButton *b : e->findChildren<QPushButton *>())
-                    if (b->isVisible() && b->isEnabled() && (b->text() == l || b->accessibleName() == l)) { b->click(); break; }   // une tuile : son nom accessible
+                    // une tuile : son nom accessible ; 3.133 : un bouton traduit, son nom français (« Enregistrer » clique « Speichern »)
+                    if (b->isVisible() && b->isEnabled() && (nom_du_bouton(b) == l || b->text() == l || b->accessibleName() == l)) { b->click(); break; }
                 *attendu = 0;
                 return;
             }

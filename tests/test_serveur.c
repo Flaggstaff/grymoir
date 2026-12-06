@@ -916,6 +916,29 @@ int main(void) {
         CONTIENT(sc.reponses[15], "value=\"X\"");
         liberer(&sc);
     }
+    {   /* 3.133 : un onglet, un menu et une unité traduits ; l'unité affichée, tapée avec la valeur, est ôtée */
+        const char *src = "L'application parle français et allemand.\n"
+                          "En allemand, « Notes » se dit « Notizen ».\nEn allemand, « Membres » se dit « Mitglieder ».\n"
+                          "En allemand, « francs » se dit « Franken ».\nEn allemand, « Lire » se dit « Lesen ».\n"
+                          "L'écran x montre :\n    le menu « Membres » :\n        un bouton « Lire »,\n"
+                          "    les onglets :\n        l'onglet « Notes » :\n"
+                          "            un montant (nombre), facultatif, avec l'unité « francs ».\n"
+                          "Quand on clique sur « Lire » dans l'écran x :\n    Afficher « reçu : » puis le montant de l'écran + 1.\n"
+                          "    Fermer l'écran.\n"
+                          "Passer l'application en allemand.\nOuvrir l'écran x.\n";
+        memset(&sc, 0, sizeof sc);
+        REQUETES(get("/"), evenement("q=1&z5=12%20Franken&clic=Lire"), get("/"));
+        servir(src, &sc);
+        CONTIENT(sc.reponses[0], "<summary>Mitglieder</summary>");
+        CONTIENT(sc.reponses[0], ">Lesen</button>");
+        CONTIENT(sc.reponses[0], "aria-selected=\"true\" class=\"actif\">Notizen</button>");
+        CONTIENT(sc.reponses[0], "<span class=\"unite\" aria-hidden=\"true\">Franken</span>");
+        NE_CONTIENT_PAS(sc.reponses[0], ">Membres<");
+        NE_CONTIENT_PAS(sc.reponses[0], ">Notes</button>");
+        NE_CONTIENT_PAS(sc.reponses[0], ">francs<");
+        CONTIENT(sc.reponses[2], "reçu : 13");
+        liberer(&sc);
+    }
 
     /* Attaques : autre hôte (DNS), sans cookie, mauvais cookie, envoi sans ou avec une autre origine */
     memset(&sc, 0, sizeof sc);

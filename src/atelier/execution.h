@@ -120,6 +120,8 @@ public:
     int taille_titre = 0;                                 // la taille du titre de l'écran qui s'ouvre (§ 22.5)
     QStringList indications;                              // zone : son indication, vide sinon (§ 22.6)
     QStringList sources;                                  // 3.133 : le texte français d'un élément traduit, vide sinon
+    QString titre_source;                                 // 3.133 : le titre français de l'écran qui s'ouvre, la clé du rangement (3.118)
+    struct Machine *machine = nullptr;                    // la machine du fil, le temps de run() (pour machine_ecran_titre_source)
     QStringList confirmations;                            // bouton à confirmer : « question ␟ mot », vide sinon (2.65)
     QVector<int> longueurs;                               // zone de texte : « au plus N caractères », 0 sinon (§ 22.6)
     QStringList unites;                                   // zone : « <CHF » devant, « >% » derrière, vide sinon (§ 22.6)

@@ -623,6 +623,7 @@ void machine_dossier_ecriture(Machine *m, const char *dossier) {
 /* L'écran ouvert (grammaire, § 22). */
 typedef struct EcranVM {
     char *titre;
+    char *titre_source;    /* 3.133 : le titre français quand `titre` en est la traduction, NULL sinon ; possédé */
     char *nom;             /* le nom déclaré (« de saisie ») : les gestes d'un scénario le désignent (§ 9.7, 3.08) */
     int titre_calcule;  /* 2.33 : le titre vient d'une expression, relue à chaque tour (ÉCRAN_TEXTE 0xFFFF) */
     int taille_titre;   /* −1 en petit, 1 en grand, 0 celle du thème (§ 22.5) */
@@ -4548,6 +4549,7 @@ static void ecran_detruire(EcranVM *e) {
     free(e->doc_cellules);
     free(e->doc_lignes);
     free(e->titre);
+    free(e->titre_source);
     free(e->nom);
     free(e->elements);
     free(e->textes);
@@ -5069,7 +5071,10 @@ static int traduire_en_place(const Machine *m, char **t) {
  * montre à l'interface : les gestes cherchent un bouton par ce nom-là. Sans catalogue, rien ne change. */
 static void ecran_traduire(const Machine *m, EcranVM *e) {
     if (!m->nb_traductions || m->langue_session == LANGUE_FRANCAIS) return;
-    traduire_en_place(m, &e->titre);
+    if (e->titre && traduire(m, e->titre) != e->titre) {   /* le français gardé : la clé du rangement des boutons (3.118) */
+        e->titre_source = e->titre;
+        e->titre = grym_dupliquer(traduire(m, e->titre_source));
+    }
     for (size_t k = 0; k < e->n; k++) {
         ElementEcran *el = &e->elements[k];
         const SorteElement s = el->sorte;
@@ -5110,6 +5115,11 @@ static void ecran_traduire(const Machine *m, EcranVM *e) {
             el->confirmation_mot = *w ? nouveau + lq + 1 : NULL;
         }
     }
+}
+
+const char *machine_ecran_titre_source(const Machine *m) {
+    if (!m->ecran) return NULL;
+    return m->ecran->titre_source ? m->ecran->titre_source : m->ecran->titre;
 }
 
 /* Les cellules d'une liste, ligne par ligne : chaque objet est lu, un lien montre la clé de l'objet désigné,
@@ -8268,6 +8278,7 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
             break;
         }
         case I_CATALOGUE:   /* le catalogue des traductions (3.133) : retenu, trié par clé */
+            /* une machine n'en reçoit qu'un : seule la console interactive (REPL) la réutilise, et dans un même programme */
             catalogue_charger(m, b->constantes[op].texte);
             break;
         case I_TRADUIRE: {   /* 3.133 : un texte du développeur dans la langue de session ; autre chose passe tel quel */
