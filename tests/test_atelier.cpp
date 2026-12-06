@@ -775,6 +775,61 @@ static void essai_du_film() {
                 VERIFIER(attendre([&] { lt = e.findChild<LigneDeTemps *>(); return lt && !lt->place(1).isNull(); }));
                 if (lt) VERIFIER(lt->textes_de(0) == QStringList{"Bonjour"} || lt->textes_de(1) == QStringList{"Bonjour"});
             }
+            // film 0.13 : les animations du titre, dans l'écran de son texte (les menus « Entrée » et « Sortie » de Le Clap et
+            // la durée) ; un titre neuf, sans fondu : « Aucune », 0,6 seconde. Une durée de 4 secondes est refusée.
+            if (lt) {
+                const int rang_titre = lt->textes_de(0) == QStringList{"Bonjour"} ? 0 : 1;
+                emit lt->choisir(rang_titre);
+                VERIFIER(attendre([&] { QPushButton *b = bouton(QString::fromUtf8("Réglages")); return b && b->isEnabled(); }));
+                VERIFIER(cliquer(QString::fromUtf8("Réglages")));
+                auto menus = [&]() {
+                    QList<QComboBox *> m;
+                    for (QComboBox *c : dessus()->findChildren<QComboBox *>())
+                        if (c->isVisible() && c->findText(QString::fromUtf8("Machine à écrire")) >= 0) m << c;
+                    return m;
+                };
+                auto duree = [&]() -> QLineEdit * {
+                    for (QLineEdit *l : zones()) if (l->text() == "0,6" || l->text() == "0,8" || l->text() == "4") return l;
+                    return nullptr;
+                };
+                const bool ouvert = attendre([&] { return bouton("Enregistrer") != nullptr && menus().size() == 2 && duree() != nullptr; });
+                VERIFIER(ouvert);
+                if (ouvert) {
+                    VERIFIER(menus()[0]->currentText() == "Aucune" && menus()[1]->currentText() == "Aucune" && duree()->text() == "0,6");
+                    auto choisir = [&](int k, const char *nom) {
+                        QComboBox *m = menus().value(k);
+                        if (!m) return;
+                        const int i = m->findText(QString::fromUtf8(nom));
+                        m->setCurrentIndex(i);
+                        emit m->activated(i);   // un choix de l'utilisateur
+                        attendre([&] { QPushButton *b = bouton("Enregistrer"); return b && b->isEnabled(); });
+                    };
+                    choisir(0, "Zoom");
+                    choisir(1, "Machine à écrire");
+                    auto taper = [&](const char *v) {
+                        if (QLineEdit *l = duree()) { l->setFocus(); l->setText(v); l->setModified(true); }
+                    };
+                    taper("4");
+                    if (QPushButton *b = bouton("Enregistrer")) { b->setFocus(); b->click(); }
+                    auto dit = [&](const char *quoi) {
+                        for (QLabel *l : dessus()->findChildren<QLabel *>()) if (l->isVisible() && l->text().contains(QString::fromUtf8(quoi))) return true;
+                        return false;
+                    };
+                    VERIFIER(attendre([&] { return dit("L'animation dure de 0,1 à 3 secondes."); }, 10000));
+                    VERIFIER(attendre([&] { QPushButton *b = bouton("Enregistrer"); return b && b->isEnabled() && duree() != nullptr; }));
+                    taper("0,8");
+                    if (QPushButton *b = bouton("Enregistrer")) { b->setFocus(); b->click(); }
+                    VERIFIER(attendre([&] { return bouton("Film") != nullptr; }));   // l'écran du montage revient
+                    emit lt->choisir(rang_titre);
+                    VERIFIER(attendre([&] { QPushButton *b = bouton(QString::fromUtf8("Réglages")); return b && b->isEnabled(); }));
+                    VERIFIER(cliquer(QString::fromUtf8("Réglages")));
+                    VERIFIER(attendre([&] { return menus().size() == 2 && menus()[0]->currentText() == "Zoom"
+                                                   && menus()[1]->currentText() == QString::fromUtf8("Machine à écrire") && duree() && duree()->text() == "0,8"; }));
+                    VERIFIER(cliquer("Fermer"));
+                    VERIFIER(attendre([&] { return bouton("Film") != nullptr; }));
+                }
+                lt = e.findChild<LigneDeTemps *>();
+            }
             // l'aperçu du banc est celui du film (3.100) : il a reçu le montage entier, l'image et son titre
             if (Apercu *ap = e.findChild<Apercu *>(); ap && ap->moteur()) {
                 VERIFIER(attendre([&] { return ap->du_film() && ap->plans_rendus() == 2; }));

@@ -152,6 +152,7 @@ Le titre converti d'un brut et d'une cadence :
     Si le champ « police » du brut n'est pas absent, dans les données, « police » vaut le champ « police » du brut.
     Si le champ « animE » du brut n'est pas absent, dans les données, « animation_entree » vaut le champ « animE » du brut.
     Si le champ « animS » du brut n'est pas absent, dans les données, « animation_sortie » vaut le champ « animS » du brut.
+    Si le champ « animD » du brut n'est pas absent, dans les données, « duree_animation » vaut la mesure du champ « animD » du brut et de la cadence.
     Si le champ « lien » du brut n'est pas absent, dans les données, « lien » vaut le lien converti du champ « lien » du brut et de la cadence.
     Rendre les données.
 

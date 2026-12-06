@@ -219,6 +219,7 @@ Un plan porte au besoin ces groupes, chacun un objet :
 | `police` | `police` | texte |
 | `animation_entree` | `animE` | texte |
 | `animation_sortie` | `animS` | texte |
+| `duree_animation` | `animD` | images (secondes en v1) |
 
 Un titre peut porter un `lien`, comme un plan.
 

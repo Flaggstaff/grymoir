@@ -16,7 +16,7 @@ Le lexique d'une espèce :
     Si espèce = « média », rendre « id nom taille type_mime duree largeur hauteur son long extrait_entree extrait_sortie genre chemin pistes_son ».
     Si espèce = « piste », rendre « id genre muet volume cache plans ».
     Si espèce = « plan », rendre « id type media debut entree sortie duree vitesse volume muet fondu_son_entree fondu_son_sortie fondu_noir_entree fondu_noir_sortie transition genre_transition decalage cadre zoom echelle px py piste_son retouche placement zoom_point incrustation effets_son images_cles carton lien ».
-    Si espèce = « titre », rendre « id debut duree texte sous position taille encre bandeau fond_bandeau fondu police animation_entree animation_sortie lien ».
+    Si espèce = « titre », rendre « id debut duree texte sous position taille encre bandeau fond_bandeau fondu police animation_entree animation_sortie duree_animation lien ».
     Si espèce = « carton », rendre « texte sous fond encre police taille motif ».
     Si espèce = « marqueur », rendre « id image nom ».
     Si espèce = « fonte », rendre « id nom taille ».
@@ -60,6 +60,7 @@ Pour habiller un écrit et un groupe :
     Si le champ « fondu » du groupe n'est pas absent, le fondu de l'écrit devient l'entier lu du champ « fondu » du groupe.
     Si le champ « animation_entree » du groupe n'est pas absent, l'animation entrante de l'écrit devient le champ « animation_entree » du groupe.
     Si le champ « animation_sortie » du groupe n'est pas absent, l'animation sortante de l'écrit devient le champ « animation_sortie » du groupe.
+    Si le champ « duree_animation » du groupe n'est pas absent, la durée d'animation de l'écrit devient l'entier lu du champ « duree_animation » du groupe.
 
 Remarque : Un écrit neuf (l'entité titre) tiré d'un groupe JSON.
 

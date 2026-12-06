@@ -306,7 +306,7 @@ Quand on clique sur « Appliquer » dans l'écran des réglages :
     Disposer le projet de la piste du réglé.
     Fermer l'écran.
 
-Remarque : Le texte d'un titre ou d'un carton, et son apparence : ce sont les champs du titre, leurs zones s'y lient. La position vaut pour un titre (haut, centre ou bas), le fond pour un carton.
+Remarque : Le texte d'un titre ou d'un carton, et son apparence : ce sont les champs du titre, leurs zones s'y lient. La position vaut pour un titre (haut, centre ou bas), le fond pour un carton. Les animations d'un titre, comme le panneau de Le Clap : l'entrée, la sortie et leur durée (réglages.grym) ; elles remplacent le fondu, que Le Clap ignore dès qu'un titre est animé.
 
 L'écran du texte, « Texte du plan », pour un titre, montre :
     un texte (texte),
@@ -316,11 +316,23 @@ L'écran du texte, « Texte du plan », pour un titre, montre :
     un bandeau (vrai ou faux), facultatif,
     une encre (texte), facultative, avec l'indication « La couleur des lettres : #FFFFFF pour du blanc. »,
     un fond (texte), facultatif, avec l'indication « Pour un carton : la couleur du fond, #231C3A par exemple. »,
-    un fondu (nombre entier), facultatif, avec l'indication « En images : le titre paraît et s'efface en douceur. »,
+    une animation d'entrée (« Aucune », « Fondu », « Glisse à gauche », « Glisse à droite », « Monte », « Descend », « Zoom », « Rebond » ou « Machine à écrire »), « Aucune » au départ, avec l'indication « Pour un titre : comment il paraît. »,
+    une animation de sortie (« Aucune », « Fondu », « Glisse à gauche », « Glisse à droite », « Monte », « Descend », « Zoom », « Rebond » ou « Machine à écrire »), « Aucune » au départ, avec l'indication « Comment il s'efface. »,
+    une durée des animations (nombre), 0,6 au départ, avec l'indication « En secondes, de 0,1 à 3. »,
     un bouton « Enregistrer », au clavier « S »,
     un bouton « Fermer », qui ferme l'écran.
 
+Quand on ouvre l'écran du texte :
+    Le plan écrit vaut le plan conservé dont le titre est le titre de l'écran.
+    Si la sorte du plan écrit = « titre » :
+        L'animation d'entrée de l'écran devient l'animation d'entrée réglée du plan écrit.
+        L'animation de sortie de l'écran devient l'animation de sortie réglée du plan écrit.
+        La durée des animations de l'écran devient la durée d'animation réglée du plan écrit.
+
 Quand on clique sur « Enregistrer » dans l'écran du texte :
+    Le plan écrit vaut le plan conservé dont le titre est le titre de l'écran.
+    Si la sorte du plan écrit = « titre » :
+        Animer le plan écrit et (l'animation d'entrée de l'écran) et (l'animation de sortie de l'écran) et (la durée des animations de l'écran).
     Enregistrer le titre de l'écran.
     Renommer le titre de l'écran.
     Fermer l'écran.

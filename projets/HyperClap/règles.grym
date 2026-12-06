@@ -69,6 +69,7 @@ Un titre, conservé, a :
     un fondu (nombre entier), facultatif,
     une animation entrante (texte), facultative,
     une animation sortante (texte), facultative,
+    une durée d'animation (nombre entier), facultative,
     un surplus (texte), facultatif.
 
 Remarque : Un plan, c'est tout ce qui se pose sur une piste : un média, un carton (V1) ou un titre. Sur la piste principale, il n'a pas de début à lui : son ordre et son décalage le placent, et « disposer » écrit son début.
@@ -676,6 +677,7 @@ Pour recopier un titre modèle :
     Le fondu de l'écrit devient le fondu du titre modèle.
     L'animation entrante de l'écrit devient l'animation entrante du titre modèle.
     L'animation sortante de l'écrit devient l'animation sortante du titre modèle.
+    La durée d'animation de l'écrit devient la durée d'animation du titre modèle.
     Le surplus de l'écrit devient le surplus du titre modèle.
     Conserver l'écrit.
     Rendre l'écrit.

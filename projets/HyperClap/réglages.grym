@@ -118,6 +118,70 @@ Pour transitionner un plan réglé et une transition voulue et une durée voulue
         Si le décalage du plan réglé > 0, le décalage du plan réglé devient 0.
     Disposer le montage.
 
+Remarque : Les animations d'un titre (ANIMS de Le Clap) : le nom que l'écran montre, la clé que le « .clap » garde. Une clé inconnue se montre « Aucune », ce que le film en fait.
+
+Le nom d'animation d'une clé :
+    Si la clé = « fondu », rendre « Fondu ».
+    Si la clé = « gauche », rendre « Glisse à gauche ».
+    Si la clé = « droite », rendre « Glisse à droite ».
+    Si la clé = « monte », rendre « Monte ».
+    Si la clé = « descend », rendre « Descend ».
+    Si la clé = « zoom », rendre « Zoom ».
+    Si la clé = « rebond », rendre « Rebond ».
+    Si la clé = « machine », rendre « Machine à écrire ».
+    Rendre « Aucune ».
+
+La clé d'animation d'un nom :
+    Si le nom = « Fondu », rendre « fondu ».
+    Si le nom = « Glisse à gauche », rendre « gauche ».
+    Si le nom = « Glisse à droite », rendre « droite ».
+    Si le nom = « Monte », rendre « monte ».
+    Si le nom = « Descend », rendre « descend ».
+    Si le nom = « Zoom », rendre « zoom ».
+    Si le nom = « Rebond », rendre « rebond ».
+    Si le nom = « Machine à écrire », rendre « machine ».
+    Rendre « aucune ».
+
+Remarque : Ce que l'écran montre d'un titre qui n'a pas encore d'animation, comme sectionAnim() de Le Clap : son fondu, à l'entrée et à la sortie, pour sa durée ; sans fondu, aucune, et 0,6 seconde. Un titre animé ignore son fondu.
+
+L'animation d'entrée réglée d'un plan :
+    Le texte vaut le titre du plan.
+    Si l'animation entrante du texte est présente, rendre le nom d'animation de l'animation entrante du texte.
+    Si le fondu du texte est présent et le fondu du texte > 0, rendre « Fondu ».
+    Rendre « Aucune ».
+
+L'animation de sortie réglée d'un plan :
+    Le texte vaut le titre du plan.
+    Si l'animation entrante du texte est présente :
+        Si l'animation sortante du texte est absente, rendre « Aucune ».
+        Rendre le nom d'animation de l'animation sortante du texte.
+    Si le fondu du texte est présent et le fondu du texte > 0, rendre « Fondu ».
+    Rendre « Aucune ».
+
+Remarque : La durée des animations, en secondes, au vingtième (le pas du curseur de Le Clap), écrite sans zéro final ; sans durée, 0,6 seconde.
+
+La durée d'animation réglée d'un plan :
+    Le texte vaut le titre du plan.
+    La fréquence vaut la fréquence d'images de la cadence du projet de la piste du plan.
+    Si l'animation entrante du texte est présente :
+        Si la durée d'animation du texte est absente, rendre 0,6.
+        Rendre (l'arrondi de (la durée d'animation du texte) ÷ fréquence × 20 à 1) ÷ 20.
+    Si le fondu du texte est présent et le fondu du texte > 0, rendre (l'arrondi de (le fondu du texte) ÷ fréquence × 20 à 1) ÷ 20.
+    Rendre 0,6.
+
+Remarque : Animer (les menus « Entrée » et « Sortie » et le curseur de 0,1 à 3 secondes de Le Clap) : l'entrée et la sortie changent si elles ont changé (une clé inconnue reste tant qu'on ne choisit pas autre chose), la durée aussi ; écrites, elles font du titre un titre animé.
+
+Pour animer un plan animé et une entrée voulue et une sortie voulue et une durée voulue :
+    Si la sorte du plan animé ≠ « titre », refuser « Les animations se posent sur un titre. ».
+    Si la durée voulue < 0,1 ou la durée voulue > 3, refuser « L'animation dure de 0,1 à 3 secondes. ».
+    Le texte vaut le titre du plan animé.
+    Si l'animation entrante du texte est absente ou l'entrée voulue ≠ l'animation d'entrée réglée du plan animé :
+        L'animation entrante du texte devient la clé d'animation de l'entrée voulue.
+    Si l'animation sortante du texte est absente ou la sortie voulue ≠ l'animation de sortie réglée du plan animé :
+        L'animation sortante du texte devient la clé d'animation de la sortie voulue.
+    Si la durée d'animation du texte est absente ou la valeur absolue de (la durée voulue − la durée d'animation réglée du plan animé) ≥ 0,025 :
+        La durée d'animation du texte devient l'arrondi de (la durée voulue × la fréquence d'images de la cadence du projet de la piste du plan animé) à 1.
+
 Remarque : Retoucher : la lumière de −0,6 à 0,6, le contraste de −0,6 à 0,8, la saturation de −1 à 1, le flou de 0 à 1.
 
 Pour retoucher un plan réglé et une lumière et un contraste et une saturation et un flou :

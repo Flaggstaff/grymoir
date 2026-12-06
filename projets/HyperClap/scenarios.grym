@@ -251,6 +251,66 @@ Scénario « la transition : les dix noms de Le Clap, et ce qu'elle refuse » :
     Transitionner le t et « Aucune » et 1.
     Vérifier que la transition du t = 0.
 
+Scénario « les animations d'un titre, sous les noms de Le Clap ; sans animation, son fondu en tient lieu » :
+    Préparer le banc, qui donne le p.
+    Ajouter le titre du p et « Bonjour » et 100, qui donne le t.
+    Vérifier que l'animation d'entrée réglée du t = « Aucune ».
+    Vérifier que l'animation de sortie réglée du t = « Aucune ».
+    Vérifier que la durée d'animation réglée du t = 0,6.
+    Le fondu du titre du t devient 12.
+    Vérifier que l'animation d'entrée réglée du t = « Fondu ».
+    Vérifier que l'animation de sortie réglée du t = « Fondu ».
+    Vérifier que la durée d'animation réglée du t = 0,4.
+    Animer le t et « Glisse à gauche » et « Fondu » et 0,8.
+    Vérifier que l'animation entrante du titre du t = « gauche ».
+    Vérifier que l'animation sortante du titre du t = « fondu ».
+    Vérifier que la durée d'animation du titre du t = 24.
+    Vérifier que l'animation d'entrée réglée du t = « Glisse à gauche ».
+    Vérifier que l'animation de sortie réglée du t = « Fondu ».
+    Vérifier que la durée d'animation réglée du t = 0,8.
+    Animer le t et « Aucune » et « Machine à écrire » et 0,8.
+    Vérifier que l'animation entrante du titre du t = « aucune ».
+    Vérifier que l'animation sortante du titre du t = « machine ».
+    Vérifier que l'animation d'entrée réglée du t = « Aucune ».
+    Vérifier que la durée d'animation du titre du t = 24.
+
+Scénario « les animations : les neuf noms de Le Clap, ce qu'elles refusent, et une clé inconnue qui reste » :
+    Vérifier que le nom d'animation de « aucune » = « Aucune ».
+    Vérifier que le nom d'animation de « fondu » = « Fondu ».
+    Vérifier que le nom d'animation de « gauche » = « Glisse à gauche ».
+    Vérifier que le nom d'animation de « droite » = « Glisse à droite ».
+    Vérifier que le nom d'animation de « monte » = « Monte ».
+    Vérifier que le nom d'animation de « descend » = « Descend ».
+    Vérifier que le nom d'animation de « zoom » = « Zoom ».
+    Vérifier que le nom d'animation de « rebond » = « Rebond ».
+    Vérifier que le nom d'animation de « machine » = « Machine à écrire ».
+    Vérifier que le nom d'animation de « tourbillon » = « Aucune ».
+    Vérifier que la clé d'animation de « Rebond » = « rebond ».
+    Vérifier que la clé d'animation de « Machine à écrire » = « machine ».
+    Préparer le banc, qui donne le p.
+    Le b vaut la pièce de « b.png ».
+    Ajouter le titre du p et « Bonjour » et 100, qui donne le t.
+    Le refus vaut « ».
+    Essayer :
+        Animer le t et « Zoom » et « Zoom » et 4.
+    En cas d'échec :
+        Le refus devient le motif de l'échec.
+    Vérifier que le refus = « L'animation dure de 0,1 à 3 secondes. ».
+    Le refus devient « ».
+    Essayer :
+        Animer le b et « Zoom » et « Zoom » et 1.
+    En cas d'échec :
+        Le refus devient le motif de l'échec.
+    Vérifier que le refus = « Les animations se posent sur un titre. ».
+    Vérifier que l'animation entrante du titre du t est absente.
+    L'animation entrante du titre du t devient « tourbillon ».
+    Animer le t et « Aucune » et « Zoom » et 0,6.
+    Vérifier que l'animation entrante du titre du t = « tourbillon ».
+    Vérifier que l'animation sortante du titre du t = « zoom ».
+    Vérifier que la durée d'animation du titre du t = 18.
+    Animer le t et « Rebond » et « Zoom » et 0,6.
+    Vérifier que l'animation entrante du titre du t = « rebond ».
+
 Scénario « la transition efface le décalage, et un genre inconnu reste tant qu'on ne le change pas » :
     Préparer le banc, qui donne le p.
     Le b vaut la pièce de « b.png ».
@@ -1042,6 +1102,7 @@ Scénario « importer : un titre, des sons, sur leurs pistes » :
     Vérifier que le fondu du texte = 12.
     Vérifier que l'animation entrante du texte = « glisse ».
     Vérifier que l'animation sortante du texte = « fondu ».
+    Vérifier que la durée d'animation du texte = 24.
     Le s1 vaut le repère de « s1 ».
     Vérifier que la clé de la piste du s1 = « m ».
     Vérifier que le début du s1 = 0.

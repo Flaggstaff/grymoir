@@ -28,6 +28,7 @@
 #include <QUrl>
 
 #include <algorithm>
+#include <climits>
 #include <cmath>
 #include <cstring>
 
@@ -788,8 +789,7 @@ static QStringList lignes_texte(const QFontMetricsF &fm, const QString &texte, d
 
 // L'image d'un titre, transparente autour : le texte de 54 unités (une unité : le petit côté ÷ 720), la seconde ligne
 // de 28, à sa position (haut, centre, tiers, libre, sinon bas), sur son bandeau s'il en a un, sinon sur son ombre.
-// Les polices de Le Clap ne sont pas embarquées : une police sans empattement, grasse pour le texte. Les animations
-// ne sont pas dessinées.
+// Les polices de Le Clap ne sont pas embarquées : une police sans empattement, grasse pour le texte.
 // Les titres dessinés, en PNG, pour la durée du programme : un dossier pour tous les rendus et tous les aperçus.
 static QTemporaryDir &dossier_des_titres() {
     static QTemporaryDir d;
@@ -799,7 +799,10 @@ static QTemporaryDir &dossier_des_titres() {
 static int nb_titres_dessines = 0;
 int titres_dessines() { return nb_titres_dessines; }
 
-static QImage dessiner_titre(const QJsonObject &ti, int W, int H) {
+// film 0.13 : `lettres` ≥ 0 n'écrit que ce nombre de lettres (la machine à écrire de Le Clap : les lignes l'une après
+// l'autre, chaque morceau centré comme sa ligne), le bandeau entier ; `centre` reçoit le centre du bandeau (celui des
+// animations), `total` le nombre de lettres des lignes.
+static QImage dessiner_titre(const QJsonObject &ti, int W, int H, int lettres = -1, QPointF *centre = nullptr, int *total = nullptr) {
     QImage image(W, H, QImage::Format_ARGB32_Premultiplied);
     image.fill(Qt::transparent);
     QPainter g(&image);
@@ -832,6 +835,9 @@ static QImage dessiner_titre(const QJsonObject &ti, int W, int H) {
     for (const QString &l : l1) wMax = qMax(wMax, m1.horizontalAdvance(l));
     for (const QString &l : l2) wMax = qMax(wMax, m2.horizontalAdvance(l));
     const double x = gauche ? 56 * u : pos == "libre" ? (ti.value("x").isDouble() ? ti.value("x").toDouble() : 0.5) * W : W / 2.0;
+    if (centre) *centre = QPointF(gauche ? x + wMax / 2 : x, y0 + hT / 2);   // cxb, cyb de dessinerTitre()
+    if (total) { *total = 0; for (const QString &l : l1) *total += l.size(); for (const QString &l : l2) *total += l.size(); }
+    int reste = lettres < 0 ? INT_MAX : lettres;
     const QColor encre = couleur_css(ti.value("encre").toString(), Qt::white);
     const bool bandeau = ti.value("bandeau").toBool();
     if (bandeau) {
@@ -839,7 +845,10 @@ static QImage dessiner_titre(const QJsonObject &ti, int W, int H) {
         g.fillRect(QRectF(bx, y0 - pad * 0.7, wMax + pad * 2, hT + pad * 1.4), couleur_css(ti.value("fond_bandeau").toString(), QColor(0, 0, 0, 140)));
         if (gauche) g.fillRect(QRectF(bx, y0 - pad * 0.7, 6 * u, hT + pad * 1.4), encre);
     }
-    auto ecrire = [&](const QFont &f, const QFontMetricsF &fm, const QString &l, double yy) {
+    auto ecrire = [&](const QFont &f, const QFontMetricsF &fm, const QString &ligne, double yy) {
+        if (reste <= 0) return;
+        const QString l = reste >= ligne.size() ? ligne : ligne.left(reste);
+        reste -= ligne.size();
         const double xx = gauche ? x : x - fm.horizontalAdvance(l) / 2;
         g.setFont(f);
         if (!bandeau) {   // l'ombre : noire à 75 %, 2 unités plus bas (sans le flou de 10 unités de Le Clap)
@@ -962,6 +971,30 @@ static void animer(const Anime &a, int largeur, int hauteur, GESEffect *flou) {
             for (const auto &pt : pf) gst_timed_value_control_source_set(GST_TIMED_VALUE_CONTROL_SOURCE(cs), pt.first, pt.second);
         gst_object_unref(cs);
     }
+}
+
+// Les animations d'un titre (film 0.13), comme etatAnim() de Le Clap : p va de 0 (caché) à 1 (en place), e = 1 − (1 − p)³.
+// a : la transparence ; dx, dy : le décalage ; s : l'échelle, autour du centre du bandeau ; l : la part des lettres.
+struct EtatAnim { double a = 1, dx = 0, dy = 0, s = 1, l = 1; };
+
+static bool animation_connue(const QString &g) {
+    static const QStringList genres = { "aucune", "fondu", "gauche", "droite", "monte", "descend", "zoom", "rebond", "machine" };
+    return genres.contains(g);
+}
+
+static EtatAnim etat_anim(const QString &type, double p, int W, int H) {
+    const double e = 1 - std::pow(1 - p, 3);
+    EtatAnim o;
+    if (type.isEmpty() || type == "aucune" || p >= 1) return o;
+    if (type == "fondu") o.a = p;
+    else if (type == "gauche") { o.dx = -(1 - e) * W * 0.4; o.a = qMin(1.0, p * 2); }
+    else if (type == "droite") { o.dx = (1 - e) * W * 0.4; o.a = qMin(1.0, p * 2); }
+    else if (type == "monte") { o.dy = (1 - e) * H * 0.2; o.a = p; }
+    else if (type == "descend") { o.dy = -(1 - e) * H * 0.2; o.a = p; }
+    else if (type == "zoom") { o.s = 0.3 + 0.7 * e; o.a = p; }
+    else if (type == "rebond") { const double q = p - 1; o.s = qMax(0.01, 1 + 2.70158 * q * q * q + 1.70158 * q * q); o.a = qMin(1.0, p * 3); }
+    else if (type == "machine") o.l = p;
+    return o;
 }
 
 // Le montage lu, confié à GES : une ligne de temps de `lignes` lignes (le petit côté), ses pistes, ses plans, leurs effets.
@@ -1233,26 +1266,87 @@ static GESTimeline *monter_ligne(Rendu::Prive &p, int lignes) {
             // son image, transparente, se pose comme une image fixe. Sinon, le titre de GES, à la taille approchée.
             if (!carton && qobject_cast<QGuiApplication *>(QCoreApplication::instance()) && dossier_des_titres().isValid()) {
                 // nommé d'après ce qui le dessine : le même titre à la même taille garde son fichier, que GES ne remesure pas
-                const QByteArray empreinte = QCryptographicHash::hash(QJsonDocument(c).toJson(QJsonDocument::Compact) + '|' + QByteArray::number(largeur)
-                                                                      + 'x' + QByteArray::number(hauteur), QCryptographicHash::Sha1).toHex();
-                const QString png = dossier_des_titres().filePath(QString("titre-%1.png").arg(QString::fromLatin1(empreinte)));
-                GError *e = nullptr;
-                bool pret = QFileInfo(png).isFile();
-                if (!pret) {
-                    pret = dessiner_titre(c, largeur, hauteur).save(png, "PNG");
-                    nb_titres_dessines++;
+                // l'image du titre, ou celle de ses `lettres` premières lettres (la machine à écrire)
+                auto poser = [&](int lettres, GstClockTime t0, GstClockTime dt) -> GESClip * {
+                    const QByteArray empreinte = QCryptographicHash::hash(QJsonDocument(c).toJson(QJsonDocument::Compact) + '|' + QByteArray::number(largeur)
+                                                                          + 'x' + QByteArray::number(hauteur) + '|' + QByteArray::number(lettres),
+                                                                          QCryptographicHash::Sha1).toHex();
+                    const QString png = dossier_des_titres().filePath(QString("titre-%1.png").arg(QString::fromLatin1(empreinte)));
+                    GError *e = nullptr;
+                    bool pret = QFileInfo(png).isFile();
+                    if (!pret) {
+                        pret = dessiner_titre(c, largeur, hauteur, lettres).save(png, "PNG");
+                        nb_titres_dessines++;
+                    }
+                    GESUriClipAsset *a = pret
+                                         ? ges_uri_clip_asset_request_sync(QUrl::fromLocalFile(png).toEncoded().constData(), &e) : nullptr;
+                    g_clear_error(&e);
+                    GESClip *pose = nullptr;
+                    if (a) {
+                        pose = ges_layer_add_asset(couches[pl.piste], GES_ASSET(a), t0, 0, dt, GES_TRACK_TYPE_VIDEO);
+                        gst_object_unref(a);
+                    }
+                    return pose;
+                };
+                if (!c.contains("animation_entree")) clip = poser(-1, debut, duree);
+                else {
+                    // film 0.13 : animé comme dessinerTitre() de Le Clap ; l'animation dure d (0,6 s sans durée, au moins
+                    // 0,05 s, au plus la moitié du titre), à l'entrée et à la sortie. Chaque image du titre a son état ;
+                    // la machine à écrire pose une image par nombre de lettres, les autres se font par images clés (la
+                    // transparence, la place et la taille de l'image, grande comme le film).
+                    const QString ae = c.value("animation_entree").toString(), as = c.value("animation_sortie").toString();
+                    for (const QString &g : { ae, as })
+                        if (!g.isEmpty() && !animation_connue(g)) p.noter(QString::fromUtf8("animation de titre « %1 »").arg(g).toUtf8().constData());
+                    QPointF centre;
+                    int total = 0;
+                    dessiner_titre(c, largeur, hauteur, -1, &centre, &total);
+                    const double dur = (double)duree / GST_SECOND;
+                    const qint64 da = entier(c, "duree_animation");
+                    const double d = qMax(0.05, qMin(da > 0 ? (double)p.temps(da) / GST_SECOND : 0.6, dur / 2));
+                    const qint64 n = qMax<qint64>(1, pl.duree);
+                    QVector<EtatAnim> etats(n + 1);
+                    QVector<int> lettres(n + 1);
+                    bool bouge = false, efface = false;
+                    for (qint64 f = 0; f <= n; f++) {
+                        const double tl = (double)(p.temps(pl.debut + f) - debut) / GST_SECOND;
+                        const EtatAnim E = etat_anim(ae, qBound(0.0, tl / d, 1.0), largeur, hauteur);
+                        const EtatAnim S = etat_anim(as, qBound(0.0, (dur - tl) / d, 1.0), largeur, hauteur);
+                        EtatAnim &o = etats[f];
+                        o.dx = E.dx + S.dx; o.dy = E.dy + S.dy; o.s = E.s * S.s; o.l = qMin(E.l, S.l); o.a = E.a * S.a;
+                        lettres[f] = o.l < 1 ? (int)std::floor(total * o.l) : -1;
+                        bouge = bouge || o.dx != 0 || o.dy != 0 || o.s != 1;
+                        efface = efface || o.a < 1;
+                    }
+                    for (qint64 f0 = 0; f0 < n;) {   // une image par suite d'images au même nombre de lettres
+                        qint64 f1 = f0 + 1;
+                        while (f1 < n && lettres[f1] == lettres[f0]) f1++;
+                        const GstClockTime t0 = p.temps(pl.debut + f0), t1 = f1 >= n ? debut + duree : p.temps(pl.debut + f1);
+                        GESClip *morceau = poser(lettres[f0], t0, t1 - t0);
+                        if (!morceau) { clip = nullptr; break; }
+                        if (!clip) clip = morceau;
+                        const GstClockTime entree = ges_timeline_element_get_inpoint(GES_TIMELINE_ELEMENT(morceau));
+                        QList<QPair<GstClockTime, double>> pa, px, py, pw, ph;
+                        for (qint64 f = f0; f <= f1; f++) {
+                            const GstClockTime t = f >= n ? debut + duree : p.temps(pl.debut + f);
+                            const GstClockTime m = entree + (t - t0);
+                            const EtatAnim &o = etats[f];
+                            pa << qMakePair(m, qBound(0.0, o.a, 1.0));
+                            px << qMakePair(m, std::round(centre.x() * (1 - o.s) + o.dx));
+                            py << qMakePair(m, std::round(centre.y() * (1 - o.s) + o.dy));
+                            pw << qMakePair(m, qMax(1.0, std::round(largeur * o.s)));
+                            ph << qMakePair(m, qMax(1.0, std::round(hauteur * o.s)));
+                        }
+                        if (efface) rampe(morceau, GES_TYPE_VIDEO_SOURCE, "alpha", "direct", pa);
+                        if (bouge) {
+                            rampe(morceau, GES_TYPE_VIDEO_SOURCE, "posx", "direct-absolute", px);
+                            rampe(morceau, GES_TYPE_VIDEO_SOURCE, "posy", "direct-absolute", py);
+                            rampe(morceau, GES_TYPE_VIDEO_SOURCE, "width", "direct-absolute", pw);
+                            rampe(morceau, GES_TYPE_VIDEO_SOURCE, "height", "direct-absolute", ph);
+                        }
+                        f0 = f1;
+                    }
                 }
-                GESUriClipAsset *a = pret
-                                     ? ges_uri_clip_asset_request_sync(QUrl::fromLocalFile(png).toEncoded().constData(), &e) : nullptr;
-                g_clear_error(&e);
-                if (a) {
-                    clip = ges_layer_add_asset(couches[pl.piste], GES_ASSET(a), debut, 0, duree, GES_TRACK_TYPE_VIDEO);
-                    gst_object_unref(a);
-                }
-                if (clip) {
-                    if (!c.value("animation_entree").toString().isEmpty() || !c.value("animation_sortie").toString().isEmpty()) p.noter("animation de titre");
-                    dessine = true;
-                }
+                if (clip) dessine = true;
             }
             if (!dessine) {
             clip = GES_CLIP(ges_title_clip_new());
@@ -1281,7 +1375,7 @@ static GESTimeline *monter_ligne(Rendu::Prive &p, int lignes) {
         // le noir : l'image s'ouvre de la transparence, ou s'y ferme ; le fondu d'un titre fait les deux
         if (!p.son_seul && p.pistes[pl.piste].genre != "sons") {
             qint64 ne = entier(j, "fondu_noir_entree"), ns = entier(j, "fondu_noir_sortie");
-            if (pl.type == "titre") ne = ns = entier(j, "fondu");
+            if (pl.type == "titre") ne = ns = j.contains("animation_entree") ? 0 : entier(j, "fondu");   // animé : Le Clap ignore le fondu
             const double v = pl.type == "media" ? pl.vitesse : 1;
             Anime &an = animes[ip];
             an.clip = clip;

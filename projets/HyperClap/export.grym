@@ -48,6 +48,7 @@ Le titre écrit d'un plan :
     Si la police de l'écrit est présente, dans les données, « police » vaut la police de l'écrit.
     Si l'animation entrante de l'écrit est présente, dans les données, « animation_entree » vaut l'animation entrante de l'écrit.
     Si l'animation sortante de l'écrit est présente, dans les données, « animation_sortie » vaut l'animation sortante de l'écrit.
+    Si la durée d'animation de l'écrit est présente, dans les données, « duree_animation » vaut la durée d'animation de l'écrit.
     Si le lien du plan est présent, dans les données, « lien » vaut le lien écrit du plan.
     Si le surplus du plan est présent :
         Les ajouts valent le surplus du plan en table.

@@ -148,6 +148,12 @@ Rendus depuis le 4 décembre 2026, calculés comme Le Clap les dessine (`cssEffe
   premier vers la gauche ; « zoom » : il grandit de 0,55 à 1 autour du centre en s'allumant ; « iris » : il s'ouvre du
   centre ; « flou » : il s'allume en sortant d'un flou de 22 points, le premier entre dans le même flou. Les
   mouvements passent par des images clés sur la place et la taille du plan, douze par transition ;
+- **les animations d'un titre** (`etatAnim`), depuis le 6 décembre 2026 (film 0.13) : à l'entrée et à la sortie, sur la
+  durée de l'animation (`duree_animation`, 0,6 seconde sans elle, au plus la moitié du titre). Fondu ; glisse à gauche
+  ou à droite (40 % de la largeur) ; monte ou descend (20 % de la hauteur) ; zoom (de 0,3 à 1) ; rebond (qui dépasse sa
+  taille avant de s'y poser) ; machine à écrire (les lettres l'une après l'autre, le bandeau entier). L'échelle se prend
+  autour du centre du bandeau. Les mouvements passent par des images clés sur l'image du titre, une par image du film ;
+  la machine à écrire pose une image par nombre de lettres. Un titre animé ignore son fondu, comme dans Le Clap ;
 - **les titres, dessinés** (`dessinerTitre`) : le texte de 54 unités et la seconde ligne de 28 (une unité : le petit côté
   ÷ 720), à leur position (haut, centre, tiers, libre, sinon bas), sur leur bandeau ou leur ombre. Qt dessine l'image du
   titre, transparente autour, et le moteur la pose comme une image fixe. Il faut pour cela que Qt puisse écrire : la
@@ -166,8 +172,10 @@ vérifiée par un essai.
 **Pas encore rendus**, comptés et nommés à la fin de chaque rendu : la teinte et le sépia d'un filtre (« chaud »,
 « froid », « sépia », « nuit », « vieux film », « rêve » : seuls leur lumière, leur contraste et leur saturation sortent),
 la température, la mosaïque, la vignette, le reflet vert des bords d'un fond vert, le zoom sur un point, la distorsion
-du son, les animations d'un titre, le motif d'un carton, le zoom lent d'une image, les images clés ; un
-genre de transition que le moteur ne connaît pas est rendu en fondu enchaîné, et nommé à la fin du rendu.
+du son, le motif d'un carton, le zoom lent d'une image, les images clés ; un
+genre de transition que le moteur ne connaît pas est rendu en fondu enchaîné, et nommé à la fin du rendu ; une
+animation de titre inconnue n'anime rien, et elle est nommée de même. Sans Qt pour dessiner (le titre de GES), un
+titre n'est pas animé.
 
 La taille et la place des cartons sont **approchées** (un corps de 9 % du petit côté, police « Sans » grasse). L'aperçu de l'atelier a deux formes (grammaire, § 22.32) : `l'aperçu de la ligne de temps, avec …` ne lit que le fichier,
 l'entrée, la vitesse et la cadence de chaque plan ; `l'aperçu du film, d'après …` (3.100) passe par ce moteur, et montre
@@ -207,6 +215,11 @@ bleue dont le son est un silence puis un la, d'une vidéo muette, d'un son et d'
 unies, vérifiées sur des points de l'image calculée à la moitié de la transition, puis aux trois dixièmes ; un genre
 inconnu, rendu et nommé dans le bilan.
 
+`tests/film-titres-animes` (23 essais, dans `make test` aux mêmes conditions) : chaque animation sur un titre vert posé
+sur du rouge, mesurée par l'étendue du bandeau (une ligne ou une colonne de l'image) à un instant choisi de l'animation,
+comparée au titre en place ; la machine à écrire par le compte des points blancs ; le fondu ignoré d'un titre animé ;
+la durée par défaut ; une animation inconnue.
+
 `tests/film-image` (32 essais, dans `make test` aux mêmes conditions) : la retouche, le placement, le fond vert et les titres dessinés, vérifiés sur les
 points du film rendu, à partir d'images unies.
 
@@ -226,3 +239,4 @@ points du film rendu, à partir d'images unies.
 | 0.10 | 2026-12-06 | `tests/film-image` échouait par moments (trois fois sur huit le 5 décembre, une fois sur huit le 6), sans que le film y soit pour rien : c'est le décodeur de l'essai, `avdec_h264` (gst-libav), qui s'arrêtait sur une assertion (`gst_ffmpegviddec_video_frame: assertion failed: vmeta->width == GST_VIDEO_INFO_WIDTH (info)`) en relisant le film rendu, environ une relecture sur quarante (4 sur 150, mesuré sous Linux avec GStreamer 1.24.2 ; l'essai relit quatorze films). Avec `direct-rendering=false` : 0 arrêt sur 150 relectures, et `tests/film-image` réussit seize fois sur seize. Les trois essais qui relisent un film (`tests/film-image`, `tests/film`, `tests/eprouvette`) portent ce réglage. Le moteur n'est pas changé. Non mesuré : la même relecture sous macOS, et si un film de L'HyperClap lu par ce décodeur dans l'application peut s'arrêter de même. |
 | 0.11 | 2026-12-06 | `grym-film dessiner fichier dossier` (§ 3 bis) : les vignettes et les crêtes d'un média, pour la ligne de temps (grammaire 3.136). `Film::dessiner`, `vignettes_video`, `cretes_du_son` (un `playbin` qui ne lit que le son ; sa sortie d'images reçoit un `fakesink` : laissé à lui-même, il en choisissait une, et sous Linux la sortie DirectFB tombait, comme noté dans `video_son.h`). Essai : `tests/film-dessin` (40). |
 | 0.12 | 2026-12-06 | Les transitions de V1, calculées comme `dessinerV1` de Le Clap (§ 4). `Plan` garde la durée, le genre et le plan d'avant ; `Anime` et `animer` posent les images clés (alpha, posx, posy, width, height) et le sigma d'un `gaussianblur` ; la transition de GES reçoit son `vtype` (`FADE_IN`, ou un volet SMPTE pour le balayage et le volet, bord nul). Essai : `tests/film-transitions` (30). Non vu : le rendu sous macOS et Windows. |
+| 0.13 | 2026-12-06 | Les animations d'un titre, calculées comme `etatAnim` et `dessinerTitre` de Le Clap (§ 4). `dessiner_titre` écrit une partie des lettres et rend le centre du bandeau ; `etat_anim` ; le titre animé reçoit ses images clés (alpha, posx, posy, width, height), ou une image par nombre de lettres. Le `.clap` version 2 gagne `duree_animation` (`docs/clap-2.md`). Essai : `tests/film-titres-animes` (23). Non vu : le rendu sous macOS et Windows. |

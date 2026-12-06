@@ -1,0 +1,135 @@
+#!/bin/sh
+# GrymoiR : les animations d'un titre (chantier 9, film 0.13 ; docs/film.md, § 4).
+# Le Clap (etatAnim(), dessinerTitre()) : p va de 0 (caché) à 1 (en place) sur la durée de l'animation d, au début
+# (l'entrée) et à la fin (la sortie) ; e = 1 − (1 − p)³. Fondu : alpha p. Glisse à gauche : décalé de −(1 − e) × W × 0,4,
+# alpha min(1, 2p). À droite : de même, vers la droite. Monte : décalé de (1 − e) × H × 0,2 vers le bas, alpha p.
+# Descend : vers le haut. Zoom : à l'échelle 0,3 + 0,7e, alpha p. Rebond : à l'échelle 1 + 2,70158 q³ + 1,70158 q²
+# (q = p − 1), alpha min(1, 3p). Machine à écrire : les lettres en partie, p × leur nombre. L'échelle se prend autour du
+# centre du bandeau. Un titre animé ignore son fondu.
+# Le titre : 90 images à 30 i/s, au centre, sur un bandeau vert plein, par-dessus du rouge ; l'animation dure 30 images
+# (une seconde). Chaque essai prend une image et mesure l'étendue du bandeau (la composante verte au-dessus de 20) sur la
+# ligne ou la colonne du centre, comparée à celle du titre en place. Sauté sans GStreamer, ou sans grym-film.
+set -u
+racine="$(cd "$(dirname "$0")/.." && pwd)"
+film="${GRYM_FILM:-$racine/construction/grym-film}"
+if ! command -v gst-launch-1.0 > /dev/null 2>&1; then echo "film-titres-animes : sauté (GStreamer absent)"; exit 0; fi
+if [ ! -x "$film" ]; then
+    if [ -n "${GRYM_FILM:-}" ]; then echo "ÉCHEC : « $film » n'existe pas"; exit 1; fi
+    echo "film-titres-animes : sauté (grym-film n'est pas construit : cmake --build construction)"; exit 0
+fi
+borne() { if command -v timeout > /dev/null 2>&1; then timeout 300 "$@"; else "$@"; fi; }
+d="$(mktemp -d)"
+trap '[ -n "${GARDER:-}" ] || rm -rf "$d"' EXIT
+ok=0; total=0
+verifie() { total=$((total + 1)); if [ "$1" = 0 ]; then ok=$((ok + 1)); else echo "ÉCHEC : $2"; fi; }
+export QT_QPA_PLATFORM=offscreen
+L=426; H=240; LIGNE=$(( (L * 3 + 3) / 4 * 4 ))   # gst complète chaque ligne à un multiple de 4 octets
+
+gst-launch-1.0 -q videotestsrc num-buffers=1 pattern=solid-color foreground-color=0xFFFF0000 ! video/x-raw,width=$L,height=$H \
+    ! videoconvert ! pngenc ! filesink location="$d/rouge.png" > /dev/null 2>&1
+[ -s "$d/rouge.png" ]; verifie $? "l'image d'essai se fabrique"
+
+# monter nom 'réglages du titre' : du rouge sur la piste principale, un titre vert par-dessus
+monter() {
+    printf '{"app":"le-clap","version":2,"projet":{"nom":"essai","format":"16:9","cadence":"30","medias":[{"id":"m1","nom":"rouge.png","genre":"image","chemin":"rouge.png"}],"pistes":[{"id":"v","genre":"principale","muet":false,"volume":1,"plans":[{"id":"c1","type":"media","media":"m1","duree":90,"cadre":"ajuster"}]},{"id":"t","genre":"titres","muet":false,"volume":1,"plans":[{"id":"t1","debut":0,"duree":90,"texte":"MMMMMMMM","sous":"","taille":1,"encre":"#ffffff","position":"centre","bandeau":true,"fond_bandeau":"#00ff00"%s}]}]}}\n' \
+        "$2" > "$d/$1.clap"
+}
+# vue nom image : l'image du montage, en RVB brut
+vue() {
+    ( cd "$d" && borne "$film" image "$1.clap" "$2" $H "$1-$2.png" > /dev/null 2> "$1-$2.err" ) || { cat "$d/$1-$2.err"; return 1; }
+    gst-launch-1.0 -q filesrc location="$d/$1-$2.png" ! pngdec ! videoconvert ! video/x-raw,format=RGB ! filesink location="$d/$1-$2.rvb" > /dev/null 2>&1
+}
+# ligne nom image y : « gauche droite » du bandeau sur la ligne y (vert > 20) ; « - - » s'il n'y est pas
+ligne() {
+    od -v -An -tu1 -j $(( $3 * LIGNE )) -N $(( L * 3 )) "$d/$1-$2.rvb" | tr -s ' ' '\n' | grep -v '^$' \
+        | awk 'BEGIN { g = -1; dr = -1 } { if (NR % 3 == 2 && $1 > 20) { x = (NR - 2) / 3; if (g < 0) g = x; dr = x } } END { if (g < 0) print "- -"; else print g, dr }'
+}
+# colonne nom image x : « haut bas » du bandeau sur la colonne x
+colonne() {
+    od -v -An -tu1 "$d/$1-$2.rvb" | tr -s ' ' '\n' | grep -v '^$' \
+        | awk -v l=$LIGNE -v x=$3 'BEGIN { h = -1; b = -1 } { i = NR - 1; if (i % l == x * 3 + 1 && $1 > 20) { y = int(i / l); if (h < 0) h = y; b = y } } END { if (h < 0) print "- -"; else print h, b }'
+}
+# vert nom image x y : la composante verte d'un point
+vert() { od -v -An -tu1 -j $(( $4 * LIGNE + $3 * 3 + 1 )) -N 1 "$d/$1-$2.rvb" | tr -d ' '; }
+# blancs nom image : les points blancs (les lettres)
+blancs() { od -v -An -tu1 "$d/$1-$2.rvb" | tr -s ' ' '\n' | grep -v '^$' | awk '{ v[NR % 3] = $1; if (NR % 3 == 0 && v[1] > 200 && v[2] > 200 && v[0] > 200) n++ } END { print n + 0 }'; }
+# pres a b tolérance : |a − b| ≤ tolérance
+pres() { [ "$1" != "-" ] && [ "$2" != "-" ] && [ $(( $1 - $2 )) -le "$3" ] && [ $(( $2 - $1 )) -le "$3" ]; }
+# entre v min max
+entre() { [ "$1" -ge "$2" ] && [ "$1" -le "$3" ]; }
+
+X=213; Y=120
+
+# 0. le titre en place, sans animation : son étendue de référence
+monter place ''
+vue place 45 || verifie 1 "le titre en place se rend"
+set -- $(ligne place 45 $Y); G0=$1; D0=$2
+set -- $(colonne place 45 $X); H0=$1; B0=$2
+[ "$G0" != "-" ] && [ "$H0" != "-" ] && [ $(( D0 - G0 )) -gt 100 ]
+verifie $? "le bandeau en place se mesure (de $G0 à $D0, de $H0 à $B0)"
+CX2=$(( G0 + D0 ))   # deux fois le centre
+
+# 1. fondu à l'entrée : à p = 0,5, alpha 0,5
+monter fondu ',"animation_entree":"fondu","animation_sortie":"fondu","duree_animation":30'
+vue fondu 15 && { v=$(vert fondu 15 $X $Y); entre "$v" 100 155; verifie $? "fondu, p = 0,5 : le bandeau à moitié (vert $v)"; }
+vue fondu 45 && { v=$(vert fondu 45 $X $Y); entre "$v" 230 255; verifie $? "fondu : en place au milieu du titre (vert $v)"; }
+vue fondu 75 && { v=$(vert fondu 75 $X $Y); entre "$v" 100 155; verifie $? "fondu à la sortie, p = 0,5 : à moitié (vert $v)"; }
+
+# 2. glisse à gauche, p = 0,2 : e = 0,488, décalé de −87 points, alpha 0,4
+monter gauche ',"animation_entree":"gauche","animation_sortie":"aucune","duree_animation":30'
+vue gauche 6 && { set -- $(ligne gauche 6 $Y); pres "$2" $(( D0 - 87 )) 4; verifie $? "glisse à gauche, p = 0,2 : le bord droit à $(( D0 - 87 )) (obtenu $2)"
+    v=$(vert gauche 6 $(( (G0 + D0) / 2 - 87 )) $Y); entre "$v" 75 130; verifie $? "glisse à gauche : alpha 0,4 (vert $v)"; }
+vue gauche 85 && { set -- $(ligne gauche 85 $Y); pres "$1" "$G0" 1 && pres "$2" "$D0" 1; verifie $? "sortie « aucune » : en place jusqu'au bout (de $1 à $2)"; }
+
+# 3. glisse à droite, à la sortie : à l'image 84, il reste 0,2 seconde, p = 0,2 : décalé de +87 points
+monter droite ',"animation_entree":"aucune","animation_sortie":"droite","duree_animation":30'
+vue droite 84 && { set -- $(ligne droite 84 $Y); pres "$1" $(( G0 + 87 )) 4; verifie $? "glisse à droite en sortant : le bord gauche à $(( G0 + 87 )) (obtenu $1)"; }
+vue droite 3 && { set -- $(ligne droite 3 $Y); pres "$1" "$G0" 1; verifie $? "entrée « aucune » : en place dès le début (bord gauche $1)"; }
+
+# 4. monte, p = 0,2 : décalé de (1 − e) × 48 = 24,6 points vers le bas ; descend : vers le haut
+monter monte ',"animation_entree":"monte","duree_animation":30'
+vue monte 6 && { set -- $(colonne monte 6 $X); pres "$1" $(( H0 + 25 )) 3; verifie $? "monte, p = 0,2 : le haut à $(( H0 + 25 )) (obtenu $1)"; }
+monter descend ',"animation_entree":"descend","duree_animation":30'
+vue descend 6 && { set -- $(colonne descend 6 $X); pres "$2" $(( B0 - 25 )) 3; verifie $? "descend, p = 0,2 : le bas à $(( B0 - 25 )) (obtenu $2)"; }
+
+# 5. zoom, p = 0,3 : e = 0,657, à l'échelle 0,76, autour du centre du bandeau
+monter zoom ',"animation_entree":"zoom","duree_animation":30'
+vue zoom 9 && { set -- $(ligne zoom 9 $Y); l=$(( (D0 - G0) * 76 / 100 ))
+    [ "$1" != "-" ] && pres $(( $2 - $1 )) "$l" 5 && pres $(( $1 + $2 )) "$CX2" 4
+    verifie $? "zoom, p = 0,3 : large de $l, centré (obtenu de $1 à $2)"; }
+
+# 6. rebond, p = 0,6 : à l'échelle 1,099, plus grand qu'en place, alpha 1
+monter rebond ',"animation_entree":"rebond","duree_animation":30'
+vue rebond 18 && { set -- $(ligne rebond 18 $Y); l=$(( (D0 - G0) * 1099 / 1000 ))
+    [ "$1" != "-" ] && pres $(( $2 - $1 )) "$l" 5 && [ $(( $2 - $1 )) -gt $(( D0 - G0 + 4 )) ]
+    verifie $? "rebond, p = 0,6 : il dépasse sa taille, large de $l (obtenu de $1 à $2)"; }
+
+# 7. machine à écrire : le bandeau entier, les lettres en partie
+monter machine ',"animation_entree":"machine","animation_sortie":"fondu","duree_animation":30'
+vue machine 45 && plein=$(blancs machine 45)
+vue machine 15 && demi=$(blancs machine 15)
+vue machine 3 && peu=$(blancs machine 3)
+[ "${plein:-0}" -gt 200 ]; verifie $? "machine à écrire : les lettres en place se comptent ($plein points)"
+entre "${demi:-0}" $(( plein * 30 / 100 )) $(( plein * 70 / 100 )); verifie $? "machine à écrire, p = 0,5 : la moitié des lettres ($demi sur $plein)"
+entre "${peu:-0}" 0 $(( plein * 20 / 100 )); verifie $? "machine à écrire, p = 0,1 : presque rien ($peu sur $plein)"
+set -- $(ligne machine 3 $Y); pres "$1" "$G0" 1 && pres "$2" "$D0" 1; verifie $? "machine à écrire : le bandeau entier dès le début"
+
+# 8. un titre animé ignore son fondu (« aucune » à l'entrée, 15 images de fondu)
+monter sansfondu ',"fondu":15,"animation_entree":"aucune","animation_sortie":"aucune"'
+vue sansfondu 3 && { v=$(vert sansfondu 3 $X $Y); entre "$v" 230 255; verifie $? "animé, le fondu ne compte plus (vert $v à l'image 3)"; }
+# sans animation, le fondu compte toujours
+monter avecfondu ',"fondu":15'
+vue avecfondu 3 && { v=$(vert avecfondu 3 $X $Y); entre "$v" 30 80; verifie $? "sans animation, le fondu : 3 images sur 15 (vert $v)"; }
+
+# 9. sans durée, 0,6 seconde (18 images) : fondu à l'image 9, p = 0,5
+monter defaut ',"animation_entree":"fondu"'
+vue defaut 9 && { v=$(vert defaut 9 $X $Y); entre "$v" 100 155; verifie $? "sans durée : 0,6 seconde, à moitié à l'image 9 (vert $v)"; }
+
+# 10. une animation inconnue : le titre en place, et nommée à la fin du rendu
+monter inconnue ',"animation_entree":"tourbillon","duree_animation":30'
+vue inconnue 6 && { set -- $(ligne inconnue 6 $Y); pres "$1" "$G0" 1 && pres "$2" "$D0" 1; verifie $? "animation inconnue : le titre en place (de $1 à $2)"; }
+( cd "$d" && borne "$film" rendre inconnue.clap inconnue.mp4 "MP4 H.264, 240p, logiciel" --attendre > inconnue.txt 2>&1 )
+grep -q "animation de titre « tourbillon »" "$d/inconnue.txt"; verifie $? "l'animation inconnue est nommée dans le bilan"
+
+echo "$ok/$total tests réussis"
+[ "$ok" = "$total" ]

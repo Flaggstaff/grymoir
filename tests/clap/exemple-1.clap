@@ -21,7 +21,7 @@
    { "id": "c4", "type": "media", "mid": "m1", "debut": 5.0333333, "in": 100, "out": 110.5, "dur": 0, "vol": 1, "muet": true, "fIn": 0, "fOut": 0, "nIn": 0, "nOut": 0, "cadre": "ajuster", "zoom": false, "echelle": 0.35, "px": 0.82, "py": 0.2, "lien": { "id": "c2", "dec": 2.033 }, "ck": { "on": true, "couleur": "#00b140", "tol": 0.35, "doux": 0.3, "debord": 0.6 } }
   ],
   "t": [
-   { "id": "t1", "debut": 3.5, "dur": 3, "texte": "En direct", "sous": "", "pos": "tiers", "taille": 1, "encre": "#ffffff", "bandeau": true, "fondBandeau": "rgba(0,0,0,.55)", "fondu": 0.4, "police": "titre", "animE": "glisse", "animS": "fondu" }
+   { "id": "t1", "debut": 3.5, "dur": 3, "texte": "En direct", "sous": "", "pos": "tiers", "taille": 1, "encre": "#ffffff", "bandeau": true, "fondBandeau": "rgba(0,0,0,.55)", "fondu": 0.4, "police": "titre", "animE": "glisse", "animS": "fondu", "animD": 0.8 }
   ],
   "m": [
    { "id": "s1", "mid": "m3", "debut": 0, "in": 10, "out": 35.25, "vol": 0.4, "fIn": 1, "fOut": 2 }
