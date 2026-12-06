@@ -2879,6 +2879,11 @@ static Datagramme dg_decode(int nouveau, unsigned ms, int snr, double dt, unsign
 
 int main(void) {
 #ifdef _WIN32
+    _putenv_s("GRYM_LANGUE", "");   /* l'essai ne dépend pas de l'environnement de l'appelant */
+#else
+    { extern int unsetenv(const char *); unsetenv("GRYM_LANGUE"); }
+#endif
+#ifdef _WIN32
     SetConsoleOutputCP(CP_UTF8);
 #endif
 
@@ -5561,6 +5566,12 @@ int main(void) {
     PROG("L'application parle français et allemand.\nPasser l'application en allemand.\nAfficher 16.10.2026 en toutes lettres.",
          "Freitag, 16. Oktober 2026");
     PROG("Afficher 16.10.2026 en toutes lettres.", "vendredi 16 octobre 2026");
+    /* vrai, faux et absent affichés nus suivent la langue de session ; « suivi de » ne bouge pas (conception 7, § 4.2) */
+    PROG("L'application parle français et allemand.\nPasser l'application en allemand.\nAfficher vrai.\nAfficher 2 > 3.", "wahr\nfalsch");
+    PROG("Afficher vrai.", "vrai");
+    PROG("Le t vaut vrai.\nAfficher « x » suivi de t suivi de 21.09.2026.", "xvrai21.09.2026");   /* la sortie actuelle, relevée avant le codage */
+    PROG("L'application parle français et allemand.\nPasser l'application en allemand.\nLe t vaut vrai.\n"
+         "Afficher « x » suivi de t suivi de 21.09.2026.", "xvrai21.09.2026");
     PROG("L'application parle allemand et français.\nAfficher 16.10.2026 en toutes lettres.", "Freitag, 16. Oktober 2026");   /* la langue de départ */
     PROG("L'application parle français et allemand.\nAfficher la langue de l'application.\nPasser l'application en allemand.\n"
          "Afficher la langue de l'application.", "français\nallemand");

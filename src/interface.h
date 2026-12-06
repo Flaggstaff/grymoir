@@ -346,6 +346,10 @@ typedef struct {
     /* La durée d'un son, en millisecondes (§ 15.7, 3.115), pour ceux que la machine ne mesure pas seule (elle lit le WAV) ;
      * −1 : pas un son, ou illisible. NULL : l'interface ne sait pas (console, navigateur) ; la durée est alors absente. */
     long (*duree_son)(void *contexte, const unsigned char *octets, size_t taille);
+    /* La langue de session de l'application (grammaire 3.123, § 26) : son code (« fr », « de », « it », « en »), dit quand
+     * « L'application parle … » s'exécute et à chaque « Passer l'application en … » ; l'interface en fait l'attribut lang de
+     * ses pages. NULL : l'interface n'en fait rien (console, atelier) ; « fr » tant que rien n'a été dit. */
+    void (*langue)(void *contexte, const char *code);
 } Interface;
 
 /* Forme console d'un champ : « Titre [L'Offrande musicale] (- pour vider) ? », ou la question telle quelle.

@@ -104,6 +104,7 @@ static char *feuille_des_places(const EcranWeb *e);   /* § 22.9 */
 struct Serveur {
     char **echecs;       /* les échecs d'échéances à montrer sur la prochaine page, une fois (3.64, § 23.9) */
     size_t nb_echecs;
+    char lang[8];        /* la langue de session de l'application (3.123) : « fr », « de »… ; vide : « fr » */
     long minuterie_ms;   /* la minuterie de l'écran attendu (3.03, § 22.2), 0 sans ; la page la dit à grym.js */
     int annuler, refaire;   /* 3.67, § 22.30 : l'écran attendu permet d'annuler (0 : rien à défaire, 1 : un geste) ; -1 : il
                                ne le permet pas, la page n'en montre rien */
@@ -764,6 +765,9 @@ static void liens_accueil(const Serveur *s, Chaine *c) {
 
 /* Le manifeste (W3C, « Web Application Manifest ») : le nom de l'application, son départ (l'adresse d'accueil, jeton
  * compris : il n'est servi qu'à qui a déjà le cookie, donc avait déjà le jeton), une fenêtre sans barre d'adresse. */
+/* L'attribut lang des pages et du manifeste : la langue de session que la machine a dite (3.123), « fr » sans déclaration. */
+static const char *lang_page(const Serveur *s) { return s->lang[0] ? s->lang : "fr"; }
+
 static void repondre_manifeste(Serveur *s) {
     Chaine c = {0};
     chaine_ajouter(&c, "{\"name\":");
@@ -772,7 +776,8 @@ static void repondre_manifeste(Serveur *s) {
     json_ecrire_texte(&c, s->titre ? s->titre : "GrymoiR");
     chaine_ajouter(&c, ",\"start_url\":");
     json_ecrire_texte(&c, s->accueil);
-    chaine_ajouter(&c, ",\"scope\":\"/\",\"display\":\"standalone\",\"lang\":\"fr\"");
+    chaine_ajouter(&c, ",\"scope\":\"/\",\"display\":\"standalone\",\"lang\":");
+    json_ecrire_texte(&c, lang_page(s));
     if (s->logo) {
         chaine_ajouter(&c, ",\"icons\":[{\"src\":\"/logo\",\"type\":");
         json_ecrire_texte(&c, s->type_logo ? s->type_logo : "image/png");
@@ -785,7 +790,9 @@ static void repondre_manifeste(Serveur *s) {
 }
 
 static void debut_page(const Serveur *s, Chaine *c) {
-    chaine_ajouter(c, "<!DOCTYPE html>\n<html lang=\"fr\"><head><meta charset=\"utf-8\">"
+    chaine_ajouter(c, "<!DOCTYPE html>\n<html lang=\"");
+    chaine_ajouter(c, lang_page(s));
+    chaine_ajouter(c, "\"><head><meta charset=\"utf-8\">"
                       "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>");
     echapper(c, s->titre);
     chaine_ajouter(c, "</title><link rel=\"stylesheet\" href=\"/style.css\">");
@@ -820,7 +827,9 @@ static void noter_refus(const Serveur *s, const char *raison, const char *valeur
 
 static void page_simple(Serveur *s, const char *statut, const char *message) {
     Chaine c = {0};
-    chaine_ajouter(&c, "<!DOCTYPE html>\n<html lang=\"fr\"><head><meta charset=\"utf-8\"><title>GrymoiR</title>"
+    chaine_ajouter(&c, "<!DOCTYPE html>\n<html lang=\"");
+    chaine_ajouter(&c, lang_page(s));
+    chaine_ajouter(&c, "\"><head><meta charset=\"utf-8\"><title>GrymoiR</title>"
                        "</head><body><p>");
     echapper(&c, message);
     chaine_ajouter(&c, "</p></body></html>\n");
@@ -1647,7 +1656,9 @@ static char *page_html(Serveur *s, const OptionsPage *o) {
     const EcranWeb *e = ecran_dessus(s);
     const int pub = o != NULL;
     Chaine c = {0};
-    chaine_ajouter(&c, "<!DOCTYPE html>\n<html lang=\"fr\"><head><meta charset=\"utf-8\">"
+    chaine_ajouter(&c, "<!DOCTYPE html>\n<html lang=\"");
+    chaine_ajouter(&c, lang_page(s));
+    chaine_ajouter(&c, "\"><head><meta charset=\"utf-8\">"
                        "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>");
     echapper(&c, e->titre);
     if (pub) {
@@ -3091,6 +3102,11 @@ static void serveur_ecran_annulation(void *contexte, int annuler, int refaire) {
     ((Serveur *)contexte)->refaire = refaire;
 }
 
+/* La langue de session (3.123) : son code, pour l'attribut lang des pages. */
+static void serveur_langue(void *contexte, const char *code) {
+    snprintf(((Serveur *)contexte)->lang, sizeof ((Serveur *)contexte)->lang, "%s", code);
+}
+
 static void serveur_ecran_choix(void *contexte, size_t k, const char *const *choix, size_t n) {
     EcranWeb *e = ecran_dessus(contexte);
     if (!e || k >= e->n) return;
@@ -3203,7 +3219,8 @@ Interface serveur_interface(Serveur *s) {
                     NULL, NULL,   /* NULL : pas de relève dans le navigateur (3.65) */
                     serveur_ecran_annulation,   /* 3.67 */
                     NULL,     /* NULL : pas de presse-papiers de l'ordinateur depuis le navigateur (3.73) */
-                    NULL, NULL };   /* duree_son : NULL (3.115) ; NULL : le navigateur ne reçoit pas les octets d'un son (atelier 1.32) */
+                    NULL, NULL,   /* ecran_son, duree_son : NULL (3.115) ; NULL : le navigateur ne reçoit pas les octets d'un son (atelier 1.32) */
+                    serveur_langue };   /* 3.123 : l'attribut lang des pages */
     return i;
 }
 

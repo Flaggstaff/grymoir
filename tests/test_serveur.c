@@ -827,6 +827,9 @@ int main(void) {
 #ifdef _WIN32
     SetConsoleOutputCP(CP_UTF8);
 #endif
+#ifndef _WIN32
+    unsetenv("GRYM_LANGUE");   /* l'essai ne dépend pas de l'environnement de l'appelant */
+#endif
     preparer_praxis();
     mot_de_passe_essais("essai-essai");   /* Praxis a sa base chiffrée (21 octobre 2026) */
     Script sc;
@@ -844,6 +847,19 @@ int main(void) {
     NE_CONTIENT_PAS(sc.reponses[1], "Set-Cookie");
     CONTIENT(sc.reponses[2], "bonjour");
     CONTIENT(sc.reponses[2], "Application terminée.");
+    liberer(&sc);
+
+    /* conception 7, étape 1 (grammaire 3.123) : l'attribut lang de la page est la langue de session */
+    memset(&sc, 0, sizeof sc);
+    REQUETES(get("/"));
+    servir("Afficher « bonjour ».", &sc);
+    CONTIENT(sc.reponses[0], "<html lang=\"fr\">");
+    liberer(&sc);
+    memset(&sc, 0, sizeof sc);
+    REQUETES(get("/"));
+    servir("L'application parle français et allemand.\nPasser l'application en allemand.\nAfficher « bonjour ».", &sc);
+    CONTIENT(sc.reponses[0], "<html lang=\"de\">");
+    NE_CONTIENT_PAS(sc.reponses[0], "<html lang=\"fr\">");
     liberer(&sc);
 
     /* Attaques : autre hôte (DNS), sans cookie, mauvais cookie, envoi sans ou avec une autre origine */

@@ -6,8 +6,9 @@ Rien de ceci n'est encore publié.
   déclare les langues, la première étant celle de départ ; `Passer l'application en allemand.` change de langue ;
   `la langue de l'application` la lit. Une langue que l'application ne parle pas échoue, de la sorte nouvelle `langue`.
   `GRYM_LANGUE=allemand` ou `grym servir --langue allemand` choisit la langue de départ, si l'application la parle.
-  Pour l'instant, seules les dates en toutes lettres suivent (« Freitag, 16. Oktober 2026 ») ; les textes des écrans
-  viendront ensuite. Un programme sans la phrase ne change pas d'un octet.
+  Pour l'instant, suivent les dates en toutes lettres (« Freitag, 16. Oktober 2026 »), `vrai`, `faux` et `absent`
+  quand `Afficher` les écrit seuls (« wahr », « falsch »), et l'attribut `lang` des pages ; `suivi de`, `{…}` et les
+  clés ne changent pas. Les textes des écrans viendront ensuite. Un programme sans la phrase ne change pas d'un octet.
 
 # GrymoiR 3.3
 

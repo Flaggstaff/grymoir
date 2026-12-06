@@ -1913,6 +1913,20 @@ static char *nombre_au_style(const Decimal *d, int style) {
     return chaine_rendre(&c);
 }
 
+/* Le texte d'une valeur NUE, tel que « Afficher » l'écrit à son lecteur (conception 7, § 4.2) : vrai, faux et absent
+ * dans la langue de session ; tout le reste comme texte_valeur. Seul « Afficher » d'une valeur l'emploie : « suivi de »,
+ * « {…} », « vaut », « devient » et les clés gardent texte_valeur, qui ne dépend d'aucune langue. */
+/* Dit à l'interface la langue de session (son code), pour l'attribut lang de ses pages. */
+static void signaler_langue(const Machine *m) {
+    if (m->iface.langue) m->iface.langue(m->iface.contexte, langue_code(m->langue_session));
+}
+
+static char *texte_a_lire(const Machine *m, const Valeur *v) {
+    if (v->type == V_BOOLEEN) return grym_dupliquer(v->vrai ? langue_vrai(m->langue_session) : langue_faux(m->langue_session));
+    if (v->type == V_ABSENT) return grym_dupliquer(langue_absent(m->langue_session));
+    return texte_valeur(m, v);
+}
+
 /* Le texte d'une valeur, tel que « Afficher » l'écrit (grammaire, § 4). */
 static char *texte_valeur(const Machine *m, const Valeur *v) {
     switch (v->type) {
@@ -4407,9 +4421,11 @@ static size_t document_elements(const EcranVM *e, size_t k, Chaine *c, int cote)
 }
 
 /* La page d'un document (2.25) : A4, le titre, puis les éléments dans l'ordre ; les listes en tableaux. */
-static char *document_html(const EcranVM *e) {
+static char *document_html(const EcranVM *e, const char *lang) {
     Chaine c = {0};
-    chaine_ajouter(&c, "<!DOCTYPE html>\n<html lang=\"fr\"><head><meta charset=\"utf-8\"><title>");
+    chaine_ajouter(&c, "<!DOCTYPE html>\n<html lang=\"");
+    chaine_ajouter(&c, lang);
+    chaine_ajouter(&c, "\"><head><meta charset=\"utf-8\"><title>");
     html_echapper(&c, e->titre ? e->titre : "Document");
     chaine_ajouter(&c, "</title><style>@page{size:A4;margin:18mm 15mm}"
                        "body{font-family:Helvetica,Arial,sans-serif;font-size:10pt;color:#111}"
@@ -5205,7 +5221,9 @@ static char *tableau_csv(Machine *m, const char *descripteur, const Valeur *l, F
         }
         chaine_ajouter(&c, "\r\n");
     } else {   /* une page A4 : l'en-tête du tableau se répète à chaque page, la date d'édition en pied */
-        chaine_ajouter(&c, "<!DOCTYPE html>\n<html lang=\"fr\"><head><meta charset=\"utf-8\"><title>");
+        chaine_ajouter(&c, "<!DOCTYPE html>\n<html lang=\"");
+        chaine_ajouter(&c, langue_code(m->langue_session));
+        chaine_ajouter(&c, "\"><head><meta charset=\"utf-8\"><title>");
         html_echapper(&c, titre_rapport ? titre_rapport : f->nom);
         chaine_ajouter(&c, "</title><style>@page{size:A4;margin:18mm 15mm}"
                            "body{font-family:Helvetica,Arial,sans-serif;font-size:10pt;color:#111}"
@@ -7356,7 +7374,7 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
             for (size_t k = 0; k < op; k++) {
                 if (k) chaine_ajouter(sortie, " ");
                 const Valeur *v = &pile.v[base + k];
-                char *t = texte_valeur(m, v);
+                char *t = texte_a_lire(m, v);
                 char *illisible = NULL;
                 const char *montre = v->type == V_FICHIER && m->iface.afficher_image ? format_montre(v->fichier, &illisible) : NULL;
                 if (v->type == V_FICHIER && m->iface.afficher_image && (illisible || (montre && !octets_du_fichier(v->fichier, &illisible)))) {
@@ -8123,6 +8141,7 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
             const Langue voulue = g && *g ? langue_par_nom(g) : LANGUE_AUCUNE;
             for (int k = 0; k < m->nb_langues; k++)
                 if (m->langues[k] == voulue) m->langue_session = voulue;
+            signaler_langue(m);
             break;
         }
         case I_PASSER_LANGUE: {   /* 3.123 : 0 « Passer l'application en allemand. » ; 1 « la langue de l'application » */
@@ -8154,6 +8173,7 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
                 free(liste);
             } else {
                 m->langue_session = l;
+                signaler_langue(m);
             }
             valeur_liberer(&v);
             break;
@@ -8537,7 +8557,7 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
             EcranVM *e = m->ecran;
             char *probleme = NULL;
             if (!e || !e->document) probleme = grym_dupliquer("Document invalide.");
-            char *html = probleme ? NULL : document_html(e);
+            char *html = probleme ? NULL : document_html(e, langue_code(m->langue_session));
             if (!probleme && m->scenario && op == 1) {   /* 3.09 : un document ouvert, noté pour « les documents sortis » ; un
                                                            document fabriqué pour être rangé (« … devient le document »)
                                                            n'est pas sorti */

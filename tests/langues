@@ -101,5 +101,13 @@ else
     echo "langues : grym servir est sauté (python3 absent, ou Windows)"
 fi
 
+# vrai, faux et absent affichés seuls suivent la langue de session ; « suivi de » ne bouge pas
+printf '%s\n' "L'application parle français et allemand." "Passer l'application en allemand." "Le t vaut vrai." "Afficher t." \
+    "Afficher « x » suivi de t suivi de 21.09.2026." > v.grym
+verifier "$("$grym" lancer v.grym 2>&1)" "wahr
+xvrai21.09.2026" "vrai affiché seul en allemand, collé inchangé"
+printf '%s\n' "Le t vaut vrai." "Afficher t." > w.grym
+verifier "$(GRYM_LANGUE=allemand "$grym" lancer w.grym 2>&1)" "vrai" "sans déclaration, GRYM_LANGUE est sans effet"
+
 echo "$((total - echecs))/$total tests réussis"
 [ "$echecs" = 0 ]
