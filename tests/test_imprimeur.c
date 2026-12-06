@@ -260,6 +260,12 @@ int main(void) {
     essais_site();   /* 3.55 */
     essais_annulation();   /* 3.67 */
     essais_fondus();       /* 3.124 */
+    /* conception 7 : « L'application parle … », les langues en minuscules, la liste à la française */
+    LITT("L'application parle Anglais, français et allemand.", "L'application parle anglais, français et allemand.\n");
+    LITT("L'application parle français.", "L'application parle français.\n");
+    COMP("L'application parle Anglais, français et allemand.", "_langues anglais français allemand\n");
+    COMP("L'application parle français.", "_langues français\n");
+    FIXE("L'application parle italien, anglais et français.\n");
     /* --- Forme littéraire canonique (§ 12) : présentation normalisée, programme conservé --- */
     LITT("le  TOTAL   vaut 1\u00a0000.   Afficher \"x\" puis TOTAL.\n\n\n\nsi total > 3 :\n      afficher \" a \".\n"
          "SINON, afficher “b”.",

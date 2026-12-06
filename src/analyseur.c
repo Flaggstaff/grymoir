@@ -644,6 +644,7 @@ typedef struct {
     int interne_vu;          /* « Ce fichier est interne à sa bibliothèque. » : une seule fois (2.62) */
     int apparence_declaree;   /* « Les écrans ont … » : une seule fois (§ 22.5) */
     int sombres_declares;     /* « Les écrans sont sombres. » (3.85) : une seule fois */
+    int langues_declarees;    /* « L'application parle … » (conception 7) : une seule fois */
     int boutons_mobiles;      /* « Les boutons se déplacent. » (3.118) : une seule fois */
     char *couleur_a_mesurer;  /* 3.88 : la couleur libre sans fond, mesurée sur le fond clair à la fin, sauf écrans sombres */
     int couleur_l, couleur_c; /* où elle est écrite */
@@ -9317,6 +9318,61 @@ static Noeud *ecrans_sombres(Analyse *a, const Jeton *t) {
     return n;
 }
 
+/* « L'application parle anglais, français et allemand. » (conception 7) : les langues de l'interface, la première est celle de
+ * départ. Une fois, au premier niveau. Des noms de langues, en toutes lettres, sans article ; virgules entre eux, « et » devant
+ * le dernier. Reconnue par la position (« l' application parle »), sans mot réservé (charte, art. 13.2). Un P_LANGUES. */
+static Noeud *application_parle(Analyse *a, const Jeton *t) {
+    a->i += 3;   /* l' application parle */
+    Noeud *n = noeud_creer(P_LANGUES, t->ligne, t->colonne, t->debut);
+    const char *forme = "Forme attendue : « L'application parle anglais, français et allemand. »";
+    int dernier_avec_et = 0;
+    for (;;) {
+        const Jeton *tl = cour(a);
+        Langue l = LANGUE_AUCUNE;
+        if (tl->type == J_MOT) {
+            l = langue_par_nom(tl->valeur);
+            if (l != LANGUE_AUCUNE && strcmp(langue_nom(l), tl->valeur) != 0) l = LANGUE_AUCUNE;   /* les codes (« de ») ne s'écrivent pas ici */
+        }
+        if (tl->type != J_MOT) {
+            noeud_liberer(n);
+            return erreur(a, tl, grym_dupliquer("Langue attendue : « L'application parle anglais, français et allemand. »"));
+        }
+        if (l == LANGUE_AUCUNE) {
+            noeud_liberer(n);
+            return erreur(a, tl, grym_formater("« L'application parle » attend des langues connues : « %s » n'en est pas une "
+                                               "(français, allemand, italien ou anglais).", tl->valeur));
+        }
+        for (int k = 0; k < n->nb_langues; k++)
+            if (n->langues[k] == l) {
+                noeud_liberer(n);
+                return erreur(a, tl, grym_formater("« %s » est nommé deux fois.", tl->valeur));
+            }
+        n->langues[n->nb_langues++] = l;
+        avancer(a);
+        if (cour(a)->type == J_VIRGULE && n->nb_langues < 4) { avancer(a); continue; }
+        if (est_mot(cour(a), "et") && n->nb_langues < 4) { avancer(a); dernier_avec_et = 1; continue; }
+        break;
+    }
+    /* au-delà d'une langue, l'avant-dernière est suivie de « et » : « français, allemand. » se refuse */
+    if (n->nb_langues > 1 && !dernier_avec_et) {
+        Noeud *x = erreur(a, &a->j[a->i - 1], grym_dupliquer(forme));
+        noeud_liberer(n);
+        return x;
+    }
+    if (!fin_phrase(a, 0)) { noeud_liberer(n); return NULL; }
+    if (a->formule || a->niveau) {
+        noeud_liberer(n);
+        return erreur(a, t, grym_dupliquer("« L'application parle … » s'écrit au premier niveau."));
+    }
+    if (a->langues_declarees) {
+        noeud_liberer(n);
+        return erreur(a, t, grym_dupliquer("« L'application parle … » se dit une seule fois."));
+    }
+    a->langues_declarees = 1;
+    n->fin = fin_jeton(&a->j[a->i - 1]);
+    return n;
+}
+
 /* « Les écrans ont la couleur verte et le logo « logo.png ». » (§ 22.5) ; et, depuis 2.13, une couleur libre, un
  * fond, une police : « Les écrans ont la couleur « #46433B », le fond « #E8E2D6 », la police « Outfit.ttf » et le
  * logo « logo.svg ». » Une fois, au premier niveau, avant le premier « Ouvrir ». Les réglages dans cet ordre, au
@@ -14968,6 +15024,8 @@ static Noeud *phrase(Analyse *a, int colonne) {
             a->i -= 2;
         }
     }
+    if (t->type == J_ELISION && strcmp(t->valeur, "l") == 0 && est_mot(voir(a, 1), "application") && est_mot(voir(a, 2), "parle"))
+        return application_parle(a, t);   /* conception 7 : par la position, sans mot réservé */
     if (est_mot(t, "les") && est_mot(voir(a, 1), "nombres")) return style_des_nombres(a, t);
     if (est_mot(t, "les") && est_mot(voir(a, 1), "écrans") && est_mot(voir(a, 2), "ont")) return apparence(a, t);
     if (est_mot(t, "les") && est_mot(voir(a, 1), "écrans") && est_mot(voir(a, 2), "sont")) return ecrans_sombres(a, t);   /* 3.85 */
@@ -15945,6 +16003,7 @@ static int analyser_interne(const char *source, size_t taille, Portee *portee, i
     a.affichage_vu = 0;
     a.apparence_declaree = 0;
     a.sombres_declares = 0;
+    a.langues_declarees = 0;
     a.boutons_mobiles = 0;
     a.couleur_a_mesurer = NULL;
     a.couleur_l = a.couleur_c = 0;

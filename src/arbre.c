@@ -936,6 +936,11 @@ static void decrire_noeud(const Noeud *n, Chaine *c) {
     case P_BASE_CHIFFREE:
         chaine_ajouter(c, "(base chiffrée)");
         return;
+    case P_LANGUES:   /* (langues anglais français allemand) */
+        chaine_ajouter(c, "(langues");
+        for (int k = 0; k < n->nb_langues; k++) { chaine_ajouter(c, " "); chaine_ajouter(c, langue_nom(n->langues[k])); }
+        chaine_ajouter(c, ")");
+        return;
     case P_ADJECTIF:   /* 3.28 */
         chaine_ajouter(c, "(adjectif [");
         chaine_ajouter(c, n->texte);

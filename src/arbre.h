@@ -8,6 +8,8 @@
 
 #include <stddef.h>
 
+#include "langues.h"
+
 /* N_NOM d'un champ d'entité : « , abandonné » (2.49), un bit de entier */
 #define ABANDONNE (1 << 20)
 
@@ -280,6 +282,8 @@ typedef enum {
                         courriel du membre. » : texte : l'entité, texte2 : le champ, texte3 : « le courriel du membre », accordé */
     P_ANNULABLE,     /* « L'écran du montage permet d'annuler. » (3.67, § 22.30) : texte : l'écran, tel que P_ECRAN le nomme ;
                         une déclaration du premier niveau : rien ne s'exécute, la description de l'écran porte la marque */
+    P_LANGUES,       /* « L'application parle anglais, français et allemand. » (conception 7) : langues[0 .. nb_langues - 1], dans
+                        l'ordre écrit, la première étant la langue de départ ; une déclaration du premier niveau, une fois */
     N_COURRIEL_RECU  /* « l'objet du courriel reçu » (3.65, § 25.3), seulement dans « Quand un courriel arrive dans … » : forme, la
                         partie (COURRIEL_EXPEDITEUR … COURRIEL_PIECES) ; texte : son nom (« expéditeur annoncé ») */
 } TypeNoeud;
@@ -359,6 +363,8 @@ typedef struct Noeud {
                              pas d'article, sa traduction le retrouve (« la longueur de … », « le premier jour de … ») */
     int article_a_deviner;   /* N_CHAMP, N_NOM venus de la forme compacte (`c.nom`), qui n'écrit pas d'article :
                                 l'imprimeur littéral le retrouve par le genre (« le nom du c ») */
+    Langue langues[4];    /* P_LANGUES : les langues de l'interface, dans l'ordre écrit (la première est celle de départ) */
+    int nb_langues;       /* P_LANGUES : combien (1 à 4) */
     int temps[2];         /* P_ECHEANCE (3.50) : la minute du jour, puis le jour, l'intervalle ou le jour du mois (voir plus haut) */
 } Noeud;
 

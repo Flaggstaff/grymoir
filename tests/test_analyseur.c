@@ -641,6 +641,29 @@ static void essais_fondus(void) {
        "« dans l'écran … » attendu.");
 }
 
+/* « L'application parle … » (conception 7, étape 1) : les langues de l'interface, une fois, au premier niveau. */
+static void essais_langues(void) {
+    V("L'application parle français.", "(langues français)");
+    V("L'application parle français et allemand.", "(langues français allemand)");
+    V("L'application parle anglais, français et allemand.", "(langues anglais français allemand)");
+    V("L'application parle Anglais, Français et ALLEMAND.", "(langues anglais français allemand)");
+    V("L'application parle italien, anglais, allemand et français.", "(langues italien anglais allemand français)");
+    V("L'application parle français.\nAfficher 1.", "(langues français)\n(afficher 1)");
+    V("Afficher 1.\nL'application parle français.", "(afficher 1)\n(langues français)");
+    V("L'application parle français.\nL'écran x montre :\n    le texte « a ».",
+      "(langues français)\n(écran [x] (texte « a »))");
+    V("L'écran x montre :\n    le texte « a ».\nL'application parle allemand et français.",
+      "(écran [x] (texte « a »))\n(langues allemand français)");
+    VE("L'application parle français et roumain.", 1, 33, "« L'application parle » attend des langues connues : « roumain » n'en est pas une (français, allemand, italien ou anglais).");
+    VE("L'application parle français.\nL'application parle allemand.", 2, 1, "« L'application parle … » se dit une seule fois.");
+    VE("L'application parle français et français.", 1, 33, "« français » est nommé deux fois.");
+    VE("Pour faire :\n    L'application parle français.\n", 2, 5, "« L'application parle … » s'écrit au premier niveau.");
+    VE("L'application parle français, allemand.", 1, 31, "Forme attendue : « L'application parle anglais, français et allemand. »");
+    VE("L'application parle.", 1, 20, "Langue attendue");
+    /* l'application reste un nom ordinaire ailleurs */
+    V("L'application vaut 3.", "(créer [application] 3)");
+}
+
 int main(void) {
 #ifdef _WIN32
     SetConsoleOutputCP(CP_UTF8);
@@ -1658,6 +1681,7 @@ int main(void) {
     essais_annulation();          /* 3.67 */
     essais_video();               /* 3.68 */
     essais_fondus();              /* 3.124 */
+    essais_langues();             /* conception 7 */
 
     /* plusieurs erreurs (1er novembre 2026) : trois déclarations fautives, une saine entre elles */
     VP("Le a vaut 1 +.\nLe b vaut 2.\nPour doubler un nombre :\n    Rendre nombre ×.\nAfficher b.\nAfficher (3.\n",

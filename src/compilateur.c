@@ -2060,6 +2060,8 @@ static void phrase(Compilation *c, const Noeud *ph) {
         return;
     case P_SITE:   /* « Le site montre l'écran des œuvres. » (3.55, § 24) : une déclaration pour la publication ; rien à exécuter */
         return;
+    case P_LANGUES:   /* « L'application parle … » (conception 7) : rien à émettre pour l'instant, une déclaration du premier niveau */
+        return;
     case P_BASE_CHIFFREE:   /* « La base est chiffrée. » (2.37) : une marque du module, lue avant d'ouvrir la base */
         c->module->base_chiffree = 1;
         return;
@@ -2759,7 +2761,8 @@ Module *compiler(const Programme *p, Diagnostic *diag) {
     /* la fin du programme est celle de sa dernière phrase qui s'exécute ou se vérifie : « Le site montre l'écran … » (3.55)
      * ne compile rien, et n'ajoute pas sa ligne au module */
     size_t derniere = p->nb;
-    while (derniere > 0 && (p->phrases[derniere - 1]->type == P_SITE || p->phrases[derniere - 1]->type == P_ANNULABLE)) derniere--;
+    while (derniere > 0 && (p->phrases[derniere - 1]->type == P_SITE || p->phrases[derniere - 1]->type == P_ANNULABLE
+                           || p->phrases[derniere - 1]->type == P_LANGUES)) derniere--;
     int ligne = derniere ? p->phrases[derniere - 1]->ligne : 0;
     c.b = m->blocs[0];
     /* la fin du programme valide tout (§ 16.14) ; un scénario aussi ; une publication n'écrit rien, n'a rien à valider */

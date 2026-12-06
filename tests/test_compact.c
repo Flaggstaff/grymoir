@@ -209,6 +209,13 @@ int main(void) {
                  "Sauvegarder la base dans « c.coffre » avec le mot de passe « m ».\nRestaurer la base depuis « c.coffre » avec le mot de passe « m ».\n");   /* 2.30 */
     ALLER_RETOUR("_sauvegarder _dans « copie.grymd »\n_afficher « CH52 » _en_IBAN\n",
                  "Sauvegarder la base dans « copie.grymd ».\nAfficher « CH52 » en IBAN.\n");   /* 2.29 */
+    ALLER_RETOUR("_langues anglais français allemand\n_afficher 1\n",
+                 "L'application parle anglais, français et allemand.\nAfficher 1.\n");   /* conception 7 */
+    ALLER_RETOUR("_langues français\n", "L'application parle français.\n");
+    ALLER_RETOUR("_langues français allemand\n", "L'application parle français et allemand.\n");
+    ERR("_langues français roumain\n", 1, 19, "attend des langues connues");
+    ERR("_langues\n", 1, 1, "Forme attendue : « _langues anglais français allemand »");
+    EXEC("_langues français allemand\n_afficher 1\n", "1\n");
     ALLER_RETOUR("_base_chiffrée\n_le m << « x »\n_changer_mot_de_passe « nouveau » _ancien m\n",
                  "La base est chiffrée.\nLe m vaut « x ».\nChanger le mot de passe de la base pour « nouveau », l'ancien étant le m.\n");   /* 2.37 */
     ALLER_RETOUR("_document de_reçu « Reçu »\n    _texte « Cabinet »\n_fin\n_ouvrir _document de_reçu\n_le d << _document de_reçu\n",

@@ -3760,6 +3760,27 @@ static void instruction(Reecriture *r, size_t d, size_t f) {
             mot(r, "se", t);
             mot(r, "déplacent", t);
             point(r, f);
+        } else if (!strcmp(c, "langues")) {   /* _langues anglais français allemand → L'application parle anglais, français et allemand. */
+            if (d + 1 >= f || f - d - 1 > 4) {
+                echouer(r, t, grym_dupliquer("Forme attendue : « _langues anglais français allemand » : une à quatre langues, séparées par des espaces."));
+                return;
+            }
+            for (size_t k = d + 1; k < f; k++)
+                if ((r->e[k].type != J_CROCHETS && r->e[k].type != J_MOT) || !r->e[k].valeur) {   /* un nom nu s'analyse en crochets */
+                    echouer(r, &r->e[k], grym_dupliquer("Forme attendue : « _langues anglais français allemand » : des noms de langues."));
+                    return;
+                }
+            emettre(r, J_ELISION, "l", t, 1);
+            mot(r, "application", t);
+            mot(r, "parle", t);
+            for (size_t k = d + 1; k < f; k++) {
+                if (k > d + 1 && k + 1 < f) emettre(r, J_VIRGULE, NULL, &r->e[k], 1);
+                else if (k > d + 1) mot(r, "et", &r->e[k]);
+                char *bas = texte_minuscules(r->e[k].valeur);
+                emettre(r, J_MOT, bas, &r->e[k], 1);
+                free(bas);
+            }
+            point(r, f);
         } else if (!strcmp(c, "écrans_sombres")) {   /* _écrans_sombres → Les écrans sont sombres. (3.85) */
             if (d + 1 != f) { echouer(r, t, grym_dupliquer("Forme attendue : « _écrans_sombres », seul sur sa ligne.")); return; }
             mot(r, "les", t);

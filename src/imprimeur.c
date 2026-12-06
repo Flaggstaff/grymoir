@@ -3877,6 +3877,14 @@ static void phrase(Impression *im, const Noeud *n, int niveau) {
             aj(im, ".\n");
         }
         return;
+    case P_LANGUES:   /* conception 7 : « L'application parle anglais, français et allemand. » ; « _langues anglais français allemand » */
+        aj(im, c ? "_langues" : "L'application parle");
+        for (int k = 0; k < n->nb_langues; k++) {
+            aj(im, c ? " " : k == 0 ? " " : k == n->nb_langues - 1 ? " et " : ", ");
+            aj(im, langue_nom(n->langues[k]));
+        }
+        aj(im, c ? "\n" : ".\n");
+        return;
     case P_BASE_CHIFFREE:   /* 2.37 */
         aj(im, c ? "_base_chiffrée\n" : "La base est chiffrée.\n");
         return;
