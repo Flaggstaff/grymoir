@@ -11,6 +11,7 @@
 #include "imprimeur.h"
 #include "sqlite3.h"
 #include "texte.h"
+#include "textes.h"
 #include "morse.h"
 #include "serie.h"
 #include "chemins.h"
@@ -2876,6 +2877,201 @@ static Datagramme dg_decode(int nouveau, unsigned ms, int snr, double dt, unsign
     memcpy(&b, &dt, 8);
     dg_entier(&g, b, 8); dg_entier(&g, df, 4); dg_texte(&g, mode); dg_texte(&g, msg); dg_entier(&g, 0, 1); dg_entier(&g, 0, 1);
     return g;
+}
+
+
+/* ---------------------------------------------------------------- */
+/* grym textes : la liste est exactement ce que la machine cherche (3.133)  */
+/* ---------------------------------------------------------------- */
+
+/* Les clés vues par la machine : chaque texte traduit en « § clé » ; on note, dans l'écran ouvert comme dans la sortie, les
+ * textes qui commencent par « § ». */
+static Chaine vues;
+
+static void vue_noter(const char *t) {
+    if (!t || strncmp(t, "§ ", 3) != 0) return;
+    chaine_ajouter(&vues, t + 3);
+    chaine_ajouter(&vues, "\n");
+}
+
+static void vue_ecran_ouvrir(void *contexte, Chaine *sortie, const char *titre, const ElementEcran *el, size_t n) {
+    (void)contexte; (void)sortie;
+    vue_noter(titre);
+    for (size_t k = 0; k < n; k++) {
+        if (el[k].sorte == ELEMENT_BOUTON || el[k].sorte == ELEMENT_TEXTE || el[k].sorte == ELEMENT_GROUPE
+            || el[k].sorte == ELEMENT_ONGLET || el[k].sorte == ELEMENT_MENU) vue_noter(el[k].texte);
+        vue_noter(el[k].indication);
+        vue_noter(el[k].unite);
+        vue_noter(el[k].confirmation);
+        vue_noter(el[k].confirmation_mot);
+    }
+}
+
+static void vue_ecran_rien(void *contexte, Chaine *sortie) { (void)contexte; (void)sortie; }
+static void vue_ecran_lignes(void *contexte, size_t element, const char *const *cellules, size_t nb) {
+    (void)contexte; (void)element; (void)cellules; (void)nb;
+}
+static void vue_ecran_valeurs(void *contexte, const char *const *v, size_t n) { (void)contexte; (void)v; (void)n; }
+static void vue_ecran_erreur(void *contexte, Chaine *sortie, const char *message) { (void)contexte; (void)sortie; (void)message; }
+
+/* le texte calculé d'un écran : « § Total : » collé à la valeur 5, que la machine ne traduit pas */
+static void vue_ecran_texte(void *contexte, size_t element, const char *texte) {
+    (void)contexte; (void)element;
+    char *t = grym_dupliquer(texte);
+    const size_t l = strlen(t);
+    if (l && t[l - 1] == '5') t[l - 1] = '\0';
+    vue_noter(t);
+    free(t);
+}
+
+static Issue vue_ecran_attendre(void *contexte, Chaine *sortie, Evenement *e) {
+    (void)contexte; (void)sortie;
+    e->sorte = EVENEMENT_FERMETURE;
+    return ISSUE_REPONDU;
+}
+
+static int comparer_cles(const void *a, const void *b) { return strcmp(*(char *const *)a, *(char *const *)b); }
+
+/* Les lignes d'un texte, triées, sans doublon, une par ligne. */
+static char *lignes_triees(const char *t) {
+    size_t n = 0;
+    char *copie = grym_dupliquer(t);
+    char **l = malloc((strlen(t) + 1) * sizeof *l);
+    for (char *p = copie; *p;) {
+        char *f = strchr(p, '\n');
+        if (f) *f = '\0';
+        l[n++] = p;
+        p = f ? f + 1 : p + strlen(p);
+    }
+    qsort(l, n, sizeof *l, comparer_cles);
+    Chaine c = {0};
+    for (size_t k = 0; k < n; k++)
+        if (k == 0 || strcmp(l[k], l[k - 1]) != 0) { chaine_ajouter(&c, l[k]); chaine_ajouter(&c, "\n"); }
+    free(l);
+    free(copie);
+    return c.d ? chaine_rendre(&c) : grym_dupliquer("");
+}
+
+/* Le programme, deux fois : la première pour que textes_extraire dise ses clés ; la seconde avec « En allemand, « clé » se dit
+ * « § clé » » pour chacune, et l'application en allemand : tout ce que la machine traduit commence alors par « § ». Les deux
+ * ensembles de clés doivent être les mêmes : textes_extraire ne sait pas plus, ne sait pas moins que la machine. */
+static void essai_textes_visibles(void) {
+    static const char *const corps =
+        "Afficher « Bonjour ».\nAfficher « Bon » suivi de « soir ».\nLe t vaut « Valeur ».\nAfficher t.\n"
+        "Signaler « Attention ».\nEssayer :\n    Refuser « Non ».\nEn cas d'échec :\n    Afficher le motif de l'échec.\n"
+        "L'écran des factures montre :\n    un bouton « Fermer ».\n"
+        "Quand on clique sur « Fermer » dans l'écran des factures :\n    Fermer l'écran.\n"
+        "L'écran x, « Saisie », montre :\n    un nom (texte), facultatif, avec l'indication « 4 chiffres »,\n"
+        "    un montant (nombre), facultatif, avec l'unité « francs »,\n    le texte « Information »,\n"
+        "    le texte « Total : » suivi de 5,\n"
+        "    un bouton « Effacer », à confirmer par « Tout effacer ? » en tapant « effacer »,\n"
+        "    le groupe « Adresse » :\n        un lieu (texte), facultatif,\n"
+        "    les onglets :\n        l'onglet « Notes » :\n            un mémo (texte), facultatif,\n"
+        "    le menu « Membres » :\n        un bouton « Lire »,\n    un bouton « Quitter ».\n"
+        "Quand on clique sur « Quitter » dans l'écran x :\n    Fermer l'écran.\n"
+        "Quand on clique sur « Lire » dans l'écran x :\n    Fermer l'écran.\n"
+        "Quand on clique sur « Effacer » dans l'écran x :\n    Fermer l'écran.\n"
+        "Ouvrir l'écran des factures.\nOuvrir l'écran x.\n";
+    const char *entete = "L'application parle français et allemand.\nPasser l'application en allemand.\n";
+    char *src1 = grym_formater("%s%s", entete, corps);
+    /* les candidats : TOUS les textes entre guillemets du programme (visibles ou non : « Bon », « soir », « Valeur », le texte
+       d'un « Quand on clique »), et le titre déduit « Factures » ; la machine en traduit certains, textes_extraire doit
+       désigner exactement ceux-là */
+    Chaine candidats = {0};
+    chaine_ajouter(&candidats, "Factures\n");
+    for (const char *q = corps; (q = strstr(q, "«")) != NULL;) {
+        q += strlen("«");
+        while (*q == ' ') q++;
+        const char *f = strstr(q, "»");
+        if (!f) break;
+        size_t l = (size_t)(f - q);
+        while (l && q[l - 1] == ' ') l--;
+        char *c = grym_formater("%.*s\n", (int)l, q);
+        chaine_ajouter(&candidats, c);
+        free(c);
+        q = f + strlen("»");
+    }
+    char *uniques = lignes_triees(candidats.d);
+    free(candidats.d);
+    Chaine traductions = {0};
+    chaine_ajouter(&traductions, entete);
+    for (const char *q = uniques; *q;) {
+        const char *f = strchr(q, '\n');
+        char *l = grym_formater("En allemand, « %.*s » se dit « § %.*s ».\n", (int)(f - q), q, (int)(f - q), q);
+        chaine_ajouter(&traductions, l);
+        free(l);
+        q = f + 1;
+    }
+    free(uniques);
+    char *src2 = grym_formater("%s%s", traductions.d, corps);
+    memset(&vues, 0, sizeof vues);
+    Interface i;
+    memset(&i, 0, sizeof i);
+    i.disponible = page_disponible;
+    i.formulaire = page_formulaire;
+    i.effacer = page_effacer;
+    i.ecran_ouvrir = vue_ecran_ouvrir;
+    i.ecran_attendre = vue_ecran_attendre;
+    i.ecran_fermer = vue_ecran_rien;
+    i.ecran_texte = vue_ecran_texte;
+    i.ecran_lignes = vue_ecran_lignes;
+    i.ecran_valeurs = vue_ecran_valeurs;
+    i.ecran_erreur = vue_ecran_erreur;
+    Portee *p2 = portee_creer();
+    Machine *m = machine_creer();
+    machine_interface(m, &i);
+    char *sortie = executer_source(p2, m, src2, 0);
+    machine_detruire(m);
+    portee_detruire(p2);
+    for (char *q = sortie; *q;) {   /* la sortie, ligne à ligne : « § clé » */
+        char *f = strchr(q, '\n');
+        if (f) *f = '\0';
+        vue_noter(q);
+        q = f ? f + 1 : q + strlen(q);
+    }
+    /* ce que textes_extraire dit du même programme */
+    Portee *po = portee_creer();
+    Programme p;
+    Diagnostic d;
+    total++;
+    if (!analyser(src1, strlen(src1), po, 0, &p, &d)) {
+        char *r = grym_formater("ERREUR %d:%d %s", d.ligne, d.colonne, d.message);
+        signaler(__LINE__, src1, "analyse", r);
+        free(r);
+        diagnostic_liberer(&d);
+        portee_detruire(po);
+        free(src1); free(src2); free(traductions.d); free(sortie); free(vues.d);
+        return;
+    }
+    TexteVisible *t;
+    size_t nt;
+    textes_extraire(&p, "essai.grym", &t, &nt);
+    programme_liberer(&p);
+    portee_detruire(po);
+    Chaine cles = {0};
+    for (size_t k = 0; k < nt; k++) {
+        chaine_ajouter(&cles, t[k].francais);
+        chaine_ajouter(&cles, "\n");
+    }
+    textes_liberer(t, nt);
+    char *attendu = lignes_triees(cles.d ? cles.d : ""), *vu = lignes_triees(vues.d ? vues.d : "");
+    if (strcmp(attendu, vu) != 0) {
+        char *msg = grym_formater("clés listées :\n%s\nclés vues par la machine :\n%s", attendu, vu);
+        signaler(__LINE__, src1, "textes_extraire = ce que la machine traduit", msg);
+        free(msg);
+    }
+    total++;
+    if (strstr(attendu, "Quitter") == NULL || strstr(attendu, "Information") == NULL || strstr(attendu, "Factures") == NULL
+        || strstr(attendu, "Bon\n") != NULL || strstr(attendu, "Valeur") != NULL || strstr(attendu, "Total :") == NULL)
+        signaler(__LINE__, src1, "les clés attendues", attendu);
+    free(attendu);
+    free(vu);
+    free(sortie);
+    free(src1);
+    free(src2);
+    free(traductions.d);
+    free(cles.d);
+    free(vues.d);
 }
 
 int main(void) {
@@ -6826,6 +7022,7 @@ int main(void) {
     essai_image();
 
     effacer_copies_de_mise_a_jour();
+    essai_textes_visibles();
     printf("%d/%d tests réussis\n", total - echecs, total);
     return echecs ? EXIT_FAILURE : EXIT_SUCCESS;
 }

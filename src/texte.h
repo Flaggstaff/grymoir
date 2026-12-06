@@ -42,6 +42,10 @@ const char *grym_echec_sorte(const char *motif);
 typedef int (*CsvRangee)(void *ctx, char **cellules, size_t nb, size_t premiere, size_t derniere);
 int csv_lignes(const char *s, size_t taille, char sep, CsvRangee rangee, void *ctx);
 
+/* Une cellule de tableau CSV, écrite comme l'export (§ 15.4) : entre guillemets si elle contient « ; », un guillemet, un
+ * retour à la ligne ou une espace au bord, le guillemet doublé (RFC 4180). Partagée par l'export et « grym textes ». */
+void csv_cellule(Chaine *c, const char *t);
+
 /* Distance d'édition de Levenshtein, calculée sur les points de code. */
 size_t distance_edition(const char *a, const char *b);
 size_t longueur_utf8(const char *s);    /* en points de code */

@@ -4570,6 +4570,10 @@ static char *titre_d_ecran(const char *nom) {
     return capitale(p);
 }
 
+/* Le titre d'un écran qui n'en dit pas (« des factures » → « Factures »), alloué ; « grym textes » le liste comme la machine
+ * le cherche dans le catalogue (3.133). */
+char *ecran_titre_defaut(const char *nom) { return titre_d_ecran(nom); }
+
 /* La description compilée (« nom ␟ titre ␟ Lentité ␟ Bbouton ␟ Ttexte ») devient un écran prêt à montrer. */
 /* Une allocation remise à zéro : un écran dont la lecture échoue en chemin (une image introuvable) se détruit sans
    toucher aux éléments pas encore lus (1er novembre 2026 ; avant : des pointeurs jamais écrits, libérés). */
@@ -5238,23 +5242,6 @@ static char *cellule_csv(Machine *m, const Valeur *v) {
     return t;
 }
 
-/* RFC 4180 : entre guillemets si la cellule contient le séparateur, un guillemet, un retour à la ligne ou une espace
- * au bord ; le guillemet se double. */
-static void ajouter_cellule(Chaine *c, const char *t) {
-    size_t l = strlen(t);
-    int citer = l && (t[0] == ' ' || t[l - 1] == ' ');
-    for (const char *p = t; *p && !citer; p++) citer = *p == ';' || *p == '"' || *p == '\n' || *p == '\r';
-    if (!citer) { chaine_ajouter(c, t); return; }
-    chaine_ajouter(c, "\"");
-    char un[2] = { 0, 0 };
-    for (const char *p = t; *p; p++) {
-        if (*p == '"') chaine_ajouter(c, "\"");
-        un[0] = *p;
-        chaine_ajouter(c, un);
-    }
-    chaine_ajouter(c, "\"");
-}
-
 /* Le tableau d'un export (§ 15.4) : « entité ␛ écrit ␝ a ␟ b ␞ … » ; sans colonnes, tous les champs simples de
  * l'entité. UTF-8 avec marque d'ordre (pour les tableurs), séparateur « ; », lignes CRLF. */
 /* Le format d'un export, par l'extension du fichier (§ 15.4, § 15.6) : 0 CSV, 1 page HTML, 2 PDF. */
@@ -5343,7 +5330,7 @@ static char *tableau_csv(Machine *m, const char *descripteur, const Valeur *l, F
         chaine_ajouter(&c, "\xEF\xBB\xBF");   /* marque d'ordre : les tableurs lisent alors l'UTF-8 */
         for (size_t k = 0; k < nc; k++) {
             if (k) chaine_ajouter(&c, ";");
-            ajouter_cellule(&c, titres[k]);
+            csv_cellule(&c, titres[k]);
         }
         chaine_ajouter(&c, "\r\n");
     } else {   /* une page A4 : l'en-tête du tableau se répète à chaque page, la date d'édition en pied */
@@ -5399,7 +5386,7 @@ static char *tableau_csv(Machine *m, const char *descripteur, const Valeur *l, F
                 if (k) chaine_ajouter(&c, ";");
                 if (v) {
                     char *t = type_cache(x->classe->types[q]) ? grym_dupliquer("") : cellule_csv(m, v);
-                    ajouter_cellule(&c, t);
+                    csv_cellule(&c, t);
                     free(t);
                 }
             } else {
@@ -5428,7 +5415,7 @@ static char *tableau_csv(Machine *m, const char *descripteur, const Valeur *l, F
             } else if (!libelle) { t = grym_dupliquer("Total"); libelle = 1; }
             if (format == 0) {
                 if (k) chaine_ajouter(&c, ";");
-                if (t) ajouter_cellule(&c, t);
+                if (t) csv_cellule(&c, t);
             } else {
                 chaine_ajouter(&c, totalise[k] ? "<td class=\"n\" align=\"right\"><b>" : "<td><b>");
                 if (t) html_echapper(&c, t);

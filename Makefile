@@ -6,7 +6,7 @@ CPPFLAGS += -isystem vendor/sqlite   # en-tête tiers : ses avertissements ne so
 # dans les mêmes conditions que grym.exe, noms accentués compris (« données.grym »).
 LEXEUR    = src/lexeur.c src/langues.c src/date.c src/texte.c src/teinte.c $(RESSOURCES)
 ANALYSEUR = src/chemins.c src/analyseur.c src/compact.c src/arbre.c src/imprimeur.c src/site.c src/decimal.c $(LEXEUR)
-EXECUTION = src/echeances.c src/mime.c src/natif.c src/json.c src/morse.c src/video.c src/serie.c src/qr.c vendor/qrcodegen/qrcodegen.c src/coffre.c vendor/monocypher/monocypher.c src/compilateur.c src/vm.c src/console.c src/base.c src/bytecode.c src/empreinte.c $(ANALYSEUR) $(SQLITE_O)
+EXECUTION = src/echeances.c src/mime.c src/natif.c src/json.c src/morse.c src/video.c src/serie.c src/qr.c vendor/qrcodegen/qrcodegen.c src/coffre.c vendor/monocypher/monocypher.c src/textes.c src/compilateur.c src/vm.c src/console.c src/base.c src/bytecode.c src/empreinte.c $(ANALYSEUR) $(SQLITE_O)
 # SQLite embarqué, avec SQLite3MC (vendor/sqlite, voir PROVENANCE.md) : compilé une fois, sans les avertissements
 # de GrymoiR (ce code n'est pas le nôtre), avec les réglages de la charte.
 SQLITE_FLAGS = -std=c99 -O2 -DSQLITE_THREADSAFE=0 -DSQLITE_OMIT_LOAD_EXTENSION -DSQLITE_DQS=0 \
@@ -31,7 +31,7 @@ RESSOURCES = outils/windows/grym-ressources.o
 WINDRES ?= windres
 endif
 
-ENTETES   = src/echeances.h src/mime.h src/natif.h src/grym_natif.h src/qr.h src/coffre.h src/teinte.h src/chemins.h src/interface.h src/base.h src/vm_interne.h src/date.h src/langues.h src/compact.h src/imprimeur.h src/lexeur.h src/analyseur.h src/arbre.h src/site.h src/texte.h src/compilateur.h src/vm.h src/bytecode.h src/decimal.h
+ENTETES   = src/echeances.h src/mime.h src/natif.h src/grym_natif.h src/qr.h src/coffre.h src/teinte.h src/chemins.h src/interface.h src/base.h src/vm_interne.h src/date.h src/langues.h src/compact.h src/imprimeur.h src/lexeur.h src/analyseur.h src/arbre.h src/site.h src/texte.h src/compilateur.h src/vm.h src/bytecode.h src/decimal.h src/textes.h
 
 all: grym grym-lexeur grym-arbre grym-suites test_lexeur test_analyseur test_machine test_imprimeur test_compact test_base test_lsp test_serveur test_guide test_serie test_echeances test_mime test_video test_langues essai_echeance
 

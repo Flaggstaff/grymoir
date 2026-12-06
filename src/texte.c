@@ -452,3 +452,20 @@ const char *langue_reconnue(const char *texte) {
     if (premiere < 0 || compte[premiere] < 2 || compte[premiere] <= seconde) return NULL;
     return CODES[premiere];
 }
+
+/* RFC 4180 : entre guillemets si la cellule contient le séparateur, un guillemet, un retour à la ligne ou une espace
+ * au bord ; le guillemet se double. */
+void csv_cellule(Chaine *c, const char *t) {
+    size_t l = strlen(t);
+    int citer = l && (t[0] == ' ' || t[l - 1] == ' ');
+    for (const char *p = t; *p && !citer; p++) citer = *p == ';' || *p == '"' || *p == '\n' || *p == '\r';
+    if (!citer) { chaine_ajouter(c, t); return; }
+    chaine_ajouter(c, "\"");
+    char un[2] = { 0, 0 };
+    for (const char *p = t; *p; p++) {
+        if (*p == '"') chaine_ajouter(c, "\"");
+        un[0] = *p;
+        chaine_ajouter(c, un);
+    }
+    chaine_ajouter(c, "\"");
+}

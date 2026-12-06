@@ -1,0 +1,48 @@
+/* GrymoiR : les textes que la machine cherche dans le catalogue des traductions (grammaire 3.133, conception 7, étape 2).
+ * « grym textes » les écrit en tableau ; « grym verifier » dit ceux qui n'ont pas de traduction. */
+#ifndef GRYM_TEXTES_H
+#define GRYM_TEXTES_H
+
+#include <stddef.h>
+
+#include "analyseur.h"
+#include "arbre.h"
+#include "bytecode.h"
+#include "langues.h"
+
+/* Ce que la machine traduit (règle de sûreté, conception 7, § 4.2), décidé ici et nulle part ailleurs : le compilateur
+ * (TRADUIRE) et l'extraction ci-dessous lisent ces deux prédicats. Seule une constante littérale entre guillemets se traduit ;
+ * dans un texte ou un titre calculé d'écran, un assemblage (« a suivi de b ») se défait et chaque morceau littéral se traduit,
+ * la valeur jointe non. Hors d'un écran, un assemblage ne se traduit jamais. */
+int textes_litteral(const Noeud *n);               /* un texte entre guillemets : sa constante se traduit */
+int textes_assemblage_d_ecran(const Noeud *n);     /* un assemblage dont chaque morceau se regarde à part, dans un écran */
+
+typedef struct {
+    char *francais;   /* la clé : le texte tel qu'écrit entre les guillemets, en NFC */
+    char *ou;         /* « fichier.grym:ligne » : la première fois qu'il paraît */
+} TexteVisible;
+
+/* Les textes que la machine cherche dans le catalogue, dans l'ordre d'apparition, sans doublon de clé (le premier Où gagne) :
+ * les textes littéraux d'Afficher, Refuser et Signaler, ceux d'un texte ou d'un titre calculé d'écran, et ce que
+ * ÉCRAN_OUVRIR traduit : titre (écrit, ou déduit du nom), boutons, textes fixes, onglets, groupes, menus, indications, unités,
+ * question et mot à taper d'une confirmation. `chemin` nomme le fichier du programme dans les Où. Rend 1 (toujours). Le
+ * programme n'est pas modifié. À libérer par textes_liberer. */
+int textes_extraire(const Programme *programme, const char *chemin, TexteVisible **sortie, size_t *n);
+void textes_liberer(TexteVisible *t, size_t n);
+
+/* Les langues déclarées par « L'application parle … », le français exclu, dans l'ordre écrit ; rend leur nombre (0 à 3). */
+int textes_langues(const Programme *programme, Langue langues[4]);
+
+/* Le catalogue d'un module compilé (l'opérande de CATALOGUE), ou NULL s'il n'y en a pas. */
+typedef struct CatalogueLu CatalogueLu;
+CatalogueLu *textes_catalogue_lire(const Module *m);
+void textes_catalogue_liberer(CatalogueLu *k);
+/* La traduction de la clé en langue l, ou NULL (absente, ou cellule vide). */
+const char *textes_traduction(const CatalogueLu *k, const char *cle, Langue l);
+
+/* Le tableau de « grym textes » : « Français;Allemand;…;Où », un texte par ligne, puis les lignes du catalogue qu'aucun texte
+ * du programme n'appelle plus, avec « périmé » ; cellules écrites comme un export (§ 15.4). Alloué ; NULL (et *probleme, alloué)
+ * si le programme ne parle qu'une langue. */
+char *textes_tableau(const Programme *programme, const char *chemin, const Module *m, char **probleme);
+
+#endif

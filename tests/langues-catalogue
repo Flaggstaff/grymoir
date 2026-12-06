@@ -167,5 +167,75 @@ Scénario « le clic vise le français » :
 FIN
 contient "$("$grym" scenarios sm.grym 2>&1)" "1 scénario, 1 réussi" "le geste d'un scénario vise le nom français"
 
+# 8. étape 2 (tâche 3) : « grym textes » écrit sur la sortie standard le tableau à traduire : Français;Langues…;Où, un texte
+#    par ligne dans l'ordre du programme, sans doublon (le premier Où gagne), les lignes du fichier que le programme n'utilise
+#    plus en dernier avec « périmé » ; les cellules à « ; » ou « " » entre guillemets, le guillemet doublé (§ 15.4)
+mkdir -p tx && cd tx
+printf '%s\n' "L'application parle français et allemand." "Les traductions se lisent dans « traductions.csv »." \
+    "L'écran des factures, « Facture », montre :" "    un bouton « Enregistrer »." \
+    "Quand on clique sur « Enregistrer » dans l'écran des factures :" "    Fermer l'écran." > a.grym
+printf 'Français;Allemand\nFacture;Rechnung\n' > traductions.csv
+verifier "$("$grym" textes a.grym 2>&1)" "Français;Allemand;Où
+Facture;Rechnung;a.grym:3
+Enregistrer;;a.grym:4" "grym textes : le tableau exact"
+verifier "$("$grym" textes a.grym 2>/dev/null | wc -l | tr -d ' ')" "3" "grym textes : trois lignes sur la sortie standard"
+verifier "$(ls | tr '\n' ' ')" "a.grym traductions.csv " "grym textes n'écrit aucun fichier"
+# une clé du fichier qui n'est plus dans le programme : en dernier, périmé
+printf 'Français;Allemand\nAncien;Alt\nFacture;Rechnung\n' > traductions.csv
+verifier "$("$grym" textes a.grym 2>&1)" "Français;Allemand;Où
+Facture;Rechnung;a.grym:3
+Enregistrer;;a.grym:4
+Ancien;Alt;périmé" "grym textes : une clé qui a disparu, en dernier, périmée"
+# plusieurs langues : une colonne chacune, dans l'ordre de la déclaration
+printf '%s\n' "L'application parle français, anglais et allemand." "En anglais, « Facture » se dit « Invoice »." \
+    "En allemand, « Facture » se dit « Rechnung »." "L'écran des factures, « Facture », montre :" \
+    "    un bouton « Enregistrer »." "Quand on clique sur « Enregistrer » dans l'écran des factures :" "    Fermer l'écran." > b.grym
+verifier "$("$grym" textes b.grym 2>&1)" "Français;Anglais;Allemand;Où
+Facture;Invoice;Rechnung;b.grym:4
+Enregistrer;;;b.grym:5" "grym textes : une colonne par langue, dans l'ordre déclaré"
+# le premier Où gagne ; une cellule à « ; » ou « \" » se cite
+printf '%s\n' "L'application parle français et allemand." "En allemand, « Nom; prénom » se dit « Name; Vorname »." \
+    "Afficher « Nom; prénom »." "Afficher « Dit \"oui\" »." "Afficher « Nom; prénom »." > c.grym
+verifier "$("$grym" textes c.grym 2>&1)" 'Français;Allemand;Où
+"Nom; prénom";"Name; Vorname";c.grym:3
+"Dit ""oui""";;c.grym:4' "grym textes : cellules citées, doublon écarté (le premier Où)"
+# ce que la machine ne traduit pas n'est pas listé : un texte assemblé, une valeur rangée
+printf '%s\n' "L'application parle français et allemand." "Afficher « Bon » suivi de « jour »." "Le t vaut « Bon »." "Afficher t." \
+    "Refuser « Non »." "Signaler « Attention »." > d.grym
+verifier "$("$grym" textes d.grym 2>&1)" "Français;Allemand;Où
+Non;;d.grym:5
+Attention;;d.grym:6" "grym textes : seulement ce que la machine cherche dans le catalogue"
+# sans déclaration, ou avec le seul français : rien à traduire, sortie 1
+printf '%s\n' "Afficher « Bonjour »." > e.grym
+out=$("$grym" textes e.grym 2>&1); code=$?
+contient "$out" "« e.grym » ne parle qu'une langue" "grym textes sans déclaration : un message"
+verifier "$code" "1" "grym textes sans déclaration : sortie 1"
+absent "$("$grym" textes e.grym 2>/dev/null)" "Français" "grym textes sans déclaration : rien sur la sortie standard"
+
+# 9. « grym verifier » : les textes sans traduction, une ligne par langue déclarée (hors français), puis la liste, un texte par
+#    ligne avec son Où ; sortie 0 ; --langues-completes : sortie 1 s'il en manque. Sans « L'application parle », rien de neuf.
+printf 'Français;Allemand\nFacture;Rechnung\n' > traductions.csv
+out=$("$grym" verifier a.grym 2>&1); code=$?
+contient "$out" "« a.grym » : 1 texte sans traduction en allemand." "verifier : le compte, au singulier"
+contient "$out" "Enregistrer" "verifier : le texte manquant"
+contient "$out" "a.grym:4" "verifier : son Où"
+absent "$out" "Rechnung" "verifier : un texte traduit n'est pas listé"
+verifier "$code" "0" "verifier : sortie 0"
+out=$("$grym" verifier --langues-completes a.grym 2>&1); code=$?
+contient "$out" "« a.grym » : 1 texte sans traduction en allemand." "--langues-completes : le même avertissement"
+verifier "$code" "1" "--langues-completes : sortie 1 s'il en manque"
+printf 'Français;Allemand\nFacture;Rechnung\nEnregistrer;Speichern\n' > traductions.csv
+verifier "$("$grym" verifier a.grym 2>&1)" "« a.grym » : rien à signaler." "verifier : tout traduit, rien à signaler"
+"$grym" verifier --langues-completes a.grym >/dev/null 2>&1; verifier "$?" "0" "--langues-completes : sortie 0 si rien ne manque"
+printf 'Français;Anglais;Allemand\n' > /dev/null
+out=$("$grym" verifier b.grym 2>&1)
+contient "$out" "« b.grym » : 1 texte sans traduction en anglais." "verifier : une ligne par langue, l'anglais"
+contient "$out" "« b.grym » : 1 texte sans traduction en allemand." "verifier : une ligne par langue, l'allemand"
+# sans « L'application parle » : aucun avertissement de traduction
+printf '%s\n' "Afficher « Bonjour »." > f.grym
+verifier "$("$grym" verifier f.grym 2>&1)" "« f.grym » : rien à signaler." "verifier sans déclaration : rien à signaler"
+"$grym" verifier --langues-completes f.grym >/dev/null 2>&1; verifier "$?" "0" "--langues-completes sans déclaration : sortie 0"
+cd ..
+
 echo "$((total - echecs))/$total tests réussis"
 [ "$echecs" = 0 ]

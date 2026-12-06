@@ -35,6 +35,7 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
 /* Le titre de l'écran ouvert tel que le programme l'écrit, en français, même quand l'écran en montre la traduction
  * (3.133) ; NULL sans écran. L'atelier en fait la clé du rangement des boutons (3.118), la même dans toutes les langues. */
 const char *machine_ecran_titre_source(const Machine *m);
+char *ecran_titre_defaut(const char *nom);   /* le titre d'un écran sans titre dit, alloué (3.133) */
 
 /* Objets encore vivants après le dernier ramassage (pour les tests). */
 size_t machine_objets_vivants(const Machine *m);

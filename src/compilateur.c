@@ -3,6 +3,7 @@
 #include "chemins.h"
 #include "imprimeur.h"
 #include "texte.h"
+#include "textes.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -1195,13 +1196,13 @@ static long description_ecran(Compilation *c, const Noeud *e, const Noeud *ph) {
  * le programme a un catalogue. Un texte assemblé (« suivi de ») ne se traduit pas : règle de sûreté, conception 7, § 4.2. */
 static void expression_affichee(Compilation *c, const Noeud *n) {
     expression(c, n);
-    if (c->traduit && n->type == N_TEXTE) emettre(c, I_TRADUIRE, 0, n->ligne, n->colonne);
+    if (c->traduit && textes_litteral(n)) emettre(c, I_TRADUIRE, 0, n->ligne, n->colonne);
 }
 
 /* Le texte calculé d'un écran ou d'un document (3.133) : chacun de ses morceaux littéraux se traduit, la valeur jointe non
  * (« le texte « Total : » suivi du total »). */
 static void expression_d_ecran(Compilation *c, const Noeud *n) {
-    if (c->traduit && n->type == N_COLLAGE) {
+    if (c->traduit && textes_assemblage_d_ecran(n)) {
         expression_d_ecran(c, n->enfants[0]);
         expression_d_ecran(c, n->enfants[1]);
         emettre(c, I_COLLER, 0, n->op_ligne, n->op_colonne);

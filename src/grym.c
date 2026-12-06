@@ -30,6 +30,7 @@
 #include "lsp.h"
 #include "texte.h"
 #include "echeances.h"
+#include "textes.h"
 #include "arbre.h"
 #include "date.h"
 
@@ -245,7 +246,10 @@ static void avertir_programme(const char *chemin, const char *source, size_t tai
 
 /* Charge un fichier : bytecode s'il commence par « GRYM », source sinon (compilée). */
 
-static Module *charger(const char *chemin) {
+/* garde : si non NULL, reçoit le programme analysé (à libérer par programme_liberer) quand le fichier est une source ; *garde est
+ * mis à zéro sinon. « grym textes » et « grym verifier » en ont besoin (3.133). */
+static Module *charger_et_garder(const char *chemin, Programme *garde, int *a_garde) {
+    if (a_garde) *a_garde = 0;
     FILE *f = grym_fopen(chemin, "rb");
     if (!f) {
         fprintf(stderr, "Impossible d'ouvrir « %s ».\n", chemin);
@@ -281,13 +285,16 @@ static Module *charger(const char *chemin) {
                 signaler(chemin, &d);
                 diagnostic_liberer(&d);
             }
-            programme_liberer(&p);
+            if (b && garde) { *garde = p; *a_garde = 1; }
+            else programme_liberer(&p);
         }
         portee_detruire(portee);
     }
     free(donnees);
     return b;
 }
+
+static Module *charger(const char *chemin) { return charger_et_garder(chemin, NULL, NULL); }
 
 /* Dossier du programme et base à côté de lui (§ 15.2, § 16.5). */
 static void situer(Machine *m, const char *chemin) {
@@ -348,21 +355,82 @@ static int lancer(const char *chemin) {
  * « lancer » ; le code de sortie dit s'il y a une erreur, pour un éditeur, un script ou l'intégration continue. Ce que
  * seule l'exécution révèle (une division par zéro, une clé absente) lui échappe : c'est le rôle des exemples et des
  * scénarios. */
-static int verifier(const char *chemin) {
+static int verifier(const char *chemin, int langues_completes) {
     const char *point = strrchr(chemin, '.');
     if (point && strcmp(point, ".grymb") == 0) {
         fprintf(stderr, "%s : erreur : un programme se vérifie dans la source (.grym ou .grymc), pas dans le bytecode.\n", chemin);
         return EXIT_FAILURE;
     }
     dire_le_site = 1;
-    Module *b = charger(chemin);
+    Programme p;
+    int a_programme = 0;
+    Module *b = charger_et_garder(chemin, &p, &a_programme);
     if (!b) return EXIT_FAILURE;
+    size_t manquants = 0;
+    if (a_programme) {   /* 3.133 : les textes que la machine cherche dans le catalogue, et que la langue déclarée n'a pas */
+        Langue langues[4];
+        const int nl = textes_langues(&p, langues);
+        if (nl) {
+            TexteVisible *t;
+            size_t n;
+            textes_extraire(&p, chemin, &t, &n);
+            CatalogueLu *k = textes_catalogue_lire(b);
+            fflush(stdout);
+            for (int i = 0; i < nl; i++) {
+                size_t sans = 0;
+                for (size_t r = 0; r < n; r++) sans += textes_traduction(k, t[r].francais, langues[i]) == NULL;
+                if (!sans) continue;
+                fprintf(stderr, "« %s » : %lu texte%s sans traduction en %s.\n", chemin, (unsigned long)sans, sans > 1 ? "s" : "",
+                        langue_nom(langues[i]));
+                for (size_t r = 0; r < n; r++)
+                    if (!textes_traduction(k, t[r].francais, langues[i])) fprintf(stderr, "  « %s » (%s)\n", t[r].francais, t[r].ou);
+                manquants += sans;
+                avertissements_dits++;
+            }
+            textes_catalogue_liberer(k);
+            textes_liberer(t, n);
+        }
+        programme_liberer(&p);
+    }
     module_detruire(b);
     fflush(stderr);
+    if (langues_completes && manquants) {
+        printf("« %s » : des textes n'ont pas de traduction.\n", chemin);
+        return EXIT_FAILURE;
+    }
     if (avertissements_dits)
         printf("« %s » : %lu avertissement%s, aucune erreur.\n", chemin, (unsigned long)avertissements_dits,
                avertissements_dits > 1 ? "s" : "");
     else printf("« %s » : rien à signaler.\n", chemin);
+    return EXIT_SUCCESS;
+}
+
+/* grym textes (3.133, conception 7) : le tableau des textes que la machine cherche dans le catalogue des traductions, sur la
+ * sortie standard, jamais dans un fichier : « Français;Allemand;Où », un texte par ligne, avec ce que le catalogue en dit déjà.
+ * Les lignes du catalogue que le programme n'appelle plus viennent en dernier, « périmé ». Rediriger vers traductions.csv
+ * donne le fichier que « Les traductions se lisent dans … » relit. Rien ne s'exécute, rien ne s'écrit. */
+static int textes(const char *chemin) {
+    const char *point = strrchr(chemin, '.');
+    if (point && strcmp(point, ".grymb") == 0) {
+        fprintf(stderr, "%s : erreur : les textes se lisent dans la source (.grym ou .grymc), pas dans le bytecode.\n", chemin);
+        return EXIT_FAILURE;
+    }
+    Programme p;
+    int a_programme = 0;
+    Module *b = charger_et_garder(chemin, &p, &a_programme);
+    if (!b) return EXIT_FAILURE;
+    char *probleme = NULL;
+    char *tableau = a_programme ? textes_tableau(&p, chemin, b, &probleme) : NULL;
+    if (a_programme) programme_liberer(&p);
+    module_detruire(b);
+    if (!tableau) {
+        fflush(stderr);
+        fprintf(stderr, "%s\n", probleme ? probleme : "Les textes ne se lisent que dans une source.");
+        free(probleme);
+        return EXIT_FAILURE;
+    }
+    fputs(tableau, stdout);
+    free(tableau);
     return EXIT_SUCCESS;
 }
 
@@ -1351,7 +1419,9 @@ int main(int argc, char **argv) {
     if (argc == 3 && strcmp(argv[1], "--base") == 0) return boucle(argv[2]);
     if (argc == 2 && strcmp(argv[1], "lsp") == 0) { lsp_version(VERSION); return lsp_servir(stdin, stdout); }   /* docs/lsp.md */
     if (argc == 3 && strcmp(argv[1], "lancer") == 0) return lancer(argv[2]);
-    if (argc == 3 && strcmp(argv[1], "verifier") == 0) return verifier(argv[2]);
+    if (argc == 3 && strcmp(argv[1], "verifier") == 0) return verifier(argv[2], 0);
+    if (argc == 4 && strcmp(argv[1], "verifier") == 0 && strcmp(argv[2], "--langues-completes") == 0) return verifier(argv[3], 1);   /* 3.133 */
+    if (argc == 3 && strcmp(argv[1], "textes") == 0) return textes(argv[2]);   /* 3.133 */
     if (argc == 3 && (strcmp(argv[1], "echeances") == 0 || strcmp(argv[1], "échéances") == 0)) return echeances(argv[2]);   /* § 23 */
     if (argc == 3 && strcmp(argv[1], "exemples") == 0) return exemples(argv[2]);
     if (argc == 3 && strcmp(argv[1], "scenarios") == 0) return scenarios(argv[2]);   /* § 9.7 */
@@ -1527,6 +1597,8 @@ int main(int argc, char **argv) {
             "  grym compiler fichier.grym          produit fichier.grymb\n"
             "  grym migration fichier.grym         ce que le prochain lancement fera à la base, sans rien changer\n"
             "  grym verifier fichier.grym          analyse le programme sans l'exécuter ni rien écrire : erreurs et avertissements\n"
+            "    [--langues-completes]             sortie 1 s'il manque une traduction (grammaire 3.133)\n"
+            "  grym textes fichier.grym            les textes à traduire, en tableau CSV sur la sortie standard (grammaire 3.133)\n"
             "  grym echeances fichier.grym         les échéances du programme, sans l'exécuter : dernière et prochaine occurrence\n"
             "  grym exemples fichier.grym          vérifie les exemples du programme, sans exécuter le reste\n"
             "  grym scenarios fichier.grym         joue chaque scénario seul, sur une base neuve, sans exécuter le reste\n"

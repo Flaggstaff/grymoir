@@ -29,6 +29,7 @@ texte ──► lexeur ──► analyseur ──► arbre ──► compilateur
 | Arbre | `src/arbre.c`, `arbre.h` | Les nœuds : `N_…` pour les valeurs, `P_…` pour les phrases. `arbre.h` documente les champs de chaque sorte de nœud. |
 | Impression | `src/imprimeur.c` | Réécrit un arbre en forme littéraire canonique ou en forme compacte (`grym formater`, `grym traduire`, grammaire § 12). |
 | Compilation | `src/compilateur.c` | Transforme l'arbre en instructions de machine à pile, un bloc par formule. |
+| Textes à traduire | `src/textes.c`, `textes.h` | Les textes que la machine cherche dans le catalogue des traductions (`grym textes`, les avertissements de `grym verifier`, grammaire § 26.1). Les deux prédicats qui décident ce qui se traduit servent aussi au compilateur ; `tests/test_machine.c` compare la liste à la machine. |
 | Bytecode | `src/bytecode.c`, `bytecode.h` | Les instructions (`CodeInstruction`), leur vérification avant exécution, le format du fichier `.grymb` et le désassemblage. |
 | Machine | `src/vm.c`, `vm.h`, `vm_interne.h` | Exécute le bytecode : pile, cadres d'appel, objets, ramasse-miettes, journal d'annulation. |
 | Base | `src/base.c`, `base.h` | Tout ce qui parle à SQLite : tables des entités, recherches, migrations, corbeille. |
