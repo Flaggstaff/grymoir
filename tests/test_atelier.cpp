@@ -14,6 +14,7 @@
 #include <QPlainTextEdit>
 #include <cmath>
 #include <memory>
+#include <chrono>
 #include <thread>
 #include <QThread>
 #include "transcription.h"
@@ -134,7 +135,33 @@ volatile std::sig_atomic_t grym_fermeture_demandee = 0;   // défini par princip
 
 static int total = 0, echecs = 0;
 
+// Le guetteur (6 décembre 2026) : sous ctest, sur un Mac, l'essai s'est bloqué deux fois sans rien dire, jusqu'à la limite.
+// Chaque vérification note sa ligne ; un fil regarde : rien de neuf pendant quatre minutes, il dit la dernière ligne
+// vérifiée et arrête l'essai.
+static std::atomic<int> derniere_ligne{0};
+static std::atomic<long long> derniere_fois{0};
+static long long secondes_ecoulees() {
+    return std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+static void guetter() {
+    derniere_fois = secondes_ecoulees();
+    std::thread([] {
+        for (;;) {
+            std::this_thread::sleep_for(std::chrono::seconds(5));
+            if (secondes_ecoulees() - derniere_fois.load() >= 240) {
+                std::fprintf(stderr, "\nBLOQUÉ : aucune vérification depuis 4 minutes ; la dernière, ligne %d de tests/test_atelier.cpp\n",
+                             derniere_ligne.load());
+                std::fflush(stderr);
+                std::fflush(stdout);
+                std::_Exit(3);
+            }
+        }
+    }).detach();
+}
+
 static void verifier(int ligne, bool ok, const char *quoi) {
+    derniere_ligne = ligne;
+    derniere_fois = secondes_ecoulees();
     total++;
     if (!ok) {
         echecs++;
@@ -1588,6 +1615,9 @@ static void essai_de_la_traduction() {
 
 int main(int argc, char **argv) {
     // rien ne doit attendre un humain : ni la demande du micro à macOS, ni la visionneuse d'un document
+    QElapsedTimer duree_des_essais;   // dite à la fin : ctest coupe l'essai à 20 minutes (CMakeLists.txt)
+    duree_des_essais.start();
+    guetter();
     qputenv("GRYMOIR_ESSAIS", "1");
     qputenv("GRYMOIR_SANS_APERCU", "1");
     qputenv("GRYM_MOT_DE_PASSE_BASE", "essai-essai");   // Praxis a sa base chiffrée (21 octobre 2026)
@@ -9844,6 +9874,6 @@ Afficher « fin des essais ».
         e.close();
     }
 
-    std::printf("%d/%d tests réussis\n", total - echecs, total);
+    std::printf("%d/%d tests réussis, en %lld s\n", total - echecs, total, (long long)(duree_des_essais.elapsed() / 1000));
     return echecs ? 1 : 0;
 }

@@ -259,5 +259,6 @@ add_executable(test_releve tests/test_releve.cpp src/atelier/releve.cpp)
 target_include_directories(test_releve PRIVATE src/atelier)
 target_link_libraries(test_releve PRIVATE Qt6::Network)
 add_test(NAME releve COMMAND sh ${CMAKE_SOURCE_DIR}/tests/releve)
-# un essai bloqué échoue au bout de dix minutes au lieu d'arrêter « ./appliquer » pour de bon
-set_tests_properties(atelier PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;GRYMOIR_ESSAIS=1;GRYMOIR_SANS_APERCU=1" TIMEOUT 600)
+# un essai bloqué échoue au bout de vingt minutes au lieu d'arrêter « ./appliquer » pour de bon (dix jusqu'au 6 décembre
+# 2026) ; son guetteur l'arrête avant, au bout de quatre minutes sans vérification, et dit la dernière ligne vérifiée
+set_tests_properties(atelier PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;GRYMOIR_ESSAIS=1;GRYMOIR_SANS_APERCU=1" TIMEOUT 1200)
