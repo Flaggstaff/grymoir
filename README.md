@@ -1,14 +1,22 @@
 # GrymoiR
 
-Langage de programmation francophone. Référence : `docs/charte-grymoir.md`, `docs/grammaire.md` et `docs/vm.md`.
+**GrymoiR est un langage de programmation en français pour écrire des applications de gestion** : carnets d'adresses,
+factures, dossiers d'un cabinet ou d'une association. Le programme se lit comme un texte français, la base de données
+(SQLite) et les formulaires se déduisent des phrases, et la même application tourne en console, dans le navigateur ou
+dans l'atelier (Qt 6), sous macOS, Linux et Windows.
 
-**GrymoiR 3.0**, publiée le 8 novembre 2026 : paquets pour macOS, Linux et Windows dans les publications GitHub
-(`.github/workflows/publication.yml`, déclenchée par un tag `v*`), notes dans `docs/notes-de-version.md`.
+- **Présentation et téléchargements** : <https://toucheatout.ch/logiciels/grymoir/>
+- **Apprendre GrymoiR**, dans le navigateur, sans rien installer : <https://toucheatout.ch/outils/apprendre-grymoir.html>
+- **Dernière version** : [GrymoiR 3.3.0](https://github.com/Flaggstaff/grymoir/releases/latest), publiée le
+  15 novembre 2026 ; notes dans `docs/notes-de-version.md`.
+
+Référence : `docs/charte-grymoir.md`, `docs/grammaire.md` et `docs/vm.md`. Les paquets pour macOS, Linux et Windows
+sortent dans les publications GitHub (`.github/workflows/publication.yml`, déclenchée par un tag `v*`).
 
 **Licence** : EUPL v. 1.2 seulement (`LICENCE`), avec une exception pour les applications écrites en GrymoiR, qui restent
 à leur auteur, sous la licence de son choix (`LICENCE-fr.md`). Les dossiers `vendor/` gardent la licence de leurs auteurs.
 
-## État : v2.0 livrée : l'application en console (`grym lancer`) ou dans le navigateur (`grym servir`)
+## État : v3.3 livrée : l'application en console (`grym lancer`), dans le navigateur (`grym servir`) ou dans l'atelier
 
 Chaque poussée compile et lance les tests sous Linux (gcc, clang, puis ASan et UBSan), macOS (clang) et Windows (MinGW-w64 gcc) : `.github/workflows/tests.yml`. Jalons et critères : charte, art. 12 ; promesses de compatibilité : art. 13.
 
