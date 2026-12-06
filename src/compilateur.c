@@ -2698,18 +2698,13 @@ static int catalogue_ajouter(Catalogue *k, const char *cle, Langue l, const char
     return 1;
 }
 
-/* Vrai si le texte est de l'UTF-8 bien formé (un tableau enregistré en « CSV » par Excel est en Windows-1252). */
+/* Vrai si le texte est de l'UTF-8 bien formé, au sens du lexeur (un tableau enregistré en « CSV » par Excel est en
+ * Windows-1252). */
 static int catalogue_utf8(const char *t) {
-    const unsigned char *p = (const unsigned char *)t;
-    while (*p) {
-        int n = *p < 0x80 ? 0 : (*p & 0xE0) == 0xC0 && *p >= 0xC2 ? 1 : (*p & 0xF0) == 0xE0 ? 2
-                : (*p & 0xF8) == 0xF0 && *p <= 0xF4 ? 3 : -1;
-        if (n < 0) return 0;
-        for (int q = 1; q <= n; q++)
-            if ((p[q] & 0xC0) != 0x80) return 0;
-        p += n + 1;
-    }
-    return 1;
+    char *x = texte_nfc(t);
+    const int bon = x != NULL;
+    free(x);
+    return bon;
 }
 
 /* Une ligne du tableau (par csv_lignes) : la première, les titres ; les suivantes, une clé et ses traductions. */
@@ -2736,12 +2731,8 @@ static int catalogue_ligne(void *ctx, char **cellules, size_t nb, size_t premier
             if (l != LANGUE_AUCUNE && strcmp(langue_nom(l), bas) != 0) l = LANGUE_AUCUNE;   /* les noms, pas les codes */
             const int ou = strcmp(bas, "où") == 0;
             free(bas);
-            if (!*t || ou) { k->colonnes[q] = -1; continue; }   /* la colonne Où, ou une colonne sans titre : ignorées */
-            if (l == LANGUE_AUCUNE) {
-                catalogue_refuser(k, grym_formater("Le catalogue « %s » a une colonne « %s » : seules Français, Allemand, Italien, "
-                                                   "Anglais et Où s'y lisent.", k->nom, t));
-                return 1;
-            }
+            /* la colonne Où, une colonne sans titre ou d'un autre titre (« Remarques » : l'atelier les garde) : ignorées */
+            if (!*t || ou || l == LANGUE_AUCUNE) { k->colonnes[q] = -1; continue; }
             if (vues[l]++) {
                 catalogue_refuser(k, grym_formater("Le catalogue « %s » a deux colonnes « %s ».", k->nom, TITRES_LANGUES[l]));
                 return 1;
@@ -2775,10 +2766,16 @@ static int catalogue_ligne(void *ctx, char **cellules, size_t nb, size_t premier
             return 1;
         }
     }
-    for (size_t q = 0; q < nb; q++)
-        if (k->colonnes[q] >= 0 && *cellules[q]
-            && !catalogue_ajouter(k, cle, (Langue)k->colonnes[q], cellules[q], -(long)premiere)) return 1;
-    return 0;
+    char *cle_nfc = texte_nfc(cle);   /* la clé comme le lexeur lit le texte du programme : « é » en NFD y devient NFC */
+    int bon = 1;
+    for (size_t q = 0; q < nb && bon; q++)
+        if (k->colonnes[q] >= 0 && *cellules[q]) {
+            char *t = texte_nfc(cellules[q]);
+            bon = catalogue_ajouter(k, cle_nfc, (Langue)k->colonnes[q], t, -(long)premiere);
+            free(t);
+        }
+    free(cle_nfc);
+    return !bon;
 }
 
 /* Lit le tableau de la phrase ph dans k : marque d'ordre ignorée, « ; » entre les cellules, comme un tableau (§ 15.5). */

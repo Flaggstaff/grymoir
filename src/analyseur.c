@@ -9483,13 +9483,24 @@ static Noeud *catalogue(Analyse *a, const Jeton *t) {
     if (tc->type != J_TEXTE)
         return erreur(a, tc, grym_dupliquer("Forme attendue : « Les traductions se lisent dans « traductions.csv ». »"));
     if (!*tc->valeur) return erreur(a, tc, grym_dupliquer("Nom de fichier vide."));
+    {   /* dans le dossier du programme, jamais ailleurs : ni chemin absolu, ni lettre de lecteur, ni segment « .. » */
+        const char *e = tc->valeur;
+        int dehors = ecrit_absolu(e) || (e[0] && e[1] == ':');
+        for (const char *p = e; *p && !dehors; ) {
+            size_t n = strcspn(p, "/\\");
+            dehors = n == 2 && p[0] == '.' && p[1] == '.';
+            p += n;
+            if (*p) p++;
+        }
+        if (dehors) return erreur(a, tc, grym_formater("Le catalogue « %s » doit être dans le dossier du programme.", e));
+    }
     avancer(a);
     if (!fin_phrase(a, 0)) return NULL;
     a->catalogue_vu = 1;
     Noeud *n = noeud_creer(P_CATALOGUE, t->ligne, t->colonne, t->debut);
     n->texte = grym_dupliquer(tc->valeur);
     char *dossier = dossier_de(a->portee->fichier);
-    n->texte2 = grym_formater("%s%s", dossier, tc->valeur);   /* jamais un chemin absolu : le dossier du programme */
+    n->texte2 = grym_formater("%s%s", dossier, tc->valeur);   /* le dossier du programme, ou un de ses sous-dossiers */
     free(dossier);
     n->fin = fin_jeton(&a->j[a->i - 1]);
     return n;

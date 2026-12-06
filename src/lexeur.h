@@ -73,6 +73,10 @@ Lexeur *lexeur_creer_compact(const char *source, size_t taille, char **erreur);
 /* Renvoie le jeton suivant. Après J_FIN ou J_ERREUR, renvoie toujours J_FIN. */
 Jeton lexeur_suivant(Lexeur *lx);
 
+/* Le texte en NFC, comme le lexeur le lit (lettres françaises seulement : base + accent combinant → lettre précomposée) ;
+ * pour les textes lus hors d'une source, ceux du catalogue des traductions (3.133). Alloué ; NULL si l'UTF-8 est invalide. */
+char *texte_nfc(const char *s);
+
 void jeton_liberer(Jeton *j);
 void lexeur_detruire(Lexeur *lx);
 const char *type_jeton_nom(TypeJeton t);

@@ -254,6 +254,19 @@ static void retenir_tranche(const Casse *k, const Tampon *t, size_t debut) {
 /* Lexeur                                                           */
 /* ---------------------------------------------------------------- */
 
+char *texte_nfc(const char *s) {
+    uint32_t *cp;
+    size_t n;
+    char *erreur = NULL;
+    if (!decoder_utf8((const unsigned char *)s, strlen(s), &cp, &n, &erreur)) { free(erreur); return NULL; }
+    n = normaliser(cp, n);
+    Tampon t;
+    memset(&t, 0, sizeof t);
+    for (size_t i = 0; i < n; i++) tampon_cp(&t, cp[i]);
+    free(cp);
+    return tampon_rendre(&t);
+}
+
 Lexeur *lexeur_creer(const char *source, size_t taille, char **erreur) {
     uint32_t *cp;
     size_t n;

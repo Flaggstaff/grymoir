@@ -726,6 +726,20 @@ static void essais_langues(void) {
     VE("L'application parle français et allemand.\nLes traductions se lisent dans « a.csv ».\n"
        "Les traductions se lisent dans « b.csv ».", 3, 1, "« Les traductions se lisent dans … » se dit une seule fois.");
     VE("L'application parle français et allemand.\nLes traductions se lisent dans « ».", 2, 32, "Nom de fichier vide.");
+    VE("L'application parle français et allemand.\nLes traductions se lisent dans « ../x.csv ».", 2, 32,
+       "Le catalogue « ../x.csv » doit être dans le dossier du programme.");
+    VE("L'application parle français et allemand.\nLes traductions se lisent dans « textes/../../x.csv ».", 2, 32,
+       "Le catalogue « textes/../../x.csv » doit être dans le dossier du programme.");
+    VE("L'application parle français et allemand.\nLes traductions se lisent dans « /tmp/x.csv ».", 2, 32,
+       "Le catalogue « /tmp/x.csv » doit être dans le dossier du programme.");
+    VE("L'application parle français et allemand.\nLes traductions se lisent dans « C:\\x.csv ».", 2, 32,
+       "Le catalogue « C:\\x.csv » doit être dans le dossier du programme.");
+    VE("L'application parle français et allemand.\nLes traductions se lisent dans « ..\\x.csv ».", 2, 32,
+       "Le catalogue « ..\\x.csv » doit être dans le dossier du programme.");
+    V("L'application parle français et allemand.\nLes traductions se lisent dans « textes/traductions.csv ».",
+      "(langues français allemand)\n(traductions «textes/traductions.csv»)");   /* un sous-dossier reste dedans */
+    V("L'application parle français et allemand.\nLes traductions se lisent dans « ..traductions.csv ».",
+      "(langues français allemand)\n(traductions «..traductions.csv»)");   /* « .. » seul fait un segment, pas un préfixe */
     VE("L'application parle français et allemand.\nPour faire :\n    Les traductions se lisent dans « t.csv ».", 3, 5,
        "« Les traductions se lisent dans … » s'écrit au premier niveau.");
 }

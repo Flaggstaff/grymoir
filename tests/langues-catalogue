@@ -76,8 +76,13 @@ printf 'Français;Allemand\n"x;y\n' > traductions.csv
 contient "$("$grym" lancer r.grym 2>&1)" "« traductions.csv » : un guillemet n'est pas refermé." "guillemet ouvert"
 printf 'Fran\347ais;Allemand\nFacture;Rechnung\n' > traductions.csv
 contient "$("$grym" lancer r.grym 2>&1)" "« traductions.csv » ligne 1 : le texte n'est pas en UTF-8" "un tableau qui n'est pas en UTF-8"
-printf 'Français;Allemand;Remarque\nFacture;Rechnung;x\n' > traductions.csv
-contient "$("$grym" lancer r.grym 2>&1)" "Le catalogue « traductions.csv » a une colonne « Remarque »" "une colonne inconnue"
+printf 'Remarques;Français;Allemand\nà revoir;Facture;Rechnung\n' > traductions.csv
+desr=$("$grym" desassembler r.grym 2>&1)
+contient "$desr" "« Facture␟␟Rechnung␟␟ »" "une colonne d'un autre titre est ignorée"
+absent "$desr" "à revoir" "le contenu d'une colonne d'un autre titre n'entre pas au catalogue"
+printf 'Français;Allemand\nFacture;Rechnung\n' > traductions.csv
+printf '%s\n' "L'application parle français, allemand et anglais." "Les traductions se lisent dans « traductions.csv »." > sans.grym
+contient "$("$grym" desassembler sans.grym 2>&1)" "« Facture␟␟Rechnung␟␟ »" "une langue déclarée sans colonne : pas de refus"
 printf 'Français;Allemand;allemand\nFacture;Rechnung;Rechnung\n' > traductions.csv
 contient "$("$grym" lancer r.grym 2>&1)" "Le catalogue « traductions.csv » a deux colonnes « Allemand »." "deux colonnes de la même langue"
 
@@ -96,6 +101,21 @@ contient "$("$grym" lancer dp.grym 2>&1)" \
 printf 'Français;Allemand\nFacture;Rechnung\nFacture;Faktura\n' > traductions.csv
 contient "$("$grym" lancer r.grym 2>&1)" \
     "« Facture » est traduite deux fois en allemand : ligne 2 de traductions.csv, ligne 3 de traductions.csv." "doublon dans le fichier"
+# une clé écrite en NFD dans le tableau (e + accent combinant) est la clé NFC du programme : doublon trouvé
+printf 'Français;Allemand\nPre\314\201nom;Vorname\n' > traductions.csv
+printf '%s\n' "L'application parle français et allemand." "Les traductions se lisent dans « traductions.csv »." \
+    "En allemand, « Prénom » se dit « Name »." > nfd.grym
+contient "$("$grym" lancer nfd.grym 2>&1)" \
+    "« Prénom » est traduite deux fois en allemand : ligne 3 du programme, ligne 2 de traductions.csv." "une clé NFD normalisée"
+printf '%s\n' "L'application parle français et allemand." "Les traductions se lisent dans « traductions.csv »." > nfc.grym
+contient "$("$grym" desassembler nfc.grym 2>&1)" "« Prénom␟␟Vorname␟␟ »" "la clé NFD rangée en NFC"
+# un chemin hors du dossier du programme est refusé, avant toute lecture
+printf 'Français;Allemand\nFacture;Rechnung\n' > hors.csv
+printf '%s\n' "L'application parle français et allemand." "Les traductions se lisent dans « ../hors.csv »." > projet/h.grym
+contient "$("$grym" lancer projet/h.grym 2>&1)" "Le catalogue « ../hors.csv » doit être dans le dossier du programme." "segment .."
+printf '%s\n' "L'application parle français et allemand." "Les traductions se lisent dans « $d/hors.csv »." > abs.grym
+contient "$("$grym" lancer abs.grym 2>&1)" "Le catalogue « $d/hors.csv » doit être dans le dossier du programme." "chemin absolu"
+
 # la même clé dans deux langues n'est pas un doublon ; une cellule vide non plus
 printf 'Français;Allemand;Anglais\nFacture;;Invoice\n' > traductions.csv
 printf '%s\n' "L'application parle français, allemand et anglais." "Les traductions se lisent dans « traductions.csv »." \
