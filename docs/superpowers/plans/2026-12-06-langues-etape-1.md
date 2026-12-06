@@ -31,7 +31,7 @@
 
 ---
 
-### Tâche 1 : le noyau des langues, `src/langues.c`
+### Task 1 : le noyau des langues, `src/langues.c`
 
 **Fichiers :**
 - Créer : `src/langues.h`, `src/langues.c`
@@ -75,7 +75,7 @@ TEXTE(langue_absent(LANGUE_ITALIEN), "assente");  TEXTE(langue_vrai(LANGUE_FRANC
 - [ ] **Étape 4 : `make CC=clang test`** : tout passe, y compris `test_langues` et l'ensemble existant, sans résultat attendu modifié.
 - [ ] **Étape 5 : commit** : `Langues : src/langues.c, une table des mois et des jours pour quatre langues`.
 
-### Tâche 2 : la phrase `L'application parle …` (analyse, imprimeur, forme compacte)
+### Task 2 : la phrase `L'application parle …` (analyse, imprimeur, forme compacte)
 
 **Fichiers :**
 - Modifier : `src/arbre.h` (nœud `P_LANGUES`, liste de `Langue` dans le nœud, sur le modèle de `P_APPARENCE` forme 1, ligne 385), `src/analyseur.c` (reconnaissance près de `ecrans_sombres`, 9293 ; drapeau `langues_declarees` dans `Analyse` près de `sombres_declares`, 640), `src/imprimeur.c`, `src/compact.c`, et la coloration de l'atelier (`src/atelier/coloration.cpp`) et de VS Code **seulement si** elles listent déjà `Les écrans sont sombres` (même traitement).
@@ -97,7 +97,7 @@ TEXTE(langue_absent(LANGUE_ITALIEN), "assente");  TEXTE(langue_vrai(LANGUE_FRANC
 - [ ] **Étape 4 : `make CC=clang test`** : tout passe.
 - [ ] **Étape 5 : commit.**
 
-### Tâche 3 : la langue de session dans la machine
+### Task 3 : la langue de session dans la machine
 
 **Fichiers :**
 - Modifier : `src/bytecode.h` (après `I_FICHIER_EXISTE`, ligne 217 : `I_LANGUES`, `I_PASSER_LANGUE` ; `I_DERNIER` devient `I_PASSER_LANGUE`), `src/bytecode.c` (nom, vérification de l'opérande comme `I_SIGLES` aux lignes 222, 302, 374, 553, 1236), `src/compilateur.c` (émettre `LANGUES` en tête comme `SIGLES`, 2577 ; compiler `Passer l'application …` et `la langue de l'application`), `src/analyseur.c` (phrase `Passer l'application en <langue>.`, expression `la langue de l'application`, sorte `langue` dans `SORTES`), `src/vm.c` (champs `Langue langue_session`, `Langue langues[4]`, `int nb_langues` dans `Machine` ; exécution des deux instructions près de `case I_SIGLES`, 8100 ; `GRYM_LANGUE` lu à l'exécution de `LANGUES` ; `en toutes lettres` avec `m->langue_session`), `src/grym.c` (option `--langue <nom>` de `grym servir`, qui pose `GRYM_LANGUE` pour la machine), `docs/grammaire.md` (§ nouveau « Les langues de l'application », journal 3.123), `docs/vm.md` (2.68, les deux instructions, refus par un grym plus ancien), `docs/notes-de-version.md`.
@@ -130,7 +130,7 @@ PROG("L'application parle français et allemand.\nEssayer :\n    Passer l'applic
 - [ ] **Étape 4 : `make CC=clang test`** : tout passe.
 - [ ] **Étape 5 : commit** : `Grammaire 3.123 : « L'application parle … », « Passer l'application en … », la langue de l'application (vm 2.68)`.
 
-### Tâche 4 : l'affichage des valeurs nues et la langue des pages
+### Task 4 : l'affichage des valeurs nues et la langue des pages
 
 **Fichiers :**
 - Modifier : `src/vm.c` (fonction neuve `static char *texte_a_lire(const Machine *m, const Valeur *v)` à côté de `texte_valeur`, 1908 : booléen et absent par `langue_vrai/faux/absent(m->langue_session)`, tout le reste délégué à `texte_valeur` ; l'employer **seulement** dans `Afficher` d'une valeur, pas dans `suivi de`, `{…}`, `vaut`, `devient`, clés), `src/serveur.c` (788, 823, 1650) et `src/aiguilleur.c` (741) : `lang="…"` lu de la langue de session transmise par la machine (le code de `langue_code`), `fr` sans déclaration ; `src/vm.c` 4403 et 5195 (`document_html`, export) : `lang` de la langue de session.
