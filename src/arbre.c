@@ -49,6 +49,7 @@ Noeud *noeud_creer(TypeNoeud type, int ligne, int colonne, size_t debut) {
     n->transcrit_de = NULL;
     n->ancien = NULL;
     n->borne_min = n->borne_max = NULL;
+    n->pas = NULL;
     n->titre_calcule = NULL;
     n->genre_appel = 0;
     return n;
@@ -84,6 +85,7 @@ Noeud *noeud_copier(const Noeud *n) {
     c->ancien = dup_ou_nul(n->ancien);
     c->borne_min = dup_ou_nul(n->borne_min);
     c->borne_max = dup_ou_nul(n->borne_max);
+    c->pas = dup_ou_nul(n->pas);
     c->titre_calcule = noeud_copier(n->titre_calcule);
     c->enfants = NULL;
     c->nb_enfants = 0;
@@ -108,6 +110,7 @@ void noeud_liberer(Noeud *n) {
     free(n->ancien);
     free(n->borne_min);
     free(n->borne_max);
+    free(n->pas);
     noeud_liberer(n->titre_calcule);
     free(n);
 }

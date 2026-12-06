@@ -23,6 +23,9 @@
 
 #include <QApplication>
 #include <QDir>
+#include <QProcess>
+#include <QTemporaryDir>
+#include "vue_ecran.h"
 #include <QKeyEvent>
 #include <functional>
 #include <QFileInfo>
@@ -58,6 +61,9 @@ struct Apercu::Moteur {
     Film::Rendu *film = nullptr;   // 3.100 : le montage de l'aperçu du film ; il garde ce que sa ligne de temps emploie
     void detruire() {
         if (tuyau) {
+            // un saut en cours fini d'abord : arrêté au milieu d'un changement d'état, le tuyau de GES restait parfois
+            // coincé (6 décembre 2026, vu par le guetteur de test_atelier)
+            gst_element_get_state(GST_ELEMENT(tuyau), nullptr, nullptr, 5 * GST_SECOND);
             gst_element_set_state(GST_ELEMENT(tuyau), GST_STATE_NULL);
             gst_object_unref(tuyau);   // libère aussi la ligne de temps et le puits
         } else if (ligne)
@@ -181,9 +187,31 @@ QString Apercu::capturer() {
     }
     if (lecture_) arreter();
     QApplication::setOverrideCursor(Qt::WaitCursor);
+    // 6 décembre 2026 : par grym-film, dans son propre processus, et borné. Fait ici, l'image du montage bloquait parfois
+    // pour de bon : GES restait dans un changement d'état de son tuyau (vu sous Linux par le guetteur de test_atelier, une
+    // fois sur trois ; sans doute le blocage de l'essai de l'atelier sur un Mac). Un processus coincé, lui, s'arrête.
     QImage vue;
     QString erreur;
-    const bool ok = Film::image_du_montage(signature_.toUtf8(), QDir::currentPath(), qBound(0L, tete_, fin_ - 1), 1080, &vue, &erreur);
+    bool ok = false;
+    QTemporaryDir tmp;
+    QFile feuille(tmp.filePath("montage.clap"));
+    if (tmp.isValid() && feuille.open(QIODevice::WriteOnly) && feuille.write(signature_.toUtf8()) > 0) {
+        feuille.close();
+        QProcess outil;
+        outil.start(outil_livre("grym-film", QCoreApplication::applicationDirPath()),
+                    { "image", feuille.fileName(), QString::number(qBound(0L, tete_, fin_ - 1)), "1080", tmp.filePath("vue.png"), QDir::currentPath() });
+        if (!outil.waitForFinished(120000)) {
+            outil.kill();
+            outil.waitForFinished(5000);
+            erreur = QString::fromUtf8("La capture n'a pas abouti en deux minutes : elle est abandonnée.");
+        } else if (outil.exitStatus() != QProcess::NormalExit || outil.exitCode() != 0) {
+            erreur = QString::fromUtf8(outil.readAllStandardError()).trimmed();
+            if (erreur.isEmpty()) erreur = QString::fromUtf8("La capture n'a pas abouti : grym-film s'est arrêté.");
+        } else
+            ok = vue.load(tmp.filePath("vue.png"));
+        if (!ok && erreur.isEmpty()) erreur = QString::fromUtf8("La capture n'a pas abouti.");
+    } else
+        erreur = QString::fromUtf8("La capture n'a pas de place pour travailler (dossier temporaire).");
     QApplication::restoreOverrideCursor();
     if (!ok) { emit capture_dite(erreur, false); return QString(); }
     QString dossier = qEnvironmentVariable("GRYM_DOSSIER_CAPTURES");   // les essais
@@ -289,6 +317,9 @@ bool Apercu::eventFilter(QObject *o, QEvent *e) {
     case Qt::Key_Right: if (tete) return false; pas(maj ? seconde : 1); return true;
     case Qt::Key_Home: if (tete) return false; pas(-tete_); return true;
     case Qt::Key_End: if (tete) return false; pas(fin_ - tete_); return true;
+    // atelier 1.136 : K met en pause, J recule d'une seconde (et met en pause), comme les monteurs ; L reste « Lier »
+    case Qt::Key_K: if (tete) return false; if (lecture_) arreter(); return true;
+    case Qt::Key_J: if (tete) return false; if (lecture_) arreter(); pas(-qMin<long>(seconde, tete_)); return true;
     case Qt::Key_Plus: case Qt::Key_Equal: if (tete) return false; emit zoom_voulu(true); return true;
     case Qt::Key_Minus: if (tete) return false; emit zoom_voulu(false); return true;
     default: return false;

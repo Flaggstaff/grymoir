@@ -1629,6 +1629,17 @@ int main(void) {
     V("L'écran x montre :\n    un actif (vrai ou faux), en interrupteur.", "(écran [x] [actif])");
     VE("L'écran x montre :\n    un nom (texte), en interrupteur.", 2, 21, "Seule une zone (vrai ou faux) se montre en interrupteur.");
     VE("L'écran x montre :\n    un actif (vrai ou faux), en interrupteur, en interrupteur.", 2, 47, "« en interrupteur » est déjà dit.");
+    /* le curseur (3.141) : une zone de nombre bornée des deux côtés, montrée en curseur ; son pas, facultatif */
+    V("L'écran x montre :\n    une valeur (nombre), de -1 à 1, en curseur, par 0,05.", "(écran [x] [valeur])");
+    V("L'écran x montre :\n    une valeur (nombre entier), de 0 à 10, en curseur.", "(écran [x] [valeur])");
+    VE("L'écran x montre :\n    un nom (texte), au plus 5 caractères, en curseur.", 2, 43, "Seule une zone de nombre se montre en curseur.");
+    VE("L'écran x montre :\n    une valeur (nombre), en curseur.", 2, 26, "Un curseur va d'une borne à l'autre");
+    VE("L'écran x montre :\n    une valeur (nombre), au moins 0, en curseur.", 2, 38, "Un curseur va d'une borne à l'autre");
+    VE("L'écran x montre :\n    une valeur (nombre), de 0 à 1, en curseur, en curseur.", 2, 48, "« en curseur » est déjà dit.");
+    VE("L'écran x montre :\n    une valeur (nombre), de 0 à 1, par 0,05.", 2, 36, "« par … » suit « en curseur »");
+    VE("L'écran x montre :\n    une valeur (nombre), de 0 à 1, en curseur, par 0.", 2, 48, "Le pas d'un curseur");
+    VE("L'écran x montre :\n    une valeur (nombre), de 0 à 1, en curseur, par 2.", 2, 48, "Le pas d'un curseur");
+    VE("L'écran x montre :\n    une valeur (nombre), de 0 à 1, en curseur, par 0,1, par 0,2.", 2, 57, "Le pas est déjà donné.");
     /* le menu (§ 22.12) : au premier niveau, des boutons seulement */
     VE("L'écran x montre :\n    le groupe « G » :\n        le menu « M » :\n            un bouton « B ».", 3, 9,
        "Un menu s'écrit au premier niveau de l'écran");

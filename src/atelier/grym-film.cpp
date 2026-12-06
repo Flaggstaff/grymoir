@@ -2,6 +2,7 @@
 //
 //   grym-film mesurer fichier [cadence]            un média mesuré, en JSON : genre, images, largeur, hauteur, cadence…
 //   grym-film figer film.mp4 image cadence         l'arrêt sur image : « arret-<nom>-<image>.png » à côté ; dit son chemin
+//   grym-film son fichier entrée sortie cadence    le son d'un passage, en WAV 16 kHz mono, au dossier temporaire ; dit son chemin
 //   grym-film image montage.clap image lignes s.png  la capture : une image du montage entier, à la hauteur dite
 //   grym-film sorties                              les formats de sortie possibles sur cet ordinateur, un par ligne
 //   grym-film verifier montage.clap                le montage lu et placé : ses plans, ses médias à relier
@@ -47,7 +48,7 @@ static void dire(FILE *ou, const QString &t) {
 
 static int usage() {
     dire(stderr, QString::fromUtf8("Usage : grym-film mesurer fichier [cadence] | sorties | verifier montage.clap | "
-                                   "figer film.mp4 image cadence | dessiner fichier dossier | image montage.clap image lignes sortie.png | rendre montage.clap sortie « réglages » [--attendre]"));
+                                   "figer film.mp4 image cadence | son fichier entrée sortie cadence | dessiner fichier dossier | image montage.clap image lignes sortie.png | rendre montage.clap sortie « réglages » [--attendre]"));
     return 2;
 }
 
@@ -227,13 +228,22 @@ int main(int argc, char **argv) {
         dire(stdout, ou);
         return 0;
     }
+    if (commande == "son" && a.size() == 4) {   // film 0.14 : le son d'un passage, pour les sous-titres
+        bool e1 = false, e2 = false;
+        const qint64 de = a[1].toLongLong(&e1), a_ = a[2].toLongLong(&e2);
+        if (!e1 || !e2) { dire(stderr, QString::fromUtf8("Images attendues, des nombres entiers : « grym-film son film.mp4 0 300 30 ».")); return 1; }
+        QString ou;
+        if (!Film::extraire_son(a[0], de, a_, a[3], &ou, &mal)) { dire(stderr, mal); return 1; }
+        dire(stdout, ou);
+        return 0;
+    }
     if (commande == "dessiner" && a.size() == 2) {   // ce que la ligne de temps dessine sur un plan (grammaire 3.136)
         Film::Dessin d;
         if (!Film::dessiner(a[0], a[1], &d, &mal)) { dire(stderr, mal); return 1; }
         dire(stdout, QString::fromUtf8(Film::dessin_en_json(d)));
         return 0;
     }
-    if (commande == "image" && a.size() == 4) {   // la capture : une image du montage entier, en PNG
+    if (commande == "image" && (a.size() == 4 || a.size() == 5)) {   // la capture : une image du montage entier, en PNG ; le dossier des chemins relatifs, s'il est dit
         QFile f(a[0]);
         if (!f.open(QIODevice::ReadOnly)) { dire(stderr, QString::fromUtf8("« %1 » ne se lit pas.").arg(a[0])); return 1; }
         bool e1 = false, e2 = false;
@@ -241,7 +251,7 @@ int main(int argc, char **argv) {
         const int lignes = a[2].toInt(&e2);
         if (!e1 || !e2 || lignes < 16) { dire(stderr, QString::fromUtf8("Image et hauteur attendues : « grym-film image montage.clap 120 1080 sortie.png ».")); return 1; }
         QImage vue;
-        if (!Film::image_du_montage(f.readAll(), QFileInfo(a[0]).absolutePath(), image, lignes, &vue, &mal)) { dire(stderr, mal); return 1; }
+        if (!Film::image_du_montage(f.readAll(), a.size() == 5 ? a[4] : QFileInfo(a[0]).absolutePath(), image, lignes, &vue, &mal)) { dire(stderr, mal); return 1; }
         if (!vue.save(a[3], "PNG")) { dire(stderr, QString::fromUtf8("« %1 » ne s'écrit pas.").arg(a[3])); return 1; }
         dire(stdout, QFileInfo(a[3]).absoluteFilePath());
         return 0;

@@ -102,9 +102,9 @@ proche "$(point tourne $cx $((H * 3 / 4)))" 255 255 255 14 "tournée de 90 degr�
 # 9. ce qui est rendu n'est plus compté comme « pas encore rendu »
 x=$(cat "$d/lum.txt" "$d/place.txt" "$d/tourne.txt")
 case "$x" in *"retouche de l'image"*|*"placement (zoom"*) verifie 1 "la retouche et le placement rendus ne sont plus annoncés comme manquants" ;; *) verifie 0 "" ;; esac
-# la température, elle, n'est pas rendue : elle se dit
+# film 0.14 : la température est rendue (tests/film-effets) : elle ne se dit plus
 rendre temp gris.png '"retouche":{"filtre":"aucun","lum":0,"con":0,"sat":0,"temp":0.5,"flou":0,"mosaique":0,"vignette":0}'
-case "$(cat "$d/temp.txt")" in *"température"*) verifie 0 "" ;; *) verifie 1 "la température, pas rendue, est annoncée" ;; esac
+case "$(cat "$d/temp.txt")" in *"température"*) verifie 1 "la température rendue n'est plus annoncée comme manquante" ;; *) verifie 0 "" ;; esac
 
 # 10. le fond vert (« incrustation » d'un plan de la piste d'images) : le vert de la clé laisse voir la piste principale,
 # le reste du plan la couvre. Les seuils sont ceux de Le Clap (detourer) : tout ce qui est à moins de 8 + tolérance × 110

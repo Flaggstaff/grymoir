@@ -53,6 +53,7 @@ QString texte_avancement(int fait, int total, qint64 passe_ms);   // src/atelier
 #include "palette_montage.h"
 #include "traduction.h"
 #include <QLineEdit>
+#include <QSlider>
 extern "C" {
 #include "morse.h"
 #include "texte.h"
@@ -153,6 +154,12 @@ static void guetter() {
                              derniere_ligne.load());
                 std::fflush(stderr);
                 std::fflush(stdout);
+                // GRYM_GUETTEUR_PILES : la pile de chaque fil, par gdb, pour savoir où l'essai attend (mise au point)
+                if (qEnvironmentVariableIsSet("GRYM_GUETTEUR_PILES")) {
+                    const QByteArray c = "gdb -p " + QByteArray::number(QCoreApplication::applicationPid())
+                                         + " -batch -ex 'thread apply all bt 25' 1>&2 2>/dev/null";
+                    if (std::system(c.constData()) != 0) std::fprintf(stderr, "(gdb n'a pas pu lire les piles)\n");
+                }
                 std::_Exit(3);
             }
         }
@@ -555,7 +562,15 @@ static void essai_du_film() {
             return nullptr;
         };
         auto cliquer = [&](const QString &texte) {
-            const bool la = attendre([&] { return bouton(texte) != nullptr; });
+            // actif : un écran occupé (la machine travaille) est grisé, et un clic sur lui se perdrait (6 décembre 2026)
+            // et la machine à l'écoute (« L'écran attend. ») : un clic qui la devance se garde, mais se perdait si l'écran se
+            // redessinait entre-temps (une fois sous ctest, l'écran des réglages et son aperçu, 6 décembre 2026)
+            const bool la = attendre([&] {
+                QPushButton *b = bouton(texte);
+                if (!b || !b->isEnabled()) return false;
+                for (QLabel *l : e.findChildren<QLabel *>()) if (l->text() == QString::fromUtf8("L'écran attend.")) return true;
+                return false;
+            });
             if (la) bouton(texte)->click();
             return la;
         };
@@ -738,7 +753,7 @@ static void essai_du_film() {
             VERIFIER(ouvert);
             if (ouvert) {
                 const QStringList t = textes();
-                VERIFIER(t.size() == 20);
+                VERIFIER(t.size() == 21);   // 3.141 : la tête de lecture de l'aperçu, la dernière
                 // film 0.12 : la transition avec le plan d'avant, son menu (les noms de Le Clap) et sa durée en secondes
                 auto menu_genre = [&]() -> QComboBox * {   // à chercher chaque fois : l'écran se redessine après un refus
                     for (QComboBox *c : dessus()->findChildren<QComboBox *>())
@@ -747,7 +762,7 @@ static void essai_du_film() {
                 };
                 QComboBox *genre = menu_genre();
                 VERIFIER(genre != nullptr && genre->findText(QString::fromUtf8("Flou")) >= 0 && genre->currentText() == "Aucune");
-                if (t.size() == 20) {
+                if (t.size() == 21) {
                     VERIFIER(t[0] == "1");        // la vitesse du plan, zone liée
                     VERIFIER(t[5] == "1");        // la durée d'une transition : une seconde, comme Le Clap au premier choix
                     VERIFIER(t[6] == "0");        // la lumière : rien de réglé
@@ -774,9 +789,9 @@ static void essai_du_film() {
                 }
                 {
                     const auto z = zones();
-                    VERIFIER(z.size() == 20);
-                    if (z.size() != 20) fprintf(stderr, "réglages après le refus : %d zones\n", (int)z.size());
-                    if (z.size() == 20) {
+                    VERIFIER(z.size() == 21);
+                    if (z.size() != 21) fprintf(stderr, "réglages après le refus : %d zones\n", (int)z.size());
+                    if (z.size() == 21) {
                         z[6]->setFocus();
                         z[6]->setText("0,3");
                         z[6]->setModified(true);
@@ -786,9 +801,45 @@ static void essai_du_film() {
                 if (QPushButton *b = bouton("Appliquer")) { b->setFocus(); b->click(); }
                 VERIFIER(attendre([&] { return bouton("Film") != nullptr; }));   // l'écran du montage revient
                 VERIFIER(cliquer(QString::fromUtf8("Réglages")));
-                VERIFIER(attendre([&] { return bouton("Appliquer") != nullptr && textes().size() == 20 && textes()[6] == "0,3"; }));
+                VERIFIER(attendre([&] { return bouton("Appliquer") != nullptr && textes().size() == 21 && textes()[6] == "0,3"; }));
+                // 3.141 : les réglages sont des curseurs, aux bornes et aux pas de Le Clap ; celui de la lumière, tiré à 0,4
+                {
+                    QSlider *lum = nullptr;
+                    int curseurs = 0;
+                    for (QSlider *g : dessus()->findChildren<QSlider *>("curseur"))
+                        if (g->isVisible()) { curseurs++; if (g->accessibleName() == QString::fromUtf8("Lumière")) lum = g; }
+                    VERIFIER(curseurs == 19 && lum && lum->maximum() == 120 && lum->value() == 90);
+                    if (lum) {
+                        lum->setSliderDown(true);
+                        lum->setValue(100);
+                        lum->setSliderDown(false);
+                        VERIFIER(textes().value(6) == "0,4");
+                        VERIFIER(attendre([&] { QPushButton *b = bouton("Appliquer"); return b && b->isEnabled(); }));
+                        if (QPushButton *b = bouton("Appliquer")) { b->setFocus(); b->click(); }
+                        VERIFIER(attendre([&] { return bouton("Film") != nullptr; }));
+                        VERIFIER(cliquer(QString::fromUtf8("Réglages")));
+                        VERIFIER(attendre([&] { return bouton("Appliquer") != nullptr && textes().size() == 21 && textes()[6] == "0,4"; }));
+                        // 3.141 : « Essayer » applique sans fermer ; l'aperçu de l'écran montre le plan, à son début
+                        VERIFIER(textes().value(20) == "0");   // le premier plan commence à 0
+                        if (Apercu *ar = dessus()->findChild<Apercu *>(); ar && ar->moteur())   // l'aperçu seul, sans ligne de temps
+                            VERIFIER(attendre([&] { return ar->du_film() && ar->plans_rendus() >= 1; }));
+                        VERIFIER(dessus()->findChild<Apercu *>() != nullptr);
+                        if (QSlider *l2 = [&]() -> QSlider * { for (QSlider *g : dessus()->findChildren<QSlider *>("curseur")) if (g->accessibleName() == QString::fromUtf8("Lumière")) return g; return nullptr; }()) {
+                            l2->setValue(110);   // au clavier : la zone part aussitôt
+                            VERIFIER(textes().value(6) == "0,5");
+                            VERIFIER(attendre([&] { QPushButton *b = bouton("Essayer"); return b && b->isEnabled(); }));
+                            if (QPushButton *b = bouton("Essayer")) { b->setFocus(); b->click(); }
+                            VERIFIER(attendre([&] { QPushButton *b = bouton("Appliquer"); return b && b->isEnabled() && textes().value(6) == "0,5"; }));
+                            VERIFIER(bouton("Film") == nullptr);   // l'écran des réglages reste ouvert
+                            VERIFIER(cliquer("Fermer"));
+                            VERIFIER(attendre([&] { return bouton("Film") != nullptr; }));
+                            VERIFIER(cliquer(QString::fromUtf8("Réglages")));
+                            VERIFIER(attendre([&] { return bouton("Appliquer") != nullptr && textes().size() == 21 && textes()[6] == "0,5"; }));
+                        }
+                    }
+                }
                 VERIFIER(cliquer("Fermer"));
-                VERIFIER(attendre([&] { return bouton("Film") != nullptr; }));
+                VERIFIER(attendre([&] { return bouton("Appliquer") == nullptr && bouton("Film") != nullptr; }));
             }
             // Écrire : le texte, puis « Titre » ; un second plan paraît, sur la première piste des titres
             QLineEdit *ecrit = nullptr;
@@ -842,7 +893,7 @@ static void essai_du_film() {
                         for (QLabel *l : dessus()->findChildren<QLabel *>()) if (l->isVisible() && l->text().contains(QString::fromUtf8(quoi))) return true;
                         return false;
                     };
-                    VERIFIER(attendre([&] { return dit("L'animation dure de 0,1 à 3 secondes."); }, 10000));
+                    VERIFIER(attendre([&] { return dit("va de 0,1 à 3"); }, 10000));
                     VERIFIER(attendre([&] { QPushButton *b = bouton("Enregistrer"); return b && b->isEnabled() && duree() != nullptr; }));
                     taper("0,8");
                     if (QPushButton *b = bouton("Enregistrer")) { b->setFocus(); b->click(); }
@@ -856,6 +907,18 @@ static void essai_du_film() {
                     VERIFIER(attendre([&] { return bouton("Film") != nullptr; }));
                 }
                 lt = e.findChild<LigneDeTemps *>();
+                // 6 décembre 2026 : « Sous-titrer » ; le plan choisi est une image, qui n'a pas de parole
+                if (lt) {
+                    emit lt->choisir(1 - rang_titre);
+                    VERIFIER(attendre([&] { QPushButton *b = bouton("Sous-titrer"); return b && b->isEnabled(); }));
+                    if (QPushButton *b = bouton("Sous-titrer")) { b->setFocus(); b->click(); }
+                    VERIFIER(attendre([&] {
+                        for (QLabel *l : dessus()->findChildren<QLabel *>())
+                            if (l->isVisible() && l->text().contains(QString::fromUtf8("Une image n'a pas de parole à sous-titrer."))) return true;
+                        return false;
+                    }, 10000));
+                    lt = e.findChild<LigneDeTemps *>();
+                }
             }
             // l'aperçu du banc est celui du film (3.100) : il a reçu le montage entier, l'image et son titre
             if (Apercu *ap = e.findChild<Apercu *>(); ap && ap->moteur()) {
@@ -888,6 +951,20 @@ static void essai_du_film() {
                     QKeyEvent appui(QEvent::KeyPress, t, Qt::NoModifier, texte);
                     QApplication::sendEvent(vers, &appui);
                 };
+                // atelier 1.136 : J recule d'une seconde, K met en pause (la lecture de Le Clap n'a pas ces touches)
+                if (QPushButton *ailleurs = bouton("Couper"); ailleurs && ap->position() >= 0) {
+                    ap->aller_a(45);
+                    ailleurs->setFocus();
+                    touche(ailleurs, Qt::Key_J, "j");
+                    VERIFIER(ap->position() == 15 && !ap->en_lecture());
+                    touche(ailleurs, Qt::Key_J, "j");
+                    VERIFIER(ap->position() == 0);
+                    ap->lire();
+                    VERIFIER(ap->en_lecture());
+                    touche(ailleurs, Qt::Key_K, "k");
+                    VERIFIER(!ap->en_lecture());
+                    ap->aller_a(0);
+                }
                 if (QPushButton *ailleurs = bouton("Couper")) {
                     ailleurs->setFocus();
                     touche(ailleurs, Qt::Key_F, "f");
@@ -7800,6 +7877,33 @@ int main(int argc, char **argv) {
         VERIFIER(z && z->property("multiple").toBool() && z->findChildren<QCheckBox *>().size() == 3);
         if (z) VERIFIER(z->findChildren<QCheckBox *>().value(1)->property("cle").toString() == QString::fromUtf8("sacré"));
         VERIFIER(v.zones.value(1) && v.zones.value(1)->findChildren<QCheckBox *>().size() == 1);
+        delete v.vue;
+    }
+    {   // le curseur (3.141) : le champ reste la zone ; le curseur le suit, et le tient ; lâché, il valide le champ
+        QVector<ElementVue> el(1);
+        el[0].sorte = ELEMENT_ZONE;
+        el[0].texte = QString::fromUtf8("Lumière");
+        el[0].type = "nombre";
+        el[0].curseur = QString("-0.6") + QChar(0x1f) + "0.6" + QChar(0x1f) + "0.05";
+        VueEcran v = dessiner_ecran("Saisie", el);
+        auto *champ = qobject_cast<QLineEdit *>(v.zones.value(0));
+        QSlider *g = v.vue ? v.vue->findChild<QSlider *>("curseur") : nullptr;
+        VERIFIER(champ && g && g->minimum() == 0 && g->maximum() == 24);
+        if (champ && g) {
+            int valides = 0;
+            QObject::connect(champ, &QLineEdit::editingFinished, [&] { valides++; });
+            champ->setText("0,3");                       // la machine donne la valeur : le curseur suit, sans rien valider
+            VERIFIER(g->value() == 18 && valides == 0 && !champ->isModified());
+            g->setValue(6);                              // le clavier, ou un clic dans le rail
+            VERIFIER(champ->text() == QString::fromUtf8("−0,3") && champ->isModified() && valides == 1);
+            g->setSliderDown(true);                      // tiré à la souris : rien ne part avant le lâcher
+            g->setValue(12);
+            VERIFIER(champ->text() == "0" && valides == 1);
+            g->setSliderDown(false);
+            VERIFIER(valides == 2);
+            champ->setText("9");                         // hors bornes : au bout
+            VERIFIER(g->value() == 24);
+        }
         delete v.vue;
     }
     {   // l'interrupteur (§ 22.6) : une case à cocher (le câblage d'une case reste), dessinée en interrupteur

@@ -841,6 +841,13 @@ int main(void) {
     COMP("L'écran x montre :\n    un actif (vrai ou faux), en interrupteur,\n    le texte « t ».",
          "_écran x\n    _un actif (vrai_ou_faux) _interrupteur\n    _texte « t »\n_fin\n");
     FIXE("L'écran x montre :\n    un actif (vrai ou faux), faux au départ, en interrupteur, visible si vrai,\n    le texte « t ».");
+    /* le curseur (3.141) : après les bornes ; le pas, s'il est dit */
+    FIXE("L'écran x montre :\n    une valeur (nombre), 0 au départ, de −0,6 à 0,6, en curseur, par 0,05, avec l'indication « i »,\n"
+         "    une note (nombre entier), de 1 à 6, en curseur.");
+    COMP("L'écran x montre :\n    une valeur (nombre), de −1 à 1, en curseur, par 0,05.",
+         "_écran x\n    _une valeur (nombre) _min −1 _max 1 _curseur _pas 0,05\n_fin\n");
+    LITT("L'écran x montre :\n    une valeur (nombre), de −1 à 1, en curseur, par 0,050.",
+         "L'écran x montre :\n    une valeur (nombre), de −1 à 1, en curseur, par 0,05.\n");
     /* menu (§ 22.12) : les deux formes */
     FIXE("L'écran x montre :\n    le menu « Membres » :\n        un bouton « Nouveau membre »,\n        un bouton « Liste »,\n"
          "    le texte « t ».\nQuand on clique sur « Nouveau membre » dans l'écran x :\n    Fermer l'écran.\n"

@@ -73,6 +73,11 @@ private:
 };
 
 // Un élément à dessiner ; `sorte` reprend SorteElement (src/interface.h).
+// « , en curseur » (3.141) : place le curseur d'un champ sur sa valeur, sans rien envoyer (la machine pose les valeurs en
+// silence, signaux bloqués)
+class QLineEdit;
+void suivre_curseur(QLineEdit *champ);
+
 struct ElementVue {
     int sorte = 0;
     int graphique = 0;      // graphique (§ 22.11) : 2 en secteurs, 4 une somme
@@ -105,6 +110,7 @@ struct ElementVue {
     QByteArray octets;               // image (§ 22.8) : le fichier ; vide, l'image se montre par son nom
     bool lecture_seule = false;      // zone « en lecture seule »
     bool interrupteur = false;       // zone (vrai ou faux) « en interrupteur » (§ 22.6)
+    QString curseur;                 // zone « en curseur » (3.141) : « min␟max␟pas » en forme canonique ; vide sinon
     bool multiple = false;           // « des genres (genre) » : une case par choix (§ 22.1)
     QString indication;              // « , avec l'indication « … » », sous le libellé (§ 22.6)
     bool recherche = false;          // zone d'un objet « avec recherche » (§ 22.6)

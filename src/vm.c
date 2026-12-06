@@ -4778,11 +4778,14 @@ static EcranVM *ecran_lire(const Machine *m, const char *desc, char **erreur) {
             e->elements[k].unite_devant = e->unites[k] && e->unites[k][0] == '<';
             e->bornes[k] = morceau_de_zone(s2, '\x1c');   /* coupées en deux ci-dessous (« 1 », « 99 ») */
             e->elements[k].borne_min = e->elements[k].borne_max = NULL;
+            e->elements[k].pas = NULL;
             if (e->bornes[k]) {
                 char *sep = strchr(e->bornes[k], '\x1b');
                 if (sep) *sep = 0;
                 e->elements[k].borne_min = *e->bornes[k] ? e->bornes[k] : NULL;
                 e->elements[k].borne_max = sep && sep[1] ? sep + 1 : NULL;
+                char *pas = sep ? strchr(sep + 1, '\x13') : NULL;   /* « ␓ 0.05 », dans le morceau des bornes : le pas d'un curseur (3.141) */
+                if (pas) { *pas = 0; e->elements[k].pas = pas[1] ? pas + 1 : NULL; }
             }
             e->elements[k].facultatif = s2 && s2[1] == 'f';
             e->elements[k].plusieurs_lignes = s2 && memchr(s2 + 1, 'm', nopt) != NULL;
@@ -4792,6 +4795,7 @@ static EcranVM *ecran_lire(const Machine *m, const char *desc, char **erreur) {
             e->elements[k].recherche = s2 && memchr(s2 + 1, 'r', nopt) != NULL;   /* « avec recherche » */
             e->elements[k].masque = (s2 && memchr(s2 + 1, 'c', nopt) != NULL) || type_cache(e->types[k]);   /* « masqué », ou un mot de passe */
             e->elements[k].dossier = s2 && memchr(s2 + 1, 'd', nopt) != NULL;   /* « avec le choix d'un dossier » (2.32) */
+            e->elements[k].curseur = s2 && memchr(s2 + 1, 'g', nopt) != NULL;   /* « en curseur » (3.141) */
             {   /* « large de 12 caractères » (2.34) : « ␙12 » parmi les options */
                 const char *w = s2 ? memchr(s2 + 1, '\x19', nopt) : NULL;
                 e->elements[k].largeur_caracteres = w ? atoi(w + 1) : 0;

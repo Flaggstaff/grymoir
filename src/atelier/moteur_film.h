@@ -29,6 +29,9 @@ bool mesurer(const QString &fichier, Mesures *m, QString *erreur);
 // côté du fichier, « arret-<nom>-<image>.png » ; *sortie reçoit son chemin. Une image, un son, un fichier absent, une
 // image après la fin : faux, et la phrase qui le dit.
 bool figer(const QString &fichier, qint64 image, const QString &cadence, QString *sortie, QString *erreur);
+// Le son d'un média de l'image `entree` à l'image `sortie` (à la cadence dite), en WAV mono à 16 kHz, pour la
+// transcription (les sous-titres, film 0.14) : un fichier neuf du dossier temporaire, dont `chemin` reçoit le nom.
+bool extraire_son(const QString &fichier, qint64 entree, qint64 sortie, const QString &cadence, QString *chemin, QString *erreur);
 // La capture : l'image `image` du montage entier (le texte d'un « .clap » version 2, ses chemins relatifs à `dossier`), telle
 // que le film la rend, titres et retouches compris, en `lignes` lignes de haut. Une image hors du montage, un montage
 // illisible : faux, et la phrase qui le dit. Il faut une QGuiApplication pour que les titres soient dessinés.

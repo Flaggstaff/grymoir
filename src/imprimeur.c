@@ -2402,6 +2402,15 @@ static void phrase(Impression *im, const Noeud *n, int niveau) {
                     free(a1);
                     free(a2);
                 }
+                if (el->entier & 131072) {   /* « , en curseur, par 0,05 » ; « _curseur _pas 0,05 » (3.141) */
+                    aj(im, c ? " _curseur" : ", en curseur");
+                    if (el->pas) {
+                        char *p = borne_ecrite(el->pas);
+                        aj(im, c ? " _pas " : ", par ");
+                        aj(im, p);
+                        free(p);
+                    }
+                }
                 if (el->unite) {   /* « , avec l'unité « CHF » devant » ; « _unité « CHF » _devant » */
                     aj(im, c ? " _unité " : ", avec l'unité ");
                     ecrire_texte(im, el->unite);

@@ -1762,6 +1762,20 @@ int main(void) {
         liberer(&sc);
     }
 
+    {   /* Le curseur (3.141) : le champ reste la zone ; un curseur, sans nom, le suit par grym.js ; ce qui part est le champ */
+        const char *src = "L'écran x montre :\n    une lumière (nombre), 0,2 au départ, de −0,6 à 0,6, en curseur, par 0,05,\n"
+                          "    un bouton « OK ».\n"
+                          "Quand on clique sur « OK » dans l'écran x :\n    Afficher la lumière de l'écran.\n    Fermer l'écran.\nOuvrir l'écran x.\n";
+        memset(&sc, 0, sizeof sc);
+        REQUETES(get("/"), get("/grym.js"), evenement("q=1&z0=%E2%88%920%2C35&clic=1"), get("/"));
+        servir(src, &sc);
+        CONTIENT(sc.reponses[0], "<input type=\"range\" class=\"curseur\" min=\"-0.6\" max=\"0.6\" step=\"0.05\" value=\"0.2\" data-zone=\"z0\"");
+        CONTIENT(sc.reponses[0], "name=\"z0\" value=\"0,2\"");
+        CONTIENT(sc.reponses[1], "input.curseur");
+        CONTIENT(sc.reponses[3], "−0,35");
+        liberer(&sc);
+    }
+
     {   /* Une zone d'image : un champ de fichier (images seules), l'envoi en multipart ; le fichier choisi devient la valeur de
          * la zone, son nom s'affiche ; un fichier qui n'est pas une image est refusé, l'écran le dit */
         const char *src = "L'écran x montre :\n    une photo (image), facultative,\n    un bouton « OK ».\n"

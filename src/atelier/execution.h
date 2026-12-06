@@ -125,6 +125,7 @@ public:
     QStringList confirmations;                            // bouton à confirmer : « question ␟ mot », vide sinon (2.65)
     QVector<int> longueurs;                               // zone de texte : « au plus N caractères », 0 sinon (§ 22.6)
     QStringList unites;                                   // zone : « <CHF » devant, « >% » derrière, vide sinon (§ 22.6)
+    QStringList curseurs;                                 // zone « en curseur » : « min␟max␟pas » (pas vide : à choisir), vide sinon (3.141)
     QVector<QVector<int>> valeurs_fiche;                  // texte de fiche (§ 22.3) : rang de la valeur, étiquette, lien ; vide sinon
     QVector<int> silences;                                // écoute (2.69) : le silence qui finit un passage, en ms ; 0 sinon
     // les descriptions des écrans du dessous (écrans empilés, § 22.3), rendues à la fermeture de celui du dessus

@@ -44,6 +44,8 @@ struct ElementLu {
     int graphique = 0;           // graphique (§ 22.11) : 1, + 2 en secteurs, + 4 une somme
     bool multiple = false;       // « des genres (genre) » (§ 22.1)
     bool interrupteur = false;   // « en interrupteur » (§ 22.6)
+    bool curseur = false;        // « en curseur » (3.141)
+    QString pas;                 // son pas, écrit (« 0,05 ») ; vide : aucun
     QString indication;          // « , avec l'indication « … » » (§ 22.6)
     bool recherche = false;      // « , avec recherche » (§ 22.6)
     bool masque = false;         // « , masqué » (§ 22.6)

@@ -131,7 +131,7 @@ target_compile_definitions(grym-atelier PRIVATE GRYMOIR_VOIX_CONSTRUCTION="${GRY
 # L'aperçu (3.76, chantier 9, H5) : GES (GStreamer Editing Services), s'il est là ; sans lui, l'aperçu le dit dans son cadre
 find_package(PkgConfig QUIET)
 if(PkgConfig_FOUND)
-    pkg_check_modules(GES IMPORTED_TARGET gst-editing-services-1.0 gstreamer-app-1.0 gstreamer-pbutils-1.0 gstreamer-controller-1.0)
+    pkg_check_modules(GES IMPORTED_TARGET gst-editing-services-1.0 gstreamer-app-1.0 gstreamer-pbutils-1.0 gstreamer-controller-1.0 gstreamer-video-1.0)
 endif()
 if(GES_FOUND)
     message(STATUS "Aperçu : GES ${GES_gst-editing-services-1.0_VERSION}")

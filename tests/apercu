@@ -243,5 +243,37 @@ L'écran du montage montre :
 FIN2
 contient "$(analyse)" "Un écran n'a qu'un aperçu." "un seul aperçu, quel qu'il soit"
 
+# 3.141 (décision du 6 décembre 2026) : sur un écran « pour un … » sans ligne de temps, l'aperçu du film se pose seul ; il
+# montre le montage à sa tête (les réglages d'un plan, dans L'HyperClap)
+cat > e.txt <<'FIN2'
+Le montage écrit d'un plan vaut « {} » suivi du nom du plan.
+
+L'écran des réglages, pour un plan, montre :
+    l'aperçu du film, d'après le montage écrit du plan de l'écran, à la tête de lecture,
+    une tête de lecture (nombre entier), 0 au départ,
+    une vitesse (nombre).
+FIN2
+verifier "$(analyse)" "« a.grym » : rien à signaler." "l'aperçu du film, seul, sur un écran pour un plan"
+"$grym" formater a.grym > seul.grym 2>&1
+contient "$(cat seul.grym)" "    l'aperçu du film, d'après le montage écrit du plan de l'écran, à la tête de lecture," "seul : il se réimprime"
+"$grym" traduire seul.grym > /dev/null 2>&1
+mkdir retour-seul && cp seul.grymc retour-seul/p.grymc
+(cd retour-seul && "$grym" traduire p.grymc > /dev/null 2>&1)
+verifier "$(cat retour-seul/p.grym 2>/dev/null)" "$(cat seul.grym)" "seul : aller-retour par la forme compacte"
+cat > e.txt <<'FIN2'
+Le montage écrit vaut « {} ».
+
+L'écran du montage montre :
+    l'aperçu du film, d'après le montage écrit, à la tête,
+    une tête (nombre entier).
+FIN2
+contient "$(analyse)" "ou, seul, sur un écran « pour un … »" "seul, il lui faut un écran pour un objet"
+cat > e.txt <<'FIN2'
+L'écran du montage, pour un plan, montre :
+    l'aperçu de la ligne de temps, avec le chemin du média et l'entrée, à la tête,
+    une tête (nombre entier).
+FIN2
+contient "$(analyse)" "L'aperçu montre la ligne de temps de son écran : il lui en faut une" "l'autre aperçu, lui, demande toujours sa ligne de temps"
+
 echo "$((total - echecs))/$total tests réussis"
 [ "$echecs" -eq 0 ]

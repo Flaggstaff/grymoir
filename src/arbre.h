@@ -334,6 +334,7 @@ typedef struct Noeud {
     char *unite;          /* zone d'écran : « , avec l'unité « CHF » [devant] » (entier & 128 : devant), ou NULL */
     char *borne_min, *borne_max;   /* zone d'écran : « de 1 à 99 », « au moins », « au plus », en forme canonique ; pour
                                       un texte, en caractères (§ 22.6) ; NULL sans borne */
+    char *pas;            /* zone d'écran « , en curseur, par 0,05 » (3.141) : le pas, en forme canonique ; NULL sinon */
     struct Noeud **enfants;
     size_t nb_enfants;
     int hauteur;          /* 0 pour une feuille, 1 + la plus haute des branches sinon ; tenue par noeud_ajouter */

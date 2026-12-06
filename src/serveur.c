@@ -1075,6 +1075,12 @@ static const char SCRIPT[] =
     "if(!l||e.target.closest('button,input'))return;var r=l.querySelector('input[type=radio]');if(r)r.checked=true;});"
     /* la minuterie (3.03) : à l'échéance, le formulaire de l'écran repart avec « minuterie », s'il n'est pas déjà parti ;
        une saisie en cours part avec lui, comme pour tout geste */
+    /* le curseur (3.141) : il écrit le champ, à la virgule ; le champ tapé le replace */
+    "document.addEventListener('input',function(e){var t=e.target;"
+    "if(t.matches&&t.matches('input.curseur')){var z=document.getElementById(t.getAttribute('data-zone'));"
+    "if(z)z.value=String(t.value).replace('.',',').replace('-','\u2212');return;}"
+    "var k=t.id&&document.querySelector('input.curseur[data-zone=\"'+t.id+'\"]');"
+    "if(k){var v=parseFloat(String(t.value).replace(',','.').replace('\u2212','-'));if(!isNaN(v))k.value=v;}});"
     "(function(){var m=+document.body.getAttribute('data-minuterie');if(!(m>0))return;"
     "setTimeout(function(){var f=document.querySelector('form.ecran');if(!f)return;"
     "var i=document.createElement('input');i.type='hidden';i.name='minuterie';i.value='1';f.appendChild(i);f.submit();},m);})();";
@@ -1279,6 +1285,30 @@ static void zone(Chaine *c, const EcranWeb *e, size_t k) {
             char iso[11] = "";
             if (date && strlen(v) == 10 && v[2] == '.' && v[5] == '.')
                 snprintf(iso, sizeof iso, "%.4s-%.2s-%.2s", v + 6, v + 3, v);
+            if (el->curseur && el->borne_min && el->borne_max) {
+                /* « , en curseur » (3.141) : un curseur sans nom, qui ne part pas ; grym.js le lie au champ, qui reste la
+                 * zone (sans JavaScript, le champ suffit). Le curseur parle en « 0.2 », le champ en « 0,2 ». */
+                char *val = grym_dupliquer(v);
+                char *w = val;
+                for (const char *r = v; *r; r++) {
+                    if ((unsigned char)r[0] == 0xE2 && (unsigned char)r[1] == 0x88 && (unsigned char)r[2] == 0x92) { *w++ = '-'; r += 2; }
+                    else if (*r == ',') *w++ = '.';
+                    else if (*r != ' ' && *r != '\'') *w++ = *r;
+                }
+                *w = '\0';
+                chaine_ajouter(c, "<input type=\"range\" class=\"curseur\" min=\"");
+                chaine_ajouter(c, el->borne_min);
+                chaine_ajouter(c, "\" max=\"");
+                chaine_ajouter(c, el->borne_max);
+                chaine_ajouter(c, "\" step=\"");
+                chaine_ajouter(c, el->pas ? el->pas : strcmp(el->type, "nombre entier") == 0 ? "1" : "any");
+                chaine_ajouter(c, "\" value=\"");
+                echapper(c, val);
+                chaine_ajouter(c, "\" data-zone=\"");
+                chaine_ajouter(c, id);
+                chaine_ajouter(c, "\" tabindex=\"-1\" aria-hidden=\"true\">");
+                free(val);
+            }
             chaine_ajouter(c, el->masque ? "<input type=\"password\" id=\"" : tel ? "<input type=\"tel\" id=\""
                               : date ? "<input type=\"date\" id=\"" : "<input type=\"text\" id=\"");
             chaine_ajouter(c, id);

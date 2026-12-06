@@ -33,6 +33,8 @@ extern "C" {
 #include <QGroupBox>
 #include <QTabWidget>
 #include <QLineEdit>
+#include <QSlider>
+#include <cmath>
 #include <QRadioButton>
 #include <QButtonGroup>
 #include <QPlainTextEdit>
@@ -131,6 +133,19 @@ void montrer_image(QLabel *l, const QByteArray &octets, const QString &repli, in
     p.setDevicePixelRatio(densite);
     l->setText(QString());
     l->setPixmap(p);
+}
+
+// « , en curseur » (3.141) : le curseur d'un champ se place sur la valeur écrite, sans rien envoyer
+void suivre_curseur(QLineEdit *champ) {
+    auto *g = champ ? qobject_cast<QSlider *>(champ->property("curseur").value<QObject *>()) : nullptr;
+    if (!g) return;
+    QString s = champ->text();
+    s.remove(' ').remove('\'').replace(',', '.').replace(QString::fromUtf8("−"), "-");
+    bool ok = false;
+    const double v = s.toDouble(&ok), bas = g->property("bas").toDouble(), pas = g->property("pas").toDouble();
+    if (!ok || pas <= 0) return;
+    const QSignalBlocker b(g);
+    g->setValue(qBound(g->minimum(), (int)std::lround((v - bas) / pas), g->maximum()));
 }
 
 // « en interrupteur » (§ 22.6) : une case à cocher dessinée en interrupteur, un rail et un bouton ; le câblage d'une case
@@ -725,7 +740,55 @@ VueEcran dessiner_ecran(const QString &titre, const QVector<ElementVue> &element
                 ind->setStyleSheet(QString("font-size: %1px;").arg(qRound(QFontInfo(f).pixelSize() * 0.9)));
                 rang->addWidget(ind);
             }
-            if (!e.unite.isEmpty()) {   // l'unité, d'un côté ou de l'autre du champ (§ 22.6)
+            if (auto *champ = qobject_cast<QLineEdit *>(w); champ && !e.curseur.isEmpty()) {
+                // « , en curseur » (3.141) : le curseur, puis le champ, étroit, qui reste la zone : la machine lui donne sa
+                // valeur et en reçoit le changement ; le curseur le suit et le tient. Lâché (ou bougé au clavier), le curseur
+                // valide le champ comme une frappe : un seul événement par geste.
+                const QStringList c = e.curseur.split(QChar(0x1f));
+                const double bas = c.value(0).toDouble(), haut = c.value(1).toDouble();
+                const bool entier = e.type == "nombre entier";
+                double pas = c.value(2).toDouble();
+                if (pas <= 0) pas = entier ? 1 : (haut - bas) / 100;
+                int decimales = 0;   // celles du pas : « 0.05 », deux ; le pas choisi, celles qu'il lui faut
+                if (c.value(2).contains('.')) decimales = c.value(2).section('.', 1).size();
+                else if (!entier) while (decimales < 6 && std::fabs(pas * std::pow(10, decimales) - std::round(pas * std::pow(10, decimales))) > 1e-9) decimales++;
+                const int crans = qMax(1, (int)std::lround((haut - bas) / pas));
+                auto *glissiere = new QSlider(Qt::Horizontal);
+                glissiere->setObjectName("curseur");
+                glissiere->setRange(0, crans);
+                glissiere->setSingleStep(1);
+                glissiere->setPageStep(qMax(1, crans / 10));
+                glissiere->setAccessibleName(e.texte);
+                champ->setMaximumWidth(QFontMetrics(champ->font()).averageCharWidth() * 8 + 2 * t.mesure("espace-3"));
+                auto ecrire = [bas, pas, decimales](int i) {
+                    QString s = QString::number(bas + i * pas, 'f', decimales);
+                    if (s.contains('.')) { while (s.endsWith('0')) s.chop(1); if (s.endsWith('.')) s.chop(1); }
+                    if (s == "-0") s = "0";
+                    return s.replace('.', ',').replace('-', QString::fromUtf8("−"));
+                };
+                glissiere->setProperty("bas", bas);
+                glissiere->setProperty("pas", pas);
+                champ->setProperty("curseur", QVariant::fromValue<QObject *>(glissiere));
+                QObject::connect(champ, &QLineEdit::textChanged, glissiere, [champ] { suivre_curseur(champ); });
+                QObject::connect(glissiere, &QSlider::valueChanged, champ, [champ, glissiere, ecrire](int i) {
+                    champ->setText(ecrire(i));
+                    champ->setModified(true);
+                    if (!glissiere->isSliderDown()) emit champ->editingFinished();   // le clavier, un clic dans le rail
+                });
+                QObject::connect(glissiere, &QSlider::sliderReleased, champ, [champ] { emit champ->editingFinished(); });
+                suivre_curseur(champ);
+                auto *ligne = new QHBoxLayout;
+                ligne->setSpacing(t.mesure("espace-2"));
+                ligne->addWidget(glissiere, 1);
+                ligne->addWidget(champ);
+                if (!e.unite.isEmpty()) {
+                    auto *u = new QLabel(e.unite);
+                    u->setTextFormat(Qt::PlainText);
+                    u->setObjectName("unite");
+                    ligne->addWidget(u);
+                }
+                rang->addLayout(ligne);
+            } else if (!e.unite.isEmpty()) {   // l'unité, d'un côté ou de l'autre du champ (§ 22.6)
                 auto *ligne = new QHBoxLayout;
                 ligne->setSpacing(t.mesure("espace-1"));
                 auto *u = new QLabel(e.unite);

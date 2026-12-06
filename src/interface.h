@@ -58,6 +58,8 @@ typedef struct {
     int unite_devant;
     const char *borne_min, *borne_max;   /* zone : ses bornes en forme canonique (« 1 », « -2.5 »), en caractères pour un
                                             texte ; NULL sans borne (§ 22.6) */
+    int curseur;                    /* zone de nombre « en curseur » (3.141) : un curseur de borne_min à borne_max */
+    const char *pas;                /* son pas, en forme canonique (« 0.05 ») ; NULL : l'interface choisit (3.141) */
     int masque;                     /* zone de texte « masqué » : la frappe cachée, un mot de passe (§ 22.6) */
     int dossier;                    /* zone de texte « avec le choix d'un dossier » : le sélecteur de dossiers (2.32) */
     int largeur_caracteres;         /* « , large de 12 caractères » (2.34) ; 0 : la largeur de la colonne */

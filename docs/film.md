@@ -154,12 +154,26 @@ Rendus depuis le 4 décembre 2026, calculés comme Le Clap les dessine (`cssEffe
   taille avant de s'y poser) ; machine à écrire (les lettres l'une après l'autre, le bandeau entier). L'échelle se prend
   autour du centre du bandeau. Les mouvements passent par des images clés sur l'image du titre, une par image du film ;
   la machine à écrire pose une image par nombre de lettres. Un titre animé ignore son fondu, comme dans Le Clap ;
+- **le reste de la retouche** (`dessinerExtrait`), depuis le 6 décembre 2026 (film 0.14), par un petit élément de
+  GStreamer que le moteur enregistre lui-même, `grymvoile` (aucun greffon à livrer) : le sépia des filtres (`sepia()` de
+  CSS : « chaud » 0,22, « sépia » 0,85, « vieux film » 0,55), leur voile de couleur (« chaud », « froid », « nuit »,
+  « rêve » : chaque point vers la couleur, de sa part), la température (un voile orangé ou bleuté de |temp| × 0,24),
+  la mosaïque (des carreaux de (4 + m × 44) points pour 1280 de large, de la couleur moyenne), la vignette (un dégradé
+  radial vers 35 % + v × 60 % de noir ; « vieux film » : 0,55) ;
+- **le zoom lent d'une image** (« zoom », `dessinerBrut`) : × (1 + 0,12 p) sur le plan, décalée de 3 % de la largeur
+  (vers la droite ou la gauche selon la première lettre de la clé du plan) et de 2 % de la hauteur vers le haut ;
+- **le zoom sur un point** (`progresZoomPoint`) : le point vient au centre en grandissant jusqu'à z, en douceur
+  (3p² − 2p³), sur la montée, puis tient, puis revient s'il le faut ;
+- **les cartons, dessinés** (`dessinerCarton`) : le fond, le motif (« degrade », « cadre »), le texte de 78 unités et la
+  seconde ligne de 34, comme les titres : par Qt, posés comme une image fixe, opaque ;
 - **les titres, dessinés** (`dessinerTitre`) : le texte de 54 unités et la seconde ligne de 28 (une unité : le petit côté
   ÷ 720), à leur position (haut, centre, tiers, libre, sinon bas), sur leur bandeau ou leur ombre. Qt dessine l'image du
   titre, transparente autour, et le moteur la pose comme une image fixe. Il faut pour cela que Qt puisse écrire : la
   fenêtre du rendu, ou `QT_QPA_PLATFORM=offscreen` avec `--attendre` ; sinon le titre de GES, à la taille approchée.
 
-**Approchés** : l'iris s'ouvre en rectangle, pas en cercle ; le balayage et le volet découpent le plan dans son propre
+**Approchés** : le sépia vient après la lumière, le contraste et la saturation, chez Le Clap avant eux (quelques
+niveaux d'écart) ; la mosaïque et la vignette se calculent sur l'image du média, pas sur l'écran : pour une image qui
+ne le remplit pas, les carreaux partent de son coin, et la vignette suit son cadre ; l'iris s'ouvre en rectangle, pas en cercle ; le balayage et le volet découpent le plan dans son propre
 cadre, qui n'est l'écran que s'il le remplit ; le flou d'une transition s'arrête à 20 points comme les autres ; une
 transition sur un plan accéléré ou ralenti n'est pas vérifiée par un essai. Une image tournée tourne dans son cadre, ses coins y sont coupés, et ce qui se découvre est noir ; la
 douceur du fond vert suit un angle autour de la teinte de la clé, pas une distance, et son rayon s'arrête à 64 ; un flou
@@ -169,10 +183,8 @@ vérifiée par un essai.
 
 **Refusé** : un titre qui commence en même temps qu'un autre sur la même piste (« Plan refusé »).
 
-**Pas encore rendus**, comptés et nommés à la fin de chaque rendu : la teinte et le sépia d'un filtre (« chaud »,
-« froid », « sépia », « nuit », « vieux film », « rêve » : seuls leur lumière, leur contraste et leur saturation sortent),
-la température, la mosaïque, la vignette, le reflet vert des bords d'un fond vert, le zoom sur un point, la distorsion
-du son, le motif d'un carton, le zoom lent d'une image, les images clés ; un
+**Pas encore rendus**, comptés et nommés à la fin de chaque rendu : le reflet vert des bords d'un fond vert, la
+distorsion du son, les images clés ; un zoom lent ou un zoom sur un point d'un média dont la taille est inconnue ; un
 genre de transition que le moteur ne connaît pas est rendu en fondu enchaîné, et nommé à la fin du rendu ; une
 animation de titre inconnue n'anime rien, et elle est nommée de même. Sans Qt pour dessiner (le titre de GES), un
 titre n'est pas animé.
@@ -206,7 +218,7 @@ et le `.dmg` d'une application n'ont ni aperçu ni film.
 jamais écrasé, le WAV, puis chaque autre format offert par la machine, la feuille de rendu. `tests/test_atelier.cpp` :
 `projets/HyperClap` de bout en bout dans l'atelier, du fichier glissé au film écrit, deux fois.
 
-`tests/film-son` (10 essais) : le gain, l'effet radio et l'écho, sur le niveau du son rendu.
+`tests/film-son` (15 essais) : le gain, l'effet radio et l'écho, sur le niveau du son rendu ; `grym-film son`, le son d'un passage en WAV.
 
 `tests/film-dessin` (40 essais, dans `make test` aux mêmes conditions) : les vignettes et les crêtes d'une vidéo rouge puis
 bleue dont le son est un silence puis un la, d'une vidéo muette, d'un son et d'une image ; les refus.
@@ -219,6 +231,10 @@ inconnu, rendu et nommé dans le bilan.
 sur du rouge, mesurée par l'étendue du bandeau (une ligne ou une colonne de l'image) à un instant choisi de l'animation,
 comparée au titre en place ; la machine à écrire par le compte des points blancs ; le fondu ignoré d'un titre animé ;
 la durée par défaut ; une animation inconnue.
+
+`tests/film-effets` (18 essais, dans `make test` aux mêmes conditions) : le sépia et le voile des filtres, la
+température, la vignette, la mosaïque, le zoom lent, le zoom sur un point, les motifs d'un carton, sur des points
+calculés d'après Le Clap.
 
 `tests/film-image` (32 essais, dans `make test` aux mêmes conditions) : la retouche, le placement, le fond vert et les titres dessinés, vérifiés sur les
 points du film rendu, à partir d'images unies.
@@ -240,3 +256,4 @@ points du film rendu, à partir d'images unies.
 | 0.11 | 2026-12-06 | `grym-film dessiner fichier dossier` (§ 3 bis) : les vignettes et les crêtes d'un média, pour la ligne de temps (grammaire 3.136). `Film::dessiner`, `vignettes_video`, `cretes_du_son` (un `playbin` qui ne lit que le son ; sa sortie d'images reçoit un `fakesink` : laissé à lui-même, il en choisissait une, et sous Linux la sortie DirectFB tombait, comme noté dans `video_son.h`). Essai : `tests/film-dessin` (40). |
 | 0.12 | 2026-12-06 | Les transitions de V1, calculées comme `dessinerV1` de Le Clap (§ 4). `Plan` garde la durée, le genre et le plan d'avant ; `Anime` et `animer` posent les images clés (alpha, posx, posy, width, height) et le sigma d'un `gaussianblur` ; la transition de GES reçoit son `vtype` (`FADE_IN`, ou un volet SMPTE pour le balayage et le volet, bord nul). Essai : `tests/film-transitions` (30). Non vu : le rendu sous macOS et Windows. |
 | 0.13 | 2026-12-06 | Les animations d'un titre, calculées comme `etatAnim` et `dessinerTitre` de Le Clap (§ 4). `dessiner_titre` écrit une partie des lettres et rend le centre du bandeau ; `etat_anim` ; le titre animé reçoit ses images clés (alpha, posx, posy, width, height), ou une image par nombre de lettres. Le `.clap` version 2 gagne `duree_animation` (`docs/clap-2.md`). Essai : `tests/film-titres-animes` (23). Non vu : le rendu sous macOS et Windows. |
+| 0.14 | 2026-12-06 | Le reste de la retouche (sépia et voile des filtres, température, mosaïque, vignette) par l'élément `grymvoile`, enregistré par le moteur ; le zoom lent d'une image et le zoom sur un point, par images clés ; les cartons dessinés par Qt, motifs compris (opaques : un PNG RGBA arrêtait le rendu en ProRes) ; des tailles paires dans les images clés. `grym-film son fichier entrée sortie cadence` (le son d'un passage pour les sous-titres) ; `grym-film image` prend le dossier des chemins relatifs en cinquième argument (la capture de l'atelier passe par lui). `image_du_montage` attend la fin du saut avant d'arrêter son tuyau. Essais : `tests/film-effets` (18), `tests/film-son` (15). Non vu : le rendu sous macOS et Windows. |

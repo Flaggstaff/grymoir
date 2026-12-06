@@ -4,12 +4,15 @@
 #include <gst/controller/gstdirectcontrolbinding.h>
 #include <gst/controller/gstinterpolationcontrolsource.h>
 #include <gst/pbutils/pbutils.h>
+#include <gst/video/gstvideofilter.h>
+#include <gst/video/video.h>
 
 #include "moteur_film.h"
 
 #include "gst_environnement.h"
 
 #include <QCryptographicHash>
+#include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -18,6 +21,8 @@
 #include <QGuiApplication>
 #include <QImage>
 #include <QJsonArray>
+#include <QLinearGradient>
+#include <QPen>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QMap>
@@ -34,6 +39,134 @@
 
 namespace Film {
 
+// ---------- le voile (film 0.14) ----------
+// Ce que Le Clap fait à l'image entière après ses filtres CSS (dessinerExtrait) : la mosaïque, les voiles de couleur
+// (« source-atop » : chaque point vers la couleur, de sa part), la vignette (un dégradé radial vers le noir). Et le
+// sépia de ses filtres (sepia() de CSS, une matrice), ici fait au même endroit. GStreamer n'a rien qui le fasse : un
+// petit élément, enregistré par le programme, sans greffon à livrer. Propriétés : sepia (0 à 1), voiles
+// (« r,g,b,a;r,g,b,a », de 0 à 255 et de 0 à 1, dans l'ordre), vignette (0 à 1), mosaique (le côté d'un carreau, en
+// part de la largeur de l'image ; 0 : aucune).
+struct GrymVoile {
+    GstVideoFilter parent;
+    double sepia = 0, vignette = 0, mosaique = 0;
+    int nb_voiles = 0;
+    double voiles[2][4] = {};
+};
+struct GrymVoileClass { GstVideoFilterClass parent; };
+G_DEFINE_TYPE(GrymVoile, grym_voile, GST_TYPE_VIDEO_FILTER)
+
+enum { PROP_0, PROP_SEPIA, PROP_VOILES, PROP_VIGNETTE, PROP_MOSAIQUE };
+
+static void grym_voile_set_property(GObject *o, guint id, const GValue *v, GParamSpec *ps) {
+    auto *g = reinterpret_cast<GrymVoile *>(o);
+    switch (id) {
+    case PROP_SEPIA: g->sepia = g_value_get_double(v); break;
+    case PROP_VIGNETTE: g->vignette = g_value_get_double(v); break;
+    case PROP_MOSAIQUE: g->mosaique = g_value_get_double(v); break;
+    case PROP_VOILES: {
+        g->nb_voiles = 0;
+        const QStringList l = QString::fromUtf8(g_value_get_string(v) ? g_value_get_string(v) : "").split(';', Qt::SkipEmptyParts);
+        for (const QString &x : l) {
+            const QStringList c = x.split(',');
+            if (c.size() != 4 || g->nb_voiles >= 2) continue;
+            for (int k = 0; k < 4; k++) g->voiles[g->nb_voiles][k] = c[k].toDouble();
+            g->nb_voiles++;
+        }
+        break;
+    }
+    default: G_OBJECT_WARN_INVALID_PROPERTY_ID(o, id, ps);
+    }
+}
+static void grym_voile_get_property(GObject *o, guint id, GValue *v, GParamSpec *ps) {
+    auto *g = reinterpret_cast<GrymVoile *>(o);
+    switch (id) {
+    case PROP_SEPIA: g_value_set_double(v, g->sepia); break;
+    case PROP_VIGNETTE: g_value_set_double(v, g->vignette); break;
+    case PROP_MOSAIQUE: g_value_set_double(v, g->mosaique); break;
+    case PROP_VOILES: g_value_set_string(v, ""); break;
+    default: G_OBJECT_WARN_INVALID_PROPERTY_ID(o, id, ps);
+    }
+}
+
+static inline guint8 octet(double x) { return (guint8)qBound(0.0, std::floor(x + 0.5), 255.0); }
+
+// BGRx ou BGRA, en place : l'ordre de Le Clap, sépia (dans ses filtres), puis mosaïque, voiles, vignette
+static GstFlowReturn grym_voile_transform(GstVideoFilter *f, GstVideoFrame *trame) {
+    auto *g = reinterpret_cast<GrymVoile *>(f);
+    const int L = GST_VIDEO_FRAME_WIDTH(trame), H = GST_VIDEO_FRAME_HEIGHT(trame), pas = GST_VIDEO_FRAME_PLANE_STRIDE(trame, 0);
+    guint8 *d = static_cast<guint8 *>(GST_VIDEO_FRAME_PLANE_DATA(trame, 0));
+    if (g->sepia > 0) {   // sepia(x) de CSS (Filter Effects, § 13.1.1)
+        const double x = 1 - qBound(0.0, g->sepia, 1.0);
+        const double m[3][3] = { { 0.393 + 0.607 * x, 0.769 - 0.769 * x, 0.189 - 0.189 * x },
+                                 { 0.349 - 0.349 * x, 0.686 + 0.314 * x, 0.168 - 0.168 * x },
+                                 { 0.272 - 0.272 * x, 0.534 - 0.534 * x, 0.131 + 0.869 * x } };
+        for (int y = 0; y < H; y++)
+            for (guint8 *p = d + y * pas, *fin = p + 4 * L; p < fin; p += 4) {
+                const double r = p[2], v = p[1], b = p[0];
+                p[2] = octet(m[0][0] * r + m[0][1] * v + m[0][2] * b);
+                p[1] = octet(m[1][0] * r + m[1][1] * v + m[1][2] * b);
+                p[0] = octet(m[2][0] * r + m[2][1] * v + m[2][2] * b);
+            }
+    }
+    if (g->mosaique > 0) {   // des carreaux de la couleur moyenne, depuis le coin en haut à gauche
+        const int c = qMax(2, (int)std::lround(g->mosaique * L));
+        for (int y0 = 0; y0 < H; y0 += c)
+            for (int x0 = 0; x0 < L; x0 += c) {
+                const int y1 = qMin(H, y0 + c), x1 = qMin(L, x0 + c);
+                double s[3] = {0, 0, 0};
+                for (int y = y0; y < y1; y++)
+                    for (int x = x0; x < x1; x++)
+                        for (int k = 0; k < 3; k++) s[k] += d[y * pas + 4 * x + k];
+                const double n = (double)(y1 - y0) * (x1 - x0);
+                for (int y = y0; y < y1; y++)
+                    for (int x = x0; x < x1; x++)
+                        for (int k = 0; k < 3; k++) d[y * pas + 4 * x + k] = octet(s[k] / n);
+            }
+    }
+    for (int i = 0; i < g->nb_voiles; i++) {   // fillRect en « source-atop » : chaque point vers la couleur, de a
+        const double a = qBound(0.0, g->voiles[i][3], 1.0), cr = g->voiles[i][0], cv = g->voiles[i][1], cb = g->voiles[i][2];
+        for (int y = 0; y < H; y++)
+            for (guint8 *p = d + y * pas, *fin = p + 4 * L; p < fin; p += 4) {
+                p[2] = octet(p[2] * (1 - a) + cr * a);
+                p[1] = octet(p[1] * (1 - a) + cv * a);
+                p[0] = octet(p[0] * (1 - a) + cb * a);
+            }
+    }
+    if (g->vignette > 0) {   // createRadialGradient(centre, r × (0,75 − vg × 0,4), centre, r) : transparent, puis noir à 0,35 + vg × 0,6
+        const double r = std::hypot(L, H) / 2, r0 = r * (0.75 - g->vignette * 0.4), fond = 0.35 + g->vignette * 0.6;
+        for (int y = 0; y < H; y++)
+            for (int x = 0; x < L; x++) {
+                const double t = qBound(0.0, (std::hypot(x + 0.5 - L / 2.0, y + 0.5 - H / 2.0) - r0) / (r - r0), 1.0);
+                if (t <= 0) continue;
+                guint8 *p = d + y * pas + 4 * x;
+                for (int k = 0; k < 3; k++) p[k] = octet(p[k] * (1 - t * fond));
+            }
+    }
+    return GST_FLOW_OK;
+}
+
+static void grym_voile_class_init(GrymVoileClass *k) {
+    auto *o = G_OBJECT_CLASS(k);
+    o->set_property = grym_voile_set_property;
+    o->get_property = grym_voile_get_property;
+    const auto lecture_ecriture = static_cast<GParamFlags>(G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
+    g_object_class_install_property(o, PROP_SEPIA, g_param_spec_double("sepia", "sepia", "sepia()", 0, 1, 0, lecture_ecriture));
+    g_object_class_install_property(o, PROP_VOILES, g_param_spec_string("voiles", "voiles", "r,g,b,a;…", "", lecture_ecriture));
+    g_object_class_install_property(o, PROP_VIGNETTE, g_param_spec_double("vignette", "vignette", "vignette", 0, 1, 0, lecture_ecriture));
+    g_object_class_install_property(o, PROP_MOSAIQUE, g_param_spec_double("mosaique", "mosaique", "mosaïque", 0, 1, 0, lecture_ecriture));
+    auto *e = GST_ELEMENT_CLASS(k);
+    gst_element_class_set_static_metadata(e, "Voile de GrymoiR", "Filter/Effect/Video", "Le voile, la vignette et la mosaïque de Le Clap", "GrymoiR");
+    GstCaps *caps = gst_caps_from_string("video/x-raw, format=(string){ BGRx, BGRA }");
+    gst_element_class_add_pad_template(e, gst_pad_template_new("sink", GST_PAD_SINK, GST_PAD_ALWAYS, caps));
+    gst_element_class_add_pad_template(e, gst_pad_template_new("src", GST_PAD_SRC, GST_PAD_ALWAYS, caps));
+    gst_caps_unref(caps);
+    GST_VIDEO_FILTER_CLASS(k)->transform_frame_ip = grym_voile_transform;
+}
+static void grym_voile_init(GrymVoile *g) {
+    g->sepia = g->vignette = g->mosaique = 0;
+    g->nb_voiles = 0;
+}
+
 void initialiser() {
     static bool fait = false;
     if (fait) return;
@@ -41,6 +174,7 @@ void initialiser() {
     gst_environnement_embarque();
     gst_init(nullptr, nullptr);
     ges_init();
+    gst_element_register(nullptr, "grymvoile", GST_RANK_NONE, grym_voile_get_type());   // film 0.14
 }
 
 static bool present(const char *fabrique) {
@@ -235,6 +369,57 @@ bool dessiner(const QString &fichier, const QString &dossier, Dessin *d, QString
     return true;
 }
 
+bool extraire_son(const QString &fichier, qint64 entree, qint64 sortie, const QString &cadence, QString *chemin, QString *erreur) {
+    initialiser();
+    const QFileInfo i(fichier);
+    if (!i.isFile()) { *erreur = QString::fromUtf8("« %1 » n'est pas sur le disque.").arg(fichier); return false; }
+    const QStringList f = cadence.trimmed().split('/');
+    const double num = f.value(0).toDouble(), den = f.size() > 1 ? f.value(1).toDouble() : 1.0;
+    if (num <= 0 || den <= 0 || entree < 0 || sortie <= entree) {
+        *erreur = QString::fromUtf8("Un passage va d'une image à une image plus loin : « grym-film son film.mp4 0 300 30 ».");
+        return false;
+    }
+    static int compte = 0;
+    const QString sortie_wav = QDir::temp().filePath(QString("grym-son-%1-%2-%3.wav").arg(QCoreApplication::applicationPid()).arg(QDateTime::currentMSecsSinceEpoch()).arg(++compte));
+    const QByteArray uri = QUrl::fromLocalFile(i.absoluteFilePath()).toEncoded();
+    GError *e = nullptr;
+    // uridecodebin ne montre que le son ; 16 kHz, mono, 16 bits : ce que lit le transcripteur
+    GstElement *tuyau = gst_parse_launch(("uridecodebin name=s caps=audio/x-raw uri=\"" + uri + "\" ! audioconvert ! audioresample "
+                                          "! audio/x-raw,format=S16LE,channels=1,rate=16000 ! wavenc ! filesink name=f").constData(), &e);
+    if (!tuyau) {
+        *erreur = QString::fromUtf8("GStreamer ne peut pas lire de son sur cet ordinateur : %1").arg(e ? QString::fromUtf8(e->message) : QString());
+        g_clear_error(&e);
+        return false;
+    }
+    g_clear_error(&e);
+    GstElement *puits = gst_bin_get_by_name(GST_BIN(tuyau), "f");
+    g_object_set(puits, "location", sortie_wav.toUtf8().constData(), nullptr);
+    gst_object_unref(puits);
+    const gint64 t0 = (gint64)std::llround((double)entree * den / num * GST_SECOND), t1 = (gint64)std::llround((double)sortie * den / num * GST_SECOND);
+    bool ok = false;
+    gst_element_set_state(tuyau, GST_STATE_PAUSED);
+    if (gst_element_get_state(tuyau, nullptr, nullptr, 60 * GST_SECOND) == GST_STATE_CHANGE_SUCCESS
+        && gst_element_seek(tuyau, 1.0, GST_FORMAT_TIME, GstSeekFlags(GST_SEEK_FLAG_FLUSH | GST_SEEK_FLAG_ACCURATE),
+                            GST_SEEK_TYPE_SET, t0, GST_SEEK_TYPE_SET, t1)) {
+        gst_element_set_state(tuyau, GST_STATE_PLAYING);
+        GstBus *bus = gst_element_get_bus(tuyau);
+        // une heure de son se décode en bien moins de dix minutes ; au-delà, quelque chose est coincé
+        GstMessage *m = gst_bus_timed_pop_filtered(bus, 600 * GST_SECOND, GstMessageType(GST_MESSAGE_EOS | GST_MESSAGE_ERROR));
+        ok = m && GST_MESSAGE_TYPE(m) == GST_MESSAGE_EOS;
+        if (m) gst_message_unref(m);
+        gst_object_unref(bus);
+    }
+    gst_element_set_state(tuyau, GST_STATE_NULL);
+    gst_object_unref(tuyau);
+    if (!ok || QFileInfo(sortie_wav).size() <= 44) {
+        QFile::remove(sortie_wav);
+        *erreur = QString::fromUtf8("Le son de « %1 » ne se lit pas.").arg(i.fileName());
+        return false;
+    }
+    *chemin = sortie_wav;
+    return true;
+}
+
 bool figer(const QString &fichier, qint64 image, const QString &cadence, QString *sortie, QString *erreur) {
     Mesures m;
     if (!mesurer(fichier, &m, erreur)) return false;
@@ -348,6 +533,8 @@ bool image_du_montage(const QByteArray &clap, const QString &dossier, qint64 ima
             gst_sample_unref(e);
         }
     }
+    // le saut fini avant de tout arrêter : un tuyau de GES arrêté au milieu d'un changement d'état restait parfois coincé
+    gst_element_get_state(GST_ELEMENT(tuyau), nullptr, nullptr, 10 * GST_SECOND);
     gst_element_set_state(GST_ELEMENT(tuyau), GST_STATE_NULL);
     gst_object_unref(tuyau);
     if (recu.isNull()) { *erreur = QString::fromUtf8("L'image %1 du montage ne se rend pas.").arg(image); return false; }
@@ -867,6 +1054,62 @@ static QImage dessiner_titre(const QJsonObject &ti, int W, int H, int lettres = 
     return image;
 }
 
+// film 0.14 : l'image d'un carton, comme dessinerCarton de Le Clap : le fond, le motif (« degrade » : un dégradé du coin
+// en haut à gauche, blanc à 14 %, au coin en bas à droite, noir à 25 % ; « cadre » : un rectangle de l'encre à 60 %,
+// épais de 4 unités, à 36 unités des bords), le texte de 78 unités, centré, la seconde ligne de 34, à 85 %.
+static QImage dessiner_carton(const QJsonObject &k, int W, int H) {
+    // opaque, sans couche alpha : un PNG RGBA plein écran arrêtait le rendu en ProRes (not-negotiated), un PNG RGB non
+    QImage image(W, H, QImage::Format_RGB32);
+    image.fill(couleur_css(k.value("fond").toString(), QColor(0x23, 0x1C, 0x3A)));
+    QPainter g(&image);
+    g.setRenderHints(QPainter::Antialiasing | QPainter::TextAntialiasing);
+    const double u = qMin(W, H) / 720.0;
+    const QString motif = k.value("motif").toString();
+    const QColor encre = couleur_css(k.value("encre").toString(), Qt::white);
+    if (motif == "degrade") {
+        QLinearGradient d(0, 0, W, H);
+        d.setColorAt(0, QColor(255, 255, 255, 36));
+        d.setColorAt(1, QColor(0, 0, 0, 64));
+        g.fillRect(QRectF(0, 0, W, H), d);
+    } else if (motif == "cadre") {
+        QColor c = encre;
+        c.setAlphaF(c.alphaF() * 0.6);
+        g.setPen(QPen(c, 4 * u));
+        g.setBrush(Qt::NoBrush);
+        g.drawRect(QRectF(36 * u, 36 * u, W - 72 * u, H - 72 * u));
+    }
+    const double taille = k.value("taille").isDouble() && k.value("taille").toDouble() > 0 ? k.value("taille").toDouble() : 1;
+    const double t1 = 78 * u * taille, t2 = 34 * u * taille;
+    QFont f1(QStringLiteral("Bricolage Grotesque"));
+    f1.setStyleHint(QFont::SansSerif);
+    f1.setWeight(QFont::ExtraBold);
+    f1.setPixelSize(qMax(4, (int)std::lround(t1)));
+    QFont f2(QStringLiteral("Atkinson Hyperlegible"));
+    f2.setStyleHint(QFont::SansSerif);
+    f2.setPixelSize(qMax(4, (int)std::lround(t2)));
+    const QFontMetricsF m1(f1), m2(f2);
+    const QStringList l1 = lignes_texte(m1, k.value("texte").toString(), W * 0.84);
+    const QString sous = k.value("sous").toString();
+    const QStringList l2 = sous.isEmpty() ? QStringList() : lignes_texte(m2, sous, W * 0.8);
+    const double hT = l1.size() * t1 * 1.08 + (l2.isEmpty() ? 0 : 24 * u + l2.size() * t2 * 1.25);
+    // textBaseline « middle » : y est le milieu des lettres ; la ligne de base de Qt est plus bas de (ascent − descent) / 2
+    auto ecrire = [&](const QFont &f, const QFontMetricsF &fm, const QString &l, double y) {
+        g.setFont(f);
+        g.drawText(QPointF(W / 2.0 - fm.horizontalAdvance(l) / 2, y + (fm.ascent() - fm.descent()) / 2), l);
+    };
+    double y = H / 2.0 - hT / 2 + t1 * 0.54;
+    g.setPen(encre);
+    for (const QString &l : l1) { ecrire(f1, m1, l, y); y += t1 * 1.08; }
+    if (!l2.isEmpty()) {
+        y += 24 * u - t1 * 0.54 + t2 * 0.62;
+        QColor c = encre;
+        c.setAlphaF(c.alphaF() * 0.85);
+        g.setPen(c);
+        for (const QString &l : l2) { ecrire(f2, m2, l, y); y += t2 * 1.25; }
+    }
+    return image;
+}
+
 // ---------- GES ----------
 
 static guint32 couleur(const QString &hex, guint32 defaut) {   // « #231C3A » → 0xFF231C3A (ARGB)
@@ -902,7 +1145,26 @@ struct Anime {
     GstClockTime de = 0, ds = 0;          // les mêmes, en temps
     QString entrant, sortant;             // le genre de la transition qui l'amène, et de celle qui l'emmène
     GstClockTime t_entrant = 0, t_sortant = 0;
+    // film 0.14 : le zoom lent d'une image (dessinerBrut : × 1 + 0,12 p, décalée de kb_dx p et kb_dy p, p de 0 à 1 sur
+    // le plan) et le zoom sur un point (progresZoomPoint : le point vient au centre en grandissant jusqu'à zp_z)
+    bool kb = false;
+    double kb_dx = 0, kb_dy = 0;
+    bool zp = false, zp_retour = false;
+    double zp_z = 2, zp_x = 0.5, zp_y = 0.5;
+    GstClockTime zp_debut = 0, zp_monte = 0, zp_tient = 0;
 };
+
+// progresZoomPoint de Le Clap, au temps x du plan : −1 hors du zoom, sinon la part, en douceur (3p² − 2p³)
+static double progres_zoom_point(const Anime &a, GstClockTime x) {
+    if (!a.zp || x < a.zp_debut) return -1;
+    const double lt = (double)(x - a.zp_debut), mo = (double)qMax<GstClockTime>(a.zp_monte, GST_SECOND / 20), ti = (double)a.zp_tient;
+    double q;
+    if (lt < mo) q = lt / mo;
+    else if (!a.zp_retour || lt < mo + ti) q = 1;
+    else if (lt < 2 * mo + ti) q = 1 - (lt - mo - ti) / mo;
+    else return -1;
+    return q * q * (3 - 2 * q);
+}
 
 static bool genre_connu(const QString &g) {
     static const QStringList genres = { "fondu", "noir", "balayage", "volet", "glisser", "pousser", "zoom", "iris", "flou" };
@@ -922,8 +1184,13 @@ static void animer(const Anime &a, int largeur, int hauteur, GESEffect *flou) {
         if (a.t_entrant) ajouter(a.t_entrant * i / 12);
         if (a.t_sortant) ajouter(a.duree - a.t_sortant + a.t_sortant * i / 12);
     }
+    if (a.zp)   // 12 pas sur la montée, et autant sur le retour
+        for (int i = 0; i <= 12; i++) {
+            ajouter(a.zp_debut + a.zp_monte * i / 12);
+            if (a.zp_retour) ajouter(a.zp_debut + a.zp_monte + a.zp_tient + a.zp_monte * i / 12);
+        }
     std::sort(t.begin(), t.end());
-    const bool place = a.w > 0 && (a.entrant == "glisser" || a.entrant == "pousser" || a.entrant == "zoom" || a.sortant == "pousser");
+    const bool place = a.w > 0 && (a.kb || a.zp || a.entrant == "glisser" || a.entrant == "pousser" || a.entrant == "zoom" || a.sortant == "pousser");
     const bool flous = flou && (a.entrant == "flou" || a.sortant == "flou");
     const bool alpha = a.noir_entree > 0 || a.noir_sortie > 0 || a.entrant == "noir" || a.sortant == "noir";
     QList<QPair<GstClockTime, double>> pa, px, py, pw, ph, pf;
@@ -940,6 +1207,19 @@ static void animer(const Anime &a, int largeur, int hauteur, GESEffect *flou) {
         pa << qMakePair(m, qBound(0.0, v, 1.0));
         if (place) {
             double cx = a.x, cy = a.y, cw = a.w, ch = a.h;
+            if (a.kb) {   // autour du centre de l'image, qui se décale
+                const double q = a.duree ? (double)x / a.duree : 0, kk = 1 + 0.12 * q;
+                cx += cw * (1 - kk) / 2 + a.kb_dx * q;
+                cy += ch * (1 - kk) / 2 + a.kb_dy * q;
+                cw *= kk; ch *= kk;
+            }
+            if (const double q = progres_zoom_point(a, x); q >= 0) {   // translate(W/2, H/2), scale(k), translate(−fx W, −fy H)
+                const double kz = 1 + (a.zp_z - 1) * q;
+                const double fx = qBound(0.5 / kz, 0.5 + (a.zp_x - 0.5) * q, 1 - 0.5 / kz), fy = qBound(0.5 / kz, 0.5 + (a.zp_y - 0.5) * q, 1 - 0.5 / kz);
+                cx = largeur / 2.0 + kz * (cx - fx * largeur);
+                cy = hauteur / 2.0 + kz * (cy - fy * hauteur);
+                cw *= kz; ch *= kz;
+            }
             if (a.entrant == "glisser" || a.entrant == "pousser") cx += (1 - k) * largeur;
             if (a.entrant == "zoom") {
                 const double z = 0.55 + 0.45 * k;   // autour du centre du film
@@ -948,7 +1228,8 @@ static void animer(const Anime &a, int largeur, int hauteur, GESEffect *flou) {
             }
             if (a.sortant == "pousser") cx -= ks * largeur;
             px << qMakePair(m, std::round(cx)); py << qMakePair(m, std::round(cy));
-            pw << qMakePair(m, std::round(cw)); ph << qMakePair(m, std::round(ch));
+            // des tailles paires : un format 4:2:2 (ProRes) refuse une largeur impaire, et le tuyau s'arrêtait (not-negotiated)
+            pw << qMakePair(m, (double)qMax(2, ((int)std::lround(cw) + 1) & ~1)); ph << qMakePair(m, (double)qMax(2, ((int)std::lround(ch) + 1) & ~1));
         }
         if (flous) {   // blur(22 points pour 1280 de large), comme cssEffets()
             double f = 0;
@@ -1175,6 +1456,27 @@ static GESTimeline *monter_ligne(Rendu::Prive &p, int lignes) {
                     animes[ip].w = std::lround(lm * e2); animes[ip].h = std::lround(hm * e2);
                     animes[ip].x = std::lround((largeur - animes[ip].w) / 2.0); animes[ip].y = std::lround((hauteur - animes[ip].h) / 2.0);
                 }
+                // film 0.14 : le zoom lent d'une image (« zoom ») et le zoom sur un point, par images clés (animer)
+                if (animes[ip].w > 0) {
+                    const double e3 = zoom * (incruste ? k : 1);
+                    if (image && j.value("zoom").toBool()) {
+                        animes[ip].kb = true;
+                        const int sens = !pl.cle.isEmpty() && (pl.cle.at(0).unicode() % 2) ? 1 : -1;   // c.id.charCodeAt(0) % 2
+                        animes[ip].kb_dx = sens * 0.03 * largeur * e3;
+                        animes[ip].kb_dy = -0.02 * hauteur * e3;
+                    }
+                    const QJsonObject zp = j.value("zoom_point").toObject();
+                    if (zp.value("actif").toBool()) {
+                        animes[ip].zp = true;
+                        animes[ip].zp_z = zp.value("z").isDouble() ? zp.value("z").toDouble() : 2;
+                        animes[ip].zp_x = zp.value("x").isDouble() ? zp.value("x").toDouble() : 0.5;
+                        animes[ip].zp_y = zp.value("y").isDouble() ? zp.value("y").toDouble() : 0.5;
+                        animes[ip].zp_debut = p.temps(entier(zp, "debut"));
+                        animes[ip].zp_monte = zp.contains("montee") ? p.temps(entier(zp, "montee")) : (GstClockTime)(0.8 * GST_SECOND);   // Le Clap : 0,8 s sans elle
+                        animes[ip].zp_tient = zp.contains("tenue") ? p.temps(entier(zp, "tenue")) : 2 * GST_SECOND;
+                        animes[ip].zp_retour = zp.value("retour").toBool();
+                    }
+                }
                 // le flou d'une transition (film 0.12) : un gaussianblur de plus, piloté dans le temps
                 if (animes[ip].entrant == "flou" || animes[ip].sortant == "flou") {
                     GESEffect *f = present("gaussianblur") ? ges_effect_new("gaussianblur sigma=0") : nullptr;
@@ -1197,17 +1499,18 @@ static GESTimeline *monter_ligne(Rendu::Prive &p, int lignes) {
                     auto contraste = [&](double c) { ga *= c; de = de * c + 0.5 * (1 - c); co *= c; };
                     auto saturation = [&](double x) { co *= x; };
                     const QString filtre = fx.value("filtre").toString("aucun");
-                    bool teinte = false;   // sépia, voile de couleur : pas rendus
-                    if (filtre == "chaud") { teinte = true; saturation(1.2); }
-                    else if (filtre == "froid") { teinte = true; saturation(0.92); lumiere(1.03); }
+                    double sepia = 0, vignette = 0;   // film 0.14 : rendus par le voile (grymvoile)
+                    QStringList voiles;
+                    if (filtre == "chaud") { sepia = 0.22; voiles << "255,150,60,0.10"; saturation(1.2); }
+                    else if (filtre == "froid") { voiles << "70,140,255,0.14"; saturation(0.92); lumiere(1.03); }
                     else if (filtre == "vif") { saturation(1.6); contraste(1.12); }
                     else if (filtre == "delave") { saturation(0.55); contraste(0.88); lumiere(1.08); }
-                    else if (filtre == "sepia") { teinte = true; contraste(1.05); }
+                    else if (filtre == "sepia") { sepia = 0.85; contraste(1.05); }
                     else if (filtre == "nb") { saturation(0); contraste(1.12); }
                     else if (filtre == "drame") { contraste(1.45); saturation(0.75); lumiere(0.9); }
-                    else if (filtre == "nuit") { teinte = true; lumiere(0.62); saturation(0.55); contraste(1.15); }
-                    else if (filtre == "ancien") { teinte = true; contraste(1.25); lumiere(0.95); saturation(0.8); }
-                    else if (filtre == "reve") { teinte = true; saturation(1.25); lumiere(1.1); contraste(0.92); }
+                    else if (filtre == "nuit") { voiles << "40,70,180,0.22"; lumiere(0.62); saturation(0.55); contraste(1.15); }
+                    else if (filtre == "ancien") { sepia = 0.55; vignette = 0.55; contraste(1.25); lumiere(0.95); saturation(0.8); }
+                    else if (filtre == "reve") { voiles << "255,170,230,0.12"; saturation(1.25); lumiere(1.1); contraste(0.92); }
                     else if (filtre != "aucun" && !filtre.isEmpty()) p.noter("filtre inconnu");
                     if (fx.value("lum").toDouble() != 0) lumiere(1 + fx.value("lum").toDouble());
                     if (fx.value("con").toDouble() != 0) contraste(1 + fx.value("con").toDouble());
@@ -1226,10 +1529,26 @@ static GESTimeline *monter_ligne(Rendu::Prive &p, int lignes) {
                         if (!present("gaussianblur") || !ges_container_add(GES_CONTAINER(clip), GES_TIMELINE_ELEMENT(ges_effect_new(r.constData()))))
                             p.noter("flou (le greffon « gaussianblur » manque)");
                     }
-                    if (teinte) p.noter("teinte ou sépia d'un filtre");
-                    if (fx.value("temp").toDouble() != 0) p.noter("température de l'image");
-                    if (fx.value("mosaique").toDouble() > 0) p.noter("mosaïque");
-                    if (fx.value("vignette").toDouble() > 0 || filtre == "ancien") p.noter("vignette");
+                    // film 0.14 : le reste de dessinerExtrait, par le voile, après la lumière, la couleur et le flou. Le sépia
+                    // y vient aussi : chez Le Clap, avant eux (quelques niveaux d'écart). La température : un voile orangé
+                    // ou bleuté de |temp| × 0,24. La mosaïque : des carreaux de (4 + m × 44) points pour 1280 de large,
+                    // comptés sur l'image placée. La vignette : la plus forte, du réglage ou du filtre.
+                    const double temp = fx.value("temp").toDouble(), mosaique = fx.value("mosaique").toDouble();
+                    if (temp > 0) voiles << QString("255,140,40,%1").arg(temp * 0.24, 0, 'f', 4);
+                    else if (temp < 0) voiles << QString("60,130,255,%1").arg(-temp * 0.24, 0, 'f', 4);
+                    vignette = qMax(vignette, fx.value("vignette").toDouble());
+                    double carreau = 0;
+                    if (mosaique > 0) {
+                        const double cote = qMax(2.0, std::round((4 + mosaique * 44) * largeur / 1280.0));
+                        carreau = cote / qMax(1.0, animes[ip].w > 0 ? animes[ip].w : (double)largeur);
+                    }
+                    if (sepia > 0 || !voiles.isEmpty() || vignette > 0 || carreau > 0) {
+                        const QByteArray r = "videoconvert ! grymvoile sepia=" + QByteArray::number(sepia, 'f', 4) + " voiles=\""
+                                             + voiles.join(';').toUtf8() + "\" vignette=" + QByteArray::number(qBound(0.0, vignette, 1.0), 'f', 4)
+                                             + " mosaique=" + QByteArray::number(qBound(0.0, carreau, 1.0), 'f', 6) + " ! videoconvert";
+                        if (!ges_container_add(GES_CONTAINER(clip), GES_TIMELINE_ELEMENT(ges_effect_new(r.constData()))))
+                            p.noter("voile, vignette ou mosaïque");
+                    }
                 }
             }
             // Le fond vert (detourer de Le Clap) : en couleur (Cb, Cr), tout ce qui est à moins de t0 = 8 + tolérance × 110
@@ -1251,7 +1570,7 @@ static GESTimeline *monter_ligne(Rendu::Prive &p, int lignes) {
                     p.noter("fond vert (le greffon « alpha » manque)");
                 else if (ck.value("debordement").toDouble() > 0) p.noter("reflet vert des bords (débordement)");
             }
-            if (image && j.value("zoom").toBool()) p.noter("zoom lent d'une image");
+            if (image && j.value("zoom").toBool() && animes[ip].w <= 0) p.noter("zoom lent d'une image de taille inconnue");
         } else {
             if (p.son_seul) continue;
             // un carton couvre l'image ; un titre se pose dessus, sans fond
@@ -1264,6 +1583,25 @@ static GESTimeline *monter_ligne(Rendu::Prive &p, int lignes) {
             bool dessine = false;
             // Un titre se dessine comme dans Le Clap, dès que Qt peut écrire (une application à écran, même invisible) :
             // son image, transparente, se pose comme une image fixe. Sinon, le titre de GES, à la taille approchée.
+            if (carton && qobject_cast<QGuiApplication *>(QCoreApplication::instance()) && dossier_des_titres().isValid()) {
+                // film 0.14 : le carton dessiné comme Le Clap le dessine, motif compris, posé comme une image fixe
+                const QByteArray empreinte = QCryptographicHash::hash("carton|" + QJsonDocument(c).toJson(QJsonDocument::Compact) + '|'
+                                                                      + QByteArray::number(largeur) + 'x' + QByteArray::number(hauteur),
+                                                                      QCryptographicHash::Sha1).toHex();
+                const QString png = dossier_des_titres().filePath(QString("carton-%1.png").arg(QString::fromLatin1(empreinte)));
+                GError *e = nullptr;
+                const bool pret = QFileInfo(png).isFile() || dessiner_carton(c, largeur, hauteur).save(png, "PNG");
+                GESUriClipAsset *a = pret ? ges_uri_clip_asset_request_sync(QUrl::fromLocalFile(png).toEncoded().constData(), &e) : nullptr;
+                g_clear_error(&e);
+                if (a) {
+                    clip = ges_layer_add_asset(couches[pl.piste], GES_ASSET(a), debut, 0, duree, GES_TRACK_TYPE_VIDEO);
+                    gst_object_unref(a);
+                }
+                if (clip) {
+                    dessine = true;
+                    animes[ip].x = 0; animes[ip].y = 0; animes[ip].w = largeur; animes[ip].h = hauteur;
+                }
+            }
             if (!carton && qobject_cast<QGuiApplication *>(QCoreApplication::instance()) && dossier_des_titres().isValid()) {
                 // nommé d'après ce qui le dessine : le même titre à la même taille garde son fichier, que GES ne remesure pas
                 // l'image du titre, ou celle de ses `lettres` premières lettres (la machine à écrire)
@@ -1333,8 +1671,8 @@ static GESTimeline *monter_ligne(Rendu::Prive &p, int lignes) {
                             pa << qMakePair(m, qBound(0.0, o.a, 1.0));
                             px << qMakePair(m, std::round(centre.x() * (1 - o.s) + o.dx));
                             py << qMakePair(m, std::round(centre.y() * (1 - o.s) + o.dy));
-                            pw << qMakePair(m, qMax(1.0, std::round(largeur * o.s)));
-                            ph << qMakePair(m, qMax(1.0, std::round(hauteur * o.s)));
+                            pw << qMakePair(m, (double)qMax(2, ((int)std::lround(largeur * o.s) + 1) & ~1));   // paires (ProRes)
+                            ph << qMakePair(m, (double)qMax(2, ((int)std::lround(hauteur * o.s) + 1) & ~1));
                         }
                         if (efface) rampe(morceau, GES_TYPE_VIDEO_SOURCE, "alpha", "direct", pa);
                         if (bouge) {
@@ -1397,7 +1735,7 @@ static GESTimeline *monter_ligne(Rendu::Prive &p, int lignes) {
         }
         // ce que le moteur ne rend pas encore se compte, pour le dire
         auto actif = [&](const char *groupe) { return j.value(QLatin1String(groupe)).toObject().value("actif").toBool(); };
-        if (actif("zoom_point")) p.noter("zoom sur un point");
+        if (actif("zoom_point") && !animes[ip].zp) p.noter("zoom sur un point d'un média de taille inconnue");
         if (j.contains("images_cles")) p.noter("images clés");
         if (pl.transition > 0 && !genre_connu(pl.genre_transition))
             p.noter(QString::fromUtf8("transition « %1 » (rendue en fondu enchaîné)").arg(pl.genre_transition).toUtf8().constData());
@@ -1430,7 +1768,7 @@ static GESTimeline *monter_ligne(Rendu::Prive &p, int lignes) {
             p.noter(QString::fromUtf8("transition « %1 » sur un média de taille inconnue").arg(g).toUtf8().constData());
     }
     for (int i = 0; i < p.plans.size(); i++)
-        if (!animes[i].entrant.isEmpty() || !animes[i].sortant.isEmpty()) animer(animes[i], largeur, hauteur, flous[i]);
+        if (!animes[i].entrant.isEmpty() || !animes[i].sortant.isEmpty() || animes[i].kb || animes[i].zp) animer(animes[i], largeur, hauteur, flous[i]);
     ges_timeline_commit_sync(tl);
     p.duree = ges_timeline_get_duration(tl);
     p.bilan.pas_rendus.clear();

@@ -243,6 +243,7 @@ static void iface_ecran_ouvrir(void *contexte, Chaine *sortie, const char *titre
     }
     t->longueurs.clear();
     t->unites.clear();
+    t->curseurs.clear();
     t->valeurs_fiche.clear();
     t->silences.clear();
     for (size_t k = 0; k < n; k++) {
@@ -286,6 +287,10 @@ static void iface_ecran_ouvrir(void *contexte, Chaine *sortie, const char *titre
                                                 : QString());
         t->unites << (el[k].unite ? QString(el[k].unite_devant ? "<" : ">") + QString::fromUtf8(el[k].unite) : QString());
         t->longueurs << (el[k].borne_max && el[k].type && strcmp(el[k].type, "texte") == 0 ? (int)atol(el[k].borne_max) : 0);
+        t->curseurs << (el[k].curseur && el[k].borne_min && el[k].borne_max   // 3.141
+                            ? QString::fromUtf8(el[k].borne_min) + QChar(0x1f) + QString::fromUtf8(el[k].borne_max) + QChar(0x1f)
+                                  + QString::fromUtf8(el[k].pas ? el[k].pas : "")
+                            : QString());
         QStringList ch;
         for (size_t q = 0; q < el[k].nb_choix; q++) ch << QString::fromUtf8(el[k].choix[q]);
         t->choix_zones << ch;
@@ -1420,6 +1425,7 @@ Execution::Execution(const QString &chemin) : travail(chemin) {
                 }
             } else if (auto *l = qobject_cast<QLineEdit *>(z)) {
                 if (!l->property("masque").toBool() || l->text().isEmpty() == v[k].isEmpty()) l->setText(v[k]);
+                suivre_curseur(l);   // 3.141
                 // masqué : la valeur de la machine ne s'y réécrit pas, sauf pour vider le champ quand elle l'est
             }
             else if (auto *bf = qobject_cast<QPushButton *>(z); bf && bf->property("fichier").toBool()) {   // le fichier actuel
@@ -1472,6 +1478,9 @@ Execution::Execution(const QString &chemin) : travail(chemin) {
     connect(&travail, &Travail::ecran_erreurs_zones, this, [this](const QVector<int> &els, const QStringList &msgs) {
         // les zones en faute (§ 22.6) : chacune son message sous son libellé, jusqu'au prochain geste
         effacer_erreurs_zones();
+        // une saisie refusée arrête le clic qui la suivait (6 décembre 2026) : « Enregistrer » partait avec l'ancienne
+        // valeur, et l'écran se fermait sur un refus que personne ne voyait
+        if (!els.isEmpty()) { clic_en_attente = -1; ecran_du_clic = nullptr; }
         for (int i = 0; i < els.size(); i++) {
             QWidget *conteneur = controles_ecran.value(els[i]);
             auto *rang = conteneur ? qobject_cast<QVBoxLayout *>(conteneur->layout()) : nullptr;
@@ -2026,6 +2035,7 @@ void Execution::montrer_ecran(const QString &titre, const QVector<int> &sortes, 
         elements[k].unite = travail.unites.value(k).mid(1);
         elements[k].unite_devant = travail.unites.value(k).startsWith('<');
         elements[k].longueur_max = travail.longueurs.value(k);
+        elements[k].curseur = travail.curseurs.value(k);   // 3.141
         if (k < travail.images.size()) elements[k].octets = travail.images[k];
         const int o = k < travail.options_zones.size() ? travail.options_zones[k] : 0;
         elements[k].plusieurs_lignes = o & 1;

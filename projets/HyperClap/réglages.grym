@@ -278,3 +278,74 @@ Pour incruster un média et un instant :
     La ligne vaut la piste conservée au plus petit rang dont le projet est le montage et le genre est « images ».
     Poser le média et le rang de la ligne et l'instant et 0 et la durée du média, qui donne le posé.
     Rendre le posé.
+
+Remarque : Les sous-titres (6 décembre 2026 ; Le Clap ne les a pas) : le relevé des phrases d'un plan (en JSON, « {"phrases": […]} », comme les segments d'une transcription), la parole, transcrite sur l'ordinateur (§ 15.8 de la grammaire), devient des titres, un par phrase, en bas, sur bandeau, à 70 % de la taille d'un titre, sur la piste « ST Sous-titres », posée au besoin au-dessus de toutes les autres (rang 0). Les phrases sont comptées dans le son du plan, depuis son entrée : leur temps se divise par la vitesse du plan. Une phrase qui déborde du plan s'arrête à sa fin. Chaque titre se corrige comme un autre ; un plan déjà sous-titré se refuse, pour ne pas doubler les phrases.
+
+Pour préparer la piste des sous titres d'un montage :
+    S'il n'existe aucune piste conservée dont le projet est le montage et le nom est « ST Sous-titres » :
+        Ajouter la piste du montage et 0 et « ST Sous-titres » et « titres » et « st ».
+    Rendre la piste conservée dont le projet est le montage et le nom est « ST Sous-titres ».
+
+Pour poser les sous titres d'un plan parlé et un relevé :
+    Si la sorte du plan parlé ≠ « média » ou le média du plan parlé est absent, refuser « Choisis un plan vidéo ou son. ».
+    Si le genre du média du plan parlé = « image », refuser « Une image n'a pas de parole à sous-titrer. ».
+    Le montage vaut le projet de la piste du plan parlé.
+    Le seuil vaut le début du plan parlé.
+    Le terme vaut le début du plan parlé + la durée du plan parlé.
+    S'il existe une piste conservée dont le projet est le montage et le nom est « ST Sous-titres » :
+        La ligne vaut la piste conservée dont le projet est le montage et le nom est « ST Sous-titres ».
+        S'il existe un plan conservé dont la piste est la ligne et le début ≥ le seuil et le début < le terme :
+            Refuser « Ce plan a déjà ses sous-titres : enlève-les d'abord. ».
+    La fréquence vaut la fréquence d'images de la cadence du montage.
+    Le compte vaut 0.
+    Pour chaque phrase du champ « phrases » du relevé :
+        Le texte dit vaut le champ « texte » de la phrase.
+        Si le texte dit est présent et le texte dit ≠ « » :
+            Le départ vaut le début du plan parlé + l'arrondi de (le nombre lu du champ « début » de la phrase) × la fréquence ÷ la vitesse du plan parlé à 1.
+            La fin dite vaut le début du plan parlé + l'arrondi de (le nombre lu du champ « fin » de la phrase) × la fréquence ÷ la vitesse du plan parlé à 1.
+            Si la fin dite > le terme, la fin dite devient le terme.
+            Si la fin dite > le départ :
+                Préparer la piste des sous titres du montage, qui donne la piste dite.
+                L'écrit vaut un nouveau titre :
+                    Le texte vaut le texte dit.
+                La position de l'écrit devient « bas ».
+                Le bandeau de l'écrit devient vrai.
+                La couleur du bandeau de l'écrit devient « rgba(0,0,0,.55) ».
+                La taille de l'écrit devient 0,7.
+                Conserver l'écrit.
+                Le nouveau vaut un nouveau plan :
+                    La piste vaut la piste dite.
+                    La sorte vaut « titre ».
+                    Le nom vaut le texte dit.
+                    L'ordre vaut 0.
+                    Le début vaut le départ.
+                    La durée vaut la fin dite − le départ.
+                    Le décalage vaut 0.
+                    La transition vaut 0.
+                    L'entrée vaut 0.
+                    La sortie vaut 0.
+                    La vitesse vaut 1.
+                    Le titre vaut l'écrit.
+                    L'écart vaut 0.
+                Conserver le nouveau.
+                Le compte devient le compte + 1.
+    Si le compte = 0, refuser « Aucune parole reconnue dans ce plan. ».
+    Disposer le montage.
+    Rendre le compte.
+
+Remarque : Sous-titrer un plan : grym-film tire son son, de son entrée à sa sortie, en WAV (16 kHz, mono) ; la transcription le découpe en phrases (§ 15.8), qui se posent en titres. Sans transcripteur (la console, le navigateur), aucune phrase ne vient.
+
+Pour sous titrer un plan parlé :
+    Si la sorte du plan parlé ≠ « média » ou le média du plan parlé est absent, refuser « Choisis un plan vidéo ou son. ».
+    Si le genre du média du plan parlé = « image », refuser « Une image n'a pas de parole à sous-titrer. ».
+    Si le chemin du média du plan parlé est absent, refuser « Ce média n'a pas encore son fichier : relie-le dans la Médiathèque. ».
+    Le montage vaut le projet de la piste du plan parlé.
+    Les arguments valent la liste « son », le chemin du média du plan parlé, l'entrée du plan parlé, la sortie du plan parlé et la cadence du montage.
+    L'endroit vaut « ».
+    Pour chaque ligne parmi les lignes de la sortie de la commande « grym-film » avec les arguments :
+        Si ligne ≠ « », l'endroit devient ligne.
+    Le son dit vaut le fichier (l'endroit).
+    Les phrases lues valent les segments du son dit.
+    Le relevé vaut « {"phrases": [ » suivi de (les phrases lues jointes par « , ») suivi de « ]} ».
+    Poser les sous titres du plan parlé et le relevé, qui donne le compte.
+    Rendre le compte.

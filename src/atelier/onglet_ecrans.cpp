@@ -275,6 +275,8 @@ QVector<EcranLu> lire_ecrans(const QString &dossier, QStringList *problemes) {
                         };
                         x.borne_min = ecrite(el->borne_min);
                         x.borne_max = ecrite(el->borne_max);
+                        x.curseur = el->entier & 131072;   // 3.141
+                        x.pas = el->pas ? ecrite(el->pas) : QString();
                         x.indication = el->indication ? QString::fromUtf8(el->indication) : QString();
                         if (el->nb_enfants && el->enfants[0]->type != N_SI_ECRAN) {
                             const Noeud *v = el->enfants[0];
@@ -513,6 +515,10 @@ void OngletEcrans::dessiner() {
         el[k].graphique = e.elements[k].graphique;
         el[k].multiple = e.elements[k].multiple;
         el[k].interrupteur = e.elements[k].interrupteur;
+        if (e.elements[k].curseur) {   // 3.141 : l'aperçu de l'onglet le montre comme l'exécution
+            auto canon = [](QString t) { return t.remove(' ').replace(',', '.').replace(QString::fromUtf8("−"), "-"); };
+            el[k].curseur = canon(e.elements[k].borne_min) + QChar(0x1f) + canon(e.elements[k].borne_max) + QChar(0x1f) + canon(e.elements[k].pas);
+        }
         el[k].indication = e.elements[k].indication;
         el[k].recherche = e.elements[k].recherche;
         el[k].masque = e.elements[k].masque;
@@ -1679,6 +1685,10 @@ void OngletEcrans::editer() {
             auto *bmin = new QLineEdit(x.borne_min), *bmax = new QLineEdit(x.borne_max);   // les bornes (§ 22.6)
             bmin->setPlaceholderText("aucune");
             bmax->setPlaceholderText(x.type == "texte" ? "aucune (en caractères)" : "aucune");
+            auto *curs = new QCheckBox("en curseur (un nombre de « Au moins » à « Au plus »)");   // 3.141
+            curs->setChecked(x.curseur);
+            auto *pas = new QLineEdit(x.pas);
+            pas->setPlaceholderText("le pas du curseur (facultatif : 0,05)");
             auto *indic = new QLineEdit(x.indication);   // « , avec l'indication « … » » (§ 22.6)
             indic->setPlaceholderText("une phrase sous le libellé (facultative)");
             auto *actif = condition_ecran(x.actif_si, "le compositeur choisi de l'écran est présent");
@@ -1699,6 +1709,8 @@ void OngletEcrans::editer() {
             f->addRow("Indication", indic);
             f->addRow("Au moins", bmin);
             f->addRow("Au plus", bmax);
+            f->addRow("", curs);
+            f->addRow("Pas", pas);
             f->addRow("Active si", actif);
             f->addRow("Visible si", visible);
             connect(appliquer, &QPushButton::clicked, this, [=] {
@@ -1720,6 +1732,8 @@ void OngletEcrans::editer() {
                 n.indication = indic->text().trimmed();
                 n.borne_min = bmin->text().trimmed();
                 n.borne_max = bmax->text().trimmed();
+                n.curseur = curs->isChecked();
+                n.pas = n.curseur ? pas->text().trimmed() : QString();
                 n.multiple = x.multiple;   // une zone multiple le reste
                 n.actif_si = actif->text();
                 n.visible_si = visible->text();

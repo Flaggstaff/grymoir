@@ -70,5 +70,17 @@ case "$(cat "$d/plus.txt" "$d/echo.txt" "$d/aigu-radio.txt")" in *"effets du son
 rendre sat aigu.wav '"effets_son":{"gain":0,"hauteur":0,"sat":0.5,"echo":0,"echo_secondes":0.3,"radio":false}'
 case "$(cat "$d/sat.txt")" in *"distorsion"*) verifie 0 "" ;; *) verifie 1 "la distorsion du son, pas rendue, est annoncée" ;; esac
 
+# 5. le son d'un passage (film 0.14, pour les sous-titres) : « grym-film son », en WAV mono à 16 kHz, au dossier temporaire
+gst-launch-1.0 -q videotestsrc num-buffers=150 ! video/x-raw,width=160,height=90,framerate=30/1 ! x264enc speed-preset=ultrafast \
+    ! h264parse ! mp4mux name=m ! filesink location="$d/parle.mp4" audiotestsrc num-buffers=250 freq=440 ! audioconvert ! avenc_aac ! m. > /dev/null 2>&1
+w=$("$film" son "$d/parle.mp4" 30 90 30 2> "$d/son.err"); verifie $? "le son d'un passage se tire ($(cat "$d/son.err"))"
+[ -s "$w" ]; verifie $? "le WAV est écrit, et son chemin dit"
+canaux=$(od -An -tu2 -j 22 -N 2 "$w" 2>/dev/null | tr -d ' '); frequence=$(od -An -tu4 -j 24 -N 4 "$w" 2>/dev/null | tr -d ' ')
+[ "$canaux" = 1 ] && [ "$frequence" = 16000 ]; verifie $? "mono, 16 000 Hz (obtenu $canaux voie(s), $frequence Hz)"
+taille=$(wc -c < "$w" 2>/dev/null | tr -d ' ')
+[ "${taille:-0}" -gt 62000 ] && [ "${taille:-0}" -lt 66500 ]; verifie $? "deux secondes, de l'image 30 à 90 : 64 000 octets et l'en-tête (obtenu ${taille:-0})"
+rm -f "$w"
+"$film" son "$d/parle.mp4" 90 30 30 > /dev/null 2>&1; [ $? = 1 ]; verifie $? "un passage à l'envers est refusé"
+
 echo "$ok/$total tests réussis"
 [ "$ok" = "$total" ]

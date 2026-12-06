@@ -1,0 +1,112 @@
+#!/bin/sh
+# GrymoiR : ce que le film rendait encore mal (chantier 9, film 0.14 ; docs/film.md, § 4) : la teinte et le sépia des
+# filtres, la température, la vignette, la mosaïque (dessinerExtrait de Le Clap), le zoom lent d'une image et le zoom
+# sur un point (dessinerBrut, progresZoomPoint), le motif d'un carton (dessinerCarton). Chaque essai rend une image d'un
+# montage d'une seule image de 426 sur 240 et lit des points, calculés d'après Le Clap. Sauté sans GStreamer, ou si
+# grym-film n'est pas construit.
+set -u
+racine="$(cd "$(dirname "$0")/.." && pwd)"
+film="${GRYM_FILM:-$racine/construction/grym-film}"
+if ! command -v gst-launch-1.0 > /dev/null 2>&1; then echo "film-effets : sauté (GStreamer absent)"; exit 0; fi
+if [ ! -x "$film" ]; then
+    if [ -n "${GRYM_FILM:-}" ]; then echo "ÉCHEC : « $film » n'existe pas"; exit 1; fi
+    echo "film-effets : sauté (grym-film n'est pas construit : cmake --build construction)"; exit 0
+fi
+borne() { if command -v timeout > /dev/null 2>&1; then timeout 300 "$@"; else "$@"; fi; }
+d="$(mktemp -d)"
+trap '[ -n "${GARDER:-}" ] || rm -rf "$d"' EXIT
+ok=0; total=0
+verifie() { total=$((total + 1)); if [ "$1" = 0 ]; then ok=$((ok + 1)); else echo "ÉCHEC : $2"; fi; }
+export QT_QPA_PLATFORM=offscreen
+L=426; H=240
+
+uni() {
+    gst-launch-1.0 -q videotestsrc num-buffers=1 pattern=solid-color foreground-color="$2" ! video/x-raw,width=$L,height=$H \
+        ! videoconvert ! pngenc ! filesink location="$d/$1" > /dev/null 2>&1
+}
+uni rouge.png 0xFFFF0000
+uni gris.png 0xFF808080
+# moitie.png : rouge à gauche, vert à droite, le bord à x = 213
+gst-launch-1.0 -q videotestsrc num-buffers=1 pattern=solid-color foreground-color=0xFF00FF00 ! video/x-raw,width=$L,height=$H \
+    ! videoconvert ! compositor name=c background=black sink_0::xpos=0 sink_1::xpos=0 ! videoconvert ! pngenc ! filesink location="$d/moitie.png" \
+    videotestsrc num-buffers=1 pattern=solid-color foreground-color=0xFFFF0000 ! video/x-raw,width=213,height=$H ! videoconvert ! c. > /dev/null 2>&1
+[ -s "$d/rouge.png" ] && [ -s "$d/gris.png" ] && [ -s "$d/moitie.png" ]
+verifie $? "les images d'essai se fabriquent"
+
+# monter nom image 'réglages du plan' : un plan de 60 images, id « c1 »
+monter() {
+    printf '{"app":"le-clap","version":2,"projet":{"nom":"essai","format":"16:9","cadence":"30","medias":[{"id":"a","nom":"%s","genre":"image","chemin":"%s"}],"pistes":[{"id":"v","genre":"principale","muet":false,"volume":1,"plans":[{"id":"c1","type":"media","media":"a","duree":60,"cadre":"ajuster"%s}]}]}}\n' \
+        "$2" "$2" "$3" > "$d/$1.clap"
+}
+# carton nom 'champs du carton'
+carton() {
+    printf '{"app":"le-clap","version":2,"projet":{"nom":"essai","format":"16:9","cadence":"30","medias":[],"pistes":[{"id":"v","genre":"principale","muet":false,"volume":1,"plans":[{"id":"c1","type":"carton","duree":60,"carton":{"texte":"x","fond":"#000000","encre":"#FFFFFF"%s}}]}]}}\n' \
+        "$2" > "$d/$1.clap"
+}
+vue() {
+    ( cd "$d" && borne "$film" image "$1.clap" "$2" $H "$1-$2.png" > /dev/null 2> "$1-$2.err" ) || { cat "$d/$1-$2.err"; return 1; }
+    gst-launch-1.0 -q filesrc location="$d/$1-$2.png" ! pngdec ! videoconvert ! video/x-raw,format=RGB ! filesink location="$d/$1-$2.rvb" > /dev/null 2>&1
+}
+point() { od -v -An -tu1 -j $(( $4 * ((L * 3 + 3) / 4 * 4) + $3 * 3 )) -N 3 "$d/$1-$2.rvb" | tr -s ' ' | sed 's/^ //'; }
+# couleur nom image x y r v b tolérance « quoi »
+couleur() {
+    quoi="$9"; tol="$8"; attendu="$5 $6 $7"
+    set -- $(point "$1" "$2" "$3" "$4") "$5" "$6" "$7"
+    if [ $# -ne 6 ]; then verifie 1 "$quoi (point illisible)"; return; fi
+    e=0
+    for k in 1 2 3; do
+        eval "a=\$$k; b=\$$((k + 3))"
+        if [ $((a - b)) -gt "$tol" ] || [ $((b - a)) -gt "$tol" ]; then e=1; fi
+    done
+    verifie $e "$quoi (attendu $attendu, obtenu $1 $2 $3)"
+}
+X=213; Y=120
+
+# 1. le sépia du filtre « sépia » : sepia(.85) sur du rouge, après contrast(1,05) : 123 76 59 (Le Clap, dans l'autre ordre : 123 73 56)
+monter sepia rouge.png ',"retouche":{"filtre":"sepia","lum":0,"con":0,"sat":0,"temp":0,"flou":0,"mosaique":0,"vignette":0}'
+vue sepia 30 && couleur sepia 30 $X $Y 123 76 59 12 "filtre « sépia » : du rouge devenu brun"
+
+# 2. le voile du filtre « froid » : saturate(.92) brightness(1,03) puis rgba(70,140,255,.14) sur du gris 128 : 123 133 149
+monter froid gris.png ',"retouche":{"filtre":"froid","lum":0,"con":0,"sat":0,"temp":0,"flou":0,"mosaique":0,"vignette":0}'
+vue froid 30 && couleur froid 30 $X $Y 123 133 149 8 "filtre « froid » : le gris bleui"
+
+# 3. la température : +1, un voile rgba(255,140,40,.24) sur du gris 128 : 158 131 107 ; −1, rgba(60,130,255,.24) : 112 128 158
+monter chaud gris.png ',"retouche":{"filtre":"aucun","lum":0,"con":0,"sat":0,"temp":1,"flou":0,"mosaique":0,"vignette":0}'
+vue chaud 30 && couleur chaud 30 $X $Y 158 131 107 8 "température + 1 : le gris orangé"
+monter froide gris.png ',"retouche":{"filtre":"aucun","lum":0,"con":0,"sat":0,"temp":-1,"flou":0,"mosaique":0,"vignette":0}'
+vue froide 30 && couleur froide 30 $X $Y 112 128 158 8 "température − 1 : le gris bleui"
+
+# 4. la vignette : 1, au centre rien, dans le coin presque noir (0,35 + 0,6 = 95 % de noir)
+monter vignette gris.png ',"retouche":{"filtre":"aucun","lum":0,"con":0,"sat":0,"temp":0,"flou":0,"mosaique":0,"vignette":1}'
+vue vignette 30 && couleur vignette 30 $X $Y 128 128 128 6 "vignette : le centre intact"
+couleur vignette 30 1 1 6 6 6 8 "vignette : le coin presque noir"
+
+# 5. la mosaïque : 1, des carreaux de 16 points (48 pour 1280) ; celui de 208 à 223 a 5 points rouges et 11 verts : 80 175 0
+monter mosaique moitie.png ',"retouche":{"filtre":"aucun","lum":0,"con":0,"sat":0,"temp":0,"flou":0,"mosaique":1,"vignette":0}'
+vue mosaique 30 && couleur mosaique 30 216 8 80 175 0 12 "mosaïque : le carreau du bord, mêlé"
+couleur mosaique 30 100 8 255 0 0 12 "mosaïque : un carreau rouge reste rouge"
+
+# 6. le zoom lent d'une image : à mi-plan, × 1,06, décalée de 0,03 × 426 × 0,5 vers la droite (« c », 99, impair) :
+#    le bord rouge-vert passe de 213 à 219,4
+monter lent moitie.png ',"zoom":true'
+vue lent 30 && couleur lent 30 216 $Y 255 0 0 45 "zoom lent : à 216, encore du rouge"
+couleur lent 30 223 $Y 0 255 0 45 "zoom lent : à 223, le vert"
+vue lent 0 && couleur lent 0 216 $Y 0 255 0 45 "zoom lent : au début, l'image en place"
+
+# 7. le zoom sur un point (x 0,25, × 2, montée d'une seconde) : à l'image 30, le point au centre, × 2 : tout est rouge
+monter zp moitie.png ',"zoom_point":{"actif":true,"x":0.25,"y":0.5,"z":2,"debut":0,"montee":30,"tenue":60,"retour":false}'
+vue zp 30 && couleur zp 30 400 $Y 255 0 0 45 "zoom sur un point : à 400, du rouge (sans lui, du vert)"
+vue zp 0 && couleur zp 0 400 $Y 0 255 0 45 "zoom sur un point : au début, l'image en place"
+
+# 8. le motif d'un carton : « cadre », un trait blanc à 60 % à 12 points du bord ; « degrade », le coin en haut à gauche
+#    éclairci de 14 % de blanc (36), celui d'en bas à droite reste noir
+carton cadre ',"motif":"cadre"'
+# (le trait est épais de 1,33 point, de 11,33 à 12,67 : le point 12 en a les deux tiers, 153 × 0,67 = 103, comme dans un canvas)
+vue cadre 30 && couleur cadre 30 12 $Y 103 103 103 20 "carton « cadre » : le trait"
+couleur cadre 30 40 $Y 0 0 0 6 "carton « cadre » : le fond, à côté"
+carton degrade ',"motif":"degrade"'
+vue degrade 30 && couleur degrade 30 1 1 35 35 35 8 "carton « dégradé » : le coin éclairci"
+couleur degrade 30 424 238 0 0 0 6 "carton « dégradé » : l'autre coin, noir"
+
+echo "$ok/$total tests réussis"
+[ "$ok" = "$total" ]

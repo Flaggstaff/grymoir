@@ -67,6 +67,8 @@ struct ElementNouveau {
     QStringList colonnes;     // liste : champs à montrer ; vide : les colonnes par défaut
     bool plusieurs_lignes = false, lecture_seule = false;   // zone (§ 22.6)
     bool interrupteur = false;   // zone (vrai ou faux) « en interrupteur » (§ 22.6)
+    bool curseur = false;        // zone de nombre bornée « en curseur » (3.141)
+    QString pas;                 // son pas, écrit (« 0,05 ») ; vide : aucun
     bool multiple = false;       // « des genres (genre) » (§ 22.1)
     QString indication;          // zone : « , avec l'indication « … » » (§ 22.6)
     bool recherche = false;      // zone d'un objet : « , avec recherche » (§ 22.6)

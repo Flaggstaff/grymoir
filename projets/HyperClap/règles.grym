@@ -384,7 +384,7 @@ Pour ajouter le carton d'un montage et un texte :
 Remarque : Un titre, par-dessus l'image, sur la première piste des titres, 3 secondes.
 
 Pour ajouter le titre d'un montage et un texte et un début :
-    La ligne vaut la piste conservée au plus petit rang dont le projet est le montage et le genre est « titres ».
+    La ligne vaut la piste conservée au plus petit rang dont le projet est le montage et le genre est « titres » et le nom ≠ « ST Sous-titres ».
     L'écrit vaut un nouveau titre :
         Le texte vaut le texte.
     Conserver l'écrit.

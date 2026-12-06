@@ -1671,7 +1671,7 @@ static void condition_de_cas(Reecriture *r, size_t d, size_t f) {
 
 static int est_etat(const Jeton *t) {
     return est_cle(t, "actif_si") || est_cle(t, "active_si") || est_cle(t, "visible_si") || est_cle(t, "plusieurs_lignes")
-        || est_cle(t, "interrupteur") || est_cle(t, "choix_dossier") || est_cle(t, "largeur_caractères") || est_cle(t, "indication") || est_cle(t, "recherche") || est_cle(t, "min") || est_cle(t, "max") || est_cle(t, "masqué") || est_cle(t, "unité") || est_cle(t, "transcrit")
+        || est_cle(t, "interrupteur") || est_cle(t, "curseur") || est_cle(t, "pas") || est_cle(t, "choix_dossier") || est_cle(t, "largeur_caractères") || est_cle(t, "indication") || est_cle(t, "recherche") || est_cle(t, "min") || est_cle(t, "max") || est_cle(t, "masqué") || est_cle(t, "unité") || est_cle(t, "transcrit")
         || est_cle(t, "lecture_seule") || est_cle(t, "place") || est_cle(t, "largeur") || est_cle(t, "hauteur")
         || est_cle(t, "principal") || est_cle(t, "tuile") || est_cle(t, "description") || est_cle(t, "image")
         || est_cle(t, "côté_titre") || est_cle(t, "inversé") || est_cle(t, "capitales") || est_cle(t, "confirmer")
@@ -1781,6 +1781,16 @@ static int etats_compacts(Reecriture *r, size_t k, size_t f, int feminin, int zo
             mot(r, "un", x);
             mot(r, "dossier", x);
             k++;
+        } else if (zone && est_cle(x, "curseur")) {   /* _curseur → , en curseur (3.141) */
+            emettre(r, J_VIRGULE, NULL, x, 1);
+            mot(r, "en", x);
+            mot(r, "curseur", x);
+            k++;
+        } else if (zone && est_cle(x, "pas") && k + 1 < f) {   /* _pas 0,05 → , par 0,05 (3.141) */
+            emettre(r, J_VIRGULE, NULL, x, 1);
+            mot(r, "par", x);
+            copier(r, &r->e[k + 1]);
+            k += 2;
         } else if (zone && est_cle(x, "interrupteur")) {   /* _interrupteur → , en interrupteur (§ 22.6) */
             emettre(r, J_VIRGULE, NULL, x, 1);
             mot(r, "en", x);

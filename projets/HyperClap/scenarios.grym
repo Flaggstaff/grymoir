@@ -328,6 +328,53 @@ Scénario « la transition efface le décalage, et un genre inconnu reste tant q
     Vérifier que la transition du b = 15.
     Vérifier que le genre de transition du b = « tourbillon ».
 
+Scénario « sous-titrer : un titre par phrase, sur sa propre piste, au-dessus des autres » :
+    Préparer le banc, qui donne le p.
+    Le c vaut la pièce de « c.mkv ».
+    Vérifier que le début du c = 150.
+    Vérifier que la durée du c = 120.
+    Le relevé vaut « {"phrases": [{"début": "0.5", "fin": "2.2", "texte": "Bonjour à tous."}, {"début": "2.5", "fin": "9", "texte": "Et bienvenue."}, {"début": "3", "fin": "3.5", "texte": ""}]} ».
+    Poser les sous titres du c et le relevé, qui donne le compte.
+    Vérifier que le compte = 2.
+    Le rail vaut la piste conservée dont le projet est le p et le nom est « ST Sous-titres ».
+    Vérifier que le genre du rail = « titres ».
+    Vérifier que le rang du rail = 0.
+    Le premier vaut le plan conservé dont la piste est le rail et le nom est « Bonjour à tous. ».
+    Vérifier que le début du premier = 165.
+    Vérifier que la durée du premier = 51.
+    Vérifier que la position du titre du premier = « bas ».
+    Vérifier que le bandeau du titre du premier est vrai.
+    Vérifier que la taille du titre du premier = 0,7.
+    Le second vaut le plan conservé dont la piste est le rail et le nom est « Et bienvenue. ».
+    Vérifier que le début du second = 225.
+    Vérifier que la durée du second = 45.
+    Ajouter le titre du p et « Bonjour » et 10, qui donne le t.
+    Vérifier que le nom de la piste du t = « Titres ».
+
+Scénario « sous-titrer : ce qui se refuse » :
+    Préparer le banc, qui donne le p.
+    Le b vaut la pièce de « b.png ».
+    Le c vaut la pièce de « c.mkv ».
+    Le refus vaut « ».
+    Essayer :
+        Poser les sous titres du b et « {"phrases": [{"début": "0", "fin": "1", "texte": "x"}]} ».
+    En cas d'échec :
+        Le refus devient le motif de l'échec.
+    Vérifier que le refus = « Une image n'a pas de parole à sous-titrer. ».
+    Le refus devient « ».
+    Essayer :
+        Poser les sous titres du c et « {"phrases": [{"début": "0", "fin": "1", "texte": ""}]} ».
+    En cas d'échec :
+        Le refus devient le motif de l'échec.
+    Vérifier que le refus = « Aucune parole reconnue dans ce plan. ».
+    Poser les sous titres du c et « {"phrases": [{"début": "0", "fin": "1", "texte": "Un."}]} ».
+    Le refus devient « ».
+    Essayer :
+        Poser les sous titres du c et « {"phrases": [{"début": "2", "fin": "3", "texte": "Deux."}]} ».
+    En cas d'échec :
+        Le refus devient le motif de l'échec.
+    Vérifier que le refus = « Ce plan a déjà ses sous-titres : enlève-les d'abord. ».
+
 Scénario « un titre lié suit son plan de V1 » :
     Préparer le banc, qui donne le p.
     Le a vaut la pièce de « a.mkv ».

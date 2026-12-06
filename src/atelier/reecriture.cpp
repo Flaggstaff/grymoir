@@ -742,6 +742,12 @@ QString etats_voulus(Noeud *n, const ElementNouveau &e) {
         };
         if (!e.borne_min.trimmed().isEmpty()) n->borne_min = grym_dupliquer(canonique(e.borne_min).toUtf8().constData());
         if (!e.borne_max.trimmed().isEmpty()) n->borne_max = grym_dupliquer(canonique(e.borne_max).toUtf8().constData());
+        if (e.curseur) {   // « , en curseur [, par 0,05] » (3.141) : la réanalyse vérifie les bornes et le pas
+            if (e.type != "nombre" && e.type != "nombre entier") return "Seule une zone de nombre se montre en curseur.";
+            if (!n->borne_min || !n->borne_max) return "Un curseur va d'une borne à l'autre : donne « Au moins » et « Au plus ».";
+            n->entier |= 131072;
+            if (!e.pas.trimmed().isEmpty()) n->pas = grym_dupliquer(canonique(e.pas).toUtf8().constData());
+        }
         if (!e.indication.trimmed().isEmpty()) {
             if (e.indication.contains(QChar(0x00BB)) || e.indication.contains(QChar(0x00AB))) return "Pas de guillemets « » dans une indication.";
             n->indication = grym_dupliquer(e.indication.trimmed().toUtf8().constData());

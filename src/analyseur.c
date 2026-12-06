@@ -10078,6 +10078,8 @@ static void attendre_etats_ecran(Analyse *a, const Noeud *el, Genre g, int zone)
         attendre_mot(a, pos, "en lecture seule", strlen("en lecture seule"));
         if (el->texte2 && strcmp(el->texte2, "texte") == 0) attendre_mot(a, pos, fem ? "masquée" : "masqué", strlen(fem ? "masquée" : "masqué"));
         if (el->texte2 && strcmp(el->texte2, "vrai ou faux") == 0) attendre_mot(a, pos, "en interrupteur", strlen("en interrupteur"));
+        if (el->borne_min && el->borne_max && !(el->entier & 131072)) attendre_mot(a, pos, "en curseur", strlen("en curseur"));
+        if ((el->entier & 131072) && !el->pas) attendre_mot(a, pos, "par", strlen("par"));
         const Classe *lie = el->texte2 ? classe_de(a->portee, el->texte2) : NULL;
         if (lie && lie->conserve) attendre_mot(a, pos, "avec recherche", strlen("avec recherche"));
     }
@@ -10489,6 +10491,44 @@ static int etat_element(Analyse *a, Noeud *el, Genre g, int zone, int *vus_) {
                 return erreur(a, x, grym_dupliquer("Seule une zone (vrai ou faux) se montre en interrupteur.")), -1;
             if (el->entier & 8) return erreur(a, x, grym_dupliquer("« en interrupteur » est déjà dit.")), -1;
             el->entier |= 8;
+            a->i += 3;
+            return 1;
+        }
+        if (zone && est_mot(x, "en") && est_mot(voir(a, 2), "curseur")) {
+            /* « , en curseur » (3.141) : une zone de nombre bornée des deux côtés, montrée en curseur ; les bornes avant */
+            if (!el->texte2 || (strcmp(el->texte2, "nombre") != 0 && strcmp(el->texte2, "nombre entier") != 0))
+                return erreur(a, x, grym_dupliquer("Seule une zone de nombre se montre en curseur.")), -1;
+            if (el->entier & 131072) return erreur(a, x, grym_dupliquer("« en curseur » est déjà dit.")), -1;
+            if (!el->borne_min || !el->borne_max)
+                return erreur(a, x, grym_dupliquer("Un curseur va d'une borne à l'autre, dites avant lui : « , de 0 à 1, en curseur ».")), -1;
+            el->entier |= 131072;
+            a->i += 3;
+            return 1;
+        }
+        if (zone && est_mot(x, "par")) {   /* « , par 0,05 » : le pas d'un curseur (3.141) */
+            if (!(el->entier & 131072))
+                return erreur(a, x, grym_dupliquer("« par … » suit « en curseur » : « , de 0 à 1, en curseur, par 0,05 ».")), -1;
+            if (el->pas) return erreur(a, x, grym_dupliquer("Le pas est déjà donné.")), -1;
+            const Jeton *v = voir(a, 2);
+            int bon = v->type == J_NOMBRE;
+            if (bon) {
+                Decimal p = dec_depuis_canonique(v->valeur), zero = dec_zero(), b0 = dec_depuis_canonique(el->borne_min),
+                        b1 = dec_depuis_canonique(el->borne_max), ecart;
+                bon = dec_comparer(&p, &zero) > 0 && dec_soustraction(&b1, &b0, &ecart) == DEC_OK;
+                if (bon) { bon = dec_comparer(&p, &ecart) <= 0; dec_liberer(&ecart); }
+                if (bon) {   /* « 0,050 » s'écrit « 0,05 » : les zéros de queue ne changent pas le pas */
+                    el->pas = dec_canonique(&p);
+                    if (strchr(el->pas, '.')) {
+                        size_t n = strlen(el->pas);
+                        while (n && el->pas[n - 1] == '0') el->pas[--n] = '\0';
+                        if (n && el->pas[n - 1] == '.') el->pas[--n] = '\0';
+                    }
+                }
+                dec_liberer(&p); dec_liberer(&zero); dec_liberer(&b0); dec_liberer(&b1);
+            }
+            if (!bon)
+                return erreur(a, x, grym_dupliquer("Le pas d'un curseur est un nombre plus grand que 0, qui ne dépasse pas "
+                                                   "l'écart de ses bornes : « , par 0,05 ».")), -1;
             a->i += 3;
             return 1;
         }
@@ -12313,10 +12353,25 @@ static Noeud *declaration_ecran(Analyse *a, const Jeton *t) {
             if (n->enfants[q]->type == N_CHERCHER && n->enfants[q]->agenda == 2) temps = n->enfants[q];
             if (n->enfants[q] == apercu_attente) place = q;
         }
+        /* 3.141 (décision du 6 décembre 2026) : sans ligne de temps, l'aperçu du film se pose seul sur un écran « pour un … ».
+         * Il ne suit aucun plan : son montage lui vient de « d'après ». Il garde la forme d'une liste, celle des objets de
+         * l'écran, sans colonne, dont il ne lit rien (sa fin est celle du film). */
+        Noeud *seul = NULL;
+        const int du_film_seul = !temps && est_mot(&a->j[apercu_attente_i + 2], "du") && est_mot(&a->j[apercu_attente_i + 3], "film");
+        if (du_film_seul && e.objet) {
+            seul = noeud_creer(N_CHERCHER, apercu_attente->ligne, apercu_attente->colonne, apercu_attente->debut);
+            seul->texte = grym_dupliquer(e.objet);
+            seul->texte3 = grym_dupliquer("");
+            temps = seul;
+        }
         if (!temps || place == n->nb_enfants)
             erreur_a(a, apercu_attente->ligne, apercu_attente->colonne,
-                     grym_dupliquer("L'aperçu montre la ligne de temps de son écran : il lui en faut une, « la liste des plans "
-                                    "conservés, avec la piste, le début et la durée, en ligne de temps »."));
+                     grym_dupliquer(du_film_seul
+                                    ? "L'aperçu montre la ligne de temps de son écran : il lui en faut une, « la liste des plans "
+                                      "conservés, avec la piste, le début et la durée, en ligne de temps » ; ou, seul, sur un écran "
+                                      "« pour un … », l'aperçu du film montre le montage à sa tête."
+                                    : "L'aperçu montre la ligne de temps de son écran : il lui en faut une, « la liste des plans "
+                                      "conservés, avec la piste, le début et la durée, en ligne de temps »."));
         else {
             const size_t ici = a->i;
             a->i = apercu_attente_i;
@@ -12329,6 +12384,7 @@ static Noeud *declaration_ecran(Analyse *a, const Jeton *t) {
                 apercu_voix = NULL;
             }
         }
+        noeud_liberer(seul);
     }
     free(apercu_voix);
     a->libre = 0;
