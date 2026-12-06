@@ -250,7 +250,8 @@ static void iface_ecran_ouvrir(void *contexte, Chaine *sortie, const char *titre
                              : QVector<int>());
         t->places << (el[k].place ? QVector<int>{el[k].gauche, el[k].haut, el[k].largeur, el[k].hauteur} : QVector<int>());
         // un graphique : sa forme ; l'aperçu (3.76) : −(sa tête + 2), un nombre négatif que nul graphique ne prend
-        // 3.91, 3.97 : les drapeaux d'une ligne de temps (2 : les pistes nommées, 4 : les couleurs) ; au-dessus, la touche
+        // 3.91, 3.97, 3.124 : les drapeaux d'une ligne de temps (2 : les pistes nommées, 4 : les couleurs, 8 et 16 : les
+        // fondus, une paire ou deux) ; au-dessus, la touche
         // seule d'un bouton (3.103), qui n'est jamais une ligne de temps
         // plus haut encore, pour une ligne de temps : le rang + 1 du bouton que clique l'onglet de sa tête (3.106)
         t->pistes_nommees << (el[k].ligne_de_temps | ((el[k].touche & 0x7F) << 8)
@@ -2140,6 +2141,12 @@ void Execution::montrer_ecran(const QString &titre, const QVector<int> &sortes, 
                     texte_envoye = arrivee.toUtf8();
                     envoyer_evenement(EVENEMENT_RETAILLE, k, rang);
                 });
+                // 3.124 : une poignée de fondu lâchée, ou cliquée deux fois ; « entrée|sortie », et le programme décide
+                connect(lt, &LigneDeTemps::fondre, this, [this, k, choisir_ligne](int rang, const QString &arrivee) {
+                    choisir_ligne(rang);
+                    texte_envoye = arrivee.toUtf8();
+                    envoyer_evenement(EVENEMENT_FONDU, k, rang);
+                });
             }
         }
         if (auto *tab = v.tables[k]; tab && tab->property("apercu").isValid()) {   // 3.76 (H5) : la tête de lecture, dans les deux sens
@@ -2655,7 +2662,7 @@ void Execution::envoyer_evenement(SorteEvenement sorte, int element, int ligne) 
     const bool avec_fichier = (sorte == EVENEMENT_CHANGEMENT || sorte == EVENEMENT_CAPTURE) && fichier_envoye;
     travail.evenement = {sorte, (size_t)element, (size_t)ligne,
                          sorte == EVENEMENT_CHANGEMENT || sorte == EVENEMENT_CAPTURE || sorte == EVENEMENT_DEPLACEMENT
-                                 || sorte == EVENEMENT_CRENEAU || sorte == EVENEMENT_RETAILLE
+                                 || sorte == EVENEMENT_CRENEAU || sorte == EVENEMENT_RETAILLE || sorte == EVENEMENT_FONDU
                              ? texte_envoye.constData() : nullptr,
                          lignes_choisies.constData(), (size_t)lignes_choisies.size(),
                          avec_fichier ? reinterpret_cast<const unsigned char *>(octets_envoyes.constData()) : nullptr,

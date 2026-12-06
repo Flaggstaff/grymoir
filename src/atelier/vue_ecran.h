@@ -79,7 +79,7 @@ struct ElementVue {
     bool principal = false; // un bouton « , principal » : à la couleur d'accent (2.14)
     bool destructif = false; // un bouton « , destructif » : en rouge (2.72)
     bool agenda = false;     // une liste « , en agenda selon … » : une grille horaire (2.74)
-    int ligne_de_temps = 0;   // une liste « , en ligne de temps » : une bande par piste (3.69, H6) ; des drapeaux : 2 les pistes nommées (3.91), 4 les couleurs (3.97)
+    int ligne_de_temps = 0;   // une liste « , en ligne de temps » : une bande par piste (3.69, H6) ; des drapeaux : 2 les pistes nommées (3.91), 4 les couleurs (3.97), 8 les fondus et 16 leur seconde paire (3.124)
     bool apercu = false;     // l'aperçu (3.76, H5) : une liste cachée, ses lignes rendues par GES
     int tete = -1;           // l'aperçu : l'élément de la zone de la tête de lecture
     bool tuile = false;     // un bouton « , en tuile » (2.15) : titre, description (indication), image (octets)

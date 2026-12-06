@@ -191,6 +191,66 @@ static void essais_site(void) {
          "Le site montre l'écran des œuvres.\nLe site ne montre pas le titre de l'œuvre.\n");
 }
 
+/* Les poignées de fondu d'une ligne de temps (3.124, § 22.31) : la clause, l'événement, le geste, dans les deux formes. */
+static void essais_fondus(void) {
+    FIXE("Un plan, conservé, a :\n    une piste (nombre entier),\n    un début (nombre entier),\n    une durée (nombre entier),\n"
+         "    une ouverture au noir (nombre entier), facultative,\n    une fermeture au noir (nombre entier), facultative,\n"
+         "    un nom (texte).\nL'écran du montage montre :\n"
+         "    la liste des plans conservés, avec la piste, le début et la durée, en ligne de temps, les fondus par l'ouverture au noir et la fermeture au noir.\n");
+    COMP("Un plan, conservé, a :\n    une piste (nombre entier),\n    un début (nombre entier),\n    une durée (nombre entier),\n"
+         "    une ouverture au noir (nombre entier), facultative,\n    une fermeture au noir (nombre entier), facultative,\n"
+         "    un nom (texte).\nL'écran du montage montre :\n"
+         "    la liste des plans conservés, avec la piste, le début et la durée, en ligne de temps, les fondus par l'ouverture au noir et la fermeture au noir.\n",
+         "_classe _un plan _conservé\n    _une piste (nombre_entier)\n    _un début (nombre_entier)\n    _une durée (nombre_entier)\n"
+         "    _une ouverture_au_noir (nombre_entier) _facultatif\n    _une fermeture_au_noir (nombre_entier) _facultatif\n"
+         "    _un nom (texte)\n_fin\n_écran du_montage\n"
+         "    _liste plan _conservé _avec piste ; début ; durée _ligne_de_temps _fondus ouverture_au_noir ; fermeture_au_noir\n_fin\n");
+    /* les deux paires, entre les couleurs et la coupe ; l'événement et ses valeurs d'arrivée ; le geste d'un scénario */
+    FIXE("Un plan, conservé, a :\n    une piste (nombre entier),\n    un début (nombre entier),\n    une durée (nombre entier),\n"
+         "    une ouverture au noir (nombre entier), facultative,\n    une fermeture au noir (nombre entier), facultative,\n"
+         "    un fondu entrant (nombre entier), facultatif,\n    un fondu sortant (nombre entier), facultatif,\n"
+         "    une nature (« vidéo » en bleu ou « image » en turquoise),\n    un nom (texte).\nL'écran du montage montre :\n"
+         "    un bouton « Couper »,\n"
+         "    la liste des plans conservés, avec la piste, le début et la durée, en ligne de temps, les couleurs selon la nature, les fondus par l'ouverture au noir et la fermeture au noir, ou par le fondu entrant et le fondu sortant, la coupe par « Couper ».\n"
+         "Quand on clique sur « Couper » dans l'écran du montage :\n    Fermer l'écran.\n"
+         "Quand on fond un plan dans l'écran du montage :\n    L'ouverture au noir du plan devient le fondu d'entrée d'arrivée de l'écran.\n"
+         "    La fermeture au noir du plan devient le fondu de sortie d'arrivée de l'écran.\n"
+         "Scénario « a » :\n    On fond le plan conservé dont le nom est « a » de 30 images en entrée et de 0 en sortie dans l'écran du montage.\n");
+    COMP("Un plan, conservé, a :\n    une piste (nombre entier),\n    un début (nombre entier),\n    une durée (nombre entier),\n"
+         "    une ouverture au noir (nombre entier), facultative,\n    une fermeture au noir (nombre entier), facultative,\n"
+         "    un fondu entrant (nombre entier), facultatif,\n    un fondu sortant (nombre entier), facultatif,\n"
+         "    une nature (« vidéo » en bleu ou « image » en turquoise),\n    un nom (texte).\nL'écran du montage montre :\n"
+         "    un bouton « Couper »,\n"
+         "    la liste des plans conservés, avec la piste, le début et la durée, en ligne de temps, les couleurs selon la nature, les fondus par l'ouverture au noir et la fermeture au noir, ou par le fondu entrant et le fondu sortant, la coupe par « Couper ».\n"
+         "Quand on clique sur « Couper » dans l'écran du montage :\n    Fermer l'écran.\n"
+         "Quand on fond un plan dans l'écran du montage :\n    L'ouverture au noir du plan devient le fondu d'entrée d'arrivée de l'écran.\n"
+         "    La fermeture au noir du plan devient le fondu de sortie d'arrivée de l'écran.\n"
+         "Scénario « a » :\n    On fond le plan conservé dont le nom est « a » de 30 images en entrée et de 0 en sortie dans l'écran du montage.\n",
+         "_classe _un plan _conservé\n    _une piste (nombre_entier)\n    _un début (nombre_entier)\n    _une durée (nombre_entier)\n"
+         "    _une ouverture_au_noir (nombre_entier) _facultatif\n    _une fermeture_au_noir (nombre_entier) _facultatif\n"
+         "    _un fondu_entrant (nombre_entier) _facultatif\n    _un fondu_sortant (nombre_entier) _facultatif\n"
+         "    _une nature (« vidéo » _bleu ; « image » _turquoise)\n    _un nom (texte)\n_fin\n_écran du_montage\n    _bouton « Couper »\n"
+         "    _liste plan _conservé _avec piste ; début ; durée _ligne_de_temps _couleurs nature _fondus ouverture_au_noir ; fermeture_au_noir _ou fondu_entrant ; fondu_sortant _coupe « Couper »\n_fin\n"
+         "_quand _clique « Couper » _dans du_montage\n    _fermer\n_fin\n"
+         "_quand _fond _un plan _dans du_montage\n    plan.ouverture_au_noir << _écran.fondu_d'entrée_d'arrivée\n"
+         "    plan.fermeture_au_noir << _écran.fondu_de_sortie_d'arrivée\n_fin\n"
+         "_scénario « a »\n    _on_fond _le plan _conservé _dont nom _est « a » ; 30 ; 0 _écran du_montage\n_fin\n");
+    /* le geste : « images » ne s'écrit qu'après le premier nombre ; « 1 image » se relit et revient à la forme canonique ;
+       les parenthèses écrites restent */
+    LITT("Un plan, conservé, a :\n    une piste (nombre entier),\n    un début (nombre entier),\n    une durée (nombre entier),\n"
+         "    une ouverture au noir (nombre entier), facultative,\n    une fermeture au noir (nombre entier), facultative,\n"
+         "    un nom (texte).\nL'écran du montage montre :\n"
+         "    la liste des plans conservés, avec la piste, le début et la durée, en ligne de temps, les fondus par l'ouverture au noir et la fermeture au noir.\n"
+         "Scénario « a » :\n    Le p vaut le plan conservé dont le nom est « a ».\n"
+         "    On fond le p de 1 image en entrée et de (2 + 3) images en sortie dans l'écran du montage.\n",
+         "Un plan, conservé, a :\n    une piste (nombre entier),\n    un début (nombre entier),\n    une durée (nombre entier),\n"
+         "    une ouverture au noir (nombre entier), facultative,\n    une fermeture au noir (nombre entier), facultative,\n"
+         "    un nom (texte).\nL'écran du montage montre :\n"
+         "    la liste des plans conservés, avec la piste, le début et la durée, en ligne de temps, les fondus par l'ouverture au noir et la fermeture au noir.\n"
+         "Scénario « a » :\n    Le p vaut le plan conservé dont le nom est « a ».\n"
+         "    On fond le p de 1 images en entrée et de (2 + 3) en sortie dans l'écran du montage.\n");
+}
+
 int main(void) {
 #ifdef _WIN32
     SetConsoleOutputCP(CP_UTF8);
@@ -199,6 +259,7 @@ int main(void) {
     essais_echeances();
     essais_site();   /* 3.55 */
     essais_annulation();   /* 3.67 */
+    essais_fondus();       /* 3.124 */
     /* --- Forme littéraire canonique (§ 12) : présentation normalisée, programme conservé --- */
     LITT("le  TOTAL   vaut 1\u00a0000.   Afficher \"x\" puis TOTAL.\n\n\n\nsi total > 3 :\n      afficher \" a \".\n"
          "SINON, afficher “b”.",

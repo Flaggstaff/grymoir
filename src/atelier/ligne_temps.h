@@ -3,6 +3,9 @@
 // dépose ailleurs (une autre piste, un autre début) et la fenêtre envoie « Quand on déplace … » ; un bord tiré le
 // retaille et elle envoie « Quand on retaille … ». Pendant le geste, l'objet s'aimante au début de la ligne de temps et
 // aux bords des autres objets ; au lâcher, la règle du programme décide (§ 22.31, « Le programme décide »).
+// Les poignées de fondu (grammaire 3.124, atelier 1.118, 6 décembre 2026) : si la liste dit « , les fondus par … », chaque
+// objet assez large porte deux poignées rondes, l'entrée à gauche et la sortie à droite ; en tirer une règle son fondu,
+// la fenêtre envoie « Quand on fond … » au lâcher ; un double clic le remet à zéro.
 // Les trois premières colonnes de la liste sont la piste (1 pour la première), le début et la durée ; les suivantes
 // s'écrivent dans l'objet.
 #ifndef GRYM_ATELIER_LIGNE_TEMPS_H
@@ -40,6 +43,13 @@ public:
     void nommer_pistes(bool oui) { nommees_ = oui; }
     // les couleurs selon un champ (grammaire 3.97) : la toute dernière colonne, à valeurs colorées, colore chaque objet
     void colorer_selon(bool oui) { colorees_ = oui; }
+    // les fondus (grammaire 3.124) : les 2 ou 4 dernières colonnes, après celle des couleurs, sont le fondu d'entrée et
+    // le fondu de sortie de chaque objet, en images ; 4 : deux paires, la seconde pour l'objet qui n'a rien dans la première
+    void donner_fondus(int colonnes) { fondus_ = colonnes == 4 ? 4 : colonnes == 2 ? 2 : 0; update(); }
+    // pour les essais : la place d'une poignée (vide sans fondus, ou sur un objet trop étroit), pendant un geste celle
+    // de la valeur en cours ; et le fondu lu dans la liste, en images
+    QRect poignee(int rang, bool sortie) const;
+    int fondu(int rang, bool sortie) const;
     // 3.106 : l'onglet de la tête de lecture devient un bouton, marqué de ciseaux ; cliqué sans glisser, il demande la coupe
     void permettre_coupe(bool oui) { coupe_ = oui; update(); }
     // 3.109 : toutes les pistes, « rang, nom » par ligne ; la ligne de temps les dessine même vides, sans rangée de plus
@@ -55,6 +65,7 @@ signals:
     void choisir(int rang);
     void deplacer(int rang, const QString &arrivee);   // « piste|début »
     void retailler(int rang, const QString &arrivee);  // « début|durée »
+    void fondre(int rang, const QString &arrivee);     // « entrée|sortie », en images (3.124)
     void coupe_voulue();                               // l'onglet de la tête cliqué (3.106)
     void tete_voulue(long image);                      // la règle cliquée ou parcourue
 
@@ -63,11 +74,14 @@ protected:
     void mousePressEvent(QMouseEvent *e) override;
     void mouseMoveEvent(QMouseEvent *e) override;
     void mouseReleaseEvent(QMouseEvent *e) override;
+    void mouseDoubleClickEvent(QMouseEvent *e) override;
+    void leaveEvent(QEvent *e) override;
     void wheelEvent(QWheelEvent *e) override;
 
 private:
-    struct Bloc { int piste = 1; int debut = 0; int duree = 1; QStringList textes; int rang = -1; QChar teinte; };
-    enum Geste { AUCUN, DEPLACER, BORD_GAUCHE, BORD_DROIT };
+    struct Bloc { int piste = 1; int debut = 0; int duree = 1; QStringList textes; int rang = -1; QChar teinte;
+                  int fondu_entree = 0; int fondu_sortie = 0; };
+    enum Geste { AUCUN, DEPLACER, BORD_GAUCHE, BORD_DROIT, FONDU_ENTREE, FONDU_SORTIE };
     QVector<Bloc> blocs_;
     int pistes_ = 1;
     int fin_ = 0;              // la dernière image occupée
@@ -82,7 +96,10 @@ private:
     bool regle_ = false;       // la règle tenue : la tête suit la souris
     bool glisse_ = false;
     bool nommees_ = false;     // 3.91 : la dernière colonne nomme les pistes
-    bool colorees_ = false;    // 3.97 : la toute dernière colonne colore les objets
+    bool colorees_ = false;    // 3.97 : la colonne de fin qui suit colore les objets
+    int fondus_ = 0;           // 3.124 : 0, 2 ou 4 colonnes de fin, les toutes dernières, pour les fondus
+    int survol_ = -1;          // le rang de l'objet dont une poignée de fondu est sous la souris, ou -1
+    bool survol_sortie_ = false;
     QMap<int, QString> pistes_donnees_;   // 3.109 : le nom de chaque piste donnée, vide ou non
     int rangees() const { return pistes_ + (pistes_donnees_.isEmpty() ? 1 : 0); }   // sans liste des pistes : une rangée de plus, où déposer
     QMap<int, QString> noms_;  // le nom de chaque piste qui a un objet
@@ -100,6 +117,11 @@ private:
     int aimanter(int image, int rang) const;
     // ce que le geste en cours propose : la piste, le début et la durée d'arrivée
     void arrivee(int *piste, int *debut, int *duree) const;
+    // les fondus (3.124) : la place d'une poignée pour un fondu donné ; ce que la poignée tirée propose ; les deux
+    // fondus à dessiner, celui du geste en cours compris
+    QRect place_poignee(const Bloc &b, bool sortie, int fondu) const;
+    int fondu_propose() const;
+    void fondus_montres(const Bloc &b, int *entree, int *sortie) const;
 };
 
 #endif

@@ -375,7 +375,10 @@ Scénario « une piste verrouillée refuse les gestes, d'où qu'ils partent et o
     On voit l'erreur « La piste V1 Vidéo est verrouillée. » dans l'écran du montage.
     On retaille le a à l'image 0 pour 60 images dans l'écran du montage.
     On voit l'erreur « La piste V1 Vidéo est verrouillée. » dans l'écran du montage.
+    On fond le a de 10 images en entrée et de 0 en sortie dans l'écran du montage.
+    On voit l'erreur « La piste V1 Vidéo est verrouillée. » dans l'écran du montage.
     Ouvrir l'écran du montage pour le p.
+    Vérifier que l'ouverture au noir du a est absente.
     Vérifier que le rang de la piste du b = 3.
     Vérifier que le décalage du a = 0.
     Vérifier que la durée du a = 90.
@@ -1393,3 +1396,84 @@ Scénario « l'arrêt sur image : le plan est coupé à la tête, une image de 2
     Vérifier que le début du g = le départ.
     Vérifier que le début du c = le départ + 60.
     Vérifier que le nombre de plans conservés dont la piste est la ligne du p et de 3 = 7.
+
+Scénario « les poignées de fondu : sur V1, l'ouverture et la fermeture au noir ; le son d'une vidéo les suit, pas une image ni une vidéo muette » :
+    Préparer le banc, qui donne le p.
+    Le a vaut la pièce de « a.mkv ».
+    Le b vaut la pièce de « b.png ».
+    Le c vaut la pièce de « c.mkv ».
+    Le son de la source de « c.mkv » devient faux.
+    On fond le a de 30 images en entrée et de 12 en sortie dans l'écran du montage.
+    On fond le b de 10 images en entrée et de 0 en sortie dans l'écran du montage.
+    On fond le c de 6 images en entrée et de 9 en sortie dans l'écran du montage.
+    Ouvrir l'écran du montage pour le p.
+    Vérifier que l'ouverture au noir du a = 30.
+    Vérifier que la fermeture au noir du a = 12.
+    Vérifier que le fondu entrant du a = 30.
+    Vérifier que le fondu sortant du a = 12.
+    Vérifier que l'ouverture au noir du b = 10.
+    Vérifier que la fermeture au noir du b = 0.
+    Vérifier que le fondu entrant du b est absent.
+    Vérifier que le fondu sortant du b est absent.
+    Vérifier que l'ouverture au noir du c = 6.
+    Vérifier que la fermeture au noir du c = 9.
+    Vérifier que le fondu entrant du c est absent.
+    Vérifier que la durée du a = 90.
+    Vérifier que le début du c = 150.
+
+Scénario « les poignées de fondu : une piste d'images se règle comme V1 ; sur une piste son, c'est le fondu du son » :
+    Préparer le banc, qui donne le p.
+    Poser la source de « w.mkv » et 2 et 0 et 0 et 120, qui donne le w.
+    Poser la source de « musique.wav » et 4 et 0 et 0 et 300, qui donne le m.
+    On fond le w de 15 images en entrée et de 20 en sortie dans l'écran du montage.
+    On fond le m de 45 images en entrée et de 60 en sortie dans l'écran du montage.
+    Ouvrir l'écran du montage pour le p.
+    Vérifier que l'ouverture au noir du w = 15.
+    Vérifier que la fermeture au noir du w = 20.
+    Vérifier que le fondu entrant du w = 15.
+    Vérifier que le fondu sortant du w = 20.
+    Vérifier que le fondu entrant du m = 45.
+    Vérifier que le fondu sortant du m = 60.
+    Vérifier que l'ouverture au noir du m est absente.
+    Vérifier que la fermeture au noir du m est absente.
+
+Scénario « les poignées de fondu : un fondu négatif, deux fondus plus longs que le plan, un titre sont refusés, et rien ne change » :
+    Préparer le banc, qui donne le p.
+    Le b vaut la pièce de « b.png ».
+    Ajouter le titre du p et « Bonjour » et 100, qui donne le t.
+    On fond le b de 20 images en entrée et de 10 en sortie dans l'écran du montage.
+    On fond le b de 40 images en entrée et de 30 en sortie dans l'écran du montage.
+    On voit l'erreur « Les deux fondus ensemble dépassent la durée du plan. » dans l'écran du montage.
+    On fond le b de (0 − 5) images en entrée et de 0 en sortie dans l'écran du montage.
+    On voit l'erreur « Un fondu ne dure pas moins de zéro image. » dans l'écran du montage.
+    On fond le b de 0 images en entrée et de (0 − 1) en sortie dans l'écran du montage.
+    On voit l'erreur « Un fondu ne dure pas moins de zéro image. » dans l'écran du montage.
+    On fond le t de 10 images en entrée et de 10 en sortie dans l'écran du montage.
+    On voit l'erreur « Le fondu d'un titre se règle dans son texte. » dans l'écran du montage.
+    Ouvrir l'écran du montage pour le p.
+    Vérifier que l'ouverture au noir du b = 20.
+    Vérifier que la fermeture au noir du b = 10.
+    Vérifier que l'ouverture au noir du t est absente.
+    Vérifier que la fermeture au noir du t est absente.
+    On fond le b de 30 images en entrée et de 30 en sortie dans l'écran du montage.
+    Ouvrir l'écran du montage pour le p.
+    Vérifier que l'ouverture au noir du b = 30.
+    Vérifier que la fermeture au noir du b = 30.
+
+Scénario « les poignées de fondu : annuler défait le geste, le son compris, et refaire le rejoue » :
+    Préparer le banc, qui donne le p.
+    Le a vaut la pièce de « a.mkv ».
+    On fond le a de 30 images en entrée et de 0 en sortie dans l'écran du montage.
+    On fond le a de 30 images en entrée et de 45 en sortie dans l'écran du montage.
+    On annule dans l'écran du montage.
+    Ouvrir l'écran du montage pour le p.
+    Vérifier que l'ouverture au noir du a = 30.
+    Vérifier que la fermeture au noir du a = 0.
+    Vérifier que le fondu sortant du a = 0.
+    On fond le a de 10 images en entrée et de 20 en sortie dans l'écran du montage.
+    On annule dans l'écran du montage.
+    On refait dans l'écran du montage.
+    Ouvrir l'écran du montage pour le p.
+    Vérifier que l'ouverture au noir du a = 10.
+    Vérifier que la fermeture au noir du a = 20.
+    Vérifier que le fondu entrant du a = 10.

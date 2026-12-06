@@ -374,6 +374,41 @@ int main(void) {
                  "Quand on retaille un plan dans l'écran du montage :\n    Afficher la durée d'arrivée de l'écran.\n");
     ERR("_on_place plan ; 2 _écran du_montage\n", 1, 1, "Forme attendue : « _on_place plan ; 120 ; 2 _écran du_montage »");
     ERR("_on_retaille plan _écran du_montage\n", 1, 1, "Forme attendue : « _on_retaille plan ; 10 ; 50 _écran du_montage »");
+    /* les poignées de fondu (3.124, § 22.31) : la clause (une paire, deux paires), l'événement « fond », le geste */
+    ALLER_RETOUR("_classe _un plan _conservé\n    _une piste (nombre_entier)\n    _un début (nombre_entier)\n    _une durée (nombre_entier)\n"
+                 "    _une ouverture (nombre_entier) _facultatif\n    _une fermeture (nombre_entier) _facultatif\n"
+                 "    _un fondu_entrant (nombre_entier) _facultatif\n    _un fondu_sortant (nombre_entier) _facultatif\n_fin\n"
+                 "_écran du_montage\n    _liste plan _conservé _avec piste ; début ; durée _ligne_de_temps _fondus ouverture ; fermeture\n_fin\n"
+                 "_quand _fond _un plan _dans du_montage\n    _afficher _écran.fondu_d'entrée_d'arrivée\n    _afficher _écran.fondu_de_sortie_d'arrivée\n_fin\n",
+                 "Un plan, conservé, a :\n    une piste (nombre entier),\n    un début (nombre entier),\n    une durée (nombre entier),\n"
+                 "    une ouverture (nombre entier), facultative,\n    une fermeture (nombre entier), facultative,\n"
+                 "    un fondu entrant (nombre entier), facultatif,\n    un fondu sortant (nombre entier), facultatif.\n"
+                 "L'écran du montage montre :\n    la liste des plans conservés, avec la piste, le début et la durée, en ligne de temps, les fondus par l'ouverture et la fermeture.\n"
+                 "Quand on fond un plan dans l'écran du montage :\n    Afficher le fondu d'entrée d'arrivée de l'écran.\n"
+                 "    Afficher le fondu de sortie d'arrivée de l'écran.\n");
+    ALLER_RETOUR("_classe _un plan _conservé\n    _une piste (nombre_entier)\n    _un début (nombre_entier)\n    _une durée (nombre_entier)\n"
+                 "    _une ouverture (nombre_entier) _facultatif\n    _une fermeture (nombre_entier) _facultatif\n"
+                 "    _un fondu_entrant (nombre_entier) _facultatif\n    _un fondu_sortant (nombre_entier) _facultatif\n_fin\n"
+                 "_écran du_montage\n    _liste plan _conservé _avec piste ; début ; durée _ligne_de_temps _fondus ouverture ; fermeture _ou fondu_entrant ; fondu_sortant\n_fin\n"
+                 "_scénario « a »\n    _on_fond _le plan _conservé _dont début _est 0 ; 30 ; 0 _écran du_montage\n_fin\n",
+                 "Un plan, conservé, a :\n    une piste (nombre entier),\n    un début (nombre entier),\n    une durée (nombre entier),\n"
+                 "    une ouverture (nombre entier), facultative,\n    une fermeture (nombre entier), facultative,\n"
+                 "    un fondu entrant (nombre entier), facultatif,\n    un fondu sortant (nombre entier), facultatif.\n"
+                 "L'écran du montage montre :\n    la liste des plans conservés, avec la piste, le début et la durée, en ligne de temps, les fondus par l'ouverture et la fermeture, ou par le fondu entrant et le fondu sortant.\n"
+                 "Scénario « a » :\n    On fond le plan conservé dont le début est 0 de 30 images en entrée et de 0 en sortie dans l'écran du montage.\n");
+    ERR("_classe _un plan _conservé\n    _une piste (nombre_entier)\n    _un début (nombre_entier)\n    _une durée (nombre_entier)\n"
+                 "    _une ouverture (nombre_entier) _facultatif\n    _une fermeture (nombre_entier) _facultatif\n"
+                 "    _un fondu_entrant (nombre_entier) _facultatif\n    _un fondu_sortant (nombre_entier) _facultatif\n_fin\n"
+                 "_écran du_montage\n    _liste plan _conservé _avec piste ; début ; durée _ligne_de_temps _fondus ouverture\n_fin\n", 11, 71, "« _fondus » attend deux champs : « _fondus ouverture_au_noir ; fermeture_au_noir »");
+    ERR("_classe _un plan _conservé\n    _une piste (nombre_entier)\n    _un début (nombre_entier)\n    _une durée (nombre_entier)\n"
+                 "    _une ouverture (nombre_entier) _facultatif\n    _une fermeture (nombre_entier) _facultatif\n"
+                 "    _un fondu_entrant (nombre_entier) _facultatif\n    _un fondu_sortant (nombre_entier) _facultatif\n_fin\n"
+                 "_écran du_montage\n    _liste plan _conservé _avec piste ; début ; durée _ligne_de_temps _fondus ouverture ; fermeture _ou fondu_entrant\n_fin\n", 11, 101, "« _ou » attend deux champs : « _ou fondu_entrant ; fondu_sortant »");
+    ERR("_classe _un plan _conservé\n    _une piste (nombre_entier)\n    _un début (nombre_entier)\n    _une durée (nombre_entier)\n"
+                 "    _une ouverture (nombre_entier) _facultatif\n    _une fermeture (nombre_entier) _facultatif\n"
+                 "    _un fondu_entrant (nombre_entier) _facultatif\n    _un fondu_sortant (nombre_entier) _facultatif\n_fin\n"
+                 "_écran du_montage\n    _liste plan _conservé _avec piste ; début ; durée _ligne_de_temps _fondus ouverture ; fermeture _couleurs nature\n_fin\n", 11, 101, "Après « _ligne_de_temps », seulement");
+    ERR("_on_fond plan ; 30 _écran du_montage\n", 1, 1, "Forme attendue : « _on_fond plan ; 30 ; 0 _écran du_montage »");
     /* annuler un geste (3.67, § 22.30) : _annulable du_montage → L'écran du montage permet d'annuler. */
     ALLER_RETOUR("_écran du_montage\n    _texte « a »\n_fin\n_annulable du_montage\n",
                  "L'écran du montage montre :\n    le texte « a ».\nL'écran du montage permet d'annuler.\n");

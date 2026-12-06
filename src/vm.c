@@ -833,7 +833,7 @@ static Issue sim_attendre(void *c, Chaine *sortie, Evenement *e) {
         e->element = k;
         return ISSUE_REPONDU;
     }
-    if (g->sorte == 18 || g->sorte == 19) {   /* la ligne de temps (3.69) : un objet déplacé, ou retaillé */
+    if (g->sorte == 18 || g->sorte == 19 || g->sorte == 20) {   /* la ligne de temps (3.69) : un objet déplacé, ou retaillé ; fondu (3.124) */
         for (k = 0; k < ec->n; k++) {
             if (ec->elements[k].sorte != ELEMENT_LISTE || !ec->elements[k].ligne_de_temps) continue;
             if (ec->etats[k] & 3)
@@ -841,12 +841,16 @@ static Issue sim_attendre(void *c, Chaine *sortie, Evenement *e) {
             snprintf(texte, sizeof texte, "%s", g->quand ? g->quand : "");
             e->texte = texte;
             e->element = k;
+            if (g->sorte == 20 && !(ec->elements[k].ligne_de_temps & 8))
+                return sim_refuser_l(m, g->ligne, grym_formater("La ligne de temps de l'écran %s n'a pas de fondus : « …, en ligne de "
+                                                                 "temps, les fondus par … et … ».", ec->nom));
             if (g->v.type != V_OBJET || !g->v.objet->id || ec->listes[k].type != V_LISTE)
-                return sim_refuser_l(m, g->ligne, grym_dupliquer("On déplace ou on retaille un objet conservé que la ligne de temps montre."));
+                return sim_refuser_l(m, g->ligne, grym_dupliquer(g->sorte == 20 ? "On fond un objet conservé que la ligne de temps montre."
+                                                                               : "On déplace ou on retaille un objet conservé que la ligne de temps montre."));
             const Liste *l = ec->listes[k].liste;
             for (size_t r = 0; r < l->n; r++)
                 if (l->ids[r] == g->v.objet->id && strcmp(l->classes[r], g->v.objet->classe->nom) == 0) {
-                    e->sorte = g->sorte == 18 ? EVENEMENT_DEPLACEMENT : EVENEMENT_RETAILLE;
+                    e->sorte = g->sorte == 18 ? EVENEMENT_DEPLACEMENT : g->sorte == 19 ? EVENEMENT_RETAILLE : EVENEMENT_FONDU;
                     e->ligne = r;
                     return ISSUE_REPONDU;
                 }
@@ -4599,7 +4603,11 @@ static EcranVM *ecran_lire(const Machine *m, const char *desc, char **erreur) {
         const int cartes = nak && nak[1] == 'c';
         const int agenda = nak && nak[1] == 'a';                  /* « ␕ a » : une liste en agenda (2.74) */
         const int support = nak && nak[1] == 's';                 /* « ␕ s » : la liste des pistes d'une ligne de temps (3.109) */
-        const int en_temps = nak && nak[1] == 't' ? 1 + (nak[2] == 'n' ? 2 : 0) + (nak[2] == 'c' || (nak[2] == 'n' && nak[3] == 'c') ? 4 : 0) : 0;   /* 3.97 : des drapeaux, 2 les pistes nommées, 4 les couleurs */
+        int en_temps = nak && nak[1] == 't' ? 1 : 0;   /* 3.97 : des drapeaux, 2 les pistes nommées, 4 les couleurs */
+        /* « ␕ tncff ␖ Couper » : après « t », « n », « c », puis « f » (8 : deux colonnes de fondus, 3.124) ou « ff »
+           (8 + 16 : quatre, deux paires), dans cet ordre, jusqu'au bouton de la coupe ou à la fin */
+        for (const char *q = en_temps ? nak + 2 : NULL; q && *q && *q != '\x16'; q++)
+            en_temps |= *q == 'n' ? 2 : *q == 'c' ? 4 : *q == 'f' ? ((en_temps & 8) ? 16 : 8) : 0;
         const int apercu = nak && nak[1] == 'p';                  /* « ␕ p tête » : l'aperçu, et sa zone (3.76) */
         e->elements[k].tete = -1;
         /* « ␕ tnc ␖ Couper » (3.106) : le bouton que clique l'onglet de la tête d'une ligne de temps, relié plus bas */
@@ -8849,6 +8857,31 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
             }
             if (!probleme && code_ev == 0 && ev.sorte == EVENEMENT_CLIC && ev.element < m->ecran->n) {
                 code_ev = (long)ev.element + 1;
+            } else if (!probleme && ev.sorte == EVENEMENT_FONDU && ev.element < m->ecran->n
+                       && (m->ecran->elements[ev.element].ligne_de_temps & 8) && m->ecran->listes[ev.element].type == V_LISTE
+                       && ev.ligne < m->ecran->listes[ev.element].liste->n && ev.texte && m->ecran->objet) {
+                /* une poignée de fondu (3.124, § 22.31) : l'objet, et ce que le geste propose, deux entiers lus dans
+                 * « entrée|sortie », rangés dans « le fondu d'entrée d'arrivée » et « le fondu de sortie d'arrivée » de
+                 * l'écran. Le programme décide, dans « Quand on fond un plan » ; sans cet événement, rien ne se passe */
+                const Liste *l = m->ecran->listes[ev.element].liste;
+                Objet *o = machine_objet_en_base(m, l->ids[ev.ligne], l->classes[ev.ligne], &probleme);
+                char *fin1 = NULL, *fin2 = NULL;
+                const long entree = strtol(ev.texte, &fin1, 10);
+                const long sortie = fin1 && *fin1 == '|' && fin1 != ev.texte ? strtol(fin1 + 1, &fin2, 10) : 0;
+                const int lu = fin1 && *fin1 == '|' && fin1 != ev.texte && fin2 && fin2 != fin1 + 1 && !*fin2;
+                const ClasseVM *ce = m->ecran->objet->classe;
+                long ke = -1, ks = -1;
+                for (size_t q = 0; q < ce->nb_champs; q++) {
+                    if (strcmp(ce->champs[q], "fondu d'entrée d'arrivée") == 0) ke = (long)q;
+                    if (strcmp(ce->champs[q], "fondu de sortie d'arrivée") == 0) ks = (long)q;
+                }
+                if (o && lu && ke >= 0 && ks >= 0) {
+                    ecrire_champ(m, m->ecran->objet, (size_t)ke, valeur_nombre(dec_depuis_long(entree)));
+                    ecrire_champ(m, m->ecran->objet, (size_t)ks, valeur_nombre(dec_depuis_long(sortie)));
+                    valeur_liberer(&objet);
+                    objet = vi_objet(o);
+                    code_ev = (long)ev.element + 50001;
+                } else if (!probleme) code_ev = -1;
             } else if (!probleme && (ev.sorte == EVENEMENT_DEPLACEMENT || ev.sorte == EVENEMENT_RETAILLE) && ev.element < m->ecran->n
                        && m->ecran->elements[ev.element].ligne_de_temps && m->ecran->listes[ev.element].type == V_LISTE
                        && ev.ligne < m->ecran->listes[ev.element].liste->n && ev.texte && m->ecran->objet) {
@@ -9778,7 +9811,7 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
             }
             const char *s1 = strchr(d, '\x1f'), *s2 = s1 ? strchr(s1 + 1, '\x1f') : NULL, *s3 = s2 ? strchr(s2 + 1, '\x1f') : NULL;
             /* un créneau (7) : la date, l'heure ; un déplacement (8) : l'objet, la date, l'heure (3.12) */
-            const int en_temps = forme == 18 || forme == 19;   /* la ligne de temps (3.69) : l'objet, puis deux entiers */
+            const int en_temps = forme == 18 || forme == 19 || forme == 20;   /* la ligne de temps (3.69) : l'objet, puis deux entiers ; 20 : « On fond » (3.124) */
             Valeur vh = forme == 7 || forme == 8 || en_temps ? depiler(&pile) : vi_absent(NULL);
             Valeur vd = forme == 7 || forme == 8 || en_temps ? depiler(&pile) : vi_absent(NULL);
             Valeur val = forme == 1 || forme == 2 || forme == 8 || en_temps ? depiler(&pile) : vi_absent(NULL);
@@ -9788,11 +9821,13 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
                 if (vd.type != V_NOMBRE || vh.type != V_NOMBRE || !dec_en_long_borne(&vd.nombre, -2000000000L, 2000000000L, &premier)
                     || !dec_en_long_borne(&vh.nombre, -2000000000L, 2000000000L, &second)) {
                     valeur_liberer(&vh); valeur_liberer(&vd); valeur_liberer(&val);
-                    ok = echouer(diag, b, debut, grym_dupliquer(
-                        "Sur une ligne de temps, une image et une piste sont des nombres entiers : « à l'image 120 de la piste 2 »."));
+                    ok = echouer(diag, b, debut, grym_dupliquer(forme == 20
+                        ? "Un fondu se compte en images, des nombres entiers : « de 30 images en entrée et de 0 en sortie »."
+                        : "Sur une ligne de temps, une image et une piste sont des nombres entiers : « à l'image 120 de la piste 2 »."));
                     break;
                 }
-                /* déplacer : l'image puis la piste, rangées « piste|début » ; retailler : « début|durée » */
+                /* déplacer : l'image puis la piste, rangées « piste|début » ; retailler : « début|durée » ; fondre :
+                   « entrée|sortie » (3.124) */
                 quand = forme == 18 ? grym_formater("%ld|%ld", second, premier) : grym_formater("%ld|%ld", premier, second);
             }
             if ((forme == 7 || forme == 8) && (vd.type != V_DATE || vh.type != V_HEURE)) {

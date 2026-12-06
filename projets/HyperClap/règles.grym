@@ -923,6 +923,32 @@ Pour éteindre le son d'un plan sonore :
     Sinon :
         Le fondu sortant du plan sonore devient la seconde.
 
+Remarque : Les poignées de fondu de la ligne de temps : la règle de « Quand on fond un plan ». Les deux nombres sont des images. Sur V1 et sur une piste d'images, ils règlent l'ouverture et la fermeture au noir, et le son d'une vidéo qui en a un suit l'image ; sur une piste son, le fondu entrant et le fondu sortant. Le fondu d'un titre est dans son texte.
+
+Pour fondre un plan réglé et une entrée voulue et une sortie voulue :
+    Si entrée voulue < 0, refuser « Un fondu ne dure pas moins de zéro image. ».
+    Si sortie voulue < 0, refuser « Un fondu ne dure pas moins de zéro image. ».
+    Si entrée voulue + sortie voulue > la durée du plan réglé, refuser « Les deux fondus ensemble dépassent la durée du plan. ».
+    Si le verrou de la piste du plan réglé est vrai :
+        Refuser « La piste » puis le nom de la piste du plan réglé puis « est verrouillée. ».
+    Le genre vaut le genre de la piste du plan réglé.
+    Si le genre = « titres », refuser « Le fondu d'un titre se règle dans son texte. ».
+    Si le genre = « sons » :
+        Le fondu entrant du plan réglé devient entrée voulue.
+        Le fondu sortant du plan réglé devient sortie voulue.
+    Sinon :
+        L'ouverture au noir du plan réglé devient entrée voulue.
+        La fermeture au noir du plan réglé devient sortie voulue.
+        Le son lu vaut faux.
+        Si la sorte du plan réglé = « média » :
+            Si le genre du média du plan réglé = « vidéo », le son lu devient vrai.
+        Si le son lu est vrai :
+            Si le son du média du plan réglé est présent :
+                Si le son du média du plan réglé est faux, le son lu devient faux.
+        Si le son lu est vrai :
+            Le fondu entrant du plan réglé devient entrée voulue.
+            Le fondu sortant du plan réglé devient sortie voulue.
+
 Remarque : La voix off de Le Clap (voixOff, finirVoixOff) : la prise, entière, se pose sur la dernière piste son (A2 Voix), à la tête de lecture.
 
 Pour poser la voix d'un média et un instant :

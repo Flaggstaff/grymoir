@@ -604,6 +604,64 @@ static void essai_du_film() {
                 QApplication::sendEvent(lt, &relache);
             }
             VERIFIER(attendre([&] { return etat("Réglages") == 1 && etat("Dupliquer") == 1 && etat("Lier") == 1 && etat("Enlever") == 1; }, 10000));
+            // grammaire 3.124, atelier 1.118 : les poignées de fondu. L'image posée sur V1 porte deux poignées rondes, à 2 points
+            // de son haut, l'entrée à gauche et la sortie à droite ; sans fondu, elles sont aux deux bords. Tirer celle
+            // d'entrée vers la droite envoie « Quand on fond un plan » : la règle de L'HyperClap écrit l'ouverture au noir,
+            // que la ligne de temps relit. Un double clic sur la poignée remet le fondu à 0.
+            VERIFIER(attendre([&] { lt = e.findChild<LigneDeTemps *>(); return lt && !lt->poignee(0, false).isNull(); }, 10000));
+            if (lt && !lt->poignee(0, false).isNull()) {
+                auto souris = [&](QEvent::Type sorte, QPoint ou) {
+                    QMouseEvent ev(sorte, QPointF(ou), QPointF(lt->mapToGlobal(ou)), sorte == QEvent::MouseMove ? Qt::NoButton : Qt::LeftButton,
+                                   sorte == QEvent::MouseButtonRelease ? Qt::NoButton : Qt::LeftButton, Qt::NoModifier);
+                    QApplication::sendEvent(lt, &ev);
+                };
+                const QRect plan = lt->place(0);
+                const QRect entree = lt->poignee(0, false), sortie = lt->poignee(0, true);
+                VERIFIER(lt->fondu(0, false) == 0 && lt->fondu(0, true) == 0);
+                VERIFIER(entree == QRect(plan.left(), plan.top() + 2, 13, 13));
+                VERIFIER(sortie == QRect(plan.left() + plan.width() - 13, plan.top() + 2, 13, 13));
+                if (entree != QRect(plan.left(), plan.top() + 2, 13, 13))
+                    fprintf(stderr, "poignée : %d,%d %dx%d dans %d,%d %dx%d\n", entree.x(), entree.y(), entree.width(), entree.height(),
+                            plan.x(), plan.y(), plan.width(), plan.height());
+                // la machine a répondu au geste d'avant : la ligne de temps reçoit de nouveau la souris
+                auto prete = [&] { return attendre([&] { lt = e.findChild<LigneDeTemps *>(); return lt && lt->isEnabled(); }, 10000); };
+                // un simple clic sur la poignée, sans bouger : rien ne change
+                VERIFIER(prete());
+                souris(QEvent::MouseButtonPress, entree.center());
+                souris(QEvent::MouseButtonRelease, entree.center());
+                VERIFIER(prete() && lt->fondu(0, false) == 0);
+                // tirée de 40 points vers la droite : autant d'images qu'en comptent 40 points à cette échelle
+                const int tire = 40;
+                const int attendu = (int)std::lround(tire / lt->pixels_par_image());
+                VERIFIER(attendu > 0 && attendu < 100);
+                const QPoint de = entree.center(), a = de + QPoint(tire, 0);
+                souris(QEvent::MouseButtonPress, de);
+                souris(QEvent::MouseMove, de + QPoint(tire / 2, 0));
+                souris(QEvent::MouseMove, a);
+                // pendant le geste, la poignée suit : son centre est au bout du fondu en cours
+                VERIFIER(lt->poignee(0, false).left() == plan.left() + (int)(attendu * lt->pixels_par_image()) - 7);
+                VERIFIER(lt->fondu(0, false) == 0);   // rien n'est écrit avant le lâcher
+                souris(QEvent::MouseButtonRelease, a);
+                const bool fondu = attendre([&] { lt = e.findChild<LigneDeTemps *>(); return lt && lt->fondu(0, false) == attendu; }, 10000);
+                VERIFIER(fondu);
+                if (!fondu && lt) fprintf(stderr, "fondu : %d au lieu de %d (échelle %g)\n", lt->fondu(0, false), attendu, lt->pixels_par_image());
+                if (lt) {
+                    VERIFIER(lt->fondu(0, true) == 0);
+                    VERIFIER(lt->poignee(0, false).left() == lt->place(0).left() + (int)(attendu * lt->pixels_par_image()) - 7);
+                    VERIFIER(lt->choisi() == 0);   // le geste choisit le plan
+                    // le double clic : l'événement de double clic de Qt, sur la poignée là où elle est à présent
+                    VERIFIER(prete());
+                    const QPoint sur = lt->poignee(0, false).center();
+                    souris(QEvent::MouseButtonPress, sur);
+                    souris(QEvent::MouseButtonRelease, sur);
+                    VERIFIER(prete());
+                    souris(QEvent::MouseButtonDblClick, sur);
+                    souris(QEvent::MouseButtonRelease, sur);
+                    VERIFIER(attendre([&] { lt = e.findChild<LigneDeTemps *>(); return lt && lt->fondu(0, false) == 0; }, 10000));
+                    if (lt) VERIFIER(lt->poignee(0, false).left() == lt->place(0).left());
+                }
+                VERIFIER(attendre([&] { return etat("Réglages") == 1; }, 10000));   // le plan reste choisi pour la suite
+            }
             auto zones = [&]() {
                 QVector<QLineEdit *> v;
                 for (QLineEdit *l : dessus()->findChildren<QLineEdit *>()) if (l->isVisible() && !l->isReadOnly()) v << l;
@@ -941,6 +999,159 @@ static void essai_du_film() {
 #endif
 }
 
+// Les poignées de fondu (grammaire 3.124, atelier 1.118, 6 décembre 2026) : « , les fondus par … et …, ou par … et … ».
+// Chaque objet assez large porte deux poignées ; la première paire de champs vaut pour l'objet qui y a une valeur,
+// sinon la seconde ; tirer une poignée envoie « Quand on fond un plan », bornée par l'autre fondu, aimantée par zéro
+// et par la tête de lecture ; un double clic remet à zéro. Les colonnes des fondus ne s'écrivent pas sur l'objet.
+static void essai_des_fondus() {
+    QTemporaryDir dossier;
+    const QString prog = dossier.filePath("fondus.grym");
+    {
+        QFile f(prog);
+        VERIFIER(f.open(QIODevice::WriteOnly));
+        f.write("Un plan, conservé, a : un nom (texte), une piste (nombre entier), un début (nombre entier), une durée (nombre entier), "
+                "une ouverture (nombre entier), facultative, une fermeture (nombre entier), facultative, "
+                "un fondu entrant (nombre entier), facultatif, un fondu sortant (nombre entier), facultatif.\n"
+                "Le p vaut un nouveau plan :\n    Le nom vaut « A ».\n    La piste vaut 1.\n    Le début vaut 10.\n    La durée vaut 100.\n"
+                "    L'ouverture vaut 20.\nConserver le p.\n"
+                "Le s vaut un nouveau plan :\n    Le nom vaut « B ».\n    La piste vaut 2.\n    Le début vaut 0.\n    La durée vaut 100.\n"
+                "    Le fondu sortant vaut 30.\nConserver le s.\n"
+                "Le c vaut un nouveau plan :\n    Le nom vaut « C ».\n    La piste vaut 2.\n    Le début vaut 200.\n    La durée vaut 10.\n"
+                "Conserver le c.\n"
+                "L'écran du montage montre :\n"
+                "    la liste des plans conservés, par début, avec la piste, le début, la durée et le nom, en ligne de temps, "
+                "les fondus par l'ouverture et la fermeture, ou par le fondu entrant et le fondu sortant,\n"
+                "    un bouton « Fermer ».\n"
+                "Quand on fond un plan dans l'écran du montage :\n"
+                "    Si le fondu de sortie d'arrivée de l'écran > 90, refuser « Trop long. ».\n"
+                "    Si le nom du plan = « A » :\n"
+                "        L'ouverture du plan devient le fondu d'entrée d'arrivée de l'écran.\n"
+                "        La fermeture du plan devient le fondu de sortie d'arrivée de l'écran.\n"
+                "    Sinon :\n"
+                "        Le fondu entrant du plan devient le fondu d'entrée d'arrivée de l'écran.\n"
+                "        Le fondu sortant du plan devient le fondu de sortie d'arrivée de l'écran.\n"
+                "    Signaler « fondu : » puis le fondu d'entrée d'arrivée de l'écran puis le fondu de sortie d'arrivée de l'écran.\n"
+                "Quand on choisit un plan dans l'écran du montage :\n    Signaler « choisi : » puis le nom du plan.\n"
+                "Quand on clique sur « Fermer » dans l'écran du montage :\n    Fermer l'écran.\n"
+                "Ouvrir l'écran du montage.\n");
+    }
+    Execution e(prog);
+    e.resize(1100, 700);
+    e.show();
+    e.demarrer();
+    auto attendre = [&](const std::function<bool()> &cond) {
+        QElapsedTimer z;
+        z.start();
+        while (z.elapsed() < 15000 && !cond()) QApplication::processEvents(QEventLoop::AllEvents, 20);
+        return cond();
+    };
+    auto signal = [&e]() -> QString {
+        for (QLabel *l : e.findChildren<QLabel *>())
+            if (l->property("message").toString() == "signal" && l->isVisible()) return l->text();
+        return QString();
+    };
+    LigneDeTemps *lt = nullptr;
+    auto souris = [&](QEvent::Type sorte, QPoint ou) {
+        QMouseEvent ev(sorte, QPointF(ou), lt->mapToGlobal(QPointF(ou)), sorte == QEvent::MouseMove ? Qt::NoButton : Qt::LeftButton,
+                       sorte == QEvent::MouseButtonRelease ? Qt::NoButton : Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(lt, &ev);
+    };
+    // la machine a répondu au geste d'avant : la ligne de temps reçoit de nouveau la souris
+    auto prete = [&] { return attendre([&] { lt = e.findChild<LigneDeTemps *>(); return lt && lt->isEnabled(); }); };
+    // le double clic : un clic, qui choisit, puis l'événement de double clic de Qt une fois le choix traité
+    auto double_clic = [&](bool sortie, int rang) {
+        if (!prete()) return;
+        const QPoint ou = lt->poignee(rang, sortie).center();
+        souris(QEvent::MouseButtonPress, ou);
+        souris(QEvent::MouseButtonRelease, ou);
+        if (!prete()) return;
+        souris(QEvent::MouseButtonDblClick, ou);
+        souris(QEvent::MouseButtonRelease, ou);
+    };
+    auto tirer = [&](QPoint de, int dx) {
+        souris(QEvent::MouseButtonPress, de);
+        souris(QEvent::MouseMove, de + QPoint(dx / 2, 0));
+        souris(QEvent::MouseMove, de + QPoint(dx, 0));
+        souris(QEvent::MouseButtonRelease, de + QPoint(dx, 0));
+    };
+    // les rangs suivent le tri par début : B (0), A (10), C (200)
+    const int B = 0, A = 1, C = 2;
+    VERIFIER(attendre([&] { lt = e.findChild<LigneDeTemps *>(); return lt && !lt->place(C).isNull(); }));
+    if (lt) {
+        const double ppi = lt->pixels_par_image();
+        VERIFIER(lt->textes_de(A) == QStringList{"A"} && lt->textes_de(B) == QStringList{"B"});   // ni « 20 » ni « 30 » sur l'objet
+        VERIFIER(lt->fondu(A, false) == 20 && lt->fondu(A, true) == 0);    // la première paire
+        VERIFIER(lt->fondu(B, false) == 0 && lt->fondu(B, true) == 30);    // rien dans la première : la seconde
+        VERIFIER(lt->fondu(C, false) == 0 && lt->fondu(C, true) == 0);
+        const QRect a = lt->place(A), b = lt->place(B);
+        VERIFIER(lt->poignee(A, false) == QRect(a.left() + (int)(20 * ppi) - 7, a.top() + 2, 13, 13));
+        VERIFIER(lt->poignee(A, true) == QRect(a.left() + a.width() - 13, a.top() + 2, 13, 13));
+        VERIFIER(lt->poignee(B, true) == QRect(b.left() + b.width() - 13 - ((int)(30 * ppi) - 7), b.top() + 2, 13, 13));
+        VERIFIER(lt->place(C).width() < 34 && lt->poignee(C, false).isNull() && lt->poignee(C, true).isNull());   // trop étroit
+        // un clic sur une poignée, sans bouger : l'objet est choisi, rien n'est envoyé
+        const QPoint sur = lt->poignee(A, false).center();
+        souris(QEvent::MouseButtonPress, sur);
+        souris(QEvent::MouseButtonRelease, sur);
+        VERIFIER(lt->choisi() == A);
+        VERIFIER(attendre([&] { return signal() == QString::fromUtf8("choisi : A"); }));
+        VERIFIER(prete());
+        // un second clic sur la poignée de l'objet déjà choisi n'envoie rien : la fenêtre reste à l'écoute, et le second
+        // clic d'un double clic arrivera
+        if (lt) {
+            souris(QEvent::MouseButtonPress, sur);
+            souris(QEvent::MouseButtonRelease, sur);
+            VERIFIER(lt->isEnabled() && lt->choisi() == A);
+        }
+        // la poignée de sortie de A tirée de 15 images vers la gauche
+        if (lt) tirer(lt->poignee(A, true).center(), -(int)(15 * ppi));
+        VERIFIER(attendre([&] { return signal() == QString::fromUtf8("fondu : 20 15"); }));
+        VERIFIER(attendre([&] { lt = e.findChild<LigneDeTemps *>(); return lt && lt->fondu(A, true) == 15; }));
+        // celle d'entrée tirée bien au-delà : bornée par ce que la sortie laisse de la durée (100 − 15)
+        if (prete()) tirer(lt->poignee(A, false).center(), (int)(300 * ppi));
+        VERIFIER(attendre([&] { return signal() == QString::fromUtf8("fondu : 85 15"); }));
+        VERIFIER(attendre([&] { lt = e.findChild<LigneDeTemps *>(); return lt && lt->fondu(A, false) == 85; }));
+        // ramenée à 2 images de zéro (moins de 6 points) : l'aimant la met à 0
+        if (prete()) tirer(lt->poignee(A, false).center(), -(int)(83 * ppi));
+        VERIFIER(attendre([&] { return signal() == QString::fromUtf8("fondu : 0 15"); }));
+        VERIFIER(attendre([&] { lt = e.findChild<LigneDeTemps *>(); return lt && lt->fondu(A, false) == 0; }));
+        // le double clic sur la poignée de sortie : 0, l'entrée inchangée
+        double_clic(true, A);
+        VERIFIER(attendre([&] { return signal() == QString::fromUtf8("fondu : 0 0"); }));
+        VERIFIER(attendre([&] { lt = e.findChild<LigneDeTemps *>(); return lt && lt->fondu(A, true) == 0; }));
+        // la tête de lecture aimante : à l'image 40, l'entrée de B tirée de 37 images (à moins de 8 points) prend 40
+        if (prete()) {
+            lt->placer_tete(40);
+            tirer(lt->poignee(B, false).center(), (int)(37 * ppi));
+        }
+        VERIFIER(attendre([&] { return signal() == QString::fromUtf8("fondu : 40 30"); }));
+        VERIFIER(attendre([&] { lt = e.findChild<LigneDeTemps *>(); return lt && lt->fondu(B, false) == 40; }));
+        // le programme décide : un refus laisse le fondu tel qu'il était (la sortie de B tirée jusqu'à 60, puis au-delà
+        // de 90 n'est pas possible : 100 − 40 la borne à 60 ; l'entrée remise à 0 d'abord)
+        if (prete()) lt->placer_tete(-1);
+        double_clic(false, B);
+        VERIFIER(attendre([&] { return signal() == QString::fromUtf8("fondu : 0 30"); }));
+        VERIFIER(attendre([&] { lt = e.findChild<LigneDeTemps *>(); return lt && lt->fondu(B, false) == 0; }));
+        if (prete()) tirer(lt->poignee(B, true).center(), -(int)(65 * ppi));   // 30 + 65 = 95 > 90 : « Trop long. »
+        auto erreur = [&e]() -> QString {
+            for (QLabel *l : e.findChildren<QLabel *>())
+                if (l->property("message").toString() == "erreur" && l->isVisible()) return l->text();
+            return QString();
+        };
+        VERIFIER(attendre([&] { return erreur().contains(QString::fromUtf8("Trop long.")); }));
+        if (prete()) VERIFIER(lt->fondu(B, true) == 30 && lt->fondu(B, false) == 0);
+        // l'aperçu de l'onglet Écrans : la ligne de temps à fondus, sans données, se dessine aussi
+        OngletEcrans o;
+        o.montrer(dossier.path());
+        o.choisir_ecran("du montage");
+        VERIFIER(o.findChild<LigneDeTemps *>() != nullptr);
+    }
+    for (QPushButton *x : e.findChildren<QPushButton *>())
+        if (x->text() == "Fermer" && x->isVisible() && x->isEnabled()) { x->click(); break; }
+    QElapsedTimer z;
+    z.start();
+    while (z.elapsed() < 500) QApplication::processEvents(QEventLoop::AllEvents, 20);
+}
+
 int main(int argc, char **argv) {
     // rien ne doit attendre un humain : ni la demande du micro à macOS, ni la visionneuse d'un document
     qputenv("GRYMOIR_ESSAIS", "1");
@@ -953,6 +1164,11 @@ int main(int argc, char **argv) {
     QApplication::setApplicationName("test_atelier");
     if (qgetenv("GRYM_ESSAI_SEUL") == "boutons") {   // GRYM_ESSAI_SEUL=boutons : le mode « Arranger »
         essai_des_boutons_mobiles();
+        std::printf("%d/%d tests réussis\n", total - echecs, total);
+        return echecs ? 1 : 0;
+    }
+    if (qgetenv("GRYM_ESSAI_SEUL") == "fondus") {   // GRYM_ESSAI_SEUL=fondus : les poignées de fondu de la ligne de temps
+        essai_des_fondus();
         std::printf("%d/%d tests réussis\n", total - echecs, total);
         return echecs ? 1 : 0;
     }
@@ -2308,6 +2524,7 @@ int main(int argc, char **argv) {
             // le plan sur la première piste, de l'image 10 à l'image 60
             VERIFIER(r.left() == lt->point_de(1, 10).x() && r.width() == (int)(50 * lt->pixels_par_image()));
             VERIFIER(lt->pistes() == 1);
+            VERIFIER(lt->poignee(0, false).isNull() && lt->poignee(0, true).isNull() && lt->fondu(0, false) == 0);   // 3.124 : sans la clause, rien
             glisser(lt, r.center(), r.center());   // un clic sans geste : choisir
             VERIFIER(attendre([&] { return signal() == QString::fromUtf8("choisi : A"); }));
             // glisser son milieu vers la piste 2, à l'image 100 (saisi en son milieu : on décale d'autant)
@@ -2335,6 +2552,8 @@ int main(int argc, char **argv) {
         z.start();
         while (z.elapsed() < 500) QApplication::processEvents(QEventLoop::AllEvents, 20);
     }
+
+    essai_des_fondus();   // les poignées de fondu de la ligne de temps (3.124, atelier 1.118)
 
     // Les pistes nommées (3.91) : la dernière colonne écrit le nom en tête de sa piste, et pas sur le plan ; une piste sans
     // objet garde son numéro ; la colonne des pistes s'élargit pour les noms

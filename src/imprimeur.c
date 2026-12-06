@@ -2010,10 +2010,16 @@ static void etats_ecran(Impression *im, const Noeud *el, int feminin) {
     }
 }
 
-/* Les colonnes de fin d'une ligne de temps (3.91, 3.97) : celle des pistes nommées, puis celle des couleurs. Rend le
- * séparateur « ␞ » qui précède la première d'entre elles, ou NULL s'il n'y en a pas. */
+/* Le nombre de colonnes de fin d'une ligne de temps : celle des pistes nommées (3.91), celle des couleurs (3.97), puis
+ * les deux ou quatre des fondus (3.124). */
+static int nombre_de_colonnes_de_fin(const Noeud *el) {
+    return el->agenda == 2 ? (el->pistes_nommees ? 1 : 0) + (el->couleurs_selon ? 1 : 0) + el->fondus : 0;
+}
+
+/* Les colonnes de fin d'une ligne de temps (3.91, 3.97, 3.124) : celle des pistes nommées, celle des couleurs, puis
+ * celles des fondus. Rend le séparateur « ␞ » qui précède la première d'entre elles, ou NULL s'il n'y en a pas. */
 static const char *colonnes_de_fin(const Noeud *el) {
-    int n = el->agenda == 2 ? (el->pistes_nommees ? 1 : 0) + (el->couleurs_selon ? 1 : 0) : 0;
+    int n = nombre_de_colonnes_de_fin(el);
     if (!n || !el->texte3) return NULL;
     const char *q = el->texte3 + strlen(el->texte3);
     while (q > el->texte3) {
@@ -2520,14 +2526,18 @@ static void phrase(Impression *im, const Noeud *n, int niveau) {
                     aj(im, " _conservé");
                     expression(im, sur);
                 }
-                for (const char *q = colonnes_de_fin(el); q && *q; ) {   /* « _pistes piste.nom » (3.91), « _couleurs nature » (3.97) */
+                /* « _pistes piste.nom » (3.91), « _couleurs nature » (3.97), « _fondus ouverture_au_noir ;
+                   fermeture_au_noir _ou fondu_entrant ; fondu_sortant » (3.124) */
+                int rang_fin = 0;
+                for (const char *q = colonnes_de_fin(el); q && *q; rang_fin++) {
                     q++;
                     const char *fin = strchr(q, '\x1e');
                     if (!fin) fin = q + strlen(q);
-                    const int pistes = el->pistes_nommees && q == colonnes_de_fin(el) + 1;
+                    const int pistes = el->pistes_nommees && rang_fin == 0;
+                    const int fondu = rang_fin - (el->pistes_nommees ? 1 : 0) - (el->couleurs_selon ? 1 : 0);   /* 0 à 3 ; négatif : pas un fondu */
                     const char *chemin = memchr(q, '\x1d', (size_t)(fin - q));
                     chemin = chemin ? chemin + 1 : q;
-                    aj(im, pistes ? " _pistes " : " _couleurs ");
+                    aj(im, fondu == 0 ? " _fondus " : fondu == 2 ? " _ou " : fondu > 0 ? " ; " : pistes ? " _pistes " : " _couleurs ");
                     for (const char *p = chemin; p < fin;) {
                         const char *f2 = memchr(p, '\x1f', (size_t)(fin - p));
                         if (!f2) f2 = fin;
@@ -2565,6 +2575,10 @@ static void phrase(Impression *im, const Noeud *n, int niveau) {
                     retenir(im, "piste d'arrivée", G_FEMININ);
                     retenir(im, "début d'arrivée", G_MASCULIN);
                     retenir(im, "durée d'arrivée", G_FEMININ);
+                    if (el->fondus) {   /* 3.124 */
+                        retenir(im, "fondu d'entrée d'arrivée", G_MASCULIN);
+                        retenir(im, "fondu de sortie d'arrivée", G_MASCULIN);
+                    }
                 }
                 const char *pl = NULL;
                 for (size_t q = 0; q < im->nb_pluriels && !pl; q++)
@@ -2615,7 +2629,7 @@ static void phrase(Impression *im, const Noeud *n, int niveau) {
                     size_t nb = 1, i = 0;
                     for (const char *q = el->texte3; *q; q++) nb += *q == '\x1e';
                     const char *nommees = colonnes_de_fin(el);   /* 3.91, 3.97 */
-                    if (nommees) nb -= (size_t)((el->pistes_nommees ? 1 : 0) + (el->couleurs_selon ? 1 : 0));
+                    if (nommees) nb -= (size_t)nombre_de_colonnes_de_fin(el);   /* 3.124 : et celles des fondus */
                     for (const char *q = el->texte3; *q && (!nommees || q < nommees); i++) {
                         const char *fin = strchr(q, '\x1e');
                         if (!fin) fin = q + strlen(q);
@@ -2646,16 +2660,20 @@ static void phrase(Impression *im, const Noeud *n, int niveau) {
                     aj(im, fem2 ? " conservées" : " conservés");
                     expression(im, sur);
                 }
-                for (const char *q = colonnes_de_fin(el); q && *q; ) {   /* 3.91, 3.97 */
+                /* 3.91, 3.97 ; 3.124 : « , les fondus par … et … », puis « , ou par … et … » s'il y a la seconde paire */
+                int rang_fin = 0;
+                for (const char *q = colonnes_de_fin(el); q && *q; rang_fin++) {
                     q++;
                     const char *fin = strchr(q, '\x1e');
                     if (!fin) fin = q + strlen(q);
-                    const int pistes = el->pistes_nommees && q == colonnes_de_fin(el) + 1;
+                    const int pistes = el->pistes_nommees && rang_fin == 0;
+                    const int fondu = rang_fin - (el->pistes_nommees ? 1 : 0) - (el->couleurs_selon ? 1 : 0);
                     const char *sep = memchr(q, '\x1d', (size_t)(fin - q));
                     char *ecrit = grym_formater("%.*s", (int)((sep ? sep : fin) - q), q);
                     char *refait = sep ? colonne_avec_articles(im, ecrit, sep + 1, fin) : NULL;
                     char *sigles = texte_avec_sigles(refait ? refait : ecrit);
-                    aj(im, pistes ? ", les pistes nommées par " : ", les couleurs selon ");
+                    aj(im, fondu == 0 ? ", les fondus par " : fondu == 2 ? ", ou par " : fondu > 0 ? " et "
+                           : pistes ? ", les pistes nommées par " : ", les couleurs selon ");
                     aj(im, sigles);
                     free(sigles);
                     free(refait);
@@ -2727,11 +2745,12 @@ static void phrase(Impression *im, const Noeud *n, int niveau) {
         } else if (n->forme == 9) {   /* « Quand on choisit un créneau dans l'écran X : » (2.75) */
             if (c) { aj(im, "_quand _choisit _un créneau _dans "); ecrire_nom(im, n->texte3, 0); aj(im, "\n"); }
             else { aj(im, "Quand on choisit un créneau dans l'écran "); aj_sigles(im, n->texte3); aj(im, " :\n"); }
-        } else if (n->forme >= 4 && n->forme != 8 && n->forme != 11) {   /* « Quand on ouvre l'écran X : », « Quand on ferme … » */
+        } else if (n->forme >= 4 && n->forme != 8 && n->forme != 11 && n->forme != 12) {   /* « Quand on ouvre l'écran X : », « Quand on ferme … » */
             if (c) { aj(im, n->forme == 4 ? "_quand _ouvre " : "_quand _ferme "); ecrire_nom(im, n->texte3, 0); aj(im, "\n"); }
             else { aj(im, n->forme == 4 ? "Quand on ouvre l'écran " : "Quand on ferme l'écran "); aj_sigles(im, n->texte3); aj(im, " :\n"); }
         } else if (c) {
-            aj(im, n->forme == 1 ? "_quand _clique " : n->forme == 3 ? "_quand _change " : n->forme == 8 ? "_quand _déplace " : n->forme == 11 ? "_quand _retaille " : "_quand _choisit ");
+            aj(im, n->forme == 1 ? "_quand _clique " : n->forme == 3 ? "_quand _change " : n->forme == 8 ? "_quand _déplace " : n->forme == 11 ? "_quand _retaille "
+                   : n->forme == 12 ? "_quand _fond " : "_quand _choisit ");   /* 12 : 3.124 */
             if (n->forme == 1) ecrire_texte(im, n->enfants[2]->texte);
             else if (n->forme == 3) ecrire_nom(im, n->enfants[2]->texte, 0);
             else parametres(im, n->enfants[0], 0);
@@ -2739,7 +2758,8 @@ static void phrase(Impression *im, const Noeud *n, int niveau) {
             ecrire_nom(im, n->texte3, 0);
             aj(im, "\n");
         } else {
-            aj(im, n->forme == 1 ? "Quand on clique sur " : n->forme == 3 ? "Quand on change " : n->forme == 8 ? "Quand on déplace" : n->forme == 11 ? "Quand on retaille" : "Quand on choisit");
+            aj(im, n->forme == 1 ? "Quand on clique sur " : n->forme == 3 ? "Quand on change " : n->forme == 8 ? "Quand on déplace" : n->forme == 11 ? "Quand on retaille"
+                   : n->forme == 12 ? "Quand on fond" : "Quand on choisit");
             if (n->forme == 1) ecrire_texte(im, n->enfants[2]->texte);
             else if (n->forme == 3) {   /* « le pays », « la ville » : l'article selon le genre retenu */
                 const char *z = n->enfants[2]->texte;
@@ -2900,6 +2920,32 @@ static void phrase(Impression *im, const Noeud *n, int niveau) {
     case P_GESTE: {   /* « On clique sur « OK » dans l'écran de saisie. » ; « _on_clique « OK » _écran de_saisie » (3.08) */
         static const char *const LIT[] = { "", "On écrit ", "On choisit ", "On clique sur ", "On ferme ", "On confirme", "On renonce" };
         static const char *const COMP[] = { "", "_on_écrit ", "_on_choisit ", "_on_clique ", "_on_ferme ", "_on_confirme", "_on_renonce" };
+        if (n->forme == 20) {
+            /* la ligne de temps (3.124) : « On fond X de N images en entrée et de M en sortie dans l'écran E. »,
+             * « _on_fond X ; N ; M _écran E » */
+            if (c) {
+                aj(im, "_on_fond ");
+                expression(im, n->enfants[0]);
+                aj(im, " ; ");
+                expression(im, n->enfants[1]);
+                aj(im, " ; ");
+                expression(im, n->enfants[2]);
+                aj(im, " _écran ");
+                ecrire_nom(im, n->texte3, 0);
+                aj(im, "\n");
+                return;
+            }
+            aj(im, "On fond ");
+            expression(im, n->enfants[0]);
+            aj(im, " de ");
+            expression(im, n->enfants[1]);
+            aj(im, " images en entrée et de ");
+            expression(im, n->enfants[2]);
+            aj(im, " en sortie dans l'écran ");
+            aj_sigles(im, n->texte3);
+            aj(im, ".\n");
+            return;
+        }
         if (n->forme == 18 || n->forme == 19) {
             /* la ligne de temps (3.69) : « On déplace X à l'image D de la piste P dans l'écran E. », « _on_place X ; D ; P
              * _écran E » ; « On retaille X à l'image D pour N images dans l'écran E. », « _on_retaille X ; D ; N _écran E » */

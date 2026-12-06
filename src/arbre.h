@@ -342,6 +342,10 @@ typedef struct Noeud {
                              l'onglet de la tête de lecture ; NULL sinon */
     int couleurs_selon;   /* N_CHERCHER en ligne de temps (3.97) : « , les couleurs selon … » ; la toute dernière colonne
                              (texte3), à valeurs colorées, donne sa couleur à chaque objet ; après celle des pistes nommées */
+    int fondus;           /* N_CHERCHER en ligne de temps (3.124) : « , les fondus par … et …, ou par … et … » ; 0, 2 ou 4 :
+                             le nombre de colonnes de fin (texte3) qui donnent à chaque objet son fondu d'entrée et son
+                             fondu de sortie, en images ; elles suivent celle des couleurs. 4 : la seconde paire sert aux
+                             objets qui n'ont rien dans la première */
     int apercu;           /* N_CHERCHER d'un écran (3.76, § 22.32) : « l'aperçu de la ligne de temps, avec …, à la tête » ;
                              une copie de la ligne de temps (entité, filtre, tri), ses trois premières colonnes puis les
                              champs de l'aperçu ; indication : la zone de la tête, telle qu'écrite (« la tête de lecture ») */

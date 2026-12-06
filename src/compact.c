@@ -2521,7 +2521,8 @@ static void instruction(Reecriture *r, size_t d, size_t f) {
                 size_t q = cartes + 1;
                 if (q < places && est_cle(&r->e[q], "sur")) {   /* « _sur piste _conservé _dont … _par rang » (3.109) */
                     size_t f = q + 1;
-                    while (f < places && !est_cle(&r->e[f], "pistes") && !est_cle(&r->e[f], "couleurs") && !est_cle(&r->e[f], "coupe")) f++;
+                    while (f < places && !est_cle(&r->e[f], "pistes") && !est_cle(&r->e[f], "couleurs") && !est_cle(&r->e[f], "fondus")
+                           && !est_cle(&r->e[f], "coupe")) f++;
                     if (q + 3 > f || r->e[q + 1].type != J_CROCHETS || !(est_cle(&r->e[q + 2], "conservé") || est_cle(&r->e[q + 2], "conservée"))) {
                         echouer(r, &r->e[q], grym_dupliquer("« _sur » attend une liste : « _sur piste _conservé _dont projet _est _écran.projet _par rang »."));
                         return;
@@ -2552,7 +2553,7 @@ static void instruction(Reecriture *r, size_t d, size_t f) {
                 }
                 if (q < places && est_cle(&r->e[q], "pistes")) {
                     size_t f = q + 1;
-                    while (f < places && !est_cle(&r->e[f], "couleurs") && !est_cle(&r->e[f], "coupe")) f++;
+                    while (f < places && !est_cle(&r->e[f], "couleurs") && !est_cle(&r->e[f], "fondus") && !est_cle(&r->e[f], "coupe")) f++;
                     if (f == q + 1) {
                         echouer(r, &r->e[q], grym_dupliquer("« _pistes » attend un champ : « _pistes piste.nom »."));
                         return;
@@ -2566,7 +2567,7 @@ static void instruction(Reecriture *r, size_t d, size_t f) {
                     q = f;
                 }
                 if (q < places && est_cle(&r->e[q], "couleurs")) {
-                    if (q + 1 >= places || est_cle(&r->e[q + 1], "coupe")) {
+                    if (q + 1 >= places || est_cle(&r->e[q + 1], "coupe") || est_cle(&r->e[q + 1], "fondus")) {
                         echouer(r, &r->e[q], grym_dupliquer("« _couleurs » attend un champ : « _couleurs nature »."));
                         return;
                     }
@@ -2575,8 +2576,33 @@ static void instruction(Reecriture *r, size_t d, size_t f) {
                     mot(r, "couleurs", &r->e[q]);
                     mot(r, "selon", &r->e[q]);
                     size_t f = q + 1;
-                    while (f < places && !est_cle(&r->e[f], "coupe")) f++;
+                    while (f < places && !est_cle(&r->e[f], "fondus") && !est_cle(&r->e[f], "coupe")) f++;
                     expression(r, q + 1, f);
+                    q = f;
+                }
+                /* « _fondus ouverture_au_noir ; fermeture_au_noir » → « , les fondus par l'ouverture au noir et la fermeture
+                   au noir » ; puis « _ou fondu_entrant ; fondu_sortant » → « , ou par le fondu entrant et le fondu
+                   sortant » (3.124) */
+                for (int paire = 0; paire < 2 && q < places && est_cle(&r->e[q], paire ? "ou" : "fondus"); paire++) {
+                    size_t f = q + 1, pv = 0;
+                    while (f < places && !est_cle(&r->e[f], "ou") && !est_cle(&r->e[f], "coupe") && !est_cle(&r->e[f], "couleurs")
+                           && !est_cle(&r->e[f], "pistes") && !est_cle(&r->e[f], "fondus")) {
+                        if (r->e[f].type == J_POINT_VIRGULE && !pv) pv = f;
+                        f++;
+                    }
+                    if (!pv || pv == q + 1 || pv + 1 == f) {
+                        echouer(r, &r->e[q], grym_dupliquer(paire ? "« _ou » attend deux champs : « _ou fondu_entrant ; fondu_sortant »."
+                                                                  : "« _fondus » attend deux champs : « _fondus ouverture_au_noir ; "
+                                                                    "fermeture_au_noir »."));
+                        return;
+                    }
+                    emettre(r, J_VIRGULE, NULL, &r->e[q], 1);
+                    if (paire) mot(r, "ou", &r->e[q]);
+                    else { mot(r, "les", &r->e[q]); mot(r, "fondus", &r->e[q]); }
+                    mot(r, "par", &r->e[q]);
+                    expression(r, q + 1, pv);
+                    mot(r, "et", &r->e[pv]);
+                    expression(r, pv + 1, f);
                     q = f;
                 }
                 if (q < places && est_cle(&r->e[q], "coupe")) {   /* « _coupe « Couper » » → « , la coupe par « Couper » » (3.106) */
@@ -2592,7 +2618,7 @@ static void instruction(Reecriture *r, size_t d, size_t f) {
                     q = places;
                 }
                 if (q < places) {
-                    echouer(r, &r->e[q], grym_dupliquer("Après « _ligne_de_temps », seulement « _sur piste _conservé … », « _pistes piste.nom », « _couleurs nature » puis « _coupe « Couper » »."));
+                    echouer(r, &r->e[q], grym_dupliquer("Après « _ligne_de_temps », seulement « _sur piste _conservé … », « _pistes piste.nom », « _couleurs nature », « _fondus ouverture_au_noir ; fermeture_au_noir » puis « _coupe « Couper » »."));
                     return;
                 }
             } else if (cartes < places) {   /* « _cartes » → « , en cartes » (2.19) */
@@ -2923,7 +2949,8 @@ static void instruction(Reecriture *r, size_t d, size_t f) {
         }
         int clic = d + 1 < f && est_cle(&r->e[d + 1], "clique") && dans == d + 3 && r->e[d + 2].type == J_TEXTE;
         const int retaille = d + 1 < f && est_cle(&r->e[d + 1], "retaille");   /* _quand _retaille _un plan _dans … (3.69) */
-        const int deplace = (d + 1 < f && est_cle(&r->e[d + 1], "déplace")) || retaille;   /* _quand _déplace _une séance _dans … (2.74) */
+        const int fond = d + 1 < f && est_cle(&r->e[d + 1], "fond");   /* _quand _fond _un plan _dans … (3.124) */
+        const int deplace = (d + 1 < f && est_cle(&r->e[d + 1], "déplace")) || retaille || fond;   /* _quand _déplace _une séance _dans … (2.74) */
         int choix = d + 1 < f && (est_cle(&r->e[d + 1], "choisit") || deplace) && dans == d + 4
                     && (est_cle(&r->e[d + 2], "un") || est_cle(&r->e[d + 2], "une")) && r->e[d + 3].type == J_CROCHETS;
         if ((!clic && !choix) || dans + 1 >= f) {
@@ -2938,7 +2965,7 @@ static void instruction(Reecriture *r, size_t d, size_t f) {
             mot(r, "sur", &r->e[d + 1]);
             copier(r, &r->e[d + 2]);
         } else {
-            mot(r, retaille ? "retaille" : deplace ? "déplace" : "choisit", &r->e[d + 1]);
+            mot(r, fond ? "fond" : retaille ? "retaille" : deplace ? "déplace" : "choisit", &r->e[d + 1]);
             mot(r, r->e[d + 2].valeur, &r->e[d + 2]);
             copier(r, &r->e[d + 3]);
         }
@@ -4154,6 +4181,45 @@ static void instruction(Reecriture *r, size_t d, size_t f) {
             expression(r, pv[1] + 1, ke);
             emettre(r, J_PAR_FERM, NULL, &r->e[ke], 1);
             if (!place) mot(r, "images", &r->e[ke]);
+            mot(r, "dans", &r->e[ke]);
+            emettre(r, J_ELISION, "l", &r->e[ke], 1);
+            mot(r, "écran", &r->e[ke]);
+            copier(r, &r->e[ke + 1]);
+            point(r, f);
+        } else if (!strcmp(c, "on_fond")) {
+            /* la ligne de temps (3.124) : _on_fond X ; N ; M _écran E → On fond (X) de (N) images en entrée et de (M) en
+             * sortie dans l'écran E. */
+            const size_t ke = chercher(r, d + 1, f, "écran");
+            size_t pv[2], np = 0;
+            int p = 0;
+            for (size_t q = d + 1; q < ke && np < 2; q++) {
+                if (r->e[q].type == J_PAR_OUV) p++;
+                else if (r->e[q].type == J_PAR_FERM) p--;
+                else if (p == 0 && r->e[q].type == J_POINT_VIRGULE) pv[np++] = q;
+            }
+            if (ke + 2 != f || r->e[ke + 1].type != J_CROCHETS || np != 2) {
+                echouer(r, t, grym_dupliquer("Forme attendue : « _on_fond plan ; 30 ; 0 _écran du_montage »."));
+                return;
+            }
+            mot(r, "on", t);
+            mot(r, "fond", t);
+            emettre(r, J_PAR_OUV, NULL, &r->e[d + 1], 1);
+            expression(r, d + 1, pv[0]);
+            emettre(r, J_PAR_FERM, NULL, &r->e[pv[0]], 1);
+            mot(r, "de", &r->e[pv[0]]);
+            emettre(r, J_PAR_OUV, NULL, &r->e[pv[0] + 1], 1);
+            expression(r, pv[0] + 1, pv[1]);
+            emettre(r, J_PAR_FERM, NULL, &r->e[pv[1]], 1);
+            mot(r, "images", &r->e[pv[1]]);
+            mot(r, "en", &r->e[pv[1]]);
+            mot(r, "entrée", &r->e[pv[1]]);
+            mot(r, "et", &r->e[pv[1]]);
+            mot(r, "de", &r->e[pv[1]]);
+            emettre(r, J_PAR_OUV, NULL, &r->e[pv[1] + 1], 1);
+            expression(r, pv[1] + 1, ke);
+            emettre(r, J_PAR_FERM, NULL, &r->e[ke], 1);
+            mot(r, "en", &r->e[ke]);
+            mot(r, "sortie", &r->e[ke]);
             mot(r, "dans", &r->e[ke]);
             emettre(r, J_ELISION, "l", &r->e[ke], 1);
             mot(r, "écran", &r->e[ke]);

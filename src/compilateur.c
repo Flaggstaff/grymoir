@@ -1124,6 +1124,9 @@ static long description_ecran(Compilation *c, const Noeud *e, const Noeud *ph) {
         {   /* « ␕ tc », « ␕ tnc » : la toute dernière colonne colore les objets (3.97) */
             chaine_ajouter(&d, el->pistes_nommees ? "\x15" "tn" : "\x15" "t");
             if (el->couleurs_selon) chaine_ajouter(&d, "c");
+            /* « ␕ tncf », « ␕ tff » : les deux dernières colonnes sont les fondus de chaque objet ; « ff » : les quatre
+               dernières, deux paires (3.124) */
+            if (el->fondus) chaine_ajouter(&d, el->fondus == 4 ? "ff" : "f");
             if (el->coupe) { chaine_ajouter(&d, "\x16"); chaine_ajouter(&d, el->coupe); }   /* « ␖ Couper » : le bouton de la coupe (3.106) */
         }
         if (el->type == N_CHERCHER && el->apercu) {   /* l'aperçu (3.76) : « ␕ p », puis le nom de la zone de la tête, sans article */
@@ -2197,6 +2200,14 @@ static void phrase(Compilation *c, const Noeud *ph) {
                         classe_typer_dernier_champ(cm, "nombre entier", 0);
                         classe_facultatif_dernier_champ(cm);
                     }
+                    if (el->fondus) {   /* 3.124 : écrits par la machine avant « Quand on fond » */
+                        static const char *const FONDUS[] = { "fondu d'entrée d'arrivée", "fondu de sortie d'arrivée" };
+                        for (size_t r = 0; r < 2; r++) {
+                            classe_ajouter_champ(cm, FONDUS[r]);
+                            classe_typer_dernier_champ(cm, "nombre entier", 0);
+                            classe_facultatif_dernier_champ(cm);
+                        }
+                    }
                 }
                 if (el->agenda == 1) {   /* là où une séance a été déposée (2.74) : écrits par la machine avant « Quand on déplace » */
                     classe_ajouter_champ(cm, "date d'arrivée");
@@ -2373,6 +2384,23 @@ static void phrase(Compilation *c, const Noeud *ph) {
                 long nomr = bloc_nom(c->b, qr->texte);
                 if (nomr < 0) { free(vers_apres); trop_grand(c, ph); return; }
                 bloc_emettre_appel(c->b, (uint16_t)nomr, 1, 0, ph->ligne, ph->colonne);
+                vers_apres[nb_apres++] = bloc_emettre_saut(c->b, I_SAUTER, ph->ligne, ph->colonne);
+                bloc_corriger_saut(c->b, autre, c->b->taille_code);
+            }
+            /* une ligne de temps à fondus (3.124) : « Quand on fond un plan », code 50001 + k ; l'objet, seul paramètre */
+            const Noeud *qf = el->type == N_CHERCHER && el->agenda == 2 && el->fondus
+                            ? trouver_quand(c->programme->phrases, c->programme->nb, e->texte, 12, el->texte) : NULL;
+            if (qf) {
+                char numf[24];
+                snprintf(numf, sizeof numf, "%lu", (unsigned long)(k + 50001));
+                emettre(c, I_LIRE_LOCAL, ev, ph->ligne, ph->colonne);
+                emettre(c, I_CONSTANTE, bloc_constante(c->b, C_NOMBRE, numf), ph->ligne, ph->colonne);
+                emettre(c, I_EGAL, 0, ph->ligne, ph->colonne);
+                size_t autre = bloc_emettre_saut(c->b, I_SAUTER_SI_FAUX, ph->ligne, ph->colonne);
+                emettre(c, I_LIRE_LOCAL, objet, ph->ligne, ph->colonne);
+                long nomf = bloc_nom(c->b, qf->texte);
+                if (nomf < 0) { free(vers_apres); trop_grand(c, ph); return; }
+                bloc_emettre_appel(c->b, (uint16_t)nomf, 1, 0, ph->ligne, ph->colonne);
                 vers_apres[nb_apres++] = bloc_emettre_saut(c->b, I_SAUTER, ph->ligne, ph->colonne);
                 bloc_corriger_saut(c->b, autre, c->b->taille_code);
             }

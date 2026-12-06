@@ -382,7 +382,8 @@ static void decrire_noeud(const Noeud *n, Chaine *c) {
     case P_QUAND:   /* (quand clic « Nouveau » [des compositeurs] corps) */
         chaine_ajouter(c, n->forme == 1 ? "(quand clic « " : n->forme == 2 ? "(quand choix [" : n->forme == 3 ? "(quand change ["
                           : n->forme == 4 ? "(quand ouvre [" : n->forme == 6 ? "(quand capte « "
-                          : n->forme == 7 ? "(quand capte-par [" : n->forme == 11 ? "(quand retaille [" : "(quand ferme [");
+                          : n->forme == 7 ? "(quand capte-par [" : n->forme == 11 ? "(quand retaille ["
+                          : n->forme == 12 ? "(quand fond [" : "(quand ferme [");   /* 12 : 3.124 */
         chaine_ajouter(c, n->enfants[2]->texte);
         chaine_ajouter(c, n->forme == 1 || n->forme == 6 ? " » [" : "] [");
         chaine_ajouter(c, n->texte3);
@@ -536,7 +537,8 @@ static void decrire_noeud(const Noeud *n, Chaine *c) {
         return;
     case P_GESTE: {   /* (geste clic «OK» de saisie), (geste écrit [nom] de saisie «Ana») (3.08) */
         static const char *const S[] = { "", "écrit", "choisit", "clic", "ferme", "confirme", "renonce", "créneau", "déplace", "voit", "jour",
-                                         "attend", "rallume", "échec", "dépose", "", "annule", "refait", "place", "retaille" };   /* 11 à 13 : le temps qui passe (3.52) ; 14 (3.54) */
+                                         "attend", "rallume", "échec", "dépose", "", "annule", "refait", "place", "retaille",
+                                         "fond" };   /* 11 à 13 : le temps qui passe (3.52) ; 14 (3.54) ; 20 : « On fond … » (3.124) */
         if (n->forme == 14) {   /* (geste dépose «essais/a.wav» «à traiter») (3.54) */
             chaine_ajouter(c, "(geste dépose «");
             chaine_ajouter(c, n->texte ? n->texte : "");

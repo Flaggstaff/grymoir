@@ -146,6 +146,8 @@ typedef struct EcranConnu {
     int annulable;     /* « L'écran X permet d'annuler. » (3.67) : la ligne de la phrase, ou 0 */
     char **temps;      /* les entités montrées « en ligne de temps » (3.69) */
     size_t nb_temps;
+    char **fondus;     /* parmi elles, celles dont la ligne de temps dit « , les fondus par … » (3.124) */
+    size_t nb_fondus;
 } EcranConnu;
 
 static void ecran_liberer(EcranConnu *e) {
@@ -156,6 +158,8 @@ static void ecran_liberer(EcranConnu *e) {
     for (size_t k = 0; k < e->nb_ecoutes; k++) free(e->ecoutes[k]);
     for (size_t k = 0; k < e->nb_postes; k++) free(e->postes[k]);
     for (size_t k = 0; k < e->nb_temps; k++) free(e->temps[k]);
+    for (size_t k = 0; k < e->nb_fondus; k++) free(e->fondus[k]);
+    free(e->fondus);
     free(e->temps);
     free(e->postes);
     free(e->objet);
@@ -366,7 +370,8 @@ static void portee_copier(Portee *dst, const Portee *src) {
                                        copier_noms(e->ecoutes, e->nb_ecoutes), e->nb_ecoutes,
                                        copier_noms(e->postes, e->nb_postes), e->nb_postes,
                                        e->objet ? grym_dupliquer(e->objet) : NULL, e->annulable,
-                                       copier_noms(e->temps, e->nb_temps), e->nb_temps };
+                                       copier_noms(e->temps, e->nb_temps), e->nb_temps,
+                                       copier_noms(e->fondus, e->nb_fondus), e->nb_fondus };
     }
     dst->nb_types = src->nb_types;   /* § 16.16 */
     dst->types = src->nb_types ? grym_allouer(src->nb_types * sizeof *dst->types) : NULL;
@@ -9685,6 +9690,71 @@ static char *lire_nom_ecran(Analyse *a, size_t d, size_t *f) {
     return k > d ? nom_ecran(a, d, k) : NULL;
 }
 
+/* Une paire de fondus d'une ligne de temps (3.124, § 22.31) : « <champ> et <champ> », de d jusqu'à la virgule ou au point
+ * qui suit. Chaque champ s'écrit comme une colonne (chemin_colonne) et compte des images : un nombre entier. Les deux
+ * s'ajoutent en colonnes de fin de la liste (texte3). `ou` est le jeton où dire la forme attendue, `forme` cette forme.
+ * Rend 1 et place *fin après la paire, ou 0, l'erreur dite. */
+static int paire_de_fondus(Analyse *a, Noeud *el, const Classe *c, size_t d, size_t *fin, const Jeton *ou, const char *forme) {
+    size_t k = d;
+    while (k < a->n && a->j[k].type != J_VIRGULE && a->j[k].type != J_POINT && a->j[k].type != J_FIN) k++;
+    size_t et = k, premier_et = k;
+    char *entree = NULL, *sortie = NULL;
+    for (size_t q = d + 1; q + 1 < k && !sortie; q++) {
+        if (!est_mot(&a->j[q], "et")) continue;
+        if (premier_et == k) premier_et = q;
+        entree = chemin_colonne(a, d, q, c);
+        sortie = entree ? chemin_colonne(a, q + 1, k, c) : NULL;
+        if (sortie) et = q;
+        else { free(entree); entree = NULL; }
+    }
+    if (premier_et == k) {   /* pas de « et » : un seul champ, ou aucun */
+        erreur(a, ou, grym_dupliquer(forme));
+        return 0;
+    }
+    if (!sortie) {   /* le premier champ que l'entité n'a pas */
+        char *gauche = chemin_colonne(a, d, premier_et, c);
+        const size_t dx = gauche ? premier_et + 1 : d, fx = gauche ? k : premier_et;
+        free(gauche);
+        char *x = nom_ecran(a, dx, fx);
+        erreur(a, &a->j[dx], grym_formater("Colonne « %s » : un champ de « %s », ou le champ d'un objet qu'il "
+                                          "désigne (« le nom de la piste »).", x, c->nom));
+        free(x);
+        return 0;
+    }
+    char *chemins[2] = { entree, sortie };
+    const size_t debuts[2] = { d, et + 1 }, fins[2] = { et, k };
+    int ok = 1;
+    for (int r = 0; r < 2 && ok; r++) {   /* des images : le dernier champ du chemin est un nombre entier */
+        const Classe *cl = c;
+        const char *type = NULL;
+        for (const char *p = chemins[r]; cl && p;) {
+            const char *f = strchr(p, '\x1f');
+            char *seg = f ? grym_formater("%.*s", (int)(f - p), p) : grym_dupliquer(p);
+            type = type_du_champ(a->portee, cl, seg);
+            free(seg);
+            cl = f && type ? classe_de(a->portee, type) : NULL;
+            p = f ? f + 1 : NULL;
+        }
+        if (!type || strcmp(type, "nombre entier") != 0) {
+            char *x = nom_ecran(a, debuts[r], fins[r]);
+            erreur(a, &a->j[debuts[r]], grym_formater("Un fondu se compte en images : « %s » n'est pas un nombre entier.", x));
+            free(x);
+            ok = 0;
+        }
+    }
+    for (int r = 0; r < 2 && ok; r++) {
+        char *ecrit = nom_ecran(a, debuts[r], fins[r]);
+        char *t3 = grym_formater("%s\x1e%s\x1d%s", el->texte3, ecrit, chemins[r]);
+        free(el->texte3);
+        el->texte3 = t3;
+        free(ecrit);
+    }
+    free(entree);
+    free(sortie);
+    *fin = k;
+    return ok;
+}
+
 static void ajouter_nom(char ***t, size_t *n, const char *nom) {
     char **u = grym_allouer((*n + 1) * sizeof *u);
     for (size_t k = 0; k < *n; k++) u[k] = (*t)[k];
@@ -10520,6 +10590,7 @@ static Noeud *apercu_lire(Analyse *a, const Jeton *u, const Noeud *temps) {
     el->agenda = 0;
     el->entier &= ~2;
     el->apercu = 1;
+    el->fondus = 0;   /* 3.124 : l'aperçu n'a pas de poignées */
     free(el->texte3);
     el->texte3 = grym_formater("%s%s", trois, champs);
     free(trois);
@@ -10590,6 +10661,7 @@ static Noeud *apercu_film_lire(Analyse *a, const Jeton *u, const Noeud *temps) {
     el->apercu = 2;
     el->pistes_nommees = 0;
     el->couleurs_selon = 0;
+    el->fondus = 0;   /* 3.124 */
     free(el->texte3);
     el->texte3 = trois;
     free(el->indication);
@@ -10719,7 +10791,7 @@ static Noeud *declaration_ecran(Analyse *a, const Jeton *t) {
     n->op = document ? 'D' : partie ? 'P' : 0;
     a->document = document || partie;   /* une partie se vérifie là où elle sert ; seule, elle a les libertés d'un document */
     n->taille_titre = taille_titre;
-    EcranConnu e = { grym_dupliquer(nom), NULL, 0, NULL, 0, t->ligne, NULL, 0, NULL, 0, NULL, 0, NULL, 0, NULL, 0 };
+    EcranConnu e = { grym_dupliquer(nom), NULL, 0, NULL, 0, t->ligne, NULL, 0, NULL, 0, NULL, 0, NULL, 0, NULL, 0, NULL, 0 };
     /* Un écran est un objet : sa classe porte ses zones de saisie et la ligne choisie de chaque liste (§ 22.1) */
     char *classe = grym_formater("écran %s", nom);
     ajouter_classe(a->portee, classe, GENRE_MASCULIN, NULL);
@@ -11098,6 +11170,12 @@ static Noeud *declaration_ecran(Analyse *a, const Jeton *t) {
                                                             "nature »."));
                         break;
                     }
+                    if (est_mot(&a->j[d], "les") && est_mot(voir(a, 1), "fondus") && est_mot(voir(a, 2), "par")) {   /* 3.124 */
+                        erreur(a, &a->j[d], grym_dupliquer("Les fondus se disent sur une ligne de temps : « …, avec la piste, le "
+                                                            "début, la durée et le nom, en ligne de temps, les fondus par "
+                                                            "l'ouverture au noir et la fermeture au noir »."));
+                        break;
+                    }
                     if (est_mot(&a->j[d], "les") && est_mot(voir(a, 1), "pistes") && est_mot(voir(a, 2), "nommées")) {   /* 3.91 */
                         erreur(a, &a->j[d], grym_dupliquer("Les pistes se nomment sur une ligne de temps : « …, avec la piste, le "
                                                             "début, la durée et le nom, en ligne de temps, les pistes nommées par "
@@ -11238,6 +11316,14 @@ static Noeud *declaration_ecran(Analyse *a, const Jeton *t) {
                                                      "durée et le nom, en ligne de temps, les couleurs selon la nature »."));
                 break;
             }
+            if (!graph && !ecoutes && cour(a)->type == J_VIRGULE && est_mot(voir(a, 1), "les") && est_mot(voir(a, 2), "fondus")
+                && est_mot(voir(a, 3), "par")) {   /* 3.124 */
+                noeud_liberer(el);
+                erreur(a, voir(a, 1), grym_dupliquer("Les fondus se disent sur une ligne de temps : « …, avec la piste, le début, la "
+                                                     "durée et le nom, en ligne de temps, les fondus par l'ouverture au noir et la "
+                                                     "fermeture au noir »."));
+                break;
+            }
             if (!graph && !ecoutes && cour(a)->type == J_VIRGULE && est_mot(voir(a, 1), "les") && est_mot(voir(a, 2), "pistes")
                 && est_mot(voir(a, 3), "nommées")) {   /* 3.91 : nommer les pistes d'une liste qui n'est pas en ligne de temps */
                 noeud_liberer(el);
@@ -11321,7 +11407,50 @@ static Noeud *declaration_ecran(Analyse *a, const Jeton *t) {
                     if (cour(a)->type != J_VIRGULE || !est_mot(voir(a, 1), "les")) break;
                     const int pistes = est_mot(voir(a, 2), "pistes") && est_mot(voir(a, 3), "nommées");
                     const int couleurs = est_mot(voir(a, 2), "couleurs");
-                    if (!pistes && !couleurs) break;
+                    /* « , les fondus par l'ouverture au noir et la fermeture au noir, ou par le fondu entrant et le fondu
+                       sortant » (3.124, décision du 6 décembre 2026) : deux champs entiers, des images, ajoutés en colonnes
+                       de fin après celle des couleurs ; chaque objet porte deux poignées, l'entrée et la sortie. La seconde
+                       paire, facultative, sert aux objets qui n'ont rien dans la première */
+                    const int fondus = est_mot(voir(a, 2), "fondus");
+                    if (!pistes && !couleurs && !fondus) break;
+                    static const char *place_fondus = "Les fondus se disent après les couleurs et avant la coupe : « …, en ligne de "
+                                                      "temps, les couleurs selon la nature, les fondus par l'ouverture au noir et la "
+                                                      "fermeture au noir, la coupe par « Couper » ».";
+                    if (fondus && el->fondus) {
+                        erreur(a, voir(a, 1), grym_dupliquer("Les fondus se disent une seule fois."));
+                        nommees_ko = 1;
+                        break;
+                    }
+                    if (!fondus && el->fondus) {
+                        erreur(a, voir(a, 1), grym_dupliquer(place_fondus));
+                        nommees_ko = 1;
+                        break;
+                    }
+                    if (fondus) {
+                        static const char *forme1 = "Forme attendue : « , les fondus par l'ouverture au noir et la fermeture au noir ».";
+                        static const char *forme2 = "Forme attendue : « , ou par le fondu entrant et le fondu sortant ».";
+                        size_t k = 0;
+                        if (!est_mot(voir(a, 3), "par")) {
+                            erreur(a, voir(a, 3), grym_dupliquer(forme1));
+                            nommees_ko = 1;
+                            break;
+                        }
+                        if (!paire_de_fondus(a, el, c, a->i + 4, &k, voir(a, 3), forme1)) { nommees_ko = 1; break; }
+                        a->i = k;
+                        el->fondus = 2;
+                        if (cour(a)->type == J_VIRGULE && est_mot(voir(a, 1), "ou")) {
+                            if (!est_mot(voir(a, 2), "par")) {
+                                erreur(a, voir(a, 1), grym_dupliquer(forme2));
+                                nommees_ko = 1;
+                                break;
+                            }
+                            if (!paire_de_fondus(a, el, c, a->i + 3, &k, voir(a, 1), forme2)) { nommees_ko = 1; break; }
+                            a->i = k;
+                            el->fondus = 4;
+                        }
+                        el->fin = fin_jeton(&a->j[a->i - 1]);
+                        continue;
+                    }
                     if (pistes && el->pistes_nommees) {
                         erreur(a, voir(a, 1), grym_dupliquer("Les pistes se nomment une seule fois."));
                         nommees_ko = 1;
@@ -11382,6 +11511,12 @@ static Noeud *declaration_ecran(Analyse *a, const Jeton *t) {
                         if (cour(a)->type == J_VIRGULE && est_mot(voir(a, 1), "la") && est_mot(voir(a, 2), "coupe")) {
                             erreur(a, voir(a, 1), grym_dupliquer("La coupe se dit une seule fois."));
                             nommees_ko = 1;
+                        } else if (cour(a)->type == J_VIRGULE && est_mot(voir(a, 1), "les") && est_mot(voir(a, 2), "fondus")) {
+                            erreur(a, voir(a, 1), grym_dupliquer("Les fondus se disent après les couleurs et avant la coupe : « …, en "   /* 3.124 */
+                                                                 "ligne de temps, les couleurs selon la nature, les fondus par "
+                                                                 "l'ouverture au noir et la fermeture au noir, la coupe par "
+                                                                 "« Couper » »."));
+                            nommees_ko = 1;
                         } else if (cour(a)->type == J_VIRGULE && est_mot(voir(a, 1), "les")
                                    && (est_mot(voir(a, 2), "couleurs") || est_mot(voir(a, 2), "pistes"))) {
                             erreur(a, voir(a, 1), grym_dupliquer("La coupe se dit en dernier : « …, en ligne de temps, les pistes nommées "
@@ -11426,6 +11561,10 @@ static Noeud *declaration_ecran(Analyse *a, const Jeton *t) {
                 classe_ajouter_zone(&a->portee->classes[ic], "piste d'arrivée", GENRE_FEMININ, "nombre entier", 1, NULL);
                 classe_ajouter_zone(&a->portee->classes[ic], "début d'arrivée", GENRE_MASCULIN, "nombre entier", 1, NULL);
                 classe_ajouter_zone(&a->portee->classes[ic], "durée d'arrivée", GENRE_FEMININ, "nombre entier", 1, NULL);
+                if (el->fondus) {   /* 3.124 : ce qu'une poignée de fondu propose, lu dans « Quand on fond un plan » */
+                    classe_ajouter_zone(&a->portee->classes[ic], "fondu d'entrée d'arrivée", GENRE_MASCULIN, "nombre entier", 1, NULL);
+                    classe_ajouter_zone(&a->portee->classes[ic], "fondu de sortie d'arrivée", GENRE_MASCULIN, "nombre entier", 1, NULL);
+                }
                 if ((cour(a)->type == J_VIRGULE && est_mot(voir(a, 1), "en") && (est_mot(voir(a, 2), "cartes") || est_mot(voir(a, 2), "agenda")))) {
                     noeud_liberer(el);
                     erreur(a, voir(a, 2), grym_dupliquer("Une liste n'a qu'une présentation : en cartes, en agenda ou en ligne de temps."));
@@ -11445,6 +11584,7 @@ static Noeud *declaration_ecran(Analyse *a, const Jeton *t) {
             } else if (!graph) {   /* un graphique ne se choisit pas : ni « Quand on choisit », ni « … choisi » (§ 22.11) */
                 ajouter_nom(&e.entites, &e.nb_entites, c->nom);
                 if (el->agenda == 2) ajouter_nom(&e.temps, &e.nb_temps, c->nom);   /* 3.69 */
+                if (el->agenda == 2 && el->fondus) ajouter_nom(&e.fondus, &e.nb_fondus, c->nom);   /* 3.124 */
                 char *choisi = grym_formater("%s %s", c->nom, c->genre == GENRE_FEMININ ? "choisie" : "choisi");
                 classe_ajouter_zone(&a->portee->classes[ic], choisi, c->genre, c->nom, 1, NULL);   /* « le compositeur choisi de l'écran » */
                 free(choisi);
@@ -12366,18 +12506,20 @@ static Noeud *quand(Analyse *a, int colonne) {
         tl = &a->j[k + 2];
         dans = k + 3;
         params = noeud_creer(N_BLOC, tq->ligne, tq->colonne, tq->debut);
-    } else if (est_mot(&a->j[k], "déplace") || est_mot(&a->j[k], "retaille")) {
+    } else if (est_mot(&a->j[k], "déplace") || est_mot(&a->j[k], "retaille") || est_mot(&a->j[k], "fond")) {
         /* « Quand on déplace une séance dans l'écran X : » (2.74) : déposée ailleurs dans un agenda, ou sur une ligne de
-           temps ; « Quand on retaille un plan dans l'écran X : » (3.69) : un bord tiré, sur une ligne de temps */
-        forme = est_mot(&a->j[k], "retaille") ? 11 : 8;   /* 10 est la minuterie */
+           temps ; « Quand on retaille un plan dans l'écran X : » (3.69) : un bord tiré, sur une ligne de temps ;
+           « Quand on fond un plan dans l'écran X : » (3.124) : une poignée de fondu tirée, sur une ligne de temps */
+        forme = est_mot(&a->j[k], "fond") ? 12 : est_mot(&a->j[k], "retaille") ? 11 : 8;   /* 10 est la minuterie */
         dans = k + 1;
         while (dans < a->n && !est_mot(&a->j[dans], "dans") && a->j[dans].type != J_DEUX_POINTS && a->j[dans].type != J_FIN) dans++;
         params = parametres(a, k + 1, dans, 0);
         if (!params) return NULL;
         if (params->nb_enfants != 1) {
             noeud_liberer(params);
-            return erreur(a, &a->j[k + 1], grym_dupliquer(forme == 11 ? "Un seul objet : « Quand on retaille un plan dans … »."
-                                                                       : "Un seul objet : « Quand on déplace une séance dans … »."));
+            return erreur(a, &a->j[k + 1], grym_dupliquer(forme == 12 ? "Un seul objet : « Quand on fond un plan dans … »."
+                                                          : forme == 11 ? "Un seul objet : « Quand on retaille un plan dans … »."
+                                                                        : "Un seul objet : « Quand on déplace une séance dans … »."));
         }
         tl = &a->j[k + 1];
     } else if (est_mot(&a->j[k], "choisit") && est_mot(&a->j[k + 1], "un")
@@ -12469,7 +12611,7 @@ static Noeud *quand(Analyse *a, int colonne) {
         objet = grym_dupliquer(l_ecoute ? tl->valeur : "");
     } else if (forme == 9) {
         objet = grym_dupliquer("créneau");
-    } else if (forme >= 4 && forme != 8 && forme != 11) {
+    } else if (forme >= 4 && forme != 8 && forme != 11 && forme != 12) {
         objet = grym_dupliquer(forme == 4 ? "ouverture" : "fermeture");
     } else if (forme == 3) {
         int trouve = 0;
@@ -12514,7 +12656,7 @@ static Noeud *quand(Analyse *a, int colonne) {
             noeud_liberer(params);
             return NULL;
         }
-        if (forme == 11) {   /* 3.69 : retailler ne se fait que sur une ligne de temps */
+        if (forme == 11 || forme == 12) {   /* 3.69 : retailler ne se fait que sur une ligne de temps ; fondre non plus (3.124) */
             int en_temps = 0;
             for (size_t q = 0; q < e->nb_temps; q++) en_temps |= strcmp(e->temps[q], c->nom) == 0;
             if (!en_temps) {
@@ -12524,10 +12666,21 @@ static Noeud *quand(Analyse *a, int colonne) {
                 return NULL;
             }
         }
+        if (forme == 12) {   /* 3.124 : fondre demande que la ligne de temps dise ses fondus */
+            int a_fondus = 0;
+            for (size_t q = 0; q < e->nb_fondus; q++) a_fondus |= strcmp(e->fondus[q], c->nom) == 0;
+            if (!a_fondus) {
+                erreur(a, tl, grym_formater("L'écran « %s » n'a pas de fondus sur sa ligne de temps de « %s » : « …, en ligne de "
+                                            "temps, les fondus par l'ouverture au noir et la fermeture au noir ».", nom, prm->texte));
+                free(nom);
+                noeud_liberer(params);
+                return NULL;
+            }
+        }
         objet = grym_dupliquer(c->nom);
     }
     static const char *const sortes[] = { "", "clic", "choix", "changement", "ouverture", "fermeture", "capture", "capture par",
-                                          "déplacement", "créneau", "minuterie", "retaille" };
+                                          "déplacement", "créneau", "minuterie", "retaille", "fondu" };
     char *interne = grym_formater("quand %s « %s » dans l'écran %s", sortes[forme], objet, nom);
     for (size_t q = 0; q < a->portee->n; q++)
         if (strcmp(a->portee->s[q].nom, interne) == 0) {
@@ -14023,7 +14176,7 @@ static Noeud *geste(Analyse *a, const Jeton *t) {
     const Jeton *verbe = voir(a, 1);
     const int creneau = est_mot(verbe, "choisit") && est_mot(voir(a, 2), "le") && est_mot(voir(a, 3), "créneau");
     const int echec = est_mot(verbe, "voit") && est_mot(voir(a, 3), "échec");
-    const int forme = creneau ? 7 : est_mot(verbe, "est") ? 10 : est_mot(verbe, "déplace") ? 8 : est_mot(verbe, "retaille") ? 19 : echec ? 13 : est_mot(verbe, "voit") ? 9
+    const int forme = creneau ? 7 : est_mot(verbe, "est") ? 10 : est_mot(verbe, "déplace") ? 8 : est_mot(verbe, "retaille") ? 19 : est_mot(verbe, "fond") ? 20 : echec ? 13 : est_mot(verbe, "voit") ? 9
                     : est_mot(verbe, "attend") ? 11 : est_mot(verbe, "rallume") ? 12 : est_mot(verbe, "dépose") ? 14
                     : est_mot(verbe, "annule") ? 16 : est_mot(verbe, "refait") ? 17   /* 3.67 ; 15 est pris par la machine */
                     : est_mot(verbe, "écrit") ? 1
@@ -14108,6 +14261,49 @@ static Noeud *geste(Analyse *a, const Jeton *t) {
         }
         n->texte = grym_dupliquer(voir(a, 2)->valeur);
         a->i += 3;
+        if (!fin_phrase(a, 0)) { noeud_liberer(n); return NULL; }
+        n->fin = fin_jeton(&a->j[a->i - 1]);
+        return n;
+    }
+    if (forme == 20) {
+        /* la ligne de temps (3.124, § 22.31) : « On fond X de N images en entrée et de M en sortie dans l'écran E. » ; les
+           deux nombres sont des expressions ; « images » (ou « image ») peut suivre chacun */
+        static const char *const attendu = "« de 30 images en entrée et de 0 en sortie » attendu : les deux fondus de l'objet.";
+        Noeud *x = expression_avant(a, "de", "dans");
+        if (!x) { noeud_liberer(n); return NULL; }
+        noeud_ajouter(n, x);
+        for (int r = 0; r < 2; r++) {
+            if (r == 1) {
+                if (!est_mot(cour(a), "et") || !est_mot(voir(a, 1), "de")) {
+                    noeud_liberer(n);
+                    return erreur(a, cour(a), grym_dupliquer("« et de 0 en sortie » attendu : le fondu de sortie."));
+                }
+                avancer(a);
+            }
+            if (!est_mot(cour(a), "de")) { noeud_liberer(n); return erreur(a, cour(a), grym_dupliquer(attendu)); }
+            avancer(a);
+            arrets(a, "images", "image");
+            a->arrets[a->nb_arrets++] = "en";
+            Noeud *v = expression(a);
+            arrets(a, NULL, NULL);
+            if (!v) { noeud_liberer(n); return NULL; }
+            noeud_ajouter(n, v);
+            if (est_mot(cour(a), "images") || est_mot(cour(a), "image")) avancer(a);
+            if (!est_mot(cour(a), "en") || !est_mot(voir(a, 1), r == 0 ? "entrée" : "sortie")) {
+                noeud_liberer(n);
+                return erreur(a, cour(a), grym_dupliquer(r == 0 ? "« en entrée » attendu : « de 30 images en entrée et de 0 en sortie »."
+                                                                : "« en sortie » attendu : « de 30 images en entrée et de 0 en sortie »."));
+            }
+            a->i += 2;
+        }
+        if (!est_mot(cour(a), "dans")) { noeud_liberer(n); return erreur(a, cour(a), grym_dupliquer("« dans l'écran … » attendu.")); }
+        avancer(a);
+        size_t ff;
+        char *nomf = NULL;
+        EcranConnu *ef = ecran_nomme(a, a->i, &ff, &nomf);
+        if (!ef) { free(nomf); noeud_liberer(n); return NULL; }
+        n->texte3 = nomf;
+        a->i = ff;
         if (!fin_phrase(a, 0)) { noeud_liberer(n); return NULL; }
         n->fin = fin_jeton(&a->j[a->i - 1]);
         return n;
@@ -14782,6 +14978,7 @@ static Noeud *phrase(Analyse *a, int colonne) {
                              || est_mot(voir(a, 1), "ferme") || est_mot(voir(a, 1), "confirme") || est_mot(voir(a, 1), "renonce")
                              || est_mot(voir(a, 1), "déplace") || (est_mot(voir(a, 1), "est") && est_mot(voir(a, 2), "le"))
                              || (est_mot(voir(a, 1), "retaille") && !action_commence_par(a, "on retaille"))   /* 3.69 */
+                             || (est_mot(voir(a, 1), "fond") && !action_commence_par(a, "on fond"))   /* 3.124 */
                              || (est_mot(voir(a, 1), "voit") && voir(a, 2)->type == J_ELISION && est_mot(voir(a, 3), "erreur"))
                              || (est_mot(voir(a, 1), "voit") && voir(a, 2)->type == J_ELISION && est_mot(voir(a, 3), "échec"))
                              || (est_mot(voir(a, 1), "attend") && !action_commence_par(a, "on attend"))

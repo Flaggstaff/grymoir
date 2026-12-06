@@ -71,7 +71,7 @@ Remarque : Le banc de montage, à la façon de Le Clap : l'aperçu en haut, la l
 
 L'écran du montage, « HyperClap », pour un projet, montre :
     l'aperçu du film, d'après le montage écrit du projet de l'écran et d'aujourd'hui, à la tête de lecture, qui enregistre la voix dans la prise de voix,
-    la liste des plans conservés dont le projet de la piste est le projet de l'écran, par début, avec le rang de la piste, le début, la durée et le nom, en ligne de temps sur les pistes conservées dont le projet est le projet de l'écran, par rang, les pistes nommées par le nom de la piste, les couleurs selon la nature, la coupe par « Couper »,
+    la liste des plans conservés dont le projet de la piste est le projet de l'écran, par début, avec le rang de la piste, le début, la durée et le nom, en ligne de temps sur les pistes conservées dont le projet est le projet de l'écran, par rang, les pistes nommées par le nom de la piste, les couleurs selon la nature, les fondus par l'ouverture au noir et la fermeture au noir, ou par le fondu entrant et le fondu sortant, la coupe par « Couper »,
     côte à côte :
         le groupe « Le plan choisi » :
             un bouton « Couper », au clavier « K », à la touche « S »,
@@ -115,6 +115,11 @@ Quand on déplace un plan dans l'écran du montage :
 
 Quand on retaille un plan dans l'écran du montage :
     Retailler le plan et le début d'arrivée de l'écran et la durée d'arrivée de l'écran.
+
+Remarque : Les poignées de fondu, les deux ronds en haut de chaque plan de la ligne de temps : tirer celui de gauche règle le fondu d'entrée, celui de droite le fondu de sortie ; un double clic le remet à zéro. La règle est dans « Fondre ».
+
+Quand on fond un plan dans l'écran du montage :
+    Fondre le plan et le fondu d'entrée d'arrivée de l'écran et le fondu de sortie d'arrivée de l'écran.
 
 Remarque : Les commandes de Le Clap sur le plan choisi dans la ligne de temps ; Couper coupe à la tête de lecture, une image du montage. Le bouton, la touche S et l'onglet de la tête coupent le plan choisi s'il passe sous la tête, sinon le plan de V1 qui y passe.
 

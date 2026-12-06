@@ -96,7 +96,11 @@ typedef struct {
     int ligne_de_temps;             /* une liste « , en ligne de temps » (3.69, § 22.31) : chaque objet sur sa piste, à son début,
                                        sur sa durée, en images, par ses trois premières colonnes. Une interface qui ne la
                                        dessine pas la montre en liste. Des drapeaux s'y ajoutent : 2 (3.91), une colonne de fin
-                                       nomme les pistes ; 4 (3.97), la toute dernière colore les objets */
+                                       nomme les pistes ; 4 (3.97), la colonne de fin suivante colore les objets ; 8 (3.124),
+                                       les deux dernières colonnes sont le fondu d'entrée et le fondu de sortie de chaque
+                                       objet, en images (une cellule vide : pas de valeur) ; 16, avec 8 : quatre colonnes,
+                                       deux paires, la seconde pour les objets qui n'ont rien dans la première. Les colonnes
+                                       de fin se suivent dans cet ordre : le nom de la piste, la couleur, les fondus */
     int apercu;                     /* une liste qui est l'aperçu (3.76, § 22.32) : l'image du montage à la tête, et sa
                                        lecture. Ses colonnes : la piste, le début, la durée (en images, comme la ligne de
                                        temps), le fichier, l'entrée (en images du fichier), puis la vitesse et la cadence
@@ -126,14 +130,17 @@ typedef struct {
    texte : son nom de fichier */
 /* EVENEMENT_DEPLACEMENT (2.74) : une ligne d'un agenda déposée ailleurs ; element : l'agenda, ligne : son rang dans la liste,
  * texte : « JJ.MM.AAAA|HH:MM », là où elle arrive. Sur une ligne de temps (3.69) : texte « piste|début », deux entiers.
- * EVENEMENT_RETAILLE (3.69) : un bord d'une ligne d'une ligne de temps tiré ; texte : « début|durée », deux entiers. */
+ * EVENEMENT_RETAILLE (3.69) : un bord d'une ligne d'une ligne de temps tiré ; texte : « début|durée », deux entiers.
+ * EVENEMENT_FONDU (3.124) : une poignée de fondu d'une ligne d'une ligne de temps tirée ; element : la ligne de temps,
+ * ligne : son rang dans la liste, texte : « entrée|sortie », deux entiers, des images. */
 typedef enum { EVENEMENT_FERMETURE, EVENEMENT_CLIC, EVENEMENT_CHOIX, EVENEMENT_CHANGEMENT, EVENEMENT_CAPTURE,
                EVENEMENT_DEPLACEMENT,
                EVENEMENT_CRENEAU,
                EVENEMENT_MINUTERIE,
                EVENEMENT_ANNULER,     /* 3.67, § 22.30 : défaire le dernier geste de l'écran ; rien d'autre ne compte */
                EVENEMENT_REFAIRE,
-               EVENEMENT_RETAILLE } SorteEvenement;   /* 3.03 : l'échéance d'une minuterie (§ 22.2) ; rien d'autre ne compte */   /* 2.75 : un clic dans un agenda, hors des objets ; element : l'agenda ;
+               EVENEMENT_RETAILLE,
+               EVENEMENT_FONDU } SorteEvenement;   /* 3.03 : l'échéance d'une minuterie (§ 22.2) ; rien d'autre ne compte */   /* 2.75 : un clic dans un agenda, hors des objets ; element : l'agenda ;
                                                         texte : « JJ.MM.AAAA|HH:MM », au quart d'heure */
 typedef struct {
     SorteEvenement sorte;

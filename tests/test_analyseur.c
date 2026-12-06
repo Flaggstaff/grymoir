@@ -565,6 +565,82 @@ static void essais_dossier_surveille(void) {
     VE("Quand on dépose un fichier dans l'écran x :\n    Afficher 1.\n", 1, 10, "Événement attendu");
 }
 
+/* Les poignées de fondu d'une ligne de temps (3.124, § 22.31, décision du 6 décembre 2026) : la clause « , les fondus par
+ * … et …, ou par … et … », l'événement « Quand on fond un plan dans l'écran X : » et le geste « On fond … ». */
+#define FONDUS "Un plan, conservé, a :\n    une piste (nombre entier),\n    un début (nombre entier),\n    une durée (nombre entier),\n" \
+               "    une ouverture au noir (nombre entier), facultative,\n    une fermeture au noir (nombre entier), facultative,\n" \
+               "    un fondu entrant (nombre entier), facultatif,\n    un fondu sortant (nombre entier), facultatif,\n" \
+               "    une nature (« vidéo » en bleu ou « image » en turquoise),\n    un nom (texte).\n"
+#define FONDUS_ARBRE "(entité [plan] [piste : nombre entier] [début : nombre entier] [durée : nombre entier] [ouverture au noir : nombre entier facultatif] " \
+                     "[fermeture au noir : nombre entier facultatif] [fondu entrant : nombre entier facultatif] [fondu sortant : nombre entier facultatif] " \
+                     "[nature : texte] [nom : texte])\n"
+static void essais_fondus(void) {
+    /* la clause : une paire, deux paires, après les couleurs, avant la coupe */
+    V(FONDUS "L'écran du montage montre :\n    la liste des plans conservés, avec la piste, le début et la durée, en ligne de temps, les fondus par l'ouverture au noir et la fermeture au noir.\n",
+      FONDUS_ARBRE "(écran [du montage] (conservés [plan]))");
+    V(FONDUS "L'écran du montage montre :\n    la liste des plans conservés, avec la piste, le début et la durée, en ligne de temps, les fondus par l'ouverture au noir et la fermeture au noir, ou par le fondu entrant et le fondu sortant.\n",
+      FONDUS_ARBRE "(écran [du montage] (conservés [plan]))");
+    V(FONDUS "L'écran du montage montre :\n    un bouton « Couper »,\n    la liste des plans conservés, avec la piste, le début et la durée, en ligne de temps, "
+      "les couleurs selon la nature, les fondus par l'ouverture au noir et la fermeture au noir, ou par le fondu entrant et le fondu sortant, la coupe par « Couper ».\n"
+      "Quand on clique sur « Couper » dans l'écran du montage :\n    Fermer l'écran.\n",
+      FONDUS_ARBRE "(écran [du montage] (bouton « Couper ») (conservés [plan]))\n(quand clic « Couper » [du montage] (bloc (fermer-écran)))");
+    /* ce que l'analyse refuse */
+    VE(FONDUS "L'écran du montage montre :\n    la liste des plans conservés, avec la piste, le début et la durée, en ligne de temps, les fondus l'ouverture au noir et la fermeture au noir.\n", 12, 102,
+       "Forme attendue : « , les fondus par l'ouverture au noir et la fermeture au noir ».");
+    VE(FONDUS "L'écran du montage montre :\n    la liste des plans conservés, avec la piste, le début et la durée, en ligne de temps, les fondus par l'ouverture au noir.\n", 12, 102,
+       "Forme attendue : « , les fondus par l'ouverture au noir et la fermeture au noir ».");
+    VE(FONDUS "L'écran du montage montre :\n    la liste des plans conservés, avec la piste, le début et la durée, en ligne de temps, les fondus par l'ouverture au noir et la fermeture au noir, ou par le fondu entrant.\n", 12, 151,
+       "Forme attendue : « , ou par le fondu entrant et le fondu sortant ».");
+    VE(FONDUS "L'écran du montage montre :\n    la liste des plans conservés, avec la piste, le début et la durée, en ligne de temps, les fondus par l'ouverture au noir et la fermeture au noir, ou le fondu entrant et le fondu sortant.\n", 12, 151,
+       "Forme attendue : « , ou par le fondu entrant et le fondu sortant ».");
+    VE(FONDUS "L'écran du montage montre :\n    la liste des plans conservés, avec la piste, le début et la durée, en ligne de temps, les fondus par l'ouverture au noir et la teinte.\n", 12, 129,
+       "Colonne « la teinte » : un champ de « plan », ou le champ d'un objet qu'il désigne (« le nom de la piste »).");
+    VE(FONDUS "L'écran du montage montre :\n    la liste des plans conservés, avec la piste, le début et la durée, en ligne de temps, les fondus par l'ouverture au noir et le nom.\n", 12, 129,
+       "Un fondu se compte en images : « le nom » n'est pas un nombre entier.");
+    VE(FONDUS "L'écran du montage montre :\n    la liste des plans conservés, avec la piste, le début et la durée, en ligne de temps, les fondus par l'ouverture au noir et la fermeture au noir, ou par la nature et le fondu sortant.\n", 12, 158,
+       "Un fondu se compte en images : « la nature » n'est pas un nombre entier.");
+    VE(FONDUS "L'écran du montage montre :\n    la liste des plans conservés, avec la piste, le début et la durée, en ligne de temps, les fondus par l'ouverture au noir et la fermeture au noir, les fondus par le fondu entrant et le fondu sortant.\n", 12, 151,
+       "Les fondus se disent une seule fois.");
+    VE(FONDUS "L'écran du montage montre :\n    la liste des plans conservés, avec la piste, le début et la durée, en ligne de temps, les fondus par l'ouverture au noir et la fermeture au noir, les couleurs selon la nature.\n", 12, 151,
+       "Les fondus se disent après les couleurs et avant la coupe : « …, en ligne de temps, les couleurs selon la nature, les fondus par l'ouverture au noir et la fermeture au noir, la coupe par « Couper » ».");
+    VE(FONDUS "L'écran du montage montre :\n    un bouton « Couper »,\n    la liste des plans conservés, avec la piste, le début et la durée, en ligne de temps, la coupe par « Couper », les fondus par l'ouverture au noir et la fermeture au noir.\n", 13, 116,
+       "Les fondus se disent après les couleurs et avant la coupe : ");
+    VE(FONDUS "L'écran du montage montre :\n    la liste des plans conservés, avec la piste, le début et la durée, les fondus par l'ouverture au noir et la fermeture au noir.\n", 12, 72,
+       "Les fondus se disent sur une ligne de temps : « …, avec la piste, le début, la durée et le nom, en ligne de temps, les fondus par l'ouverture au noir et la fermeture au noir ».");
+    /* l'événement, ses deux valeurs d'arrivée (des nombres entiers), et ses refus */
+    V(FONDUS "L'écran du montage montre :\n    la liste des plans conservés, avec la piste, le début et la durée, en ligne de temps, les fondus par l'ouverture au noir et la fermeture au noir.\n"
+      "Quand on fond un plan dans l'écran du montage :\n    L'ouverture au noir du plan devient le fondu d'entrée d'arrivée de l'écran.\n"
+      "    La fermeture au noir du plan devient le fondu de sortie d'arrivée de l'écran.\n",
+      FONDUS_ARBRE "(écran [du montage] (conservés [plan]))\n"
+      "(quand fond [plan] [du montage] (bloc (modifier-champ [ouverture au noir] [plan] (champ [fondu d'entrée d'arrivée] (écran-en-cours))) "
+      "(modifier-champ [fermeture au noir] [plan] (champ [fondu de sortie d'arrivée] (écran-en-cours)))))");
+    VE(FONDUS "L'écran du montage montre :\n    la liste des plans conservés, avec la piste, le début et la durée, en ligne de temps.\nQuand on fond un plan dans l'écran du montage :\n    Afficher 1.\n", 13, 15,
+       "L'écran « du montage » n'a pas de fondus sur sa ligne de temps de « plan » : « …, en ligne de temps, les fondus par l'ouverture au noir et la fermeture au noir ».");
+    VE(FONDUS "L'écran du montage montre :\n    la liste des plans conservés, avec le nom.\nQuand on fond un plan dans l'écran du montage :\n    Afficher 1.\n", 13, 15,
+       "L'écran « du montage » n'a pas de ligne de temps de « plan ».");
+    VE(FONDUS "L'écran du montage montre :\n    la liste des plans conservés, avec la piste, le début et la durée, en ligne de temps, les fondus par l'ouverture au noir et la fermeture au noir.\nQuand on fond un plan et un nombre dans l'écran du montage :\n    Afficher 1.\n", 13, 15,
+       "Un seul objet : « Quand on fond un plan dans … ».");
+    /* le geste d'un scénario : l'objet, puis deux expressions entières */
+    V(FONDUS "L'écran du montage montre :\n    la liste des plans conservés, avec la piste, le début et la durée, en ligne de temps, les fondus par l'ouverture au noir et la fermeture au noir.\n"
+      "Scénario « a » :\n    On fond le plan conservé dont le nom est « a » de 30 images en entrée et de 0 en sortie dans l'écran du montage.\n",
+      FONDUS_ARBRE "(écran [du montage] (conservés [plan]))\n"
+      "(scénario «a» (bloc (geste fond du montage (le-conservé [plan] (dont (= (champ-dont [nom]) «a»))) 30 0)))");
+    V(FONDUS "L'écran du montage montre :\n    la liste des plans conservés, avec la piste, le début et la durée, en ligne de temps, les fondus par l'ouverture au noir et la fermeture au noir.\n"
+      "Scénario « a » :\n    Le p vaut le plan conservé dont le nom est « a ».\n    On fond le p de (10 + 5) images en entrée et de 1 image en sortie dans l'écran du montage.\n",
+      FONDUS_ARBRE "(écran [du montage] (conservés [plan]))\n"
+      "(scénario «a» (bloc (créer [p] (le-conservé [plan] (dont (= (champ-dont [nom]) «a»)))) (geste fond du montage [p] (groupe (+ 10 5)) 1)))");
+    VE(FONDUS "L'écran du montage montre :\n    la liste des plans conservés, avec la piste, le début et la durée, en ligne de temps, les fondus par l'ouverture au noir et la fermeture au noir.\nScénario « a » :\n    On fond le plan conservé dont le nom est « a » dans l'écran du montage.\n", 14, 52,
+       "« de 30 images en entrée et de 0 en sortie » attendu : les deux fondus de l'objet.");
+    VE(FONDUS "L'écran du montage montre :\n    la liste des plans conservés, avec la piste, le début et la durée, en ligne de temps, les fondus par l'ouverture au noir et la fermeture au noir.\nScénario « a » :\n    On fond le plan conservé dont le nom est « a » de 30 images dans l'écran du montage.\n", 14, 65,
+       "« en entrée » attendu : « de 30 images en entrée et de 0 en sortie ».");
+    VE(FONDUS "L'écran du montage montre :\n    la liste des plans conservés, avec la piste, le début et la durée, en ligne de temps, les fondus par l'ouverture au noir et la fermeture au noir.\nScénario « a » :\n    On fond le plan conservé dont le nom est « a » de 30 images en entrée dans l'écran du montage.\n", 14, 75,
+       "« et de 0 en sortie » attendu : le fondu de sortie.");
+    VE(FONDUS "L'écran du montage montre :\n    la liste des plans conservés, avec la piste, le début et la durée, en ligne de temps, les fondus par l'ouverture au noir et la fermeture au noir.\nScénario « a » :\n    On fond le plan conservé dont le nom est « a » de 30 images en entrée et de 0 dans l'écran du montage.\n", 14, 83,
+       "« en sortie » attendu : « de 30 images en entrée et de 0 en sortie ».");
+    VE(FONDUS "L'écran du montage montre :\n    la liste des plans conservés, avec la piste, le début et la durée, en ligne de temps, les fondus par l'ouverture au noir et la fermeture au noir.\nScénario « a » :\n    On fond le plan conservé dont le nom est « a » de 30 images en entrée et de 0 en sortie.\n", 14, 92,
+       "« dans l'écran … » attendu.");
+}
+
 int main(void) {
 #ifdef _WIN32
     SetConsoleOutputCP(CP_UTF8);
@@ -1581,6 +1657,7 @@ int main(void) {
     essais_site();                /* 3.55 */
     essais_annulation();          /* 3.67 */
     essais_video();               /* 3.68 */
+    essais_fondus();              /* 3.124 */
 
     /* plusieurs erreurs (1er novembre 2026) : trois déclarations fautives, une saine entre elles */
     VP("Le a vaut 1 +.\nLe b vaut 2.\nPour doubler un nombre :\n    Rendre nombre ×.\nAfficher b.\nAfficher (3.\n",

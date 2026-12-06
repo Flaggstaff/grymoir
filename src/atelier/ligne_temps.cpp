@@ -7,6 +7,7 @@
 
 #include <QMouseEvent>
 #include <QPainter>
+#include <QPainterPath>
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QWheelEvent>
@@ -46,8 +47,20 @@ void LigneDeTemps::donner_lignes(const QStringList &cellules, int nb_lignes, int
         if (!entier_lu(c(2), &b.duree) || b.duree < 1) b.duree = 1;
         b.piste = qBound(1, b.piste, 64);
         b.debut = qMax(0, b.debut);
-        // les colonnes de fin : le nom de la piste (3.91), puis la valeur colorée qui donne sa couleur à l'objet (3.97)
+        // les colonnes de fin : le nom de la piste (3.91), puis la valeur colorée qui donne sa couleur à l'objet (3.97),
+        // puis les fondus (3.124) ; on les retire depuis la fin : les fondus d'abord, puis la couleur, puis le nom
         int reste = nb_colonnes;
+        if (fondus_ && reste - fondus_ >= 3) {
+            reste -= fondus_;
+            // la première paire vaut pour l'objet dont l'un des deux champs au moins est présent ; sinon la seconde,
+            // s'il y en a une ; un champ absent (une cellule vide) vaut 0
+            int e1 = 0, s1 = 0, e2 = 0, s2 = 0;
+            const bool a_e1 = entier_lu(c(reste), &e1), a_s1 = entier_lu(c(reste + 1), &s1);
+            if (fondus_ == 4) { entier_lu(c(reste + 2), &e2); entier_lu(c(reste + 3), &s2); }
+            const bool premiere = a_e1 || a_s1 || fondus_ != 4;
+            b.fondu_entree = qMax(0, premiere ? e1 : e2);
+            b.fondu_sortie = qMax(0, premiere ? s1 : s2);
+        }
         const int col_couleur = colorees_ && reste > 3 ? --reste : -1;
         const int col_nom = nommees_ && reste > 3 ? --reste : -1;
         for (int k = 3; k < reste; k++) if (!c(k).isEmpty()) b.textes << c(k);
@@ -143,6 +156,54 @@ QRect LigneDeTemps::place(int rang) const {
     return QRect(x_de(b->debut), y + 3, qMax(3, (int)(b->duree * ppi_)), haut_piste() - 6);
 }
 
+// Une poignée de fondu (3.124) : un rond de 13 points, à 2 points du haut de l'objet. Celle d'entrée a son centre au bout
+// du fondu, comptée depuis le bord gauche ; celle de sortie de même depuis le bord droit ; sans fondu, elles touchent les
+// bords. Un objet de moins de 34 points de large n'en porte pas : elles se toucheraient.
+QRect LigneDeTemps::place_poignee(const Bloc &b, bool sortie, int fondu) const {
+    const QRect r = place(b.rang);
+    if (!fondus_ || r.width() < 34) return QRect();
+    const int ecart = qBound(0, (int)(fondu * ppi_) - 7, r.width() - 13);
+    return QRect(sortie ? r.left() + r.width() - 13 - ecart : r.left() + ecart, r.top() + 2, 13, 13);
+}
+
+void LigneDeTemps::fondus_montres(const Bloc &b, int *entree, int *sortie) const {
+    *entree = b.fondu_entree;
+    *sortie = b.fondu_sortie;
+    if (glisse_ && b.rang == saisi_ && geste_ == FONDU_ENTREE) *entree = fondu_propose();
+    if (glisse_ && b.rang == saisi_ && geste_ == FONDU_SORTIE) *sortie = fondu_propose();
+}
+
+QRect LigneDeTemps::poignee(int rang, bool sortie) const {
+    const Bloc *b = bloc(rang);
+    if (!b) return QRect();
+    int entree = 0, fin = 0;
+    fondus_montres(*b, &entree, &fin);
+    return place_poignee(*b, sortie, sortie ? fin : entree);
+}
+
+int LigneDeTemps::fondu(int rang, bool sortie) const {
+    const Bloc *b = bloc(rang);
+    return !b || !fondus_ ? 0 : sortie ? b->fondu_sortie : b->fondu_entree;
+}
+
+// Ce que propose la poignée tirée : le fondu de départ, plus le chemin de la souris (vers la droite pour l'entrée, vers la
+// gauche pour la sortie), entre 0 et ce que l'autre fondu laisse de la durée. L'aimant : à moins de 8 points de la valeur
+// qui amène le bout du fondu sous la tête de lecture, si elle est dessinée, il la prend ; à moins de 6 points de zéro, 0.
+int LigneDeTemps::fondu_propose() const {
+    const Bloc *b = bloc(saisi_);
+    if (!b || (geste_ != FONDU_ENTREE && geste_ != FONDU_SORTIE)) return 0;
+    const bool sortie = geste_ == FONDU_SORTIE;
+    const int delta = (int)std::lround((courant_.x() - depart_.x()) / ppi_);
+    const int plafond = qMax(0, b->duree - (sortie ? b->fondu_entree : b->fondu_sortie));
+    int v = qBound(0, (sortie ? b->fondu_sortie - delta : b->fondu_entree + delta), plafond);
+    if (tete_ >= 0 && x_de((int)tete_) >= largeur_noms()) {
+        const long cible = sortie ? b->debut + b->duree - tete_ : tete_ - b->debut;
+        if (cible > 0 && cible <= plafond && std::abs(v - cible) * ppi_ < 8) return (int)cible;
+    }
+    if (v * ppi_ < 6) v = 0;
+    return v;
+}
+
 QPoint LigneDeTemps::point_de(int piste, int image) const {
     return QPoint(x_de(image), haut_regle() + (piste - 1) * haut_piste() + haut_piste() / 2);
 }
@@ -153,6 +214,11 @@ LigneDeTemps::Geste LigneDeTemps::geste_sous(const QPoint &p, int *rang) const {
         const QRect r = place(blocs_[k].rang);
         if (!r.adjusted(-3, 0, 3, 0).contains(p)) continue;
         *rang = blocs_[k].rang;
+        // 3.124 : une poignée de fondu passe avant le bord et avant le déplacement
+        if (fondus_) {
+            if (place_poignee(blocs_[k], false, blocs_[k].fondu_entree).contains(p)) return FONDU_ENTREE;
+            if (place_poignee(blocs_[k], true, blocs_[k].fondu_sortie).contains(p)) return FONDU_SORTIE;
+        }
         const int bord = qMin(6, r.width() / 3);
         if (p.x() <= r.left() + bord) return BORD_GAUCHE;
         if (p.x() >= r.right() - bord) return BORD_DROIT;
@@ -312,7 +378,8 @@ void LigneDeTemps::paintEvent(QPaintEvent *) {
     p.setClipRect(QRect(largeur_noms() + 1, haut_regle(), width(), height()));
     for (const Bloc &b : blocs_) {
         const QRect r = place(b.rang);
-        if (glisse_ && b.rang == saisi_) p.setOpacity(0.35);
+        const bool fond = geste_ == FONDU_ENTREE || geste_ == FONDU_SORTIE;   // 3.124 : une poignée tirée laisse l'objet en place
+        if (glisse_ && b.rang == saisi_ && !fond) p.setOpacity(0.35);
         const bool sel = b.rang == choisi_;
         p.setPen(QPen(sel ? Banc::accent() : QColor(0, 0, 0, 90), sel ? 2.5 : 1.5));
         p.setBrush(couleur_de(b.rang));
@@ -326,6 +393,27 @@ void LigneDeTemps::paintEvent(QPaintEvent *) {
             p.setBrush(g); p.drawRoundedRect(QRect(r.left() + 1, r.top() + 1, 9, r.height() - 2), 5, 5);
             p.setBrush(d); p.drawRoundedRect(QRect(r.right() - 9, r.top() + 1, 9, r.height() - 2), 5, 5);
         }
+        // 3.124 : la zone fondue, un dégradé noir sur la largeur du fondu, du bord vers l'intérieur
+        int fondu_e = 0, fondu_s = 0;
+        if (fondus_) fondus_montres(b, &fondu_e, &fondu_s);
+        if (fondu_e > 0 || fondu_s > 0) {
+            QPainterPath forme;
+            forme.addRoundedRect(r, 6, 6);
+            p.save();
+            p.setClipPath(forme, Qt::IntersectClip);
+            p.setPen(Qt::NoPen);
+            if (const int l = qMin(r.width(), (int)(fondu_e * ppi_)); l > 0) {
+                QLinearGradient g(r.left(), 0, r.left() + l, 0);
+                g.setColorAt(0, QColor(0, 0, 0, 215)); g.setColorAt(1, QColor(0, 0, 0, 0));
+                p.fillRect(QRect(r.left(), r.top(), l, r.height()), g);
+            }
+            if (const int l = qMin(r.width(), (int)(fondu_s * ppi_)); l > 0) {
+                QLinearGradient g(r.left() + r.width() - l, 0, r.left() + r.width(), 0);
+                g.setColorAt(0, QColor(0, 0, 0, 0)); g.setColorAt(1, QColor(0, 0, 0, 215));
+                p.fillRect(QRect(r.left() + r.width() - l, r.top(), l, r.height()), g);
+            }
+            p.restore();
+        }
         const QString nom = b.textes.join(QString::fromUtf8(" · "));
         const QRect ou = r.adjusted(12, 3, -12, -3);
         p.setPen(QColor(0, 0, 0, 150));   // l'ombre du texte
@@ -338,10 +426,20 @@ void LigneDeTemps::paintEvent(QPaintEvent *) {
             p.drawText(ou, Qt::AlignLeft | Qt::AlignBottom, Banc::temps(b.duree, num_, den_));
             p.setFont(grasse);
         }
+        // 3.124 : les deux poignées de fondu, blanches et cerclées de sombre ; à la couleur d'accent sous la souris ou tirée
+        for (int cote = 0; fondus_ && cote < 2; cote++) {
+            const QRect rond = place_poignee(b, cote == 1, cote == 1 ? fondu_s : fondu_e);
+            if (rond.isNull()) break;
+            const bool tiree = glisse_ && b.rang == saisi_ && geste_ == (cote == 1 ? FONDU_SORTIE : FONDU_ENTREE);
+            const bool survolee = saisi_ < 0 && survol_ == b.rang && survol_sortie_ == (cote == 1);
+            p.setPen(QPen(QColor(0, 0, 0, 190), 1.5));
+            p.setBrush(tiree || survolee ? Banc::accent() : QColor(Qt::white));
+            p.drawEllipse(QRectF(rond).adjusted(0.75, 0.75, -0.75, -0.75));
+        }
         p.setOpacity(1.0);
     }
     // l'objet qu'on glisse ou qu'on retaille, à son arrivée
-    if (glisse_ && bloc(saisi_)) {
+    if (glisse_ && bloc(saisi_) && geste_ != FONDU_ENTREE && geste_ != FONDU_SORTIE) {
         int piste = 1, debut = 0, duree = 1;
         arrivee(&piste, &debut, &duree);
         const QRect r(x_de(debut), haut_regle() + (piste - 1) * haut_piste() + 3, qMax(3, (int)(duree * ppi_)), haut_piste() - 6);
@@ -415,7 +513,13 @@ void LigneDeTemps::mouseMoveEvent(QMouseEvent *e) {
         if (coupe_ && onglet().contains(e->position().toPoint())) { setCursor(Qt::PointingHandCursor); return; }
         int rang = -1;
         const Geste g = geste_sous(e->position().toPoint(), &rang);
-        setCursor(g == BORD_GAUCHE || g == BORD_DROIT ? Qt::SizeHorCursor : g == DEPLACER ? Qt::OpenHandCursor : Qt::ArrowCursor);
+        const bool poignee = g == FONDU_ENTREE || g == FONDU_SORTIE;   // 3.124 : elle se colore sous la souris
+        if ((poignee ? rang : -1) != survol_ || (poignee && survol_sortie_ != (g == FONDU_SORTIE))) {
+            survol_ = poignee ? rang : -1;
+            survol_sortie_ = g == FONDU_SORTIE;
+            update();
+        }
+        setCursor(g == BORD_GAUCHE || g == BORD_DROIT || poignee ? Qt::SizeHorCursor : g == DEPLACER ? Qt::OpenHandCursor : Qt::ArrowCursor);
         return;
     }
     courant_ = e->position().toPoint();
@@ -437,16 +541,47 @@ void LigneDeTemps::mouseReleaseEvent(QMouseEvent *e) {
     int piste = b ? b->piste : 1, debut = b ? b->debut : 0, duree = b ? b->duree : 1;
     if (glisse) arrivee(&piste, &debut, &duree);
     const Geste g = geste_;
+    const int propose = glisse && b && (g == FONDU_ENTREE || g == FONDU_SORTIE) ? fondu_propose() : 0;   // 3.124
+    // une poignée de fondu cliquée sans bouger sur l'objet déjà choisi : rien à dire au programme. Le premier clic d'un
+    // double clic n'occupe donc pas la machine, et le second arrive (une fenêtre occupée ne reçoit pas la souris)
+    const bool deja = !glisse && (g == FONDU_ENTREE || g == FONDU_SORTIE) && choisi_ == rang;
     saisi_ = -1;
     glisse_ = false;
     geste_ = AUCUN;
     setCursor(Qt::ArrowCursor);
     choisi_ = rang;
     update();
+    if (deja) return;
     if (!glisse || !b) { emit choisir(rang); return; }
+    if (g == FONDU_ENTREE || g == FONDU_SORTIE) {   // une poignée de fondu lâchée : rien si la valeur n'a pas changé
+        const int entree = g == FONDU_ENTREE ? propose : b->fondu_entree, sortie = g == FONDU_SORTIE ? propose : b->fondu_sortie;
+        if (entree != b->fondu_entree || sortie != b->fondu_sortie) emit fondre(rang, QString("%1|%2").arg(entree).arg(sortie));
+        return;
+    }
     if (piste == b->piste && debut == b->debut && duree == b->duree) return;   // reposé à sa place : rien
     if (g == DEPLACER) emit deplacer(rang, QString("%1|%2").arg(piste).arg(debut));
     else emit retailler(rang, QString("%1|%2").arg(debut).arg(duree));
+}
+
+// Un double clic sur une poignée de fondu remet ce fondu à zéro, l'autre inchangé (3.124) ; déjà à zéro, rien. Ailleurs,
+// le double clic reste un appui, comme avant.
+void LigneDeTemps::mouseDoubleClickEvent(QMouseEvent *e) {
+    int rang = -1;
+    const Geste g = e->button() == Qt::LeftButton && !regle_ && !onglet_tenu_ ? geste_sous(e->position().toPoint(), &rang) : AUCUN;
+    const Bloc *b = bloc(rang);
+    if (!b || (g != FONDU_ENTREE && g != FONDU_SORTIE)) { mousePressEvent(e); return; }
+    saisi_ = -1;   // le relâchement qui suit ne fait rien
+    glisse_ = false;
+    geste_ = AUCUN;
+    choisi_ = rang;
+    update();
+    const int entree = g == FONDU_ENTREE ? 0 : b->fondu_entree, sortie = g == FONDU_SORTIE ? 0 : b->fondu_sortie;
+    if (entree != b->fondu_entree || sortie != b->fondu_sortie) emit fondre(rang, QString("%1|%2").arg(entree).arg(sortie));
+}
+
+void LigneDeTemps::leaveEvent(QEvent *e) {
+    if (survol_ >= 0) { survol_ = -1; update(); }
+    QWidget::leaveEvent(e);
 }
 
 void LigneDeTemps::wheelEvent(QWheelEvent *e) {

@@ -811,7 +811,8 @@ VueEcran dessiner_ecran(const QString &titre, const QVector<ElementVue> &element
             } else if (e.ligne_de_temps) {   // 3.69 (H6) : la table garde les lignes, cachée ; la ligne de temps les dessine
                 auto *lt = new LigneDeTemps;
                 lt->nommer_pistes(e.ligne_de_temps & 2);   // 3.91 : une colonne de fin nomme les pistes
-                lt->colorer_selon(e.ligne_de_temps & 4);   // 3.97 : la toute dernière colore les objets
+                lt->colorer_selon(e.ligne_de_temps & 4);   // 3.97 : la suivante colore les objets
+                lt->donner_fondus(e.ligne_de_temps & 8 ? (e.ligne_de_temps & 16 ? 4 : 2) : 0);   // 3.124 : les dernières, les fondus
                 lt->permettre_coupe(e.coupe > 0);          // 3.106 : l'onglet de la tête coupe
                 tab->setParent(lt);
                 tab->setFixedHeight(0);
