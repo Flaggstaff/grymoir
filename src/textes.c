@@ -116,12 +116,11 @@ static void parcourir(Collecte *c, Noeud *const *ph, size_t nb) {
     }
 }
 
-int textes_extraire(const Programme *programme, const char *chemin, TexteVisible **sortie, size_t *n) {
+void textes_extraire(const Programme *programme, const char *chemin, TexteVisible **sortie, size_t *n) {
     Collecte c = { NULL, 0, 0, programme, chemin };
     parcourir(&c, programme->phrases, programme->nb);
     *sortie = c.t;
     *n = c.n;
-    return 1;
 }
 
 void textes_liberer(TexteVisible *t, size_t n) {

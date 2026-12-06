@@ -22,6 +22,8 @@ extern "C" {
 #include "textes.h"
 }
 
+#include "theme.h"
+
 namespace {
 
 QString nfc(const QString &t) { return t.normalized(QString::NormalizationForm_C); }
@@ -79,7 +81,8 @@ int colonne(const QStringList &titres, int sens) {
 }
 
 
-// La ligne de cette clé (la première, comme le compilateur), à partir de 1 ; −1 sinon.
+// La ligne de cette clé, à partir de 1 ; −1 sinon. La première si la clé se répète : le compilateur, lui, refuse une clé
+// traduite deux fois dans une même langue (la compilation après écriture le dira).
 int ligne_de(const Rangees &r, int fr, const QString &cle) {
     for (int k = 1; k < r.size(); k++)
         if (fr < r[k].size() && nfc(r[k][fr]) == cle) return k;
@@ -213,7 +216,7 @@ VoletTraduction::VoletTraduction(const QString &francais, const QString &prog, c
     ou->setEnabled(false);
     refus = etiquette(QString());
     refus->setWordWrap(true);
-    refus->setStyleSheet("color: #c0392b");
+    refus->setStyleSheet("color: " + Theme::courant().hex("danger"));   // lisible en thème sombre aussi
     refus->hide();
     auto *boutons = new QDialogButtonBox(this);
     enregistrer_b = boutons->addButton("Enregistrer", QDialogButtonBox::AcceptRole);
@@ -356,6 +359,8 @@ void VoletTraduction::enregistrer() {
         g->description = QString("Traduire « %1 »").arg(cle_vue);
         return conclure(QString());
     });
-    if (!refus_du_geste->isEmpty() && !refus_du_geste->startsWith(QChar(1))) return refuser(*refus_du_geste);
+    if (refus_du_geste->startsWith(QChar(1)))   // la fenêtre n'a pas appliqué le geste (programme non enregistré) : rien d'écrit
+        return refuser(QString::fromUtf8("Rien n'est enregistré : le programme n'a pas pu être enregistré d'abord."));
+    if (!refus_du_geste->isEmpty()) return refuser(*refus_du_geste);
     accept();
 }

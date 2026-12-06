@@ -47,6 +47,7 @@
 #else
 #include <termios.h>
 #include <unistd.h>
+#include <sys/stat.h>
 #include <sys/wait.h>
 #define terminal() isatty(fileno(stdin))
 #endif
@@ -246,9 +247,29 @@ static void avertir_programme(const char *chemin, const char *source, size_t tai
 
 /* Charge un fichier : bytecode s'il commence par « GRYM », source sinon (compilée). */
 
+/* « grym textes a.grym > traductions.csv » quand le programme lit traductions.csv : le shell a vidé le tableau avant que grym
+ * ne démarre, et la compilation le lirait vide. Rend le nom écrit du catalogue si la sortie standard est ce fichier même (même
+ * périphérique, même inode), NULL sinon. Sous Windows, rien ne se vérifie (3.133). */
+static const char *sortie_est_le_catalogue(const Programme *p) {
+#ifdef _WIN32
+    (void)p;
+    return NULL;
+#else
+    struct stat sortie, tableau;
+    if (fstat(fileno(stdout), &sortie) != 0 || !S_ISREG(sortie.st_mode)) return NULL;
+    for (size_t q = 0; q < p->nb; q++) {
+        const Noeud *ph = p->phrases[q];
+        if (ph->type == P_CATALOGUE && ph->texte2 && stat(ph->texte2, &tableau) == 0 && tableau.st_dev == sortie.st_dev
+            && tableau.st_ino == sortie.st_ino) return ph->texte;
+    }
+    return NULL;
+#endif
+}
+
 /* garde : si non NULL, reçoit le programme analysé (à libérer par programme_liberer) quand le fichier est une source ; *garde est
- * mis à zéro sinon. « grym textes » et « grym verifier » en ont besoin (3.133). */
-static Module *charger_et_garder(const char *chemin, Programme *garde, int *a_garde) {
+ * mis à zéro sinon. « grym textes » et « grym verifier » en ont besoin (3.133). sortie_libre : refuser, avant de compiler, une
+ * sortie standard qui est le catalogue que le programme lit (« grym textes », 3.133). */
+static Module *charger_et_garder(const char *chemin, Programme *garde, int *a_garde, int sortie_libre) {
     if (a_garde) *a_garde = 0;
     FILE *f = grym_fopen(chemin, "rb");
     if (!f) {
@@ -275,9 +296,13 @@ static Module *charger_et_garder(const char *chemin, Programme *garde, int *a_ga
         Diagnostic d;
         int lu = est_compact(chemin) ? analyser_compact(donnees, taille, portee, &p, &d)
                                      : analyser(donnees, taille, portee, 0, &p, &d);
+        const char *tableau = lu && sortie_libre ? sortie_est_le_catalogue(&p) : NULL;
         if (!lu) {
             signaler(chemin, &d);
             diagnostic_liberer(&d);
+        } else if (tableau) {
+            fprintf(stderr, "« %s » est le tableau que lit le programme : écris dans un autre fichier, puis remplace-le.\n", tableau);
+            programme_liberer(&p);
         } else {
             avertir_programme(chemin, donnees, taille, &p);
             b = compiler(&p, &d);
@@ -294,7 +319,7 @@ static Module *charger_et_garder(const char *chemin, Programme *garde, int *a_ga
     return b;
 }
 
-static Module *charger(const char *chemin) { return charger_et_garder(chemin, NULL, NULL); }
+static Module *charger(const char *chemin) { return charger_et_garder(chemin, NULL, NULL, 0); }
 
 /* Dossier du programme et base à côté de lui (§ 15.2, § 16.5). */
 static void situer(Machine *m, const char *chemin) {
@@ -364,7 +389,7 @@ static int verifier(const char *chemin, int langues_completes) {
     dire_le_site = 1;
     Programme p;
     int a_programme = 0;
-    Module *b = charger_et_garder(chemin, &p, &a_programme);
+    Module *b = charger_et_garder(chemin, &p, &a_programme, 0);
     if (!b) return EXIT_FAILURE;
     size_t manquants = 0;
     if (a_programme) {   /* 3.133 : les textes que la machine cherche dans le catalogue, et que la langue déclarée n'a pas */
@@ -373,7 +398,8 @@ static int verifier(const char *chemin, int langues_completes) {
         if (nl) {
             TexteVisible *t;
             size_t n;
-            textes_extraire(&p, chemin, &t, &n);
+            const char *barre = strrchr(chemin, '/');   /* le Où : le nom dans le dossier du programme, comme l'atelier */
+            textes_extraire(&p, barre ? barre + 1 : chemin, &t, &n);
             CatalogueLu *k = textes_catalogue_lire(b);
             fflush(stdout);
             for (int i = 0; i < nl; i++) {
@@ -407,8 +433,9 @@ static int verifier(const char *chemin, int langues_completes) {
 
 /* grym textes (3.133, conception 7) : le tableau des textes que la machine cherche dans le catalogue des traductions, sur la
  * sortie standard, jamais dans un fichier : « Français;Allemand;Où », un texte par ligne, avec ce que le catalogue en dit déjà.
- * Les lignes du catalogue que le programme n'appelle plus viennent en dernier, « périmé ». Rediriger vers traductions.csv
- * donne le fichier que « Les traductions se lisent dans … » relit. Rien ne s'exécute, rien ne s'écrit. */
+ * Les lignes du catalogue que le programme n'appelle plus viennent en dernier, « périmé ». Rediriger vers un nouveau fichier,
+ * puis le renommer, donne celui que « Les traductions se lisent dans … » relit ; jamais vers le tableau lu (refusé : le shell
+ * l'a déjà vidé). Rien ne s'exécute, rien ne s'écrit. */
 static int textes(const char *chemin) {
     const char *point = strrchr(chemin, '.');
     if (point && strcmp(point, ".grymb") == 0) {
@@ -417,10 +444,11 @@ static int textes(const char *chemin) {
     }
     Programme p;
     int a_programme = 0;
-    Module *b = charger_et_garder(chemin, &p, &a_programme);
+    Module *b = charger_et_garder(chemin, &p, &a_programme, 1);
     if (!b) return EXIT_FAILURE;
     char *probleme = NULL;
-    char *tableau = a_programme ? textes_tableau(&p, chemin, b, &probleme) : NULL;
+    const char *barre = strrchr(chemin, '/');   /* le Où : le nom dans le dossier du programme, comme l'atelier */
+    char *tableau = a_programme ? textes_tableau(&p, barre ? barre + 1 : chemin, b, &probleme) : NULL;
     if (a_programme) programme_liberer(&p);
     module_detruire(b);
     if (!tableau) {

@@ -1280,7 +1280,7 @@ static void essai_de_la_traduction() {
         const QByteArray source = "L'application parle français et allemand.\nEn allemand, « Bonjour » se dit « Hallo ».\n"
                                   "L'écran x montre :\n    le texte « Bonjour »,\n    un bouton « Enregistrer ».\n"
                                   "Quand on clique sur « Enregistrer » dans l'écran x :\n    Fermer l'écran.\n";
-        const QByteArray tableau = "Français;Allemand;Où\nBonjour;Hallo;a.grym:4\n";   // « grym textes a.grym > traductions.csv »
+        const QByteArray tableau = "Français;Allemand;Où\nBonjour;Hallo;a.grym:4\n";   // « grym textes a.grym > nouveau.csv », puis renommé
         ecrire(prog, source);
         ecrire(csv, tableau);
         VERIFIER(refus_de_compilation(prog).isEmpty());
@@ -1766,6 +1766,35 @@ int main(int argc, char **argv) {
         delete v.vue;
         delete v2.vue;
         delete v3.vue;
+    }
+    // 3.133 : une traduction (ou un texte du développeur) qui ressemble à du HTML s'affiche telle qu'écrite : texte fixe,
+    // libellé, indication et unité d'une zone, titre et description d'une tuile, message d'erreur, tous en texte brut
+    {
+        const QString riche = QString::fromUtf8("<b>x</b>");
+        QVector<ElementVue> el(3);
+        el[0].sorte = ELEMENT_TEXTE;
+        el[0].texte = riche;
+        el[1].sorte = ELEMENT_ZONE;
+        el[1].texte = riche;
+        el[1].type = "texte";
+        el[1].indication = riche;
+        el[1].unite = riche;
+        el[1].facultatif = true;   // sans astérisque : le libellé est le texte même
+        el[2].sorte = ELEMENT_BOUTON;
+        el[2].tuile = true;
+        el[2].texte = riche;
+        el[2].indication = riche;
+        VueEcran v = dessiner_ecran(riche, el);
+        int vues = 0, brutes = 0;
+        for (QLabel *l : v.vue->findChildren<QLabel *>()) {
+            if (l->text() != riche) continue;
+            vues++;
+            brutes += l->textFormat() == Qt::PlainText;
+        }
+        VERIFIER(vues == 7 && brutes == vues);   // titre, texte fixe, libellé, indication, unité, titre et description de la tuile
+        if (vues != 7 || brutes != vues) fprintf(stderr, "texte brut : %d étiquettes, %d en texte brut\n", vues, brutes);
+        VERIFIER(v.erreur->textFormat() == Qt::PlainText);
+        delete v.vue;
     }
 
     // Aide en contexte : le mot au curseur désigne sa section ; chaque section de la table existe dans la grammaire

@@ -233,7 +233,8 @@ static char *pub_bouton(void *contexte, size_t element, const ElementEcran *bout
         if (element >= P->nb_cibles || !P->cibles[element]) return NULL;
         return relative(P, adresse_objet(P->cibles_entites[element], P->cibles[element]));
     }
-    const char *cible = bouton->texte ? site_cible_bouton(P->p, P->ecran, bouton->texte) : NULL;
+    const char *nom = element_nom(bouton);   /* le nom français : l'événement s'écrit en français, quelle que soit la langue (3.133) */
+    const char *cible = nom ? site_cible_bouton(P->p, P->ecran, nom) : NULL;
     if (!cible) return NULL;   /* « Fermer l'écran. » : omis */
     int vu = 0;
     for (size_t k = 0; k < P->nb_ecrans && !vu; k++) vu = strcmp(P->ecrans[k], cible) == 0;

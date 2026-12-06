@@ -186,6 +186,25 @@ verifier "$("$grym" textes a.grym 2>&1)" "Français;Allemand;Où
 Facture;Rechnung;a.grym:3
 Enregistrer;;a.grym:4
 Ancien;Alt;périmé" "grym textes : une clé qui a disparu, en dernier, périmée"
+# jamais par-dessus le tableau lu : la sortie standard redirigée vers le catalogue du programme est refusée avant la
+# compilation, sortie 1 (le shell l'a déjà vidé ; la phrase le dit) ; la recette documentée, un nouveau fichier puis le
+# renommer, garde les traductions, et se relance sans rien perdre
+"$grym" textes a.grym > traductions.csv 2> err; code=$?
+verifier "$code" "1" "grym textes vers le tableau lu : sortie 1"
+verifier "$(cat err)" "« traductions.csv » est le tableau que lit le programme : écris dans un autre fichier, puis remplace-le." \
+    "grym textes vers le tableau lu : le refus"
+absent "$(cat err)" "est vide" "grym textes vers le tableau lu : refusé avant la compilation"
+printf 'Français;Allemand\nAncien;Alt\nFacture;Rechnung\n' > traductions.csv
+"$grym" textes a.grym > traductions-nouveau.csv && mv traductions-nouveau.csv traductions.csv
+"$grym" textes a.grym > traductions-nouveau.csv && mv traductions-nouveau.csv traductions.csv
+verifier "$(cat traductions.csv)" "Français;Allemand;Où
+Facture;Rechnung;a.grym:3
+Enregistrer;;a.grym:4
+Ancien;Alt;périmé" "nouveau fichier puis renommé, deux fois : les traductions gardées"
+contient "$("$grym" desassembler a.grym 2>&1)" "« Facture␟␟Rechnung␟␟" "le tableau renommé se relit"
+rm -f err
+# le Où est le nom dans le dossier du programme, quel que soit le chemin tapé (comme l'atelier)
+contient "$(cd .. && "$grym" textes tx/a.grym 2>&1)" "Facture;Rechnung;a.grym:3" "grym textes depuis un autre dossier : Où sans le chemin tapé"
 # plusieurs langues : une colonne chacune, dans l'ordre de la déclaration
 printf '%s\n' "L'application parle français, anglais et allemand." "En anglais, « Facture » se dit « Invoice »." \
     "En allemand, « Facture » se dit « Rechnung »." "L'écran des factures, « Facture », montre :" \
@@ -227,7 +246,6 @@ verifier "$code" "1" "--langues-completes : sortie 1 s'il en manque"
 printf 'Français;Allemand\nFacture;Rechnung\nEnregistrer;Speichern\n' > traductions.csv
 verifier "$("$grym" verifier a.grym 2>&1)" "« a.grym » : rien à signaler." "verifier : tout traduit, rien à signaler"
 "$grym" verifier --langues-completes a.grym >/dev/null 2>&1; verifier "$?" "0" "--langues-completes : sortie 0 si rien ne manque"
-printf 'Français;Anglais;Allemand\n' > /dev/null
 out=$("$grym" verifier b.grym 2>&1)
 contient "$out" "« b.grym » : 1 texte sans traduction en anglais." "verifier : une ligne par langue, l'anglais"
 contient "$out" "« b.grym » : 1 texte sans traduction en allemand." "verifier : une ligne par langue, l'allemand"
@@ -235,6 +253,29 @@ contient "$out" "« b.grym » : 1 texte sans traduction en allemand." "verifier 
 printf '%s\n' "Afficher « Bonjour »." > f.grym
 verifier "$("$grym" verifier f.grym 2>&1)" "« f.grym » : rien à signaler." "verifier sans déclaration : rien à signaler"
 "$grym" verifier --langues-completes f.grym >/dev/null 2>&1; verifier "$?" "0" "--langues-completes sans déclaration : sortie 0"
+cd ..
+
+# 10. « grym publier » d'une application qui démarre en allemand : le bouton traduit (« Komponisten ») garde son lien et
+#     l'écran qu'il ouvre est publié ; l'événement se cherche par le nom français du bouton (3.133)
+mkdir -p pub && cd pub
+cat > site.grym <<'FIN'
+L'application parle allemand et français.
+En allemand, « Compositeurs » se dit « Komponisten ».
+L'écran d'accueil, « Accueil », montre :
+    le texte « Bienvenue »,
+    un bouton « Compositeurs ».
+L'écran des compositeurs, « Liste », montre :
+    le texte « Tous »,
+    un bouton « Retour ».
+Quand on clique sur « Compositeurs » dans l'écran d'accueil :
+    Ouvrir l'écran des compositeurs.
+Quand on clique sur « Retour » dans l'écran des compositeurs :
+    Fermer l'écran.
+Le site montre l'écran d'accueil.
+FIN
+contient "$("$grym" publier site.grym 2>&1)" "2 pages" "publier en allemand : deux pages"
+verifier "$(test -f site.site/ecran/compositeurs.html && echo oui)" "oui" "publier en allemand : l'écran ouvert par le bouton traduit"
+contient "$(cat site.site/index.html)" 'href="ecran/compositeurs.html">Komponisten</a>' "publier en allemand : le lien du bouton traduit"
 cd ..
 
 echo "$((total - echecs))/$total tests réussis"

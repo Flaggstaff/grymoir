@@ -13,7 +13,9 @@
 /* Ce que la machine traduit (règle de sûreté, conception 7, § 4.2), décidé ici et nulle part ailleurs : le compilateur
  * (TRADUIRE) et l'extraction ci-dessous lisent ces deux prédicats. Seule une constante littérale entre guillemets se traduit ;
  * dans un texte ou un titre calculé d'écran, un assemblage (« a suivi de b ») se défait et chaque morceau littéral se traduit,
- * la valeur jointe non. Hors d'un écran, un assemblage ne se traduit jamais. */
+ * la valeur jointe non. Hors d'un écran, un assemblage ne se traduit jamais. Une exception, sans effet visible : sous
+ * « grym scenarios », le compilateur met aussi TRADUIRE dans un scénario, que l'extraction saute (un scénario ne s'affiche pas
+ * à l'utilisateur final). */
 int textes_litteral(const Noeud *n);               /* un texte entre guillemets : sa constante se traduit */
 int textes_assemblage_d_ecran(const Noeud *n);     /* un assemblage dont chaque morceau se regarde à part, dans un écran */
 
@@ -25,9 +27,9 @@ typedef struct {
 /* Les textes que la machine cherche dans le catalogue, dans l'ordre d'apparition, sans doublon de clé (le premier Où gagne) :
  * les textes littéraux d'Afficher, Refuser et Signaler, ceux d'un texte ou d'un titre calculé d'écran, et ce que
  * ÉCRAN_OUVRIR traduit : titre (écrit, ou déduit du nom), boutons, textes fixes, onglets, groupes, menus, indications, unités,
- * question et mot à taper d'une confirmation. `chemin` nomme le fichier du programme dans les Où. Rend 1 (toujours). Le
- * programme n'est pas modifié. À libérer par textes_liberer. */
-int textes_extraire(const Programme *programme, const char *chemin, TexteVisible **sortie, size_t *n);
+ * question et mot à taper d'une confirmation. `chemin` nomme le fichier du programme dans les Où. Le programme n'est pas
+ * modifié. À libérer par textes_liberer (*sortie vaut NULL et *n zéro si le programme n'a aucun texte). */
+void textes_extraire(const Programme *programme, const char *chemin, TexteVisible **sortie, size_t *n);
 void textes_liberer(TexteVisible *t, size_t n);
 
 /* Le sens d'un titre de colonne du catalogue (3.133), tel que le compilateur et l'atelier le lisent : sans égard à la casse

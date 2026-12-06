@@ -481,6 +481,7 @@ VueEcran dessiner_ecran(const QString &titre, const QVector<ElementVue> &element
             pile->setContentsMargins(0, 0, 0, 0);
             pile->setSpacing(t.mesure("espace-2"));
             auto *l = new QLabel(QString::fromUtf8("Les écoutes des %1s : un bandeau par objet, à l'exécution").arg(e.texte));
+            l->setTextFormat(Qt::PlainText);
             l->setWordWrap(true);
             l->setObjectName("ecoute-apercu");
             pile->addWidget(l);
@@ -495,6 +496,7 @@ VueEcran dessiner_ecran(const QString &titre, const QVector<ElementVue> &element
             auto *pile = new QVBoxLayout(cadre);
             pile->setContentsMargins(t.mesure("espace-2"), t.mesure("espace-2"), t.mesure("espace-2"), t.mesure("espace-2"));
             auto *l = new QLabel(QString::fromUtf8("Écoute « %1 » : l'entrée son, le niveau et le seuil, à l'exécution").arg(e.texte));
+            l->setTextFormat(Qt::PlainText);
             l->setWordWrap(true);
             l->setObjectName("ecoute-apercu");
             pile->addWidget(l);
@@ -513,6 +515,7 @@ VueEcran dessiner_ecran(const QString &titre, const QVector<ElementVue> &element
             pile->setContentsMargins(0, 0, 0, 0);
             pile->setSpacing(t.mesure("espace-1"));
             auto *l = new QLabel(e.texte);
+            l->setTextFormat(Qt::PlainText);
             l->setWordWrap(true);
             pile->addWidget(l);
             if (!octets_de_son(e.octets)) {   // une image ; une image illisible ici montre son nom
@@ -550,6 +553,7 @@ VueEcran dessiner_ecran(const QString &titre, const QVector<ElementVue> &element
             r.controles[k] = l;
         } else if (e.sorte == ELEMENT_TEXTE) {
             auto *l = new QLabel(e.texte);
+            l->setTextFormat(Qt::PlainText);   // 3.133 : une traduction (« <b>x</b> ») s'affiche telle qu'écrite, jamais en HTML
             l->setWordWrap(true);
             if (e.capitales) {   // 2.20 : capitales espacées, petites, en couleur secondaire (feuille du thème)
                 l->setProperty("niveau", "capitales");
@@ -650,6 +654,7 @@ VueEcran dessiner_ecran(const QString &titre, const QVector<ElementVue> &element
                 // une zone à remplir avant d'agir porte un astérisque (§ 22.6) ; une case a toujours une valeur
                 const bool requise = !e.facultatif && !e.lecture_seule;
                 auto *libelle = new QLabel(requise ? e.texte + QString::fromUtf8(" *") : e.texte);
+                libelle->setTextFormat(Qt::PlainText);
                 if (requise) libelle->setToolTip("Obligatoire");
                 libelle->setProperty("niveau", "etiquette");
                 libelle->setBuddy(w);
@@ -707,6 +712,7 @@ VueEcran dessiner_ecran(const QString &titre, const QVector<ElementVue> &element
             }
             if (!e.indication.isEmpty()) {   // l'indication (§ 22.6) : plus petite, plus pâle, sous le libellé
                 auto *ind = new QLabel(e.indication);
+                ind->setTextFormat(Qt::PlainText);
                 ind->setObjectName("indication");
                 ind->setWordWrap(true);
                 const QFont f = ind->font();   // la taille passe par la feuille de style, en pixels comme le thème : un
@@ -723,6 +729,7 @@ VueEcran dessiner_ecran(const QString &titre, const QVector<ElementVue> &element
                 auto *ligne = new QHBoxLayout;
                 ligne->setSpacing(t.mesure("espace-1"));
                 auto *u = new QLabel(e.unite);
+                u->setTextFormat(Qt::PlainText);
                 u->setObjectName("unite");
                 if (e.unite_devant) ligne->addWidget(u);
                 ligne->addWidget(w, 1);
@@ -864,6 +871,7 @@ VueEcran dessiner_ecran(const QString &titre, const QVector<ElementVue> &element
             dedans->setContentsMargins(20, 18, 20, 18);
             auto *tete = new QHBoxLayout;
             auto *titre_tuile = new QLabel(e.texte);
+            titre_tuile->setTextFormat(Qt::PlainText);
             titre_tuile->setProperty("niveau", "tuile");
             tete->addWidget(titre_tuile, 1);
             if (!e.octets.isEmpty()) {
@@ -892,6 +900,7 @@ VueEcran dessiner_ecran(const QString &titre, const QVector<ElementVue> &element
             dedans->addStretch(1);
             if (!e.indication.isEmpty()) {
                 auto *d = new QLabel(e.indication);
+                d->setTextFormat(Qt::PlainText);
                 d->setProperty("niveau", "tuile-description");
                 d->setWordWrap(true);
                 dedans->addWidget(d);
@@ -959,6 +968,7 @@ VueEcran dessiner_ecran(const QString &titre, const QVector<ElementVue> &element
         rangee_finale->addWidget(fermer);
     }
     r.erreur = new QLabel;
+    r.erreur->setTextFormat(Qt::PlainText);   // le motif d'un refus, traduit peut-être
     r.erreur->setProperty("message", "erreur");   // le cadre du message d'erreur, selon la feuille du thème
     r.erreur->setWordWrap(true);
     r.erreur->hide();
