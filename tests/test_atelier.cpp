@@ -50,6 +50,8 @@ QString texte_avancement(int fait, int total, qint64 passe_ms);   // src/atelier
 #include "moteur_film.h"
 #endif
 #include "palette_montage.h"
+#include "traduction.h"
+#include <QLineEdit>
 extern "C" {
 #include "morse.h"
 #include "texte.h"
@@ -1181,6 +1183,106 @@ static void essai_des_fondus() {
     while (z.elapsed() < 500) QApplication::processEvents(QEventLoop::AllEvents, 20);
 }
 
+// « Traduire… » (conception 7, § 9.4 ; atelier 1.128) : le clic droit sur un élément de l'aperçu ouvre le volet, qui écrit
+// traductions.csv et, la première fois, la phrase qui le fait lire, juste après « L'application parle … ».
+static void essai_de_la_traduction() {
+    auto ecrire = [](const QString &chemin, const QByteArray &octets) {
+        QFile f(chemin);
+        VERIFIER(f.open(QIODevice::WriteOnly));
+        f.write(octets);
+    };
+    auto lire = [](const QString &chemin) {
+        QFile f(chemin);
+        return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray("(absent)");
+    };
+    auto traduire = [](QMenu *m) -> QAction * {
+        for (QAction *x : m->actions())
+            if (x->text() == QString::fromUtf8("Traduire…")) return x;
+        return nullptr;
+    };
+    {
+        QTemporaryDir dossier;
+        const QString prog = dossier.filePath("a.grym"), csv = dossier.filePath("traductions.csv");
+        ecrire(prog, "L'application parle français et allemand.\nL'écran x montre :\n    un bouton « Enregistrer ».\n"
+                     "Quand on clique sur « Enregistrer » dans l'écran x :\n    Fermer l'écran.\n");
+        OngletEcrans o;
+        o.resize(900, 600);
+        o.show();
+        QString resultat = "pas de geste";
+        Geste g;
+        QObject::connect(&o, &OngletEcrans::geste, [&](const std::function<QString(Geste *)> &faire) { resultat = faire(&g); });
+        o.montrer(dossier.path());
+        QApplication::processEvents();
+        auto ouvrir = [&]() -> VoletTraduction * {
+            QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);   // le volet d'avant s'est fermé
+            QMenu *m = o.menu_des_champs(QPoint(0, 0), 0);
+            QAction *t = traduire(m);
+            VERIFIER(t && t->isEnabled());
+            if (t) t->trigger();
+            delete m;
+            return o.findChild<VoletTraduction *>();
+        };
+        VoletTraduction *v = ouvrir();
+        VERIFIER(v != nullptr);
+        if (v) {
+            VERIFIER(v->francais_vu()->text() == "Enregistrer" && v->francais_vu()->isReadOnly());
+            VERIFIER(v->nb_saisies() == 1 && v->saisie(LANGUE_ALLEMAND) && v->saisie(LANGUE_ALLEMAND)->text().isEmpty());
+            VERIFIER(v->titre_de(LANGUE_ALLEMAND) == "Allemand");
+            if (v->saisie(LANGUE_ALLEMAND)) v->saisie(LANGUE_ALLEMAND)->setText("Speichern");
+            v->bouton_enregistrer()->click();
+        }
+        if (!resultat.isEmpty()) std::printf("résultat : %s\n", qPrintable(resultat));
+        VERIFIER(resultat.isEmpty());
+        VERIFIER(lire(csv) == QByteArray("Français;Allemand;Où\nEnregistrer;Speichern;a.grym:3\n"));
+        VERIFIER(QString::fromUtf8(lire(prog)).startsWith(QString::fromUtf8(
+            "L'application parle français et allemand.\nLes traductions se lisent dans « traductions.csv ».\nL'écran x montre :")));
+        VERIFIER(g.avant.contains(QFileInfo(prog).absoluteFilePath()) && g.avant.contains(QFileInfo(csv).absoluteFilePath()));
+        // Second passage : un tableau tenu ailleurs (une colonne Italien, des lignes étrangères) ; seule la cellule visée change
+        const QByteArray tenu = "Français;Allemand;Italien;Où\n\"Oui; non\";Ja;Sì;b.grym:1\nEnregistrer;Speichern;Salva;a.grym:3\n"
+                                "Adieu;;Addio;\n";
+        ecrire(csv, tenu);
+        o.montrer(dossier.path());
+        QApplication::processEvents();
+        resultat = "pas de geste";
+        v = ouvrir();
+        VERIFIER(v != nullptr);
+        if (v) {
+            VERIFIER(v->saisie(LANGUE_ALLEMAND) && v->saisie(LANGUE_ALLEMAND)->text() == "Speichern");   // pré-rempli
+            if (v->saisie(LANGUE_ALLEMAND)) v->saisie(LANGUE_ALLEMAND)->setText("a\tb");   // un caractère de commande : refusé
+            v->bouton_enregistrer()->click();
+            VERIFIER(resultat == "pas de geste" && v->isVisible()
+                     && v->erreur() == QString::fromUtf8("Un caractère de commande (U+0009) ne se met pas dans un texte affiché."));
+            if (v->saisie(LANGUE_ALLEMAND)) v->saisie(LANGUE_ALLEMAND)->setText("Sichern");
+            v->bouton_enregistrer()->click();
+        }
+        VERIFIER(resultat.isEmpty());
+        QByteArray attendu = tenu;
+        attendu.replace("Enregistrer;Speichern;", "Enregistrer;Sichern;");
+        VERIFIER(lire(csv) == attendu);
+        VERIFIER(QString::fromUtf8(lire(prog)).count(QString::fromUtf8("Les traductions se lisent dans")) == 1);
+        // le titre de l'écran se traduit aussi
+        QMenu *mt = o.menu_du_titre();
+        VERIFIER(traduire(mt) && traduire(mt)->isEnabled());
+        delete mt;
+    }
+    {   // sans « L'application parle … » : grisé, et l'infobulle dit quoi écrire (point 5)
+        QTemporaryDir dossier;
+        ecrire(dossier.filePath("a.grym"), "L'écran x montre :\n    un bouton « Enregistrer ».\n"
+                                           "Quand on clique sur « Enregistrer » dans l'écran x :\n    Fermer l'écran.\n");
+        OngletEcrans o;
+        o.montrer(dossier.path());
+        const QString infobulle = QString::fromUtf8("Déclare d'abord les langues : « L'application parle français et … »");
+        QMenu *m = o.menu_des_champs(QPoint(0, 0), 0);
+        QAction *t = traduire(m);
+        VERIFIER(t && !t->isEnabled() && t->toolTip() == infobulle && m->toolTipsVisible());
+        delete m;
+        m = o.menu_du_titre();
+        t = traduire(m);
+        VERIFIER(t && !t->isEnabled() && t->toolTip() == infobulle);
+        delete m;
+    }
+}
+
 int main(int argc, char **argv) {
     // rien ne doit attendre un humain : ni la demande du micro à macOS, ni la visionneuse d'un document
     qputenv("GRYMOIR_ESSAIS", "1");
@@ -1198,6 +1300,11 @@ int main(int argc, char **argv) {
     }
     if (qgetenv("GRYM_ESSAI_SEUL") == "fondus") {   // GRYM_ESSAI_SEUL=fondus : les poignées de fondu de la ligne de temps
         essai_des_fondus();
+        std::printf("%d/%d tests réussis\n", total - echecs, total);
+        return echecs ? 1 : 0;
+    }
+    if (qgetenv("GRYM_ESSAI_SEUL") == "traduction") {   // GRYM_ESSAI_SEUL=traduction : « Traduire… » (1.128)
+        essai_de_la_traduction();
         std::printf("%d/%d tests réussis\n", total - echecs, total);
         return echecs ? 1 : 0;
     }
@@ -2834,6 +2941,7 @@ int main(int argc, char **argv) {
 
     essai_du_film();
     essai_des_boutons_mobiles();
+    essai_de_la_traduction();
 
     // Un ensemble envoyé (2.79) : une liste JSON, comme DeepL la veut (« "text": ["…"] ») ; son 456 (quota épuisé) se rattrape
     {
@@ -7377,7 +7485,7 @@ int main(int argc, char **argv) {
         for (QLabel *l : o.findChildren<QLabel *>()) if (l->text() == "Recherche" && l->property("niveau").toString() == "ecran") titre = l;
         VERIFIER(titre && titre->height() <= titre->sizeHint().height() + 2);
         QMenu *m = o.menu_du_titre();   // les trois tailles, la normale cochée, puis « Renommer le titre… »
-        VERIFIER(m->actions().size() == 5 && m->actions()[1]->isChecked() && m->actions()[4]->text() == QString::fromUtf8("Renommer le titre…"));
+        VERIFIER(m->actions().size() == 6 && m->actions()[1]->isChecked() && m->actions()[4]->text() == QString::fromUtf8("Renommer le titre…"));
         delete m;
         const int normal = titre ? titre->sizeHint().height() : 0;
         Geste gt;

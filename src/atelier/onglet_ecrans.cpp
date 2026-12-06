@@ -1,8 +1,10 @@
 // GrymoiR : l'atelier, l'onglet « Écrans ».
 extern "C" {
 #include "texte.h"
+#include "textes.h"
 }
 #include "onglet_ecrans.h"
+#include "traduction.h"
 #include "agenda.h"
 #include <QToolTip>
 #include <QCursor>
@@ -127,6 +129,7 @@ QVector<EcranLu> lire_ecrans(const QString &dossier, QStringList *problemes) {
     for (const auto &e : lire_schema(dossier)) entites.insert(e.nom, e);
     QVector<EcranLu> r;
     QSet<QString> vus;
+    QHash<QString, int> rang_ecran;   // « fichier:ligne » d'un écran → son rang dans r
     struct Evenement { QString ecran, objet, fichier, ecrit; int forme, ligne; };
     QVector<Evenement> evenements;
     QDirIterator it(dossier, {"*.grym", "*.grymc"}, QDir::Files, QDirIterator::Subdirectories);
@@ -157,6 +160,12 @@ QVector<EcranLu> lire_ecrans(const QString &dossier, QStringList *problemes) {
             diagnostic_liberer(&d);
             continue;
         }
+        QVector<int> langues_ici;   // « L'application parle … » de ce programme (conception 7, § 9.4)
+        {
+            Langue ls[4];
+            const int nl = textes_langues(&p, ls);
+            for (int k = 0; k < nl; k++) langues_ici << ls[k];
+        }
         auto extrait = [&](const Noeud *n) {   // le texte de l'élément dans son propre fichier
             const int a = utf16.value((int)qMin(n->debut, (size_t)utf16.size() - 1));
             const int b = utf16.value((int)qMin(n->fin, (size_t)utf16.size() - 1));
@@ -181,10 +190,20 @@ QVector<EcranLu> lire_ecrans(const QString &dossier, QStringList *problemes) {
                                           ici && b > a ? texte.mid(a, b - a).trimmed() : QString(), n->forme, n->ligne});
                     continue;
                 }
-                if (n->type != P_ECRAN || vus.contains(cle)) continue;
+                if (n->type != P_ECRAN) continue;
+                if (vus.contains(cle)) {   // déjà lu par un fichier qu'il utilise : le programme qui déclare ses langues gagne
+                    const int q = rang_ecran.value(cle, -1);
+                    if (q >= 0 && r[q].langues.isEmpty() && !langues_ici.isEmpty()) {
+                        r[q].programme = chemin;
+                        r[q].langues = langues_ici;
+                    }
+                    continue;
+                }
                 if (n->op == 'P') continue;   // une partie (2.56) n'est pas un écran : elle se modifie dans le code
                 vus.insert(cle);
                 EcranLu e;
+                e.programme = chemin;
+                e.langues = langues_ici;
                 for (size_t q = 0; q < n->nb_enfants; q++)   // un élément écrit ailleurs que dans l'écran : venu d'une partie
                     if (n->enfants[q]->debut < n->debut || n->enfants[q]->debut > n->fin) e.avec_partie = true;
                 e.nom = QString::fromUtf8(n->texte);
@@ -294,6 +313,7 @@ QVector<EcranLu> lire_ecrans(const QString &dossier, QStringList *problemes) {
                     }
                     e.elements << x;
                 }
+                rang_ecran.insert(cle, r.size());
                 r << e;
             }
         };
@@ -838,7 +858,35 @@ QMenu *OngletEcrans::menu_du_titre() {
         if (!ok || t.trimmed().isEmpty() || t == actuel) return;
         proposer([=](Geste *g) { return ecran_titre(dossier, ecran, t.trimmed(), g); });
     });
+    ajouter_traduire(menu, {lus[courant].titre});
     return menu;
+}
+
+void OngletEcrans::ajouter_traduire(QMenu *menu, const QStringList &textes) {
+    QAction *a = menu->addAction(QString::fromUtf8("Traduire…"));
+    menu->setToolTipsVisible(true);   // l'infobulle d'une action grisée dit pourquoi
+    const ProgrammeTraduit p = lire_programme_traduit(lus[courant].programme);
+    if (p.langues.isEmpty()) {
+        a->setEnabled(false);
+        a->setToolTip(infobulle_sans_langues());
+        return;
+    }
+    QString cle;   // le premier texte que la machine traduit, tel que « grym textes » le voit
+    for (const QString &t : textes)
+        if (cle.isEmpty() && p.ou.contains(t.normalized(QString::NormalizationForm_C))) cle = t.normalized(QString::NormalizationForm_C);
+    if (cle.isEmpty()) {
+        a->setEnabled(false);
+        a->setToolTip(QString::fromUtf8("Rien à traduire ici : seuls les textes écrits entre guillemets que l'écran montre se traduisent."));
+        return;
+    }
+    const QString programme = p.chemin;
+    const QVector<int> langues = p.langues;
+    connect(a, &QAction::triggered, this, [this, cle, programme, langues] {
+        auto *v = new VoletTraduction(cle, programme, langues, this);
+        v->setAttribute(Qt::WA_DeleteOnClose);
+        connect(v, &VoletTraduction::geste, this, &OngletEcrans::geste);
+        v->open();
+    });
 }
 
 QMenu *OngletEcrans::menu_des_champs(QPoint global, int sur) {
@@ -853,6 +901,11 @@ QMenu *OngletEcrans::menu_des_champs(QPoint global, int sur) {
             choisir_element(sur);
             supprimer();   // la même suppression que le panneau : un événement qui partirait avec est montré d'abord
         });
+        QStringList textes;   // conception 7, § 9.4 : ce que l'élément montre et que la machine traduit
+        if (x.sorte == ELEMENT_BOUTON || x.sorte == ELEMENT_TEXTE || x.sorte == ELEMENT_GROUPE || x.sorte == ELEMENT_ONGLET
+            || x.sorte == ELEMENT_MENU) textes << x.texte;
+        textes << x.indication << x.unite;
+        ajouter_traduire(menu, textes);
     }
     const QString ecran = lus[courant].nom;
     QWidget *toile = nullptr;

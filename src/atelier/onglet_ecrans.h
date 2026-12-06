@@ -69,6 +69,10 @@ struct EcranLu {
     QString signature;   // chemin absolu de la signature (2.16), vide sinon
     bool sombre = false;  // « Les écrans sont sombres. » (3.85) : l'aperçu se dessine en sombre (atelier 1.46)
     bool avec_partie = false;   // l'écran pose une partie (2.56) : il se modifie dans le code, pas ici
+    // conception 7, § 9.4 : le programme qui l'a lu (chemin absolu ; de préférence celui qui déclare ses langues), et les
+    // langues que ce programme déclare, le français exclu
+    QString programme;
+    QVector<int> langues;
 };
 
 // Les écrans déclarés dans les fichiers .grym et .grymc du dossier, fichiers utilisés compris, chacun une fois.
@@ -113,7 +117,7 @@ public:
     // qui lui correspond, là où l'on a cliqué (docs/atelier.md, § 5 terdecies). Appartient à l'appelant.
     // `sur` : l'élément cliqué, que le menu propose d'abord de supprimer ; −1 sur le fond de l'écran.
     class QMenu *menu_des_champs(QPoint global, int sur = -1);
-    class QMenu *menu_du_titre();   // le clic droit sur le titre de l'écran : le renommer
+    class QMenu *menu_du_titre();   // le clic droit sur le titre de l'écran : le renommer, le traduire
     int dans_clic = -2;          // le bloc d'un clic droit pour le prochain ajout ; −2 : aucun clic droit
     QPoint ou_clic;
     // Une image choisie n'importe où sur l'ordinateur, entrée dans le projet pour qu'elle parte avec l'application :
@@ -147,6 +151,9 @@ public:
 protected:
 
 private:
+    // « Traduire… » (conception 7, § 9.4) pour le premier de ces textes que la machine traduit ; grisé, avec une infobulle,
+    // sans « L'application parle … » ou sans texte à traduire.
+    void ajouter_traduire(class QMenu *menu, const QStringList &textes);
     void dessiner();
     void editer();                 // le formulaire de l'élément choisi (A4-c)
     void supprimer();

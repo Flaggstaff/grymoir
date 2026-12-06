@@ -50,6 +50,10 @@ QString nouvel_ecran(const QString &dossier, const QString &cible, const QString
 // Ajoute une phrase à la fin d'un fichier (« Ouvrir l'écran d'accueil. » dans le programme principal).
 QString ajouter_phrase_finale(const QString &dossier, const QString &fichier, const QString &phrase, Geste *geste);
 
+// « Les traductions se lisent dans « nom ». » (grammaire 3.133), sur la ligne qui suit « L'application parle … » du
+// programme (conception 7, § 9.4 ; atelier 1.128), dans la forme du fichier. Refusé sans cette déclaration.
+QString declarer_catalogue(const QString &dossier, const QString &programme, const QString &nom, Geste *geste);
+
 // A4-c : modifier un écran. L'index est celui de l'élément dans la déclaration (EcranLu::elements).
 struct ElementNouveau {
     int sorte = 0;            // SorteElement (src/interface.h) : bouton, texte, zone, liste

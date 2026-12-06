@@ -564,6 +564,25 @@ QString ajouter_phrase_finale(const QString &dossier, const QString &fichier, co
     return ch.conclure(geste);
 }
 
+QString declarer_catalogue(const QString &dossier, const QString &programme, const QString &nom, Geste *geste) {
+    Chantier ch(dossier);
+    FichierAnalyse *f = ch.fichier(programme);
+    if (!f) return QString("« %1 » n'est pas dans le projet.").arg(QFileInfo(programme).fileName());
+    if (!f->ok) return QString("« %1 » contient une erreur : corrige-la d'abord.").arg(QFileInfo(programme).fileName());
+    for (size_t k = 0; k < f->p.nb; k++) {
+        if (f->p.phrases[k]->type != P_LANGUES) continue;
+        Noeud *n = noeud_creer(P_CATALOGUE, 0, 0, 0);   // la phrase, imprimée comme l'imprimeur l'écrit
+        n->texte = grym_dupliquer(nom.toUtf8().constData());
+        const QString phrase = f->imprimer(n);
+        noeud_liberer(n);
+        const int fin = f->etendue(k).second;
+        ch.remplacer(*f, fin, fin, "\n" + phrase);
+        geste->description = QString("Lire les traductions dans « %1 »").arg(nom);
+        return ch.conclure(geste);
+    }
+    return QString::fromUtf8("Déclare d'abord les langues : « L'application parle français et … »");
+}
+
 // Importer un tableau (§ 5 sexies) : le code, juste avant la première phrase de premier niveau qui montre quelque
 // chose (« Ouvrir », « Afficher », une fiche, « Effacer l'écran », « Exporter »), sinon à la fin : les données de
 // départ écrites plus haut existent déjà (un lien les trouve), et ce qui est montré voit les objets importés.
