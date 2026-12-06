@@ -1236,7 +1236,13 @@ static void essai_de_la_traduction() {
         VERIFIER(lire(csv) == QByteArray("Français;Allemand;Où\nEnregistrer;Speichern;a.grym:3\n"));
         VERIFIER(QString::fromUtf8(lire(prog)).startsWith(QString::fromUtf8(
             "L'application parle français et allemand.\nLes traductions se lisent dans « traductions.csv ».\nL'écran x montre :")));
-        VERIFIER(g.avant.contains(QFileInfo(prog).absoluteFilePath()) && g.avant.contains(QFileInfo(csv).absoluteFilePath()));
+        VERIFIER(g.avant.contains(QFileInfo(prog).absoluteFilePath()) && g.crees == QStringList{QFileInfo(csv).absoluteFilePath()});
+        VERIFIER(refus_de_compilation(prog).isEmpty());
+        {   // « Annuler le dernier geste » : le tableau né du geste s'efface, le programme revient
+            const QByteArray avant_prog = g.avant.value(QFileInfo(prog).absoluteFilePath());
+            VERIFIER(annuler_geste(g).isEmpty());
+            VERIFIER(!QFile::exists(csv) && lire(prog) == avant_prog && !avant_prog.contains("traductions"));
+        }
         // Second passage : un tableau tenu ailleurs (une colonne Italien, des lignes étrangères) ; seule la cellule visée change
         const QByteArray tenu = "Français;Allemand;Italien;Où\n\"Oui; non\";Ja;Sì;b.grym:1\nEnregistrer;Speichern;Salva;a.grym:3\n"
                                 "Adieu;;Addio;\n";
@@ -1264,6 +1270,108 @@ static void essai_de_la_traduction() {
         QMenu *mt = o.menu_du_titre();
         VERIFIER(traduire(mt) && traduire(mt)->isEnabled());
         delete mt;
+    }
+    // Un tableau déjà là, qui contredit le programme : la phrase qui le ferait lire casserait la compilation (« Bonjour »
+    // traduite deux fois). Rien ne s'écrit, le volet dit pourquoi et reste ouvert. La ligne que le programme tient est en
+    // lecture seule.
+    {
+        QTemporaryDir dossier;
+        const QString prog = dossier.filePath("a.grym"), csv = dossier.filePath("traductions.csv");
+        const QByteArray source = "L'application parle français et allemand.\nEn allemand, « Bonjour » se dit « Hallo ».\n"
+                                  "L'écran x montre :\n    le texte « Bonjour »,\n    un bouton « Enregistrer ».\n"
+                                  "Quand on clique sur « Enregistrer » dans l'écran x :\n    Fermer l'écran.\n";
+        const QByteArray tableau = "Français;Allemand;Où\nBonjour;Hallo;a.grym:4\n";   // « grym textes a.grym > traductions.csv »
+        ecrire(prog, source);
+        ecrire(csv, tableau);
+        VERIFIER(refus_de_compilation(prog).isEmpty());
+        OngletEcrans o;
+        QString resultat = "pas de geste";
+        Geste g;
+        QObject::connect(&o, &OngletEcrans::geste, [&](const std::function<QString(Geste *)> &faire) { resultat = faire(&g); });
+        o.montrer(dossier.path());
+        auto ouvrir = [&](int k) -> VoletTraduction * {
+            QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+            QMenu *m = o.menu_des_champs(QPoint(0, 0), k);
+            QAction *t = traduire(m);
+            VERIFIER(t && t->isEnabled());
+            if (t) t->trigger();
+            delete m;
+            return o.findChild<VoletTraduction *>();
+        };
+        VoletTraduction *v = ouvrir(0);   // « Bonjour » : le programme le traduit déjà
+        VERIFIER(v && v->saisie(LANGUE_ALLEMAND) && v->saisie(LANGUE_ALLEMAND)->isReadOnly()
+                 && v->saisie(LANGUE_ALLEMAND)->text() == "Hallo" && v->saisie(LANGUE_ALLEMAND)->toolTip().contains("ligne 2"));
+        if (v) v->reject();
+        v = ouvrir(1);
+        VERIFIER(v != nullptr);
+        if (v && v->saisie(LANGUE_ALLEMAND)) {
+            v->saisie(LANGUE_ALLEMAND)->setText("Speichern");
+            v->bouton_enregistrer()->click();
+            if (!v->erreur().contains(QString::fromUtf8("traduite deux fois"))) std::printf("refus : %s\n", qPrintable(v->erreur()));
+            VERIFIER(v->isVisible() && v->erreur().startsWith(QString::fromUtf8("Rien n'est enregistré : le programme ne se compilerait plus"))
+                     && v->erreur().contains(QString::fromUtf8("« Bonjour » est traduite deux fois en allemand")));
+            v->reject();
+        }
+        VERIFIER(!resultat.isEmpty() && resultat != "pas de geste");
+        VERIFIER(lire(prog) == source && lire(csv) == tableau);   // les deux fichiers, octet pour octet
+    }
+    // Un tableau enregistré par Excel : marque d'ordre, CRLF, une cellule entre guillemets avec « ; ». Tout le reste survit,
+    // et le programme se compile.
+    {
+        QTemporaryDir dossier;
+        const QString prog = dossier.filePath("a.grym"), csv = dossier.filePath("traductions.csv");
+        ecrire(prog, "L'application parle français et allemand.\nL'écran x montre :\n    un bouton « Enregistrer ».\n"
+                     "Quand on clique sur « Enregistrer » dans l'écran x :\n    Fermer l'écran.\n");
+        ecrire(csv, "\xEF\xBB\xBF" "Français;Allemand;Remarques;Où\r\n\"Oui; non\";\"Ja; nein\";\"dit \"\"oui\"\"\";a.grym:9\r\n"
+                    "Enregistrer;;;a.grym:3\r\n");
+        OngletEcrans o;
+        QString resultat = "pas de geste";
+        Geste g;
+        QObject::connect(&o, &OngletEcrans::geste, [&](const std::function<QString(Geste *)> &faire) { resultat = faire(&g); });
+        o.montrer(dossier.path());
+        QMenu *m = o.menu_des_champs(QPoint(0, 0), 0);
+        if (QAction *t = traduire(m)) t->trigger();
+        delete m;
+        VoletTraduction *v = o.findChild<VoletTraduction *>();
+        VERIFIER(v && v->saisie(LANGUE_ALLEMAND));
+        if (v && v->saisie(LANGUE_ALLEMAND)) {
+            v->saisie(LANGUE_ALLEMAND)->setText("Speichern");
+            v->bouton_enregistrer()->click();
+        }
+        VERIFIER(resultat.isEmpty());
+        VERIFIER(lire(csv) == QByteArray("Français;Allemand;Remarques;Où\n\"Oui; non\";\"Ja; nein\";\"dit \"\"oui\"\"\";a.grym:9\n"
+                                         "Enregistrer;Speichern;;a.grym:3\n"));
+        VERIFIER(refus_de_compilation(prog).isEmpty());
+        VERIFIER(g.avant.contains(QFileInfo(csv).absoluteFilePath()) && g.crees.isEmpty());   // il existait : l'annuler le rend
+    }
+    // Deux fichiers : le programme utilise un fichier de déclarations, qui se trie avant lui. L'écran est dans le programme
+    // (un fichier utilisé ne porte que des déclarations, § 21) : « Traduire… » est actif, et le Où nomme le programme.
+    {
+        QTemporaryDir dossier;
+        const QString prog = dossier.filePath("z.grym"), csv = dossier.filePath("traductions.csv");
+        ecrire(dossier.filePath("donnees.grym"), "Une note, conservée, a :\n    un titre (texte).\n");
+        ecrire(prog, "Utiliser « donnees ».\nL'application parle français et allemand.\nL'écran x montre :\n"
+                     "    un bouton « Enregistrer ».\nQuand on clique sur « Enregistrer » dans l'écran x :\n    Fermer l'écran.\n");
+        OngletEcrans o;
+        QString resultat = "pas de geste";
+        Geste g;
+        QObject::connect(&o, &OngletEcrans::geste, [&](const std::function<QString(Geste *)> &faire) { resultat = faire(&g); });
+        o.montrer(dossier.path());
+        VERIFIER(o.ecrans().size() == 1 && QFileInfo(o.ecrans().value(0).programme).fileName() == "z.grym");
+        QMenu *m = o.menu_des_champs(QPoint(0, 0), 0);
+        QAction *t = traduire(m);
+        VERIFIER(t && t->isEnabled());
+        if (t) t->trigger();
+        delete m;
+        VoletTraduction *v = o.findChild<VoletTraduction *>();
+        if (v && v->saisie(LANGUE_ALLEMAND)) {
+            v->saisie(LANGUE_ALLEMAND)->setText("Speichern");
+            v->bouton_enregistrer()->click();
+        }
+        VERIFIER(resultat.isEmpty());
+        VERIFIER(lire(csv) == QByteArray("Français;Allemand;Où\nEnregistrer;Speichern;z.grym:4\n"));
+        VERIFIER(QString::fromUtf8(lire(prog)).contains(QString::fromUtf8(
+            "L'application parle français et allemand.\nLes traductions se lisent dans « traductions.csv ».\nL'écran x")));
     }
     {   // sans « L'application parle … » : grisé, et l'infobulle dit quoi écrire (point 5)
         QTemporaryDir dossier;

@@ -307,6 +307,8 @@ QString annuler_geste(const Geste &geste) {
         if (!s.open(QIODevice::WriteOnly) || s.write(i.value()) < 0 || !s.commit())
             erreur = QString("« %1 » n'a pas pu être rétabli.").arg(i.key());
     }
+    for (const QString &c : geste.crees)
+        if (QFile::exists(c) && !QFile::remove(c)) erreur = QString("« %1 » n'a pas pu être effacé.").arg(c);
     return erreur;
 }
 

@@ -38,6 +38,9 @@ struct ProgrammeTraduit {
 };
 ProgrammeTraduit lire_programme_traduit(const QString &programme);
 
+// Vide si le programme s'analyse et se compile (catalogue des traductions compris), sinon le refus : « a.grym, ligne 2 : … ».
+QString refus_de_compilation(const QString &programme);
+
 // L'infobulle de « Traduire… » grisé, sans « L'application parle … » (point 5 de la relecture).
 QString infobulle_sans_langues();
 

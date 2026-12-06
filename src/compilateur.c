@@ -2743,17 +2743,10 @@ static int catalogue_ligne(void *ctx, char **cellules, size_t nb, size_t premier
         k->nb_colonnes = nb;
         int cle = 0, vues[4] = { 0, 0, 0, 0 };
         for (size_t q = 0; q < nb; q++) {
-            char *t = cellules[q];
-            while (*t == ' ') t++;
-            size_t n = strlen(t);
-            while (n && t[n - 1] == ' ') t[--n] = '\0';
-            char *bas = texte_minuscules(t);
-            Langue l = langue_par_nom(bas);
-            if (l != LANGUE_AUCUNE && strcmp(langue_nom(l), bas) != 0) l = LANGUE_AUCUNE;   /* les noms, pas les codes */
-            const int ou = strcmp(bas, "où") == 0;
-            free(bas);
+            const int sens = textes_colonne(cellules[q]);   /* le même sens que l'atelier lui donne (atelier 1.128) */
             /* la colonne Où, une colonne sans titre ou d'un autre titre (« Remarques » : l'atelier les garde) : ignorées */
-            if (!*t || ou || l == LANGUE_AUCUNE) { k->colonnes[q] = -1; continue; }
+            if (sens < 0) { k->colonnes[q] = -1; continue; }
+            const Langue l = (Langue)sens;
             if (vues[l]++) {
                 catalogue_refuser(k, grym_formater("Le catalogue « %s » a deux colonnes « %s ».", k->nom, TITRES_LANGUES[l]));
                 return 1;

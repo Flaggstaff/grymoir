@@ -12,8 +12,12 @@
 #include <QSaveFile>
 #include <QVBoxLayout>
 
+#include <memory>
+
 extern "C" {
 #include "analyseur.h"
+#include "bytecode.h"
+#include "compilateur.h"
 #include "texte.h"
 #include "textes.h"
 }
@@ -67,12 +71,13 @@ QByteArray ecrire_tableau(const Rangees &r) {
     return b;
 }
 
-// La colonne de ce titre, comme le compilateur les lit : sans égard à la casse ni aux espaces autour ; −1 sinon.
-int colonne(const QStringList &titres, const QString &nom) {
+// La colonne de ce sens (une Langue, ou TEXTES_COLONNE_OU), lue par textes_colonne comme le compilateur la lit ; −1 sinon.
+int colonne(const QStringList &titres, int sens) {
     for (int k = 0; k < titres.size(); k++)
-        if (nfc(titres[k].trimmed()).toLower() == nfc(nom).toLower()) return k;
+        if (textes_colonne(titres[k].toUtf8().constData()) == sens) return k;
     return -1;
 }
+
 
 // La ligne de cette clé (la première, comme le compilateur), à partir de 1 ; −1 sinon.
 int ligne_de(const Rangees &r, int fr, const QString &cle) {
@@ -82,6 +87,34 @@ int ligne_de(const Rangees &r, int fr, const QString &cle) {
 }
 
 }  // namespace
+
+// Le programme se compile-t-il ? Vide s'il se compile, sinon le refus, avec son fichier et sa ligne.
+QString refus_de_compilation(const QString &programme) {
+    QFile f(programme);
+    if (!f.open(QIODevice::ReadOnly)) return QString("« %1 » ne s'ouvre pas.").arg(QFileInfo(programme).fileName());
+    const QByteArray source = f.readAll(), c = programme.toUtf8();
+    f.close();
+    Portee *portee = portee_creer();
+    portee_fichier(portee, c.constData());
+    Programme p = {};
+    Diagnostic d = {};
+    const int ok = programme.endsWith(".grymc", Qt::CaseInsensitive)
+                       ? analyser_compact(source.constData(), (size_t)source.size(), portee, &p, &d)
+                       : analyser(source.constData(), (size_t)source.size(), portee, 0, &p, &d);
+    portee_detruire(portee);
+    Module *m = ok ? compiler(&p, &d) : nullptr;
+    if (ok) programme_liberer(&p);
+    if (m) {
+        module_detruire(m);
+        return QString();
+    }
+    QString r = QString::fromUtf8(d.message ? d.message : "erreur");
+    if (d.ligne > 0)
+        r = QString("%1, ligne %2 : %3").arg(d.fichier ? QFileInfo(QString::fromUtf8(d.fichier)).fileName()
+                                                       : QFileInfo(programme).fileName()).arg(d.ligne).arg(r);
+    diagnostic_liberer(&d);
+    return r;
+}
 
 ProgrammeTraduit lire_programme_traduit(const QString &programme) {
     ProgrammeTraduit r;
@@ -142,10 +175,10 @@ VoletTraduction::VoletTraduction(const QString &francais, const QString &prog, c
     if (f.open(QIODevice::ReadOnly)) {
         Rangees r;
         if (lire_tableau(f.readAll(), nom, &r).isEmpty() && !r.isEmpty()) {
-            const int fr = colonne(r[0], QString::fromUtf8(langue_nom(LANGUE_FRANCAIS)));
+            const int fr = colonne(r[0], LANGUE_FRANCAIS);
             const int k = fr >= 0 ? ligne_de(r, fr, cle) : -1;
             for (int x : langues) {
-                const int c = colonne(r[0], QString::fromUtf8(langue_nom((Langue)x)));
+                const int c = colonne(r[0], x);
                 if (k >= 0 && c >= 0) deja.insert(x, r[k].value(c));
             }
         }
@@ -239,13 +272,13 @@ void VoletTraduction::enregistrer() {
         titres << QString::fromUtf8("Où");
         r << titres;
     }
-    const int fr = colonne(r[0], francais);
+    const int fr = colonne(r[0], LANGUE_FRANCAIS);
     if (fr < 0)
         return refuser(QString("Le catalogue « %1 » n'a pas de colonne « Français » : la clé de chaque ligne est le texte français.")
                            .arg(nom));
     for (auto i = voulu.constBegin(); i != voulu.constEnd(); ++i) {   // une langue déclarée sans colonne : avant « Où »
-        if (colonne(r[0], titre_langue(i.key())) >= 0) continue;
-        const int ou = colonne(r[0], QString::fromUtf8("Où"));
+        if (colonne(r[0], i.key()) >= 0) continue;
+        const int ou = colonne(r[0], TEXTES_COLONNE_OU);
         const int c = ou >= 0 ? ou : r[0].size();
         for (QStringList &l : r) {
             while (l.size() < c) l << QString();
@@ -264,13 +297,13 @@ void VoletTraduction::enregistrer() {
         QStringList l;
         for (int c = 0; c < r[0].size(); c++) l << QString();
         l[fr] = cle;
-        const int ou = colonne(r[0], QString::fromUtf8("Où"));
+        const int ou = colonne(r[0], TEXTES_COLONNE_OU);
         if (ou >= 0) l[ou] = lu.ou.value(cle);
         r << l;
         k = r.size() - 1;
     }
     for (auto i = voulu.constBegin(); i != voulu.constEnd(); ++i) {
-        const int c = colonne(r[0], titre_langue(i.key()));
+        const int c = colonne(r[0], i.key());
         while (r[k].size() <= c) r[k] << QString();
         r[k][c] = i.value();
     }
@@ -281,30 +314,48 @@ void VoletTraduction::enregistrer() {
     }
     const QString dossier = QFileInfo(programme).absolutePath(), prog = programme, chemin = chemin_csv, cle_vue = cle;
     const bool phrase = declarer;
+    // Le geste rend son refus ici aussi : le volet le montre et reste ouvert (la fenêtre applique le geste tout de suite).
+    auto refus_du_geste = std::make_shared<QString>(QString::fromUtf8("\x01pas appliqué"));
     emit geste([=](Geste *g) -> QString {
+        // le programme se compile-t-il avant ? Un refus qui était là ne vient pas du tableau : il ne bloque pas la traduction
+        const bool compilait = refus_de_compilation(prog).isEmpty();
+        auto rendre_tableau = [&] {   // le tableau revient comme il était ; né de ce geste, il disparaît
+            if (!existe) {
+                QFile::remove(chemin);
+                return;
+            }
+            QSaveFile x(chemin);
+            if (x.open(QIODevice::WriteOnly)) {
+                x.write(ancien);
+                x.commit();
+            }
+        };
+        auto conclure = [&](const QString &r) { *refus_du_geste = r; return r; };
         QSaveFile s(chemin);   // le tableau d'abord : la phrase qui le fait lire le trouve
         if (!s.open(QIODevice::WriteOnly) || s.write(nouveau) != nouveau.size() || !s.commit())
-            return QString("« %1 » n'a pas pu être écrit.").arg(nom);
+            return conclure(QString("« %1 » n'a pas pu être écrit.").arg(nom));
+        Geste d;
         if (phrase) {
-            Geste d;
             const QString e = declarer_catalogue(dossier, prog, nom, &d);
-            if (!e.isEmpty()) {   // le tableau revient comme il était
-                if (existe) {
-                    QSaveFile x(chemin);
-                    if (x.open(QIODevice::WriteOnly)) {
-                        x.write(ancien);
-                        x.commit();
-                    }
-                } else {
-                    QFile::remove(chemin);
-                }
-                return e;
+            if (!e.isEmpty()) {
+                rendre_tableau();
+                return conclure(e);
             }
-            g->avant = d.avant;
         }
-        g->avant.insert(chemin, existe ? ancien : QByteArray());
+        if (compilait) {   // le compilateur lit le tableau : ce qu'il refuserait ne s'écrit pas (une clé traduite deux fois …)
+            const QString e = refus_de_compilation(prog);
+            if (!e.isEmpty()) {
+                annuler_geste(d);   // la phrase, s'il y en a une
+                rendre_tableau();
+                return conclure(QString("Rien n'est enregistré : le programme ne se compilerait plus (%1)").arg(e));
+            }
+        }
+        g->avant = d.avant;
+        if (existe) g->avant.insert(chemin, ancien);
+        else g->crees << chemin;   // « Annuler le dernier geste » l'efface
         g->description = QString("Traduire « %1 »").arg(cle_vue);
-        return QString();
+        return conclure(QString());
     });
+    if (!refus_du_geste->isEmpty() && !refus_du_geste->startsWith(QChar(1))) return refuser(*refus_du_geste);
     accept();
 }

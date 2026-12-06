@@ -18,6 +18,7 @@ struct Geste {
     QMap<QString, QByteArray> avant;
     QString description;   // « Ajouter le champ « prix » à « œuvre » »
     QVector<QPair<QString, QString>> renommes;   // A5 : (ancien chemin, nouveau), dans l'ordre où ils ont eu lieu
+    QStringList crees;   // les fichiers que le geste a fait naître (traductions.csv, atelier 1.128) : l'annuler les efface
 };
 
 struct ChampVoulu {

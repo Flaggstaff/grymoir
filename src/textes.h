@@ -30,6 +30,12 @@ typedef struct {
 int textes_extraire(const Programme *programme, const char *chemin, TexteVisible **sortie, size_t *n);
 void textes_liberer(TexteVisible *t, size_t n);
 
+/* Le sens d'un titre de colonne du catalogue (3.133), tel que le compilateur et l'atelier le lisent : sans égard à la casse
+ * ni aux espaces autour, le nom d'une langue (pas son code) rend cette langue (LANGUE_FRANCAIS … LANGUE_ANGLAIS), « Où » rend
+ * TEXTES_COLONNE_OU, tout autre titre (vide, « Remarques ») rend -1 : une colonne gardée, que le compilateur ignore. */
+#define TEXTES_COLONNE_OU (-2)
+int textes_colonne(const char *titre);
+
 /* Les langues déclarées par « L'application parle … », le français exclu, dans l'ordre écrit ; rend leur nombre (0 à 3). */
 int textes_langues(const Programme *programme, Langue langues[4]);
 

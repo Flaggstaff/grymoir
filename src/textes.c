@@ -132,6 +132,21 @@ void textes_liberer(TexteVisible *t, size_t n) {
     free(t);
 }
 
+int textes_colonne(const char *titre) {
+    while (*titre == ' ') titre++;
+    size_t n = strlen(titre);
+    while (n && titre[n - 1] == ' ') n--;
+    if (!n) return -1;
+    char *t = grym_formater("%.*s", (int)n, titre);
+    char *bas = texte_minuscules(t);
+    free(t);
+    Langue l = langue_par_nom(bas);
+    if (l != LANGUE_AUCUNE && strcmp(langue_nom(l), bas) != 0) l = LANGUE_AUCUNE;   /* les noms, pas les codes */
+    const int ou = strcmp(bas, "où") == 0;
+    free(bas);
+    return ou ? TEXTES_COLONNE_OU : (int)l;
+}
+
 int textes_langues(const Programme *programme, Langue langues[4]) {
     int n = 0;
     for (size_t q = 0; q < programme->nb; q++) {
