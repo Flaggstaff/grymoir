@@ -949,6 +949,20 @@ static void decrire_noeud(const Noeud *n, Chaine *c) {
         for (int k = 0; k < n->nb_langues; k++) { chaine_ajouter(c, " "); chaine_ajouter(c, langue_nom(n->langues[k])); }
         chaine_ajouter(c, ")");
         return;
+    case P_TRADUCTION:   /* (traduction allemand «Facture» «Rechnung») (3.133) */
+        chaine_ajouter(c, "(traduction ");
+        chaine_ajouter(c, langue_nom(n->langues[0]));
+        chaine_ajouter(c, " «");
+        chaine_ajouter(c, n->texte);
+        chaine_ajouter(c, "» «");
+        chaine_ajouter(c, n->texte2);
+        chaine_ajouter(c, "»)");
+        return;
+    case P_CATALOGUE:   /* (traductions «traductions.csv») (3.133) : le nom tel qu'écrit, pas le chemin */
+        chaine_ajouter(c, "(traductions «");
+        chaine_ajouter(c, n->texte);
+        chaine_ajouter(c, "»)");
+        return;
     case P_ADJECTIF:   /* 3.28 */
         chaine_ajouter(c, "(adjectif [");
         chaine_ajouter(c, n->texte);

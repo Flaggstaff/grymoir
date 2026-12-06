@@ -645,6 +645,9 @@ typedef struct {
     int apparence_declaree;   /* « Les écrans ont … » : une seule fois (§ 22.5) */
     int sombres_declares;     /* « Les écrans sont sombres. » (3.85) : une seule fois */
     int langues_declarees;    /* « L'application parle … » (conception 7) : une seule fois */
+    Langue langues_parlees[4];   /* 3.133 : celles qu'elle déclare, pour « En allemand, … se dit … » */
+    int nb_langues_parlees;
+    int catalogue_vu;         /* « Les traductions se lisent dans … » (3.133) : une seule fois */
     int boutons_mobiles;      /* « Les boutons se déplacent. » (3.118) : une seule fois */
     char *couleur_a_mesurer;  /* 3.88 : la couleur libre sans fond, mesurée sur le fond clair à la fin, sauf écrans sombres */
     int couleur_l, couleur_c; /* où elle est écrite */
@@ -9383,6 +9386,8 @@ static Noeud *application_parle(Analyse *a, const Jeton *t) {
         return erreur(a, t, grym_dupliquer("« L'application parle … » se dit une seule fois."));
     }
     a->langues_declarees = 1;
+    memcpy(a->langues_parlees, n->langues, sizeof a->langues_parlees);
+    a->nb_langues_parlees = n->nb_langues;
     n->fin = fin_jeton(&a->j[a->i - 1]);
     return n;
 }
@@ -9409,6 +9414,83 @@ static Noeud *passer_application(Analyse *a, const Jeton *t) {
     Noeud *n = noeud_creer(P_PASSER_LANGUE, t->ligne, t->colonne, t->debut);
     n->langues[0] = l;
     n->nb_langues = 1;
+    n->fin = fin_jeton(&a->j[a->i - 1]);
+    return n;
+}
+
+/* « En allemand, « Facture » se dit « Rechnung ». » (3.133, conception 7, § 3.2) : une traduction du catalogue. Au premier
+ * niveau, après « L'application parle … », dans une langue qu'elle parle, autre que le français (la clé est déjà le
+ * français). La clé est le texte tel qu'écrit ; la traduction s'affichera telle quelle. Le compilateur range la paire dans
+ * le catalogue et refuse une clé traduite deux fois dans une langue. Un P_TRADUCTION. */
+static Noeud *traduction(Analyse *a, const Jeton *t) {
+    if (!a->langues_declarees)
+        return erreur(a, t, grym_dupliquer("« En allemand, … se dit … » demande « L'application parle … » en tête du programme."));
+    if (a->formule || a->niveau) return erreur(a, t, grym_dupliquer("« En allemand, … se dit … » s'écrit au premier niveau."));
+    const char *forme = "Forme attendue : « En allemand, « Facture » se dit « Rechnung ». »";
+    const Jeton *tl = voir(a, 1);
+    Langue l = langue_par_nom(tl->valeur);
+    if (l != LANGUE_AUCUNE && strcmp(langue_nom(l), tl->valeur) != 0) l = LANGUE_AUCUNE;   /* les noms, pas les codes */
+    if (l == LANGUE_AUCUNE)
+        return erreur(a, tl, grym_formater("« %s » n'est pas une langue connue (français, allemand, italien ou anglais).", tl->valeur));
+    if (l == LANGUE_FRANCAIS)
+        return erreur(a, tl, grym_dupliquer("« En français » ne se dit pas : le texte entre guillemets est déjà le français."));
+    int parlee = 0;
+    for (int k = 0; k < a->nb_langues_parlees; k++) parlee |= a->langues_parlees[k] == l;
+    if (!parlee) {
+        Chaine noms = {0};
+        for (int k = 0; k < a->nb_langues_parlees; k++) {
+            if (k) chaine_ajouter(&noms, k == a->nb_langues_parlees - 1 ? " et " : ", ");
+            chaine_ajouter(&noms, langue_nom(a->langues_parlees[k]));
+        }
+        char *liste = chaine_rendre(&noms);
+        Noeud *x = erreur(a, tl, grym_formater("L'application ne parle pas %s : elle parle %s.", langue_nom(l), liste));
+        free(liste);
+        return x;
+    }
+    a->i += 3;   /* en allemand , */
+    const Jeton *tc = cour(a);
+    if (tc->type != J_TEXTE) return erreur(a, tc, grym_dupliquer(forme));
+    if (!*tc->valeur) return erreur(a, tc, grym_dupliquer("Texte français vide : il n'y a rien à traduire."));
+    avancer(a);
+    if (!est_mot(cour(a), "se") || !est_mot(voir(a, 1), "dit")) return erreur(a, cour(a), grym_dupliquer(forme));
+    a->i += 2;
+    const Jeton *tt = cour(a);
+    if (tt->type != J_TEXTE) return erreur(a, tt, grym_dupliquer(forme));
+    if (!*tt->valeur) return erreur(a, tt, grym_dupliquer("Traduction vide : sans traduction, le français s'affiche."));
+    avancer(a);
+    if (!fin_phrase(a, 0)) return NULL;
+    Noeud *n = noeud_creer(P_TRADUCTION, t->ligne, t->colonne, t->debut);
+    n->langues[0] = l;
+    n->nb_langues = 1;
+    n->texte = grym_dupliquer(tc->valeur);
+    n->texte2 = grym_dupliquer(tt->valeur);
+    n->fin = fin_jeton(&a->j[a->i - 1]);
+    return n;
+}
+
+/* « Les traductions se lisent dans « traductions.csv ». » (3.133, conception 7, § 3.2) : le tableau des traductions, lu
+ * à la compilation. Au premier niveau, une fois, après « L'application parle … ». Le chemin part du dossier du fichier
+ * analysé, comme « Utiliser » (§ 21.3) ; le compilateur lit le tableau. Un P_CATALOGUE. */
+static Noeud *catalogue(Analyse *a, const Jeton *t) {
+    if (!a->langues_declarees)
+        return erreur(a, t, grym_dupliquer("« Les traductions se lisent dans … » demande « L'application parle … » en tête du "
+                                           "programme."));
+    if (a->formule || a->niveau)
+        return erreur(a, t, grym_dupliquer("« Les traductions se lisent dans … » s'écrit au premier niveau."));
+    if (a->catalogue_vu) return erreur(a, t, grym_dupliquer("« Les traductions se lisent dans … » se dit une seule fois."));
+    a->i += 5;   /* les traductions se lisent dans */
+    const Jeton *tc = cour(a);
+    if (tc->type != J_TEXTE)
+        return erreur(a, tc, grym_dupliquer("Forme attendue : « Les traductions se lisent dans « traductions.csv ». »"));
+    if (!*tc->valeur) return erreur(a, tc, grym_dupliquer("Nom de fichier vide."));
+    avancer(a);
+    if (!fin_phrase(a, 0)) return NULL;
+    a->catalogue_vu = 1;
+    Noeud *n = noeud_creer(P_CATALOGUE, t->ligne, t->colonne, t->debut);
+    n->texte = grym_dupliquer(tc->valeur);
+    char *dossier = dossier_de(a->portee->fichier);
+    n->texte2 = grym_formater("%s%s", dossier, tc->valeur);   /* jamais un chemin absolu : le dossier du programme */
+    free(dossier);
     n->fin = fin_jeton(&a->j[a->i - 1]);
     return n;
 }
@@ -15066,6 +15148,12 @@ static Noeud *phrase(Analyse *a, int colonne) {
     }
     if (t->type == J_ELISION && strcmp(t->valeur, "l") == 0 && est_mot(voir(a, 1), "application") && est_mot(voir(a, 2), "parle"))
         return application_parle(a, t);   /* conception 7 : par la position, sans mot réservé */
+    if (est_mot(t, "en") && voir(a, 1)->type == J_MOT && voir(a, 2)->type == J_VIRGULE
+        && (langue_par_nom(voir(a, 1)->valeur) != LANGUE_AUCUNE || (voir(a, 3)->type == J_TEXTE && est_mot(voir(a, 4), "se"))))
+        return traduction(a, t);   /* 3.133 */
+    if (est_mot(t, "les") && est_mot(voir(a, 1), "traductions") && est_mot(voir(a, 2), "se") && est_mot(voir(a, 3), "lisent")
+        && est_mot(voir(a, 4), "dans"))
+        return catalogue(a, t);   /* 3.133 */
     if (est_mot(t, "les") && est_mot(voir(a, 1), "nombres")) return style_des_nombres(a, t);
     if (est_mot(t, "les") && est_mot(voir(a, 1), "écrans") && est_mot(voir(a, 2), "ont")) return apparence(a, t);
     if (est_mot(t, "les") && est_mot(voir(a, 1), "écrans") && est_mot(voir(a, 2), "sont")) return ecrans_sombres(a, t);   /* 3.85 */

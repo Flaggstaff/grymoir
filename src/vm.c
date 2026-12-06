@@ -5349,6 +5349,29 @@ static char *tableau_csv(Machine *m, const char *descripteur, const Valeur *l, F
     return NULL;
 }
 
+/* Une ligne du tableau (lire_csv, par csv_lignes) : autant de cellules que de titres ; ␞ et ␟ deviennent des espaces. */
+typedef struct { const char *nom; Chaine c; size_t lignes, colonnes; char *probleme; } LectureCsv;
+
+static int ligne_csv(void *ctx, char **cellules, size_t nb, size_t premiere, size_t derniere) {
+    (void)premiere;
+    LectureCsv *l = ctx;
+    if (!l->lignes) l->colonnes = nb;
+    else if (nb != l->colonnes) {
+        l->probleme = grym_formater("« %s », ligne %lu : %lu cellule%s pour %lu colonne%s.", l->nom, (unsigned long)derniere,
+                                    (unsigned long)nb, nb > 1 ? "s" : "", (unsigned long)l->colonnes, l->colonnes > 1 ? "s" : "");
+        return 1;
+    }
+    if (l->lignes) chaine_ajouter(&l->c, "\x1e");
+    for (size_t k = 0; k < nb; k++) {
+        for (char *p = cellules[k]; *p; p++)
+            if (*p == '\x1e' || *p == '\x1f') *p = ' ';
+        if (k) chaine_ajouter(&l->c, "\x1f");
+        chaine_ajouter(&l->c, cellules[k]);
+    }
+    l->lignes++;
+    return 0;
+}
+
 /* Un tableau CSV lu (§ 15.5) : « titres ␞ cellules ␞ … », cellules séparées par ␟. Marque d'ordre ignorée ;
  * séparateur deviné sur la ligne des titres (« ; », « , » ou tabulation, le plus fréquent hors guillemets) ;
  * guillemets RFC 4180 ; lignes vides ignorées. NULL et *probleme si le fichier n'est pas un tableau. */
@@ -5367,70 +5390,19 @@ static char *lire_csv(const Fichier *f, char **probleme) {
         }
         sep = nb[1] > nb[0] && nb[1] >= nb[2] ? ',' : nb[2] > nb[0] && nb[2] > nb[1] ? '\t' : ';';
     }
-    Chaine c = {0};
-    Chaine ligne = {0};
-    int vide = 1, premiere = 1;
-    size_t colonnes = 0, cellules = 0, numero = 1;
-    char un[2] = { 0, 0 };
-    const char *p = s;
-    while (p <= fin) {
-        int fin_ligne = p == fin || *p == '\n' || *p == '\r';
-        if (fin_ligne) {
-            if (!vide) {
-                cellules++;
-                if (premiere) colonnes = cellules;
-                else if (cellules != colonnes) {
-                    free(chaine_rendre(&c));
-                    free(chaine_rendre(&ligne));
-                    *probleme = grym_formater("« %s », ligne %lu : %lu cellule%s pour %lu colonne%s.", f->nom,
-                                              (unsigned long)numero, (unsigned long)cellules, cellules > 1 ? "s" : "",
-                                              (unsigned long)colonnes, colonnes > 1 ? "s" : "");
-                    return NULL;
-                }
-                char *l = chaine_rendre(&ligne);
-                if (!premiere) chaine_ajouter(&c, "\x1e");
-                chaine_ajouter(&c, l);
-                free(l);
-                premiere = 0;
-            } else free(chaine_rendre(&ligne));
-            ligne.d = NULL; ligne.n = ligne.cap = 0;
-            vide = 1;
-            cellules = 0;
-            if (p < fin && *p == '\r' && p + 1 < fin && p[1] == '\n') p++;
-            if (p < fin && (*p == '\n' || *p == '\r')) numero++;
-            p++;
-            continue;
-        }
-        vide = 0;
-        if (*p == '"') {   /* cellule entre guillemets : « "" » vaut un guillemet */
-            p++;
-            while (p < fin && !(*p == '"' && (p + 1 >= fin || p[1] != '"'))) {
-                if (*p == '"') p++;
-                if (*p == '\n') numero++;
-                un[0] = (*p == '\x1e' || *p == '\x1f') ? ' ' : *p;
-                chaine_ajouter(&ligne, un);
-                p++;
-            }
-            if (p >= fin) {
-                free(chaine_rendre(&c));
-                free(chaine_rendre(&ligne));
-                *probleme = grym_formater("« %s » : un guillemet n'est pas refermé.", f->nom);
-                return NULL;
-            }
-            p++;
-            continue;
-        }
-        if (*p == sep) { chaine_ajouter(&ligne, "\x1f"); cellules++; p++; continue; }
-        un[0] = (*p == '\x1e' || *p == '\x1f') ? ' ' : *p;
-        chaine_ajouter(&ligne, un);
-        p++;
+    LectureCsv l = { f->nom, {0}, 0, 0, NULL };
+    const int r = csv_lignes(s, (size_t)(fin - s), sep, ligne_csv, &l);
+    if (r) {
+        free(chaine_rendre(&l.c));
+        *probleme = r < 0 ? grym_formater("« %s » : un guillemet n'est pas refermé.", f->nom) : l.probleme;
+        return NULL;
     }
-    if (premiere) {
-        free(chaine_rendre(&c));
+    if (!l.lignes) {
+        free(chaine_rendre(&l.c));
         *probleme = grym_formater("« %s » est vide : un tableau commence par la ligne des titres.", f->nom);
         return NULL;
     }
-    return chaine_rendre(&c);
+    return chaine_rendre(&l.c);
 }
 
 /* Ensembles (§ 13.9) : partagés et comptés ; une modification copie d'abord un ensemble partagé. */
@@ -8178,6 +8150,8 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
             valeur_liberer(&v);
             break;
         }
+        case I_CATALOGUE:   /* le catalogue des traductions (3.133) : accepté ; les textes des écrans ne le lisent pas encore */
+            break;
         case I_SIGLES: {   /* les sigles du programme (§ 2.4), retenus pour les libellés */
             const char *t = b->constantes[op].texte;
             for (const char *p = t; *p; ) {

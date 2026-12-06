@@ -689,6 +689,45 @@ static void essais_langues(void) {
     /* passer reste la sortie de boucle ailleurs */
     V("Pour chaque i de 1 à 3 :\n    Si i = 2, passer au tour suivant.",
       "(pour-chaque [i] 1 3 (bloc (si (= [i] 2) (bloc (passer)))))");
+    /* 3.133 : le catalogue des traductions, dans le programme ou dans un fichier à côté */
+    V("L'application parle français et allemand.\nEn allemand, « Facture » se dit « Rechnung ».",
+      "(langues français allemand)\n(traduction allemand «Facture» «Rechnung»)");
+    V("L'application parle français et allemand.\nEn Allemand, « à payer » se dit « zu bezahlen ».",
+      "(langues français allemand)\n(traduction allemand «à payer» «zu bezahlen»)");
+    V("L'application parle français, italien et anglais.\nEn anglais, « Facture » se dit « Invoice ».\n"
+      "En italien, « Facture » se dit « Fattura ».",
+      "(langues français italien anglais)\n(traduction anglais «Facture» «Invoice»)\n(traduction italien «Facture» «Fattura»)");
+    V("L'application parle français et allemand.\nLes traductions se lisent dans « traductions.csv ».",
+      "(langues français allemand)\n(traductions «traductions.csv»)");
+    VE("En allemand, « Facture » se dit « Rechnung ».", 1, 1,
+       "« En allemand, … se dit … » demande « L'application parle … » en tête du programme.");
+    VE("En allemand, « Facture » se dit « Rechnung ».\nL'application parle français et allemand.", 1, 1,
+       "« En allemand, … se dit … » demande « L'application parle … » en tête du programme.");
+    VE("L'application parle français et allemand.\nEn italien, « Facture » se dit « Fattura ».", 2, 4,
+       "L'application ne parle pas italien : elle parle français et allemand.");
+    VE("L'application parle allemand.\nEn anglais, « Facture » se dit « Invoice ».", 2, 4,
+       "L'application ne parle pas anglais : elle parle allemand.");
+    VE("L'application parle français.\nEn klingon, « Facture » se dit « Rechnung ».", 2, 4,
+       "« klingon » n'est pas une langue connue (français, allemand, italien ou anglais).");
+    VE("L'application parle français.\nEn de, « Facture » se dit « Rechnung ».", 2, 4,
+       "« de » n'est pas une langue connue (français, allemand, italien ou anglais).");   /* les noms, pas les codes */
+    VE("L'application parle français et allemand.\nEn français, « Facture » se dit « Facture ».", 2, 4,
+       "« En français » ne se dit pas : le texte entre guillemets est déjà le français.");
+    VE("L'application parle français et allemand.\nPour faire :\n    En allemand, « a » se dit « b ».", 3, 5,
+       "« En allemand, … se dit … » s'écrit au premier niveau.");
+    VE("L'application parle français et allemand.\nEn allemand, « Facture » vaut « Rechnung ».", 2, 26,
+       "Forme attendue : « En allemand, « Facture » se dit « Rechnung ». »");
+    VE("L'application parle français et allemand.\nEn allemand, facture se dit « Rechnung ».", 2, 14,
+       "Forme attendue : « En allemand, « Facture » se dit « Rechnung ». »");
+    VE("L'application parle français et allemand.\nEn allemand, « Facture » se dit « ».", 2, 33,
+       "Traduction vide : sans traduction, le français s'affiche.");
+    VE("Les traductions se lisent dans « traductions.csv ».", 1, 1,
+       "« Les traductions se lisent dans … » demande « L'application parle … » en tête du programme.");
+    VE("L'application parle français et allemand.\nLes traductions se lisent dans « a.csv ».\n"
+       "Les traductions se lisent dans « b.csv ».", 3, 1, "« Les traductions se lisent dans … » se dit une seule fois.");
+    VE("L'application parle français et allemand.\nLes traductions se lisent dans « ».", 2, 32, "Nom de fichier vide.");
+    VE("L'application parle français et allemand.\nPour faire :\n    Les traductions se lisent dans « t.csv ».", 3, 5,
+       "« Les traductions se lisent dans … » s'écrit au premier niveau.");
 }
 
 int main(void) {

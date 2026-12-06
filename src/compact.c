@@ -3802,6 +3802,35 @@ static void instruction(Reecriture *r, size_t d, size_t f) {
             emettre(r, J_MOT, bas, &r->e[d + 1], 1);
             free(bas);
             point(r, f);
+        } else if (!strncmp(c, "en_", 3) && c[3]) {
+            /* _en_allemand « Facture » « Rechnung » → En allemand, « Facture » se dit « Rechnung ». (3.133) */
+            if (f != d + 3 || r->e[d + 1].type != J_TEXTE || r->e[d + 2].type != J_TEXTE) {
+                echouer(r, t, grym_formater("Forme attendue : « _en_%s « Facture » « Rechnung » » : le texte français, puis sa "
+                                            "traduction.", c + 3));
+                return;
+            }
+            mot(r, "en", t);
+            char *bas = texte_minuscules(c + 3);
+            emettre(r, J_MOT, bas, t, 1);
+            free(bas);
+            emettre(r, J_VIRGULE, NULL, t, 1);
+            emettre(r, J_TEXTE, r->e[d + 1].valeur, &r->e[d + 1], 0);
+            mot(r, "se", &r->e[d + 2]);
+            mot(r, "dit", &r->e[d + 2]);
+            emettre(r, J_TEXTE, r->e[d + 2].valeur, &r->e[d + 2], 0);
+            point(r, f);
+        } else if (!strcmp(c, "traductions")) {   /* _traductions « traductions.csv » → Les traductions se lisent dans « … ». (3.133) */
+            if (f != d + 2 || r->e[d + 1].type != J_TEXTE) {
+                echouer(r, t, grym_dupliquer("Forme attendue : « _traductions « traductions.csv » »."));
+                return;
+            }
+            mot(r, "les", t);
+            mot(r, "traductions", t);
+            mot(r, "se", t);
+            mot(r, "lisent", t);
+            mot(r, "dans", t);
+            emettre(r, J_TEXTE, r->e[d + 1].valeur, &r->e[d + 1], 0);
+            point(r, f);
         } else if (!strcmp(c, "écrans_sombres")) {   /* _écrans_sombres → Les écrans sont sombres. (3.85) */
             if (d + 1 != f) { echouer(r, t, grym_dupliquer("Forme attendue : « _écrans_sombres », seul sur sa ligne.")); return; }
             mot(r, "les", t);

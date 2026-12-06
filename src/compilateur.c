@@ -1,5 +1,6 @@
 /* GrymoiR : compilateur de l'arbre vers le bytecode, v0.2 */
 #include "compilateur.h"
+#include "chemins.h"
 #include "imprimeur.h"
 #include "texte.h"
 
@@ -2065,6 +2066,8 @@ static void phrase(Compilation *c, const Noeud *ph) {
         return;
     case P_LANGUES:   /* « L'application parle … » (conception 7) : LANGUES, émise en tête du bloc principal (compiler) */
         return;
+    case P_TRADUCTION: case P_CATALOGUE:   /* 3.133 : le catalogue, rangé en tête du bloc principal (compiler_catalogue) */
+        return;
     case P_PASSER_LANGUE:   /* « Passer l'application en allemand. » (3.128) : le nom, puis PASSER_LANGUE 0 */
         emettre(c, I_CONSTANTE, bloc_constante(c->b, C_TEXTE, langue_nom(ph->langues[0])), ph->ligne, ph->colonne);
         emettre(c, I_PASSER_LANGUE, 0, ph->ligne, ph->colonne);
@@ -2599,6 +2602,269 @@ void compilateur_mode_scenario(int rang) {
 int compilateur_nb_scenarios(void) { return nb_scenarios_vus; }
 const char *compilateur_titre_scenario(void) { return titre_scenario; }
 
+/* ---- Le catalogue des traductions (3.133, conception 7, § 3.2) ----
+ * Les phrases « En allemand, « X » se dit « Y ». » puis le tableau de « Les traductions se lisent dans « t.csv ». », lus
+ * ici, à la compilation : une application fabriquée ne dépend d'aucun fichier. La clé est le texte français tel qu'écrit ;
+ * une même clé traduite deux fois dans une langue est refusée, avec les deux emplacements. Le tout devient une constante,
+ * « clé␟fr␟de␟it␟en » par texte, ␞ entre deux textes, dans l'ordre où les clés apparaissent (phrases d'abord). */
+typedef struct {
+    char *cle;
+    char *trad[4];    /* par Langue ; NULL : pas de traduction */
+    long ou[4];       /* > 0 : la ligne de la phrase du programme ; < 0 : moins la ligne du tableau */
+} EntreeCatalogue;
+
+typedef struct {
+    Compilation *c;
+    const Noeud *phrase;          /* la phrase qu'un refus désigne : la phrase en cours, ou celle du tableau */
+    const char *nom;              /* le tableau, tel qu'écrit */
+    EntreeCatalogue *e;
+    size_t nb, cap;
+    size_t *cases, nb_cases;      /* table de hachage : rang + 1 dans e, 0 libre */
+    int parlees[4];               /* les langues déclarées */
+    int *colonnes;                /* par colonne du tableau : -2 la clé (Français), -1 ignorée, sinon la langue */
+    size_t nb_colonnes, lignes;
+} Catalogue;
+
+static const char *const TITRES_LANGUES[4] = { "Français", "Allemand", "Italien", "Anglais" };
+
+static void catalogue_refuser(Catalogue *k, char *message) {
+    Compilation *c = k->c;
+    if (c->echec) { free(message); return; }
+    c->echec = 1;
+    c->diag->message = message;
+    c->diag->ligne = k->phrase->ligne;
+    c->diag->colonne = k->phrase->colonne;
+    c->diag->fichier = c->fichier ? grym_dupliquer(c->fichier) : NULL;
+}
+
+static size_t catalogue_hacher(const char *t) {
+    size_t h = 2166136261u;
+    for (const unsigned char *p = (const unsigned char *)t; *p; p++) h = (h ^ *p) * 16777619u;
+    return h;
+}
+
+/* La case d'une clé : son entrée (rang + 1), ou la case libre où elle irait. */
+static size_t *catalogue_case(Catalogue *k, const char *cle) {
+    size_t i = catalogue_hacher(cle) & (k->nb_cases - 1);
+    while (k->cases[i] && strcmp(k->e[k->cases[i] - 1].cle, cle) != 0) i = (i + 1) & (k->nb_cases - 1);
+    return &k->cases[i];
+}
+
+static char *catalogue_ou(const Catalogue *k, long ou) {
+    return ou > 0 ? grym_formater("ligne %ld du programme", ou) : grym_formater("ligne %ld de %s", -ou, k->nom);
+}
+
+/* Le premier caractère de commande (U+0000 à U+001F) du texte, ou -1 : il couperait le catalogue, ou s'afficherait mal. */
+static int catalogue_commande(const char *t) {
+    for (const unsigned char *p = (const unsigned char *)t; *p; p++)
+        if (*p < 0x20) return *p;
+    return -1;
+}
+
+static int catalogue_ajouter(Catalogue *k, const char *cle, Langue l, const char *texte, long ou) {
+    if (k->nb_cases < 2 * (k->nb + 1)) {   /* au plus à moitié pleine */
+        size_t n = k->nb_cases ? k->nb_cases * 2 : 64;
+        while (n < 2 * (k->nb + 1)) n *= 2;
+        free(k->cases);
+        k->cases = grym_allouer(n * sizeof *k->cases);
+        memset(k->cases, 0, n * sizeof *k->cases);
+        k->nb_cases = n;
+        for (size_t q = 0; q < k->nb; q++) *catalogue_case(k, k->e[q].cle) = q + 1;
+    }
+    size_t *cs = catalogue_case(k, cle);
+    if (!*cs) {
+        if (k->nb == k->cap) {
+            k->cap = k->cap ? k->cap * 2 : 16;
+            EntreeCatalogue *t = grym_allouer(k->cap * sizeof *t);
+            if (k->nb) memcpy(t, k->e, k->nb * sizeof *t);
+            free(k->e);
+            k->e = t;
+        }
+        EntreeCatalogue *x = &k->e[k->nb];
+        memset(x, 0, sizeof *x);
+        x->cle = grym_dupliquer(cle);
+        *cs = ++k->nb;
+    }
+    EntreeCatalogue *x = &k->e[*cs - 1];
+    if (x->trad[l]) {
+        char *avant = catalogue_ou(k, x->ou[l]), *ici = catalogue_ou(k, ou);
+        catalogue_refuser(k, grym_formater("« %s » est traduite deux fois en %s : %s, %s.", cle, langue_nom(l), avant, ici));
+        free(avant);
+        free(ici);
+        return 0;
+    }
+    x->trad[l] = grym_dupliquer(texte);
+    x->ou[l] = ou;
+    return 1;
+}
+
+/* Vrai si le texte est de l'UTF-8 bien formé (un tableau enregistré en « CSV » par Excel est en Windows-1252). */
+static int catalogue_utf8(const char *t) {
+    const unsigned char *p = (const unsigned char *)t;
+    while (*p) {
+        int n = *p < 0x80 ? 0 : (*p & 0xE0) == 0xC0 && *p >= 0xC2 ? 1 : (*p & 0xF0) == 0xE0 ? 2
+                : (*p & 0xF8) == 0xF0 && *p <= 0xF4 ? 3 : -1;
+        if (n < 0) return 0;
+        for (int q = 1; q <= n; q++)
+            if ((p[q] & 0xC0) != 0x80) return 0;
+        p += n + 1;
+    }
+    return 1;
+}
+
+/* Une ligne du tableau (par csv_lignes) : la première, les titres ; les suivantes, une clé et ses traductions. */
+static int catalogue_ligne(void *ctx, char **cellules, size_t nb, size_t premiere, size_t derniere) {
+    (void)derniere;
+    Catalogue *k = ctx;
+    for (size_t q = 0; q < nb; q++)
+        if (!catalogue_utf8(cellules[q])) {
+            catalogue_refuser(k, grym_formater("« %s » ligne %lu : le texte n'est pas en UTF-8 (enregistre le tableau en "
+                                               "« CSV UTF-8 »).", k->nom, (unsigned long)premiere));
+            return 1;
+        }
+    if (k->lignes++ == 0) {   /* les titres, sans égard à la casse ni aux espaces autour */
+        k->colonnes = grym_allouer((nb ? nb : 1) * sizeof *k->colonnes);
+        k->nb_colonnes = nb;
+        int cle = 0, vues[4] = { 0, 0, 0, 0 };
+        for (size_t q = 0; q < nb; q++) {
+            char *t = cellules[q];
+            while (*t == ' ') t++;
+            size_t n = strlen(t);
+            while (n && t[n - 1] == ' ') t[--n] = '\0';
+            char *bas = texte_minuscules(t);
+            Langue l = langue_par_nom(bas);
+            if (l != LANGUE_AUCUNE && strcmp(langue_nom(l), bas) != 0) l = LANGUE_AUCUNE;   /* les noms, pas les codes */
+            const int ou = strcmp(bas, "où") == 0;
+            free(bas);
+            if (!*t || ou) { k->colonnes[q] = -1; continue; }   /* la colonne Où, ou une colonne sans titre : ignorées */
+            if (l == LANGUE_AUCUNE) {
+                catalogue_refuser(k, grym_formater("Le catalogue « %s » a une colonne « %s » : seules Français, Allemand, Italien, "
+                                                   "Anglais et Où s'y lisent.", k->nom, t));
+                return 1;
+            }
+            if (vues[l]++) {
+                catalogue_refuser(k, grym_formater("Le catalogue « %s » a deux colonnes « %s ».", k->nom, TITRES_LANGUES[l]));
+                return 1;
+            }
+            if (l == LANGUE_FRANCAIS) cle = 1;
+            k->colonnes[q] = l == LANGUE_FRANCAIS ? -2 : k->parlees[l] ? (int)l : -1;   /* une langue non déclarée : ignorée */
+        }
+        if (!cle) {
+            catalogue_refuser(k, grym_formater("Le catalogue « %s » n'a pas de colonne « Français » : la clé de chaque ligne est "
+                                               "le texte français.", k->nom));
+            return 1;
+        }
+        return 0;
+    }
+    if (nb != k->nb_colonnes) {
+        catalogue_refuser(k, grym_formater("« %s » ligne %lu : %lu cellule%s pour %lu colonne%s.", k->nom, (unsigned long)premiere,
+                                           (unsigned long)nb, nb > 1 ? "s" : "", (unsigned long)k->nb_colonnes,
+                                           k->nb_colonnes > 1 ? "s" : ""));
+        return 1;
+    }
+    const char *cle = NULL;
+    for (size_t q = 0; q < nb; q++)
+        if (k->colonnes[q] == -2) cle = cellules[q];
+    if (!*cle) return 0;   /* sans texte français, rien à traduire */
+    for (size_t q = 0; q < nb; q++) {
+        if (k->colonnes[q] == -1 || (k->colonnes[q] >= 0 && !*cellules[q])) continue;   /* une cellule vide : le français */
+        const int x = catalogue_commande(cellules[q]);
+        if (x >= 0) {
+            catalogue_refuser(k, grym_formater("« %s » ligne %lu : un caractère de commande (U+%04X) ne se met pas dans un texte "
+                                               "affiché.", k->nom, (unsigned long)premiere, (unsigned)x));
+            return 1;
+        }
+    }
+    for (size_t q = 0; q < nb; q++)
+        if (k->colonnes[q] >= 0 && *cellules[q]
+            && !catalogue_ajouter(k, cle, (Langue)k->colonnes[q], cellules[q], -(long)premiere)) return 1;
+    return 0;
+}
+
+/* Lit le tableau de la phrase ph dans k : marque d'ordre ignorée, « ; » entre les cellules, comme un tableau (§ 15.5). */
+static void catalogue_lire(Catalogue *k, const Noeud *ph) {
+    k->phrase = ph;
+    k->nom = ph->texte;
+    FILE *f = grym_fopen(ph->texte2, "rb");
+    if (!f) {
+        catalogue_refuser(k, grym_formater("Le catalogue « %s » est introuvable dans le dossier du programme.", ph->texte));
+        return;
+    }
+    size_t taille = 0, cap = 4096, n;
+    char *o = grym_allouer(cap);
+    while ((n = fread(o + taille, 1, cap - taille, f)) > 0) {
+        taille += n;
+        if (taille == cap) {
+            char *t = grym_allouer(cap * 2);
+            memcpy(t, o, taille);
+            free(o);
+            o = t;
+            cap *= 2;
+        }
+    }
+    fclose(f);
+    const char *s = o;
+    if (taille >= 3 && memcmp(s, "\xEF\xBB\xBF", 3) == 0) s += 3;
+    const size_t reste = taille - (size_t)(s - o);
+    const char *nul = memchr(s, '\0', reste);
+    if (nul) {   /* un octet nul couperait le texte : un caractère de commande comme un autre */
+        size_t ligne = 1;
+        for (const char *q = s; q < nul; q++) ligne += *q == '\n';
+        catalogue_refuser(k, grym_formater("« %s » ligne %lu : un caractère de commande (U+0000) ne se met pas dans un texte "
+                                           "affiché.", ph->texte, (unsigned long)ligne));
+    } else if (csv_lignes(s, reste, ';', catalogue_ligne, k) < 0) {
+        catalogue_refuser(k, grym_formater("« %s » : un guillemet n'est pas refermé.", ph->texte));
+    } else if (!k->lignes) {
+        catalogue_refuser(k, grym_formater("Le catalogue « %s » est vide : sa première ligne porte les titres, Français, Allemand…",
+                                           ph->texte));
+    }
+    free(o);
+}
+
+static void compiler_catalogue(Compilation *c, const Programme *p) {
+    Catalogue k;
+    memset(&k, 0, sizeof k);
+    k.c = c;
+    for (size_t q = 0; q < p->nb; q++)
+        if (p->phrases[q]->type == P_LANGUES)
+            for (int r = 0; r < p->phrases[q]->nb_langues; r++) k.parlees[p->phrases[q]->langues[r]] = 1;
+    const Noeud *tableau = NULL;
+    for (size_t q = 0; q < p->nb && !c->echec; q++) {
+        const Noeud *ph = p->phrases[q];
+        if (ph->type == P_CATALOGUE) tableau = ph;
+        if (ph->type != P_TRADUCTION) continue;
+        k.phrase = ph;
+        const int x = catalogue_commande(ph->texte2) >= 0 ? catalogue_commande(ph->texte2) : catalogue_commande(ph->texte);
+        if (x >= 0) catalogue_refuser(&k, grym_formater("Un caractère de commande (U+%04X) ne se met pas dans un texte affiché.",
+                                                       (unsigned)x));
+        else catalogue_ajouter(&k, ph->texte, ph->langues[0], ph->texte2, ph->ligne);
+    }
+    if (tableau && !c->echec) catalogue_lire(&k, tableau);
+    if (k.nb && !c->echec) {
+        Chaine t = {0};
+        for (size_t q = 0; q < k.nb; q++) {
+            if (q) chaine_ajouter(&t, "\x1e");
+            chaine_ajouter(&t, k.e[q].cle);
+            for (int l = 0; l < 4; l++) {
+                chaine_ajouter(&t, "\x1f");
+                if (k.e[q].trad[l]) chaine_ajouter(&t, k.e[q].trad[l]);
+            }
+        }
+        char *texte = chaine_rendre(&t);
+        long n = bloc_constante(c->b, C_TEXTE, texte);
+        free(texte);
+        if (n < 0) trop_grand(c, k.phrase);
+        else emettre(c, I_CATALOGUE, n, 0, 0);
+    }
+    for (size_t q = 0; q < k.nb; q++) {
+        free(k.e[q].cle);
+        for (int l = 0; l < 4; l++) free(k.e[q].trad[l]);
+    }
+    free(k.e);
+    free(k.cases);
+    free(k.colonnes);
+}
+
 Module *compiler(const Programme *p, Diagnostic *diag) {
     Module *m = module_creer();
     Compilation c = { bloc_creer(), m, diag, 0, NULL, 0, 0, p, NULL, NULL, NULL, 0 };
@@ -2624,6 +2890,7 @@ Module *compiler(const Programme *p, Diagnostic *diag) {
             char *t = chaine_rendre(&codes);
             emettre(&c, I_LANGUES, bloc_constante(c.b, C_TEXTE, t), 0, 0);
             free(t);
+            compiler_catalogue(&c, p);   /* 3.133 : juste après, s'il y a une traduction */
             break;
         }
     nb_scenarios_vus = 0;
@@ -2781,7 +3048,8 @@ Module *compiler(const Programme *p, Diagnostic *diag) {
      * ne compile rien, et n'ajoute pas sa ligne au module */
     size_t derniere = p->nb;
     while (derniere > 0 && (p->phrases[derniere - 1]->type == P_SITE || p->phrases[derniere - 1]->type == P_ANNULABLE
-                           || p->phrases[derniere - 1]->type == P_LANGUES)) derniere--;
+                           || p->phrases[derniere - 1]->type == P_LANGUES || p->phrases[derniere - 1]->type == P_TRADUCTION
+                           || p->phrases[derniere - 1]->type == P_CATALOGUE)) derniere--;
     int ligne = derniere ? p->phrases[derniere - 1]->ligne : 0;
     c.b = m->blocs[0];
     /* la fin du programme valide tout (§ 16.14) ; un scénario aussi ; une publication n'écrit rien, n'a rien à valider */

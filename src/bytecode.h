@@ -217,11 +217,14 @@ typedef enum {
     I_FICHIER_EXISTE,   /* dépile un chemin, un texte ; empile vrai si ce fichier est sur le disque (3.115, docs/vm.md) */
     I_LANGUES,          /* opérande : constante texte, les codes des langues de l'application séparés par une espace (« fr de »),
                            la première de départ ; GRYM_LANGUE en choisit une autre, si elle est parlée (3.128, docs/vm.md) */
-    I_PASSER_LANGUE     /* opérande 0 : dépile un texte, le nom d'une langue, et en fait la langue de session (échec de sorte
+    I_PASSER_LANGUE,    /* opérande 0 : dépile un texte, le nom d'une langue, et en fait la langue de session (échec de sorte
                            langue si l'application ne la parle pas) ; 1 : empile le nom de la langue de session (3.128) */
+    I_CATALOGUE         /* opérande : constante texte, le catalogue des traductions : une ligne par texte français, lignes séparées
+                           par ␞ (U+001E), champs par ␟ (U+001F) : « clé␟fr␟de␟it␟en », les traductions dans l'ordre de Langue,
+                           vides si absentes ; émise juste après LANGUES, seulement s'il y a une traduction (3.133, docs/vm.md) */
 } CodeInstruction;
 
-#define I_DERNIER I_PASSER_LANGUE
+#define I_DERNIER I_CATALOGUE
 
 /* Paramètres d'un descripteur de recherche (le plus grand « ?n »), ou −1 s'il est mal formé. */
 long requete_parametres(const char *descripteur);

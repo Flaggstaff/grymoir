@@ -1,0 +1,106 @@
+#!/bin/sh
+# Le catalogue des traductions (conception 7, étape 2 ; grammaire 3.133, vm 2.73) : « En allemand, « X » se dit « Y ». » et
+# « Les traductions se lisent dans « traductions.csv ». » se lisent à la compilation et se rangent dans une constante,
+# « clé␟fr␟de␟it␟en » par ligne, lignes séparées par ␞, émise par CATALOGUE juste après LANGUES. Sans traduction, rien.
+racine=$(cd "$(dirname "$0")/.." && pwd)
+grym="$racine/grym"
+d=$(cd "$(mktemp -d)" && pwd -P)
+trap 'rm -rf "$d"' EXIT
+cd "$d" || exit 1
+unset GRYM_LANGUE
+total=0; echecs=0
+verifier() { total=$((total + 1)); if [ "$1" != "$2" ]; then echecs=$((echecs + 1)); echo "ÉCHEC : $3 (attendu « $2 », obtenu « $1 »)"; fi; }
+contient() { total=$((total + 1)); case "$1" in *"$2"*) ;; *) echecs=$((echecs + 1)); echo "ÉCHEC : $3 (« $2 » attendu dans « $1 »)";; esac; }
+absent() { total=$((total + 1)); case "$1" in *"$2"*) echecs=$((echecs + 1)); echo "ÉCHEC : $3 (« $2 » inattendu dans « $1 »)";; esac; }
+US=$(printf '\037'); RS=$(printf '\036')
+
+# 1. les phrases du programme : CATALOGUE, juste après LANGUES, la clé puis les quatre langues dans l'ordre fr de it en
+printf '%s\n' "L'application parle français, allemand et anglais." "En allemand, « Facture » se dit « Rechnung »." \
+    "En anglais, « Facture » se dit « Invoice »." "En allemand, « à payer » se dit « zu bezahlen »." "Afficher 1." > a.grym
+desa=$("$grym" desassembler a.grym 2>&1)
+contient "$desa" "CATALOGUE" "CATALOGUE désassemblé"
+contient "$desa" "« Facture␟␟Rechnung␟␟Invoice␞à payer␟␟zu bezahlen␟␟ »" "la constante du catalogue"
+verifier "$(printf '%s\n' "$desa" | grep -A1 ' LANGUES ' | tail -n 1 | grep -c CATALOGUE)" "1" "CATALOGUE juste après LANGUES"
+verifier "$("$grym" lancer a.grym 2>&1)" "1" "le programme s'exécute"
+
+# 2. sans traduction, ou sans la déclaration, aucune instruction CATALOGUE ; sans la déclaration, le même bytecode
+printf '%s\n' "L'application parle français et allemand." "Afficher 1." > b.grym
+absent "$("$grym" desassembler b.grym 2>&1)" "CATALOGUE" "déclaration sans traduction : pas de CATALOGUE"
+printf '%s\n' "Afficher 1." > c.grym
+desc=$("$grym" desassembler c.grym 2>&1)
+absent "$desc" "CATALOGUE" "sans déclaration : pas de CATALOGUE"
+absent "$desc" "LANGUES" "sans déclaration : pas de LANGUES"
+
+# 3. le fichier à côté : marque d'ordre, CRLF, « "a;b" », titres sans égard à la casse ; Où et la colonne d'une langue
+#    non déclarée ignorées ; une cellule vide n'est pas une traduction ; une ligne vide se saute
+printf '\357\273\277FRANÇAIS;allemand;Italien;où\r\nFacture;Rechnung;Fattura;écran x, ligne 3\r\n"Nom; prénom";"Name; Vorname";;\r\n\r\nà payer;;da pagare;\r\n"Dit ""oui""";"Sagt ""ja""";;\r\n' > traductions.csv
+printf '%s\n' "L'application parle français et allemand." "Les traductions se lisent dans « traductions.csv »." "Afficher 1." > t.grym
+dest=$("$grym" desassembler t.grym 2>&1)
+contient "$dest" "« Facture␟␟Rechnung␟␟␞Nom; prénom␟␟Name; Vorname␟␟␞Dit \"oui\"␟␟Sagt \"ja\"␟␟ »" "le catalogue lu du fichier"
+absent "$dest" "Fattura" "la colonne d'une langue non déclarée est ignorée"
+absent "$dest" "écran x" "la colonne Où est ignorée"
+absent "$dest" "à payer" "une ligne sans traduction ne compte pas"
+verifier "$("$grym" lancer t.grym 2>&1)" "1" "le programme au catalogue s'exécute"
+# le fichier et les phrases ensemble, sans doublon
+printf '%s\n' "L'application parle français et allemand." "Les traductions se lisent dans « traductions.csv »." \
+    "En allemand, « Total » se dit « Summe »." > u.grym
+contient "$("$grym" desassembler u.grym 2>&1)" "« Total␟␟Summe␟␟␞Facture␟␟Rechnung␟␟" "phrases et fichier ensemble : les phrases d'abord"
+# un tableau sans aucune traduction : pas de CATALOGUE
+printf 'Français;Allemand\nFacture;\n' > vide.csv
+printf '%s\n' "L'application parle français et allemand." "Les traductions se lisent dans « vide.csv »." > v.grym
+absent "$("$grym" desassembler v.grym 2>&1)" "CATALOGUE" "un tableau sans traduction : pas de CATALOGUE"
+
+# 4. le chemin part du dossier du programme, pas du dossier courant
+mkdir -p projet
+printf 'Français;Allemand\nFacture;Rechnung\n' > projet/traductions.csv
+printf '%s\n' "L'application parle français et allemand." "Les traductions se lisent dans « traductions.csv »." > projet/p.grym
+contient "$("$grym" desassembler projet/p.grym 2>&1)" "« Facture␟␟Rechnung␟␟ »" "le fichier se cherche dans le dossier du programme"
+printf '%s\n' "L'application parle français et allemand." "Les traductions se lisent dans « ailleurs.csv »." > projet/q.grym
+printf 'Français;Allemand\nFacture;Rechnung\n' > ailleurs.csv
+contient "$("$grym" lancer projet/q.grym 2>&1)" "Le catalogue « ailleurs.csv » est introuvable dans le dossier du programme." \
+    "le dossier courant ne compte pas"
+
+# 5. les refus du fichier
+printf '%s\n' "L'application parle français et allemand." "Les traductions se lisent dans « traductions.csv »." > r.grym
+rm traductions.csv
+contient "$("$grym" lancer r.grym 2>&1)" "Le catalogue « traductions.csv » est introuvable dans le dossier du programme." "fichier absent"
+printf 'Allemand;Italien\nRechnung;Fattura\n' > traductions.csv
+contient "$("$grym" lancer r.grym 2>&1)" \
+    "Le catalogue « traductions.csv » n'a pas de colonne « Français » : la clé de chaque ligne est le texte français." "pas de colonne Français"
+{ printf 'Français;Allemand;Italien;Anglais\n'; i=2; while [ $i -le 13 ]; do printf 'a%d;b;c;d\n' $i; i=$((i + 1)); done; printf 'x;y;z\n'; } > traductions.csv
+contient "$("$grym" lancer r.grym 2>&1)" "« traductions.csv » ligne 14 : 3 cellules pour 4 colonnes." "cellules en trop peu"
+{ printf 'Français;Allemand\n'; i=2; while [ $i -le 8 ]; do printf 'a%d;b\n' $i; i=$((i + 1)); done; printf 'x;y\036z\n'; } > traductions.csv
+contient "$("$grym" lancer r.grym 2>&1)" \
+    "« traductions.csv » ligne 9 : un caractère de commande (U+001E) ne se met pas dans un texte affiché." "caractère de commande"
+printf 'Français;Allemand\n"x;y\n' > traductions.csv
+contient "$("$grym" lancer r.grym 2>&1)" "« traductions.csv » : un guillemet n'est pas refermé." "guillemet ouvert"
+printf 'Fran\347ais;Allemand\nFacture;Rechnung\n' > traductions.csv
+contient "$("$grym" lancer r.grym 2>&1)" "« traductions.csv » ligne 1 : le texte n'est pas en UTF-8" "un tableau qui n'est pas en UTF-8"
+printf 'Français;Allemand;Remarque\nFacture;Rechnung;x\n' > traductions.csv
+contient "$("$grym" lancer r.grym 2>&1)" "Le catalogue « traductions.csv » a une colonne « Remarque »" "une colonne inconnue"
+printf 'Français;Allemand;allemand\nFacture;Rechnung;Rechnung\n' > traductions.csv
+contient "$("$grym" lancer r.grym 2>&1)" "Le catalogue « traductions.csv » a deux colonnes « Allemand »." "deux colonnes de la même langue"
+
+# 6. une même clé traduite deux fois dans une même langue, avec les deux emplacements
+{ printf 'Français;Allemand\n'; i=2; while [ $i -le 39 ]; do printf 'a%d;b\n' $i; i=$((i + 1)); done; printf 'Facture;Faktura\n'; } > traductions.csv
+{ printf '%s\n' "L'application parle français et allemand." "Les traductions se lisent dans « traductions.csv »."
+  i=3; while [ $i -le 11 ]; do printf 'Afficher %d.\n' $i; i=$((i + 1)); done
+  printf '%s\n' "En allemand, « Facture » se dit « Rechnung »."; } > dd.grym
+contient "$("$grym" lancer dd.grym 2>&1)" \
+    "« Facture » est traduite deux fois en allemand : ligne 12 du programme, ligne 40 de traductions.csv." "doublon programme et fichier"
+{ printf '%s\n' "L'application parle français et allemand."
+  i=2; while [ $i -le 11 ]; do printf 'Afficher %d.\n' $i; i=$((i + 1)); done
+  printf '%s\n' "En allemand, « Facture » se dit « Rechnung »." "Afficher 13." "Afficher 14." "En allemand, « Facture » se dit « Faktura »."; } > dp.grym
+contient "$("$grym" lancer dp.grym 2>&1)" \
+    "« Facture » est traduite deux fois en allemand : ligne 12 du programme, ligne 15 du programme." "doublon dans le programme"
+printf 'Français;Allemand\nFacture;Rechnung\nFacture;Faktura\n' > traductions.csv
+contient "$("$grym" lancer r.grym 2>&1)" \
+    "« Facture » est traduite deux fois en allemand : ligne 2 de traductions.csv, ligne 3 de traductions.csv." "doublon dans le fichier"
+# la même clé dans deux langues n'est pas un doublon ; une cellule vide non plus
+printf 'Français;Allemand;Anglais\nFacture;;Invoice\n' > traductions.csv
+printf '%s\n' "L'application parle français, allemand et anglais." "Les traductions se lisent dans « traductions.csv »." \
+    "En allemand, « Facture » se dit « Rechnung »." > ok.grym
+contient "$("$grym" desassembler ok.grym 2>&1)" "« Facture␟␟Rechnung␟␟Invoice »" "deux langues, deux sources : accepté"
+
+echo "$((total - echecs))/$total tests réussis"
+[ "$echecs" = 0 ]

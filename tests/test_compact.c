@@ -222,6 +222,16 @@ int main(void) {
     ERR("_langues français\n_passer_langue\n", 2, 1, "Forme attendue : « _passer_langue allemand »");
     ERR("_langues français\n_passer_langue allemand italien\n", 2, 1, "Forme attendue : « _passer_langue allemand »");
     EXEC("_langues français allemand\n_passer_langue allemand\n_afficher _langue_de_application\n", "allemand\n");
+    ALLER_RETOUR("_langues français allemand\n_en_allemand « Facture » « Rechnung »\n_traductions « traductions.csv »\n",
+                 "L'application parle français et allemand.\nEn allemand, « Facture » se dit « Rechnung ».\n"
+                 "Les traductions se lisent dans « traductions.csv ».\n");   /* 3.133 */
+    ALLER_RETOUR("_langues français anglais\n_en_anglais « à payer » « to pay »\n", NULL);
+    ERR("_langues français allemand\n_en_allemand « Facture »\n", 2, 1,
+        "Forme attendue : « _en_allemand « Facture » « Rechnung » »");
+    ERR("_langues français allemand\n_traductions\n", 2, 1, "Forme attendue : « _traductions « traductions.csv » »");
+    ERR("_langues français allemand\n_en_italien « Facture » « Fattura »\n", 2, 1,
+        "L'application ne parle pas italien : elle parle français et allemand.");
+    EXEC("_langues français allemand\n_en_allemand « Facture » « Rechnung »\n_afficher 1\n", "1\n");
     ALLER_RETOUR("_base_chiffrée\n_le m << « x »\n_changer_mot_de_passe « nouveau » _ancien m\n",
                  "La base est chiffrée.\nLe m vaut « x ».\nChanger le mot de passe de la base pour « nouveau », l'ancien étant le m.\n");   /* 2.37 */
     ALLER_RETOUR("_document de_reçu « Reçu »\n    _texte « Cabinet »\n_fin\n_ouvrir _document de_reçu\n_le d << _document de_reçu\n",

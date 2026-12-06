@@ -168,6 +168,7 @@ const char *instruction_nom(CodeInstruction code) {
     case I_FICHIER_EXISTE: return "FICHIER_EXISTE";
     case I_LANGUES:        return "LANGUES";
     case I_PASSER_LANGUE:  return "PASSER_LANGUE";
+    case I_CATALOGUE:      return "CATALOGUE";
     case I_ENREGISTRER_ICI: return "ENREGISTRER_ICI";
     case I_SUPPRIMER_DEFINITIVEMENT: return "SUPPRIMER_DÉFINITIVEMENT";
     case I_RETABLIR:       return "RÉTABLIR";
@@ -309,7 +310,7 @@ int instruction_a_operande(CodeInstruction code) {
         || code == I_COURRIEL || code == I_MATH || code == I_TRIER || code == I_PERMIS
         || code == I_LIGNES || code == I_JSON || code == I_MINUTERIE || code == I_COMMANDE || code == I_VERIFIER || code == I_GESTE
         || code == I_NATIF || code == I_ECOUTER || code == I_AMORCER_LANGUES || code == I_PREVUE || code == I_ECHEANCE
-        || code == I_COURRIEL_RECU || code == I_LANGUES || code == I_PASSER_LANGUE;
+        || code == I_COURRIEL_RECU || code == I_LANGUES || code == I_PASSER_LANGUE || code == I_CATALOGUE;
 }
 
 static int est_saut(CodeInstruction code) {
@@ -374,7 +375,7 @@ int bloc_verifier(const Bloc *b, char **erreur) {
             ok = refuser(erreur, grym_formater("EXPORTER : constante %u absente ou pas un texte (octet %lu).", op,
                                                (unsigned long)d));
         else if ((c == I_ECRAN_OUVRIR || c == I_ECRAN_EXIGER || c == I_SIGLES || c == I_PERMIS || c == I_VERIFIER || c == I_GESTE
-                  || c == I_LANGUES)
+                  || c == I_LANGUES || c == I_CATALOGUE)
                  && (op >= b->nb_constantes || b->constantes[op].type != C_TEXTE))
             ok = refuser(erreur, grym_formater("ÉCRAN_OUVRIR : constante %u absente ou pas un texte (octet %lu).", op,
                                                (unsigned long)d));
@@ -555,7 +556,7 @@ int bloc_verifier(const Bloc *b, char **erreur) {
             case I_ECRAN_ATTENDRE: besoin = 0; effet = 2; break;
             case I_ECRAN_OBJET: besoin = 0; effet = 1; break;
             case I_CORRESPOND: besoin = 2; effet = -1; break;
-            case I_ECRAN_OUVRIR: case I_ECRAN_FERMER: case I_FERMER_ECRAN: case I_ECRAN_EXIGER: case I_SIGLES: case I_LANGUES: besoin = 0; effet = 0; break;
+            case I_ECRAN_OUVRIR: case I_ECRAN_FERMER: case I_FERMER_ECRAN: case I_ECRAN_EXIGER: case I_SIGLES: case I_LANGUES: case I_CATALOGUE: besoin = 0; effet = 0; break;
             case I_PASSER_LANGUE: besoin = op ? 0 : 1; effet = op ? 1 : -1; break;   /* 3.128 */
             case I_ECRAN_TEXTE: besoin = 1; effet = -1; break;
             case I_DOCUMENT: besoin = op == 2 ? 1 : 0; effet = op == 2 ? -1 : op ? 0 : 1; break;
@@ -1261,6 +1262,15 @@ char *bloc_desassembler(const Bloc *b) {
             } else {
                 commentaire = grym_formater("« %s »", k->texte);
             }
+        } else if (code == I_CATALOGUE && op < b->nb_constantes) {   /* 3.133 : les séparateurs en leurs symboles, ␞ et ␟ */
+            Chaine k = {0};
+            chaine_ajouter(&k, "« ");
+            for (const char *p = b->constantes[op].texte; *p; p++) {
+                char un[2] = { *p, 0 };
+                chaine_ajouter(&k, *p == '\x1e' ? "␞" : *p == '\x1f' ? "␟" : un);
+            }
+            chaine_ajouter(&k, " »");
+            commentaire = chaine_rendre(&k);
         } else if ((code == I_LIRE || code == I_ECRIRE || code == I_NOUVEAU || code == I_INITIALISER_CHAMP
                     || code == I_LIRE_CHAMP || code == I_ECRIRE_CHAMP || code == I_GAGNER || code == I_PERDRE || code == I_DEMANDER) && op < b->nb_noms) {
             commentaire = grym_dupliquer(b->noms[op]);

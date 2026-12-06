@@ -3893,6 +3893,20 @@ static void phrase(Impression *im, const Noeud *n, int niveau) {
         aj(im, langue_nom(n->langues[0]));
         aj(im, c ? "\n" : ".\n");
         return;
+    case P_TRADUCTION:   /* 3.133 : « En allemand, « Facture » se dit « Rechnung ». » ; « _en_allemand « Facture » « Rechnung » » */
+        aj(im, c ? "_en_" : "En ");
+        aj(im, langue_nom(n->langues[0]));
+        aj(im, c ? " " : ", ");
+        ecrire_texte(im, n->texte);
+        aj(im, c ? " " : " se dit ");
+        ecrire_texte(im, n->texte2);
+        aj(im, c ? "\n" : ".\n");
+        return;
+    case P_CATALOGUE:   /* 3.133 : « Les traductions se lisent dans « traductions.csv ». » ; « _traductions « traductions.csv » » */
+        aj(im, c ? "_traductions " : "Les traductions se lisent dans ");
+        ecrire_texte(im, n->texte);
+        aj(im, c ? "\n" : ".\n");
+        return;
     case P_BASE_CHIFFREE:   /* 2.37 */
         aj(im, c ? "_base_chiffrée\n" : "La base est chiffrée.\n");
         return;

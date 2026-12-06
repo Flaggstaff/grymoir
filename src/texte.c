@@ -106,6 +106,68 @@ char *chaine_rendre(Chaine *c) {
     return c->d;
 }
 
+/* La cellule en cours rejoint celles de la ligne (csv_lignes). */
+static void csv_pousser(char ***cellules, size_t *nb, size_t *cap, Chaine *cellule) {
+    if (*nb == *cap) {
+        size_t c = *cap ? *cap * 2 : 8;
+        char **t = grym_allouer(c * sizeof *t);
+        if (*nb) memcpy(t, *cellules, *nb * sizeof *t);
+        free(*cellules);
+        *cellules = t;
+        *cap = c;
+    }
+    (*cellules)[(*nb)++] = chaine_rendre(cellule);
+    cellule->d = NULL;
+    cellule->n = cellule->cap = 0;
+}
+
+int csv_lignes(const char *s, size_t taille, char sep, CsvRangee rangee, void *ctx) {
+    const char *fin = s + taille, *p = s;
+    Chaine cellule = {0};
+    char **cellules = NULL;
+    size_t nb = 0, cap = 0, numero = 1, premiere = 1;
+    int vide = 1, r = 0;
+    char un[2] = { 0, 0 };
+    while (p <= fin) {
+        if (p == fin || *p == '\n' || *p == '\r') {
+            if (!vide) {
+                csv_pousser(&cellules, &nb, &cap, &cellule);
+                r = rangee(ctx, cellules, nb, premiere, numero);
+                for (size_t k = 0; k < nb; k++) free(cellules[k]);
+                nb = 0;
+                if (r) break;
+            }
+            vide = 1;
+            if (p < fin && *p == '\r' && p + 1 < fin && p[1] == '\n') p++;
+            if (p < fin && (*p == '\n' || *p == '\r')) numero++;
+            p++;
+            continue;
+        }
+        if (vide) { vide = 0; premiere = numero; }
+        if (*p == '"') {   /* cellule entre guillemets : « "" » vaut un guillemet */
+            p++;
+            while (p < fin && !(*p == '"' && (p + 1 >= fin || p[1] != '"'))) {
+                if (*p == '"') p++;
+                if (*p == '\n') numero++;
+                un[0] = *p;
+                chaine_ajouter(&cellule, un);
+                p++;
+            }
+            if (p >= fin) { r = -1; break; }
+            p++;
+            continue;
+        }
+        if (*p == sep) { csv_pousser(&cellules, &nb, &cap, &cellule); p++; continue; }
+        un[0] = *p;
+        chaine_ajouter(&cellule, un);
+        p++;
+    }
+    for (size_t k = 0; k < nb; k++) free(cellules[k]);
+    free(cellules);
+    free(cellule.d);
+    return r;
+}
+
 /* Décodage minimal : la source a déjà été validée par le lexeur. */
 static size_t decoder(const char *s, uint32_t *sortie, size_t max) {
     const unsigned char *p = (const unsigned char *)s;

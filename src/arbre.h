@@ -287,6 +287,11 @@ typedef enum {
     P_PASSER_LANGUE, /* « Passer l'application en allemand. » (3.128) : langues[0], la langue, nb_langues = 1 ; demande
                         « L'application parle … » plus haut ; une langue que l'application ne parle pas échoue à l'exécution */
     N_LANGUE_APPLICATION, /* « la langue de l'application » (3.128) : son nom, « français » sans « L'application parle … » */
+    P_TRADUCTION,    /* « En allemand, « Facture » se dit « Rechnung ». » (3.133) : langues[0], la langue, nb_langues = 1 ; texte : la
+                        clé, le texte français tel qu'écrit ; texte2 : la traduction ; une déclaration du premier niveau, que le
+                        compilateur range dans le catalogue (CATALOGUE) */
+    P_CATALOGUE,     /* « Les traductions se lisent dans « traductions.csv ». » (3.133) : texte, le nom tel qu'écrit ; texte2, le
+                        chemin, du dossier du programme ; le compilateur lit le tableau et le range dans le catalogue */
     N_COURRIEL_RECU  /* « l'objet du courriel reçu » (3.65, § 25.3), seulement dans « Quand un courriel arrive dans … » : forme, la
                         partie (COURRIEL_EXPEDITEUR … COURRIEL_PIECES) ; texte : son nom (« expéditeur annoncé ») */
 } TypeNoeud;

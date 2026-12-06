@@ -272,6 +272,15 @@ int main(void) {
     COMP("L'application parle français et allemand.\nPasser l'application en allemand.\nAfficher la langue de l'application.",
          "_langues français allemand\n_passer_langue allemand\n_afficher _langue_de_application\n");
     FIXE("L'application parle français et allemand.\nPasser l'application en allemand.\n");
+    /* 3.133 : le catalogue des traductions */
+    LITT("L'application parle français et allemand.\nEn ALLEMAND, « Facture » se dit « Rechnung ».\n"
+         "Les traductions se lisent dans « traductions.csv ».",
+         "L'application parle français et allemand.\nEn allemand, « Facture » se dit « Rechnung ».\n"
+         "Les traductions se lisent dans « traductions.csv ».\n");
+    COMP("L'application parle français et allemand.\nEn allemand, « Facture » se dit « Rechnung ».\n"
+         "Les traductions se lisent dans « traductions.csv ».",
+         "_langues français allemand\n_en_allemand « Facture » « Rechnung »\n_traductions « traductions.csv »\n");
+    FIXE("L'application parle français et allemand.\nEn allemand, « Facture » se dit « Rechnung ».\n");
     /* --- Forme littéraire canonique (§ 12) : présentation normalisée, programme conservé --- */
     LITT("le  TOTAL   vaut 1\u00a0000.   Afficher \"x\" puis TOTAL.\n\n\n\nsi total > 3 :\n      afficher \" a \".\n"
          "SINON, afficher “b”.",

@@ -32,6 +32,16 @@ char *grym_echec(const char *sorte, const char *fmt, ...);
 char *grym_echec_poser(const char *sorte, char *motif);   /* un motif déjà écrit ; le rend tel quel */
 const char *grym_echec_sorte(const char *motif);
 
+/* Les lignes d'un tableau CSV (grammaire, § 15.5), découpées comme la machine lit un tableau et comme le compilateur lit le
+ * catalogue des traductions (3.133) : séparateur donné ; guillemets RFC 4180 (« "" » vaut un guillemet ; ce qui suit le
+ * guillemet fermant s'ajoute à la cellule) ; fins de ligne LF, CRLF ou CR ; lignes vides sautées. La marque d'ordre est
+ * à ôter avant. Les cellules sont rendues telles quelles, octet pour octet. Pour chaque ligne, rangee(ctx, cellules, nb,
+ * premiere, derniere) : le numéro (à partir de 1) de la ligne du fichier où elle commence, et de celle où elle finit (une
+ * cellule entre guillemets peut en couvrir plusieurs) ; les cellules sont libérées au retour. Une valeur non nulle arrête
+ * la lecture et se rend. Rend -1 si un guillemet n'est pas refermé, 0 au bout. */
+typedef int (*CsvRangee)(void *ctx, char **cellules, size_t nb, size_t premiere, size_t derniere);
+int csv_lignes(const char *s, size_t taille, char sep, CsvRangee rangee, void *ctx);
+
 /* Distance d'édition de Levenshtein, calculée sur les points de code. */
 size_t distance_edition(const char *a, const char *b);
 size_t longueur_utf8(const char *s);    /* en points de code */
