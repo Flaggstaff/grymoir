@@ -266,7 +266,7 @@ int main(void) {
     COMP("L'application parle Anglais, français et allemand.", "_langues anglais français allemand\n");
     COMP("L'application parle français.", "_langues français\n");
     FIXE("L'application parle italien, anglais et français.\n");
-    /* 3.123 : « Passer l'application en … », « la langue de l'application » */
+    /* 3.128 : « Passer l'application en … », « la langue de l'application » */
     LITT("L'application parle français et allemand.\nPasser l'application en Allemand.\nAfficher la langue de l'application.",
          "L'application parle français et allemand.\nPasser l'application en allemand.\nAfficher la langue de l'application.\n");
     COMP("L'application parle français et allemand.\nPasser l'application en allemand.\nAfficher la langue de l'application.",

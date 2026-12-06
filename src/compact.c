@@ -514,7 +514,7 @@ static void expression(Reecriture *r, size_t d, size_t f) {
             mot(r, "sortis", t);
             continue;
         }
-        if (est_cle(t, "langue_de_application")) {   /* _langue_de_application → la langue de l'application (3.123) */
+        if (est_cle(t, "langue_de_application")) {   /* _langue_de_application → la langue de l'application (3.128) */
             mot(r, "la", t);
             mot(r, "langue", t);
             mot(r, "de", t);
@@ -3789,7 +3789,7 @@ static void instruction(Reecriture *r, size_t d, size_t f) {
                 free(bas);
             }
             point(r, f);
-        } else if (!strcmp(c, "passer_langue")) {   /* _passer_langue allemand → Passer l'application en allemand. (3.123) */
+        } else if (!strcmp(c, "passer_langue")) {   /* _passer_langue allemand → Passer l'application en allemand. (3.128) */
             if (d + 2 != f || (r->e[d + 1].type != J_CROCHETS && r->e[d + 1].type != J_MOT) || !r->e[d + 1].valeur) {
                 echouer(r, t, grym_dupliquer("Forme attendue : « _passer_langue allemand » : le nom d'une langue."));
                 return;

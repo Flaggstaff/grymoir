@@ -1005,7 +1005,7 @@ static void expression(Impression *im, const Noeud *n) {
     case N_PRESSE_PAPIERS:   /* « le presse-papiers » ; « _presse_papiers » (3.75) */
         aj(im, im->compact ? "_presse_papiers" : "le presse-papiers");
         return;
-    case N_LANGUE_APPLICATION:   /* « la langue de l'application » ; « _langue_de_application » (3.123) */
+    case N_LANGUE_APPLICATION:   /* « la langue de l'application » ; « _langue_de_application » (3.128) */
         aj(im, im->compact ? "_langue_de_application" : "la langue de l'application");
         return;
     case N_POSTES:   /* 3.18 */
@@ -3888,7 +3888,7 @@ static void phrase(Impression *im, const Noeud *n, int niveau) {
         }
         aj(im, c ? "\n" : ".\n");
         return;
-    case P_PASSER_LANGUE:   /* 3.123 : « Passer l'application en allemand. » ; « _passer_langue allemand » */
+    case P_PASSER_LANGUE:   /* 3.128 : « Passer l'application en allemand. » ; « _passer_langue allemand » */
         aj(im, c ? "_passer_langue " : "Passer l'application en ");
         aj(im, langue_nom(n->langues[0]));
         aj(im, c ? "\n" : ".\n");

@@ -82,7 +82,7 @@ Interface console_interface(Console *c) {
                     NULL,         /* NULL : la console n'ouvre pas d'écran, rien ne s'y annule (3.67) */
                     NULL,         /* NULL : pas de presse-papiers en console (3.73) */
                     NULL, NULL,   /* duree_son : NULL (3.115) ; NULL : pas d'écran en console (atelier 1.32) */
-                    NULL };       /* 3.123 : langue */
+                    NULL };       /* 3.128 : langue */
     return i;
 }
 

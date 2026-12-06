@@ -216,9 +216,9 @@ typedef enum {
     I_ENREGISTRER_ICI,  /* comme ENREGISTRER, mais le fichier est écrit à l'instant : « , sur-le-champ » (3.115, docs/vm.md) */
     I_FICHIER_EXISTE,   /* dépile un chemin, un texte ; empile vrai si ce fichier est sur le disque (3.115, docs/vm.md) */
     I_LANGUES,          /* opérande : constante texte, les codes des langues de l'application séparés par une espace (« fr de »),
-                           la première de départ ; GRYM_LANGUE en choisit une autre, si elle est parlée (3.123, docs/vm.md) */
+                           la première de départ ; GRYM_LANGUE en choisit une autre, si elle est parlée (3.128, docs/vm.md) */
     I_PASSER_LANGUE     /* opérande 0 : dépile un texte, le nom d'une langue, et en fait la langue de session (échec de sorte
-                           langue si l'application ne la parle pas) ; 1 : empile le nom de la langue de session (3.123) */
+                           langue si l'application ne la parle pas) ; 1 : empile le nom de la langue de session (3.128) */
 } CodeInstruction;
 
 #define I_DERNIER I_PASSER_LANGUE

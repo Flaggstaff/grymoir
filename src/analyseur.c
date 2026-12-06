@@ -3543,7 +3543,7 @@ static Noeud *base(Analyse *a) {
         }
     }
     {
-        /* « la langue de l'application » (3.123) : la langue de session, son nom. Un nom « application » déclaré l'emporte. */
+        /* « la langue de l'application » (3.128) : la langue de session, son nom. Un nom « application » déclaré l'emporte. */
         const int m0 = est_mot(t, "la") ? 1 : a->article_force == ART_LA ? 0 : -1;
         const Jeton *te = m0 >= 0 ? voir(a, m0 + 2) : NULL;
         if (m0 >= 0 && est_mot(voir(a, m0), "langue") && est_mot(voir(a, m0 + 1), "de") && te->type == J_ELISION && te->valeur
@@ -9387,7 +9387,7 @@ static Noeud *application_parle(Analyse *a, const Jeton *t) {
     return n;
 }
 
-/* « Passer l'application en allemand. » (3.123, conception 7) : la langue de session. Un nom de langue en toutes lettres,
+/* « Passer l'application en allemand. » (3.128, conception 7) : la langue de session. Un nom de langue en toutes lettres,
  * comme dans « L'application parle … », qui doit être dit plus haut ; une langue connue que l'application ne parle pas
  * s'analyse, et échoue à l'exécution (sorte langue). N'importe où, comme une instruction. Un P_PASSER_LANGUE. */
 static Noeud *passer_application(Analyse *a, const Jeton *t) {
@@ -15497,7 +15497,7 @@ static Noeud *phrase(Analyse *a, int colonne) {
     if (est_mot(t, "pour") && est_mot(voir(a, 1), "chaque")) return pour_chaque(a, colonne);
     if (est_mot(t, "passer") && voir(a, 1)->type == J_ELISION && voir(a, 1)->valeur && strcmp(voir(a, 1)->valeur, "l") == 0
         && est_mot(voir(a, 2), "application"))
-        return passer_application(a, t);   /* 3.123 */
+        return passer_application(a, t);   /* 3.128 */
     if (est_mot(t, "sortir") || est_mot(t, "passer")) return sortie_de_boucle(a);
     if (est_mot(t, "selon")) return selon(a, colonne);
     if (est_mot(t, "cas") || est_mot(t, "autrement"))

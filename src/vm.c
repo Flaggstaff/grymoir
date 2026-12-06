@@ -342,7 +342,7 @@ struct Machine {
     char *courriel_designation;   /* « « Rendez-vous », de a@b.ch » : ce que l'échec en dit */
     MimeCourriel *courriel; /* décodé avant de jouer */
     char *messagerie[3];    /* MESSAGERIE : le serveur, le compte et la clé de courriel lus ; NULL avant */
-    /* La langue de l'application (3.123, conception 7) : jamais défaite par un échec rattrapé, ce n'est pas un état de la base */
+    /* La langue de l'application (3.128, conception 7) : jamais défaite par un échec rattrapé, ce n'est pas un état de la base */
     Langue langue_session;  /* LANGUE_FRANCAIS (0) tant que LANGUES ne s'est pas exécutée */
     Langue langues[4];      /* LANGUES : celles que l'application parle, dans l'ordre écrit */
     int nb_langues;         /* 0 sans « L'application parle … » */
@@ -8125,7 +8125,7 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
             if (probleme) ok = echouer(diag, b, debut, probleme);
             break;
         }
-        case I_LANGUES: {   /* « L'application parle … » (3.123) : « fr de », la première de départ, sauf GRYM_LANGUE parlée */
+        case I_LANGUES: {   /* « L'application parle … » (3.128) : « fr de », la première de départ, sauf GRYM_LANGUE parlée */
             const char *t = b->constantes[op].texte;
             m->nb_langues = 0;
             for (const char *p = t; *p && m->nb_langues < 4; ) {
@@ -8144,7 +8144,7 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
             signaler_langue(m);
             break;
         }
-        case I_PASSER_LANGUE: {   /* 3.123 : 0 « Passer l'application en allemand. » ; 1 « la langue de l'application » */
+        case I_PASSER_LANGUE: {   /* 3.128 : 0 « Passer l'application en allemand. » ; 1 « la langue de l'application » */
             if (op == 1) {
                 empiler(&pile, vi_texte(langue_nom(m->langue_session)));
                 break;
@@ -9367,7 +9367,7 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
                 }
                 int a, mo, j;
                 date_civile(vd.jours, &a, &mo, &j);
-                char *t = langue_date_en_lettres(m->langue_session, jour_semaine(vd.jours), j, mo, a);   /* 3.123 : la langue de session */
+                char *t = langue_date_en_lettres(m->langue_session, jour_semaine(vd.jours), j, mo, a);   /* 3.128 : la langue de session */
                 valeur_liberer(&vd);
                 empiler(&pile, vi_texte(t));
                 free(t);

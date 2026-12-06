@@ -303,7 +303,7 @@ static void page_effacer(void *contexte, Chaine *sortie) { (void)sortie; ((Page 
 /* Exécute src avec l'interface page ; rend la sortie suivie du journal (à libérer). */
 static char *avec_page(const char *src, const char *const *reponses, size_t n, int *effacements) {
     Page pg = { reponses, n, 0, {0}, 0 };
-    Interface i = { &pg, page_disponible, page_formulaire, page_effacer, 0, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL , NULL, NULL /* duree_son, 3.123 : langue */ };
+    Interface i = { &pg, page_disponible, page_formulaire, page_effacer, 0, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL , NULL, NULL /* duree_son, 3.128 : langue */ };
     Portee *p = portee_creer();
     Machine *m = machine_creer();
     machine_interface(m, &i);
@@ -1417,7 +1417,7 @@ static char *avec_ecrans(const char *src, const char *const *ev, size_t nev, con
                     scene_apparence, scene_etats, scene_image, NULL, NULL, NULL, NULL, scene_theme, scene_signature,
                     NULL, NULL, NULL, NULL, NULL, 1, scene_signaler, scene_amorcer, NULL, NULL, scene_minuterie, NULL, NULL, NULL, NULL, NULL,
                     NULL, NULL, NULL, NULL, NULL,
-                    NULL, NULL /* duree_son, 3.123 : langue */ };
+                    NULL, NULL /* duree_son, 3.128 : langue */ };
     Portee *p = portee_creer();
     Machine *m = machine_creer();
     if (transcrire_vraiment) i.transcrire = scene_transcrire;
@@ -5563,7 +5563,7 @@ int main(void) {
          "Afficher le nombre de jours ouvrables entre 01.01.2026 et 31.12.2026.\n"
          "Afficher le nombre de jours ouvrables entre 19.10.2026 et 16.10.2026.", "4\n1\n260\n−1");
     PROG("Afficher « x » en toutes lettres.", "~« en toutes lettres » s'applique à une date, pas à un texte.");
-    /* conception 7, étape 1 (grammaire 3.123, vm 2.68) : la langue de session, que « en toutes lettres » emploie */
+    /* conception 7, étape 1 (grammaire 3.128, vm 2.68) : la langue de session, que « en toutes lettres » emploie */
     PROG("L'application parle français et allemand.\nPasser l'application en allemand.\nAfficher 16.10.2026 en toutes lettres.",
          "Freitag, 16. Oktober 2026");
     PROG("Afficher 16.10.2026 en toutes lettres.", "vendredi 16 octobre 2026");

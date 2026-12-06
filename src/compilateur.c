@@ -497,7 +497,7 @@ static void expression(Compilation *c, const Noeud *n) {
     case N_PRESSE_PAPIERS:   /* 3.75 */
         emettre(c, I_PRESSE_PAPIERS, 0, n->ligne, n->colonne);
         return;
-    case N_LANGUE_APPLICATION:   /* « la langue de l'application » (3.123) */
+    case N_LANGUE_APPLICATION:   /* « la langue de l'application » (3.128) */
         emettre(c, I_PASSER_LANGUE, 1, n->ligne, n->colonne);
         return;
     case N_NATIF: {   /* les paramètres du calcul, dans l'ordre, puis NATIF « n␟bibliothèque␟fonction » (3.14) */
@@ -2065,7 +2065,7 @@ static void phrase(Compilation *c, const Noeud *ph) {
         return;
     case P_LANGUES:   /* « L'application parle … » (conception 7) : LANGUES, émise en tête du bloc principal (compiler) */
         return;
-    case P_PASSER_LANGUE:   /* « Passer l'application en allemand. » (3.123) : le nom, puis PASSER_LANGUE 0 */
+    case P_PASSER_LANGUE:   /* « Passer l'application en allemand. » (3.128) : le nom, puis PASSER_LANGUE 0 */
         emettre(c, I_CONSTANTE, bloc_constante(c->b, C_TEXTE, langue_nom(ph->langues[0])), ph->ligne, ph->colonne);
         emettre(c, I_PASSER_LANGUE, 0, ph->ligne, ph->colonne);
         return;
@@ -2614,7 +2614,7 @@ Module *compiler(const Programme *p, Diagnostic *diag) {
         if (*s) emettre(&c, I_SIGLES, bloc_constante(c.b, C_TEXTE, s), 0, 0);
         free(s);
     }
-    for (size_t k = 0; k < p->nb; k++)   /* « L'application parle … » (3.123) : les langues, avant toute phrase ; sans elle, rien */
+    for (size_t k = 0; k < p->nb; k++)   /* « L'application parle … » (3.128) : les langues, avant toute phrase ; sans elle, rien */
         if (p->phrases[k]->type == P_LANGUES) {
             Chaine codes = {0};
             for (int q = 0; q < p->phrases[k]->nb_langues; q++) {

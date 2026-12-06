@@ -936,12 +936,12 @@ static void decrire_noeud(const Noeud *n, Chaine *c) {
     case P_BASE_CHIFFREE:
         chaine_ajouter(c, "(base chiffrée)");
         return;
-    case P_PASSER_LANGUE:   /* (passer-langue allemand) (3.123) */
+    case P_PASSER_LANGUE:   /* (passer-langue allemand) (3.128) */
         chaine_ajouter(c, "(passer-langue ");
         chaine_ajouter(c, langue_nom(n->langues[0]));
         chaine_ajouter(c, ")");
         return;
-    case N_LANGUE_APPLICATION:   /* 3.123 */
+    case N_LANGUE_APPLICATION:   /* 3.128 */
         chaine_ajouter(c, "(langue-application)");
         return;
     case P_LANGUES:   /* (langues anglais français allemand) */

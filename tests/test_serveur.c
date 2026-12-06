@@ -849,7 +849,7 @@ int main(void) {
     CONTIENT(sc.reponses[2], "Application terminée.");
     liberer(&sc);
 
-    /* conception 7, étape 1 (grammaire 3.123) : l'attribut lang de la page est la langue de session */
+    /* conception 7, étape 1 (grammaire 3.128) : l'attribut lang de la page est la langue de session */
     memset(&sc, 0, sizeof sc);
     REQUETES(get("/"));
     servir("Afficher « bonjour ».", &sc);

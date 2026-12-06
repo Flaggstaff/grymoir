@@ -1375,7 +1375,7 @@ int main(int argc, char **argv) {
             else if (strcmp(argv[k], "--reseau") == 0 && k + 1 < argc) { reseau = argv[++k]; sessions = 1; }   /* § 12 */
             else if (strcmp(argv[k], "--base") == 0 && k + 1 < argc) base = argv[++k];
             else if (strcmp(argv[k], "--ecriture") == 0 && k + 1 < argc) ecriture = argv[++k];
-            else if (strcmp(argv[k], "--langue") == 0 && k + 1 < argc) poser_env("GRYM_LANGUE", argv[++k]);   /* 3.123 : la langue de départ */
+            else if (strcmp(argv[k], "--langue") == 0 && k + 1 < argc) poser_env("GRYM_LANGUE", argv[++k]);   /* 3.128 : la langue de départ */
             else if (strcmp(argv[k], "--trousseau") == 0 && k + 1 < argc) { trousseau = argv[++k]; sessions = 1; }
             else if (strcmp(argv[k], "--inactivite") == 0 && k + 1 < argc) {
                 char *e = NULL;
@@ -1511,7 +1511,7 @@ int main(int argc, char **argv) {
             "    [--cookie-secure]                 le frontal fait le HTTPS : cookie « Secure », origine en https\n"
             "    [--base f.grymd] [--ecriture d]   la base et le dossier d'écriture d'une application fabriquée\n"
             "    [--trousseau nom]                 le mot de passe de la base, pris dans le trousseau du système\n"
-            "    [--langue allemand]               la langue de départ, si l'application la parle (grammaire 3.123)\n"
+            "    [--langue allemand]               la langue de départ, si l'application la parle (grammaire 3.128)\n"
             "    [--plist] [--systemd] [--tache]   le fichier qui démarre ce service à l'ouverture de session :\n"
             "                                      launchd (macOS), systemd (Linux), tâche planifiée (Windows)\n"
             "    [--port N] [--sans-navigateur]\n"

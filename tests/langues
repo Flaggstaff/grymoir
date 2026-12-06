@@ -1,5 +1,5 @@
 #!/bin/sh
-# La langue de l'application (conception 7, étape 1 ; grammaire 3.123, vm 2.68) : « L'application parle … » émet LANGUES
+# La langue de l'application (conception 7, étape 1 ; grammaire 3.128, vm 2.68) : « L'application parle … » émet LANGUES
 # en tête du programme ; « Passer l'application en … » émet PASSER_LANGUE. GRYM_LANGUE (posée aussi par
 # « grym servir --langue ») choisit la langue de départ, si l'application la parle ; sinon elle est ignorée, sans message.
 # Sans la déclaration, rien ne change : ni instruction, ni effet de GRYM_LANGUE.

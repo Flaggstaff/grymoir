@@ -667,7 +667,7 @@ static void essais_langues(void) {
     VE("L'application parle francais.", 1, 21, "« francais » n'en est pas une (français, allemand, italien ou anglais).");
     /* l'application reste un nom ordinaire ailleurs */
     V("L'application vaut 3.", "(créer [application] 3)");
-    /* 3.123 : « Passer l'application en … », « la langue de l'application » */
+    /* 3.128 : « Passer l'application en … », « la langue de l'application » */
     V("L'application parle français et allemand.\nPasser l'application en allemand.",
       "(langues français allemand)\n(passer-langue allemand)");
     V("L'application parle français et allemand.\nPasser l'application en Allemand.",

@@ -400,7 +400,7 @@ int bloc_verifier(const Bloc *b, char **erreur) {
             ok = refuser(erreur, grym_formater("MATH : forme %u inconnue (octet %lu).", op, (unsigned long)d));   /* § 3.7 */
         else if (c == I_EXTRAIRE && op > 10)   /* les onze formes de N_EXTRAIRE (§ 4.6) */
             ok = refuser(erreur, grym_formater("EXTRAIRE : forme %u inconnue (octet %lu).", op, (unsigned long)d));
-        else if (c == I_PASSER_LANGUE && op > 1)   /* 0 passer, 1 la langue de l'application (3.123) */
+        else if (c == I_PASSER_LANGUE && op > 1)   /* 0 passer, 1 la langue de l'application (3.128) */
             ok = refuser(erreur, grym_formater("PASSER_LANGUE : forme %u inconnue (octet %lu).", op, (unsigned long)d));
         else if (c == I_PREVUE && op > 1)   /* 0 la date, 1 l'heure de l'occurrence (3.50) */
             ok = refuser(erreur, grym_formater("PREVUE : forme %u inconnue (octet %lu).", op, (unsigned long)d));
@@ -556,7 +556,7 @@ int bloc_verifier(const Bloc *b, char **erreur) {
             case I_ECRAN_OBJET: besoin = 0; effet = 1; break;
             case I_CORRESPOND: besoin = 2; effet = -1; break;
             case I_ECRAN_OUVRIR: case I_ECRAN_FERMER: case I_FERMER_ECRAN: case I_ECRAN_EXIGER: case I_SIGLES: case I_LANGUES: besoin = 0; effet = 0; break;
-            case I_PASSER_LANGUE: besoin = op ? 0 : 1; effet = op ? 1 : -1; break;   /* 3.123 */
+            case I_PASSER_LANGUE: besoin = op ? 0 : 1; effet = op ? 1 : -1; break;   /* 3.128 */
             case I_ECRAN_TEXTE: besoin = 1; effet = -1; break;
             case I_DOCUMENT: besoin = op == 2 ? 1 : 0; effet = op == 2 ? -1 : op ? 0 : 1; break;
             case I_CODE_QR: besoin = 1; effet = 0; break;
@@ -1268,7 +1268,7 @@ char *bloc_desassembler(const Bloc *b) {
             unsigned na = b->code[debut + 3];
             commentaire = grym_formater("%s (%u argument%s%s)", b->noms[op], na, na > 1 ? "s" : "",
                                         b->code[debut + 4] ? ", rend une valeur" : "");
-        } else if (code == I_PASSER_LANGUE && op <= 1) {   /* 3.123 */
+        } else if (code == I_PASSER_LANGUE && op <= 1) {   /* 3.128 */
             commentaire = grym_dupliquer(op ? "la langue de l'application" : "passer");
         } else if (code == I_DECALER && op <= 3) {
             static const char *const UNITE[] = { "jours", "semaines", "mois", "années" };

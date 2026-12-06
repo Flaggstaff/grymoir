@@ -104,7 +104,7 @@ static char *feuille_des_places(const EcranWeb *e);   /* § 22.9 */
 struct Serveur {
     char **echecs;       /* les échecs d'échéances à montrer sur la prochaine page, une fois (3.64, § 23.9) */
     size_t nb_echecs;
-    char lang[8];        /* la langue de session de l'application (3.123) : « fr », « de »… ; vide : « fr » */
+    char lang[8];        /* la langue de session de l'application (3.128) : « fr », « de »… ; vide : « fr » */
     long minuterie_ms;   /* la minuterie de l'écran attendu (3.03, § 22.2), 0 sans ; la page la dit à grym.js */
     int annuler, refaire;   /* 3.67, § 22.30 : l'écran attendu permet d'annuler (0 : rien à défaire, 1 : un geste) ; -1 : il
                                ne le permet pas, la page n'en montre rien */
@@ -763,7 +763,7 @@ static void liens_accueil(const Serveur *s, Chaine *c) {
     if (s->logo) chaine_ajouter(c, "<link rel=\"apple-touch-icon\" href=\"/logo\">");
 }
 
-/* L'attribut lang des pages et du manifeste : la langue de session que la machine a dite (3.123), « fr » sans déclaration. */
+/* L'attribut lang des pages et du manifeste : la langue de session que la machine a dite (3.128), « fr » sans déclaration. */
 static const char *lang_page(const Serveur *s) { return s->lang[0] ? s->lang : "fr"; }
 
 /* Le manifeste (W3C, « Web Application Manifest ») : le nom de l'application, son départ (l'adresse d'accueil, jeton
@@ -3102,7 +3102,7 @@ static void serveur_ecran_annulation(void *contexte, int annuler, int refaire) {
     ((Serveur *)contexte)->refaire = refaire;
 }
 
-/* La langue de session (3.123) : son code, pour l'attribut lang des pages. */
+/* La langue de session (3.128) : son code, pour l'attribut lang des pages. */
 static void serveur_langue(void *contexte, const char *code) {
     snprintf(((Serveur *)contexte)->lang, sizeof ((Serveur *)contexte)->lang, "%s", code);
 }
@@ -3220,7 +3220,7 @@ Interface serveur_interface(Serveur *s) {
                     serveur_ecran_annulation,   /* 3.67 */
                     NULL,     /* NULL : pas de presse-papiers de l'ordinateur depuis le navigateur (3.73) */
                     NULL, NULL,   /* ecran_son, duree_son : NULL (3.115) ; NULL : le navigateur ne reçoit pas les octets d'un son (atelier 1.32) */
-                    serveur_langue };   /* 3.123 : l'attribut lang des pages */
+                    serveur_langue };   /* 3.128 : l'attribut lang des pages */
     return i;
 }
 
