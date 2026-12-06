@@ -302,3 +302,71 @@ Chaque étape : essais écrits avant le code (`tests/test_machine.c`, `PROG(sour
 - **Le choix automatique de la langue du système**, tant que la question 3 ne le demande pas.
 - **Les pluriels de ICU et leur syntaxe** (« 1 patient, 2 patients ») dans les messages à compteur : un seul gabarit neutre, sans pluriel, jusqu'à preuve d'un besoin ; source à lire avant d'aller plus loin : les règles de pluriel du CLDR, non lues ici.
 - **Les intitulés des autres formats officiels** (justificatif de remboursement, facture électronique generalInvoice 5.0 dans `projets/Praxis`) : leur langue est fixée par leur spécification, non lue ici ; à examiner avant de promettre une facture électronique allemande.
+
+## 9. Amendement du 6 décembre 2026
+
+Décisions de Flaggstaff du 6 décembre 2026, puis choix de Claude marqués « choix de Claude ». Ce qui suit l'emporte sur les §§ 1 à 8 en cas d'écart.
+
+### 9.1 Ce qui est voulu
+
+- Traduire **l'interface** d'une application : boutons, libellés, titres, valeurs permises, dates, messages. Pas le contenu saisi : un nom, une remarque, une anamnèse restent tels que l'utilisateur les a tapés (choix « A » de Flaggstaff ; la traduction de données reste hors du chantier, § 8).
+- Exemples donnés : L'HyperClap en anglais, Praxis en allemand.
+- **Traduire facilement** : élément par élément, là où on le voit, dans l'atelier ; le tableur reste une voie possible, pas la seule.
+- **Un bouton qui choisit la langue affichée**, dans l'application elle-même.
+- Approche retenue (« go ») : traductions lues à la compilation et rangées dans le bytecode (§ 3.2, § 4.2). Écartées : les traductions rangées dans la base de l'application (chaque installation afficherait autre chose, un défaut ne se reproduit plus) ; `QTranslator` et les fichiers `.ts` (ne couvre ni `grym servir` ni la console, et l'atelier n'écrit que du GrymoiR).
+- Anti-but : un programme sans `L'application parle …` ne change pas d'un octet, à l'écran, en base, dans ses essais.
+
+### 9.2 Le choix de langue dans l'application
+
+```
+L'écran d'accueil montre :
+    un choix de langue,
+    …
+```
+
+- Un élément d'écran nouveau, `un choix de langue` (forme compacte `_choix_langue`), sans texte entre guillemets : il propose les langues de `L'application parle …`, chacune écrite **dans sa propre langue** (« Français », « Deutsch », « Italiano », « English ») pour qu'on retrouve la sienne sans la lire dans une autre (choix de Claude). Il se place, se positionne et se range comme un bouton (§ 22.9, § 22.12 : aussi dans un menu).
+- Sans `L'application parle …` : refus, « `un choix de langue` demande `L'application parle …` en tête du programme. » Avec une seule langue : refus, rien à choisir.
+- Le geste **change la langue de la session et redessine sur-le-champ** tous les écrans ouverts, empilés compris. Ceci remplace l'exclusion du § 8 (« le changement de langue d'un écran déjà ouvert »). L'identité des éléments reste leur rang : un événement en cours ne voit rien changer. Point d'appui vérifié le 6 décembre : `ecran_texte(contexte, element, texte)` (`src/interface.h` 258) remplace déjà le texte d'un élément d'un écran ouvert. Non vérifié : le titre, les indications, les unités, les en-têtes de colonnes et les cellules (valeurs permises, dates) ; il faudra soit une entrée d'interface `ecran_retraduire`, soit fermer et rouvrir l'écran à l'identique (valeurs saisies gardées). À lire avant l'étape 4.
+- Le geste ne passe par aucune transaction du programme et ne s'annule pas par Ctrl+Z (§ 22.30) : ce n'est pas une écriture du programme (choix de Claude).
+- Dans un scénario (§ 9.7) : `On choisit l'allemand dans le choix de langue de l'écran d'accueil.` ; un essai lit l'écran dans la langue choisie, mais clique toujours un bouton par son nom français (§ 4.2, `textes_source`).
+
+### 9.3 La mémoire du choix
+
+- La machine range la langue choisie dans une table à elle, `grym_reglage (cle TEXT PRIMARY KEY, valeur TEXT NOT NULL)`, clé `langue`, comme `grym_echeance` ou `grym_courriel` (`src/base.c`). Le développeur n'écrit rien.
+- Au lancement : langue rangée si l'application la parle encore, sinon langue de départ. Une langue rangée puis retirée de `L'application parle …` : départ, sans refus.
+- Avec une connexion et un champ `une langue` sur l'utilisateur (§ 3.3, 2) : le choix écrit **ce champ**, et c'est lui qui compte à la connexion suivante (choix de Claude : la langue suit la personne, pas le poste).
+- `grym servir --sessions` sans champ `langue` sur l'utilisateur : le choix vaut pour la session seulement et ne se range pas, la base étant partagée par tous les postes (choix de Claude).
+- La langue vient de la base : même programme, même base, mêmes réponses (art. 13.3) tient toujours.
+- `Passer l'application en allemand.` (§ 3.1) range aussi son choix ; la langue du système n'est **jamais** lue (question 3 du § 7, réponse a).
+
+### 9.4 Traduire dans l'atelier
+
+- Clic droit sur un élément dans l'aperçu de l'onglet Écrans, sur une valeur permise ou un champ dans l'éditeur de données : « Traduire… ». Un volet montre le texte français (lecture seule, tel qu'il s'affiche, libellé déduit compris) et une ligne par langue déclarée ; la place du texte (fichier et ligne) va dans la colonne `Où`.
+- Le volet écrit dans `traductions.csv`, la **seule** source pour l'atelier (choix de Claude : un tableur et l'atelier lisent le même fichier, un traducteur extérieur n'est pas exclu). S'il n'existe pas, l'atelier le crée et ajoute la phrase `Les traductions se lisent dans « traductions.csv ».` en tête du programme. Les phrases `En allemand, « … » se dit « … ».` restent lisibles ; une même clé traduite aux deux endroits est refusée (§ 3.2).
+- Le panneau « Traductions » du § 4.3 reste : tous les textes, une colonne par langue, filtre « sans traduction ».
+- L'aperçu de l'onglet Écrans a son propre choix de langue (choix de Claude) : voir l'écran en allemand avant de fabriquer, pour qu'un bouton qui déborde se voie à l'œil.
+
+### 9.5 Les questions du § 7, tranchées
+
+1. Document ou courriel sans langue dite : (a), la langue de session (choix de Claude, d'après la recommandation ; à reprendre si Praxis le contredit).
+2. Clé du catalogue : (a), le texte français tel qu'il s'affiche.
+3. Langue du système : (a), jamais lue ; le choix se fait par l'application, l'utilisateur, ou le choix de langue (§ 9.2), et se garde (§ 9.3).
+
+### 9.6 Les étapes, réordonnées
+
+Premier résultat visible pour Flaggstaff à la fin de l'étape 4 : un écran de L'HyperClap en anglais et un de Praxis en allemand, basculés par le choix de langue.
+
+1. Les langues et les dates (§ 6, 1).
+2. Le catalogue et les textes du développeur (§ 6, 2), **plus** le volet « Traduire… » de l'atelier (§ 9.4).
+3. Les libellés déduits et les valeurs permises (§ 6, 3).
+4. **Le choix de langue, sa mémoire, la bascule sur-le-champ** (§§ 9.2, 9.3), **et le chrome** de Qt et du navigateur (§ 4.5, avancé depuis l'étape 5 : L'HyperClap est une application Qt, Jérémy verrait sinon « Aucune valeur » et le calendrier en français).
+5. Les messages de la machine (§ 6, 4).
+6. La langue de l'utilisateur connecté (§ 6, 5, sans le chrome).
+7. La langue par document, courriel, export (§ 6, 6).
+8. Les gabarits et le bloc (§ 6, 7).
+
+### 9.7 Ce qui reste ouvert
+
+- Les numéros de grammaire, d'atelier et de machine de cette session : trois sessions publient déjà, avec les restes 0, 1 et 2 de la division par 3 ; à fixer par Flaggstaff avant le premier patch.
+- Les tables livrées (mois, jours, `vrai`/`faux`, chrome, messages) en allemand, italien, anglais : écrites par Claude, **non relues** par un locuteur. À faire relire avant de livrer à un client.
+- Le style des nombres de chaque langue suisse (CLDR `de_CH`, `it_CH`) : non lu, toujours (§ 4.1).
