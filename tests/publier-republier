@@ -130,7 +130,7 @@ pareil "retour à la première base" "$d/avant" "$S"
 mkdir -p "$d/plein/sous"; printf 'à garder\n' > "$d/plein/garde.txt"; printf 'aussi\n' > "$d/plein/sous/b.txt"
 liste_avant=$(liste_dossier "$d/plein")
 publier "$d/sortie" 1 essai.grym --dossier "$d/plein"
-contient "sans marque, refusé (message exact)" "$d/sortie" "Le dossier « $d/plein » existe et n'est pas vide, sans la marque « .grym-site » : ce n'est pas un site publié par grym, et la publication n'y touche pas. Choisis un autre dossier (--dossier), ou vide celui-ci."
+contient "sans marque, refusé (message exact)" "$d/sortie" "/plein » existe et n'est pas vide, sans la marque « .grym-site » : ce n'est pas un site publié par grym, et la publication n'y touche pas. Choisis un autre dossier (--dossier), ou vide celui-ci."
 total=$((total + 1))
 [ "$(liste_dossier "$d/plein")" = "$liste_avant" ] && [ "$(cat "$d/plein/garde.txt")" = "à garder" ] \
     && [ "$(cat "$d/plein/sous/b.txt")" = "aussi" ] || echouer "le dossier sans marque a été touché"
@@ -138,20 +138,20 @@ absent "sans marque : aucun reste" "$d/plein.provisoire" "$d/plein.ancien"
 # une marque qui n'est pas celle de grym (autre contenu) : refusée de même
 printf 'autre chose\n' > "$d/plein/.grym-site"
 publier "$d/sortie" 1 essai.grym --dossier "$d/plein"
-contient "une marque étrangère, refusée" "$d/sortie" "Le dossier « $d/plein » existe et n'est pas vide, sans la marque « .grym-site »"
+contient "une marque étrangère, refusée" "$d/sortie" "/plein » existe et n'est pas vide, sans la marque « .grym-site »"
 contient "une marque étrangère, intacte" "$d/plein/.grym-site" "autre chose"
 # une marque qui est un lien vers la vraie : refusée (un lien n'est jamais suivi)
 rm "$d/plein/.grym-site"; ln -s "$S/.grym-site" "$d/plein/.grym-site"
 publier "$d/sortie" 1 essai.grym --dossier "$d/plein"
-contient "une marque en lien, refusée" "$d/sortie" "Le dossier « $d/plein » existe et n'est pas vide, sans la marque « .grym-site »"
+contient "une marque en lien, refusée" "$d/sortie" "/plein » existe et n'est pas vide, sans la marque « .grym-site »"
 present "une marque en lien : le dossier intact" "$d/plein/garde.txt"
 # un lien à la place du dossier, un fichier à la place du dossier : refusés comme avant
 ln -s "$S" "$d/lien.site"
 publier "$d/sortie" 1 essai.grym --dossier "$d/lien.site"
-contient "un lien à la place du dossier" "$d/sortie" "« $d/lien.site » est un lien : la publication n'écrit que dans un vrai dossier."
+contient "un lien à la place du dossier" "$d/sortie" "/lien.site » est un lien : la publication n'écrit que dans un vrai dossier."
 printf 'x\n' > "$d/fichier.site"
 publier "$d/sortie" 1 essai.grym --dossier "$d/fichier.site"
-contient "un fichier à la place du dossier" "$d/sortie" "« $d/fichier.site » existe et n'est pas un dossier : rien n'est écrit."
+contient "un fichier à la place du dossier" "$d/sortie" "/fichier.site » existe et n'est pas un dossier : rien n'est écrit."
 pareil "les refus : le site intact" "$d/avant" "$S"
 
 # --- un « .provisoire » marqué, laissé par un plantage : supprimé avant de commencer ---

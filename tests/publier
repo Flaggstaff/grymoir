@@ -250,7 +250,10 @@ total=$((total + 1))
 # --- un dossier qui existe et n'est pas vide, sans la marque : refusé, intact (3.59 : voir aussi tests/publier-republier) ---
 mkdir -p "$d/plein"; printf 'à garder\n' > "$d/plein/garde.txt"
 publier "$d/sortie" 1 essai.grym --dossier "$d/plein"
-contient "le dossier plein, refusé" "$d/sortie" "Le dossier « $d/plein » existe et n'est pas vide, sans la marque « .grym-site » : ce n'est pas un site publié par grym"
+# Le chemin n'est pas dans le fragment attendu (6 décembre 2026) : sous Windows (MSYS2), grym.exe reçoit et écrit
+# « D:/…/tmp/tmp.X/plein » là où l'essai connaît « /tmp/tmp.X/plein », et ces deux essais échouaient là seulement ; le flux
+# « installateur-windows » en restait rouge.
+contient "le dossier plein, refusé" "$d/sortie" "/plein » existe et n'est pas vide, sans la marque « .grym-site » : ce n'est pas un site publié par grym"
 total=$((total + 1))
 [ "$(liste_dossier "$d/plein")" = "garde.txt" ] && [ "$(cat "$d/plein/garde.txt")" = "à garder" ] || echouer "le dossier plein a été touché"
 total=$((total + 1))
@@ -325,7 +328,7 @@ cp "$d/projet/essai.grymd" "$d/projet/lit.grymd"
 refus "un champ caché lu par un texte" lit.grym \
     "La page « index.html » (l'écran des œuvres) ne se publie pas : lit.grym:16:31 : « pays » ne se lit pas à la publication : le site ne montre pas ce champ de l'entité « compositeur »."
 # une base absente : refusée, pas créée
-refus "une base absente" essai.grym "La base « $d/absente.grymd » n'existe pas" --base "$d/absente.grymd"
+refus "une base absente" essai.grym "/absente.grymd » n'existe pas" --base "$d/absente.grymd"
 total=$((total + 1))
 [ ! -e "$d/absente.grymd" ] || echouer "la base absente a été créée"
 # la limite de pages (GRYM_PAGES_AU_PLUS, pour les essais ; 10000 sinon)
