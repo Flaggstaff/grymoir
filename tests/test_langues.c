@@ -26,6 +26,8 @@ int main(void) {
     EGAL(langue_par_nom("it"), LANGUE_ITALIEN);
     EGAL(langue_par_nom("ANGLAIS"), LANGUE_ANGLAIS);
     EGAL(langue_par_nom("fr"), LANGUE_FRANCAIS);
+    EGAL(langue_par_nom("FRAN\xC3\x87" "AIS"), LANGUE_FRANCAIS);   /* « FRANÇAIS » */
+    EGAL(langue_par_nom("fran\xC3\xA7" "ais"), LANGUE_FRANCAIS);
     EGAL(langue_par_nom("romanche"), LANGUE_AUCUNE);
     EGAL(langue_par_nom(NULL), LANGUE_AUCUNE);
     TEXTE(langue_nom(LANGUE_ALLEMAND), "allemand");

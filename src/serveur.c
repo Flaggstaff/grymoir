@@ -763,11 +763,11 @@ static void liens_accueil(const Serveur *s, Chaine *c) {
     if (s->logo) chaine_ajouter(c, "<link rel=\"apple-touch-icon\" href=\"/logo\">");
 }
 
-/* Le manifeste (W3C, « Web Application Manifest ») : le nom de l'application, son départ (l'adresse d'accueil, jeton
- * compris : il n'est servi qu'à qui a déjà le cookie, donc avait déjà le jeton), une fenêtre sans barre d'adresse. */
 /* L'attribut lang des pages et du manifeste : la langue de session que la machine a dite (3.123), « fr » sans déclaration. */
 static const char *lang_page(const Serveur *s) { return s->lang[0] ? s->lang : "fr"; }
 
+/* Le manifeste (W3C, « Web Application Manifest ») : le nom de l'application, son départ (l'adresse d'accueil, jeton
+ * compris : il n'est servi qu'à qui a déjà le cookie, donc avait déjà le jeton), une fenêtre sans barre d'adresse. */
 static void repondre_manifeste(Serveur *s) {
     Chaine c = {0};
     chaine_ajouter(&c, "{\"name\":");

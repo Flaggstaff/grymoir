@@ -1913,14 +1913,14 @@ static char *nombre_au_style(const Decimal *d, int style) {
     return chaine_rendre(&c);
 }
 
-/* Le texte d'une valeur NUE, tel que « Afficher » l'écrit à son lecteur (conception 7, § 4.2) : vrai, faux et absent
- * dans la langue de session ; tout le reste comme texte_valeur. Seul « Afficher » d'une valeur l'emploie : « suivi de »,
- * « {…} », « vaut », « devient » et les clés gardent texte_valeur, qui ne dépend d'aucune langue. */
 /* Dit à l'interface la langue de session (son code), pour l'attribut lang de ses pages. */
 static void signaler_langue(const Machine *m) {
     if (m->iface.langue) m->iface.langue(m->iface.contexte, langue_code(m->langue_session));
 }
 
+/* Le texte d'une valeur NUE, tel que « Afficher » l'écrit à son lecteur (conception 7, § 4.2) : vrai, faux et absent
+ * dans la langue de session ; tout le reste comme texte_valeur. Seul « Afficher » d'une valeur l'emploie : « suivi de »,
+ * « {…} », « vaut », « devient » et les clés gardent texte_valeur, qui ne dépend d'aucune langue. */
 static char *texte_a_lire(const Machine *m, const Valeur *v) {
     if (v->type == V_BOOLEEN) return grym_dupliquer(v->vrai ? langue_vrai(m->langue_session) : langue_faux(m->langue_session));
     if (v->type == V_ABSENT) return grym_dupliquer(langue_absent(m->langue_session));

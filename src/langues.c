@@ -43,9 +43,19 @@ static const char *const ABSENT[NB_LANGUES] = { "absent", "fehlt", "assente", "a
 
 static int valide(Langue l) { return l >= 0 && l < NB_LANGUES; }
 
+/* Minuscule d'un octet, et d'un octet qui suit 0xC3 (lettres accentuées latines, U+00C0 à U+00DE : « Ç » devient « ç »). */
+static int plie(int c, int apres_c3) {
+    if (apres_c3) return c >= 0x80 && c <= 0x9E && c != 0x97 ? c + 0x20 : c;
+    return tolower(c);
+}
+
 static int egal_sans_casse(const char *a, const char *b) {
-    for (; *a && *b; a++, b++)
-        if (tolower((unsigned char)*a) != tolower((unsigned char)*b)) return 0;
+    int ca3 = 0, cb3 = 0;
+    for (; *a && *b; a++, b++) {
+        if (plie((unsigned char)*a, ca3) != plie((unsigned char)*b, cb3)) return 0;
+        ca3 = (unsigned char)*a == 0xC3;
+        cb3 = (unsigned char)*b == 0xC3;
+    }
     return *a == *b;
 }
 

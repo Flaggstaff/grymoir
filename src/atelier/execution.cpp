@@ -999,7 +999,8 @@ void Travail::run() {
                    iface_ecran_annulation,      // 3.67
                    iface_copier,                // 3.73
                    iface_ecran_son,             // atelier 1.32
-                   iface_duree_son};            // 3.115 : « la durée du mémo »
+                   iface_duree_son,             // 3.115 : « la durée du mémo »
+                   nullptr};                    // 3.123 : langue
     machine_interface(m, &i);
     machine_demande_mot_de_passe(m, atelier_demander_mot_de_passe, nullptr);   // « La base est chiffrée. » (2.37)
     // 3.64 : les échecs d'échéances que la base n'a pas encore montrés, chacun dans une fenêtre, à l'ouverture
