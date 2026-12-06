@@ -577,6 +577,11 @@ struct Plan {
     QString cle, type;   // media, carton, titre
     qint64 debut = 0, duree = 0, entree = 0, sortie = 0;
     double vitesse = 1;
+    // film 0.12 : sur la piste principale, la transition avec le plan d'avant (en images, déjà bornée comme disposer()
+    // la borne), son genre (« fondu » par défaut), et le rang de ce plan d'avant dans `plans`
+    qint64 transition = 0;
+    QString genre_transition;
+    int precedent = -1;
 };
 
 struct Rendu::Prive {
@@ -681,6 +686,7 @@ bool Rendu::lire(const QByteArray &clap, const QString &dossier, QString *erreur
             pi.volume = lp.value("volume").isDouble() ? lp.value("volume").toDouble() : 1;
             qint64 fin = 0, debut_precedent = 0, duree_precedent = 0;
             bool premier = true;
+            int rang_precedent = -1;   // film 0.12 : le plan d'avant sur la piste principale
             for (const QJsonValue &v : lp.value("plans").toArray()) {
                 Plan pl;
                 pl.j = v.toObject();
@@ -712,6 +718,11 @@ bool Rendu::lire(const QByteArray &clap, const QString &dossier, QString *erreur
                     qint64 place = fin - fondu + decalage;
                     place = premier ? qMax<qint64>(0, place) : qMax(place, debut_precedent + p.dixiemes(1));
                     pl.debut = place;
+                    pl.transition = fondu;
+                    pl.genre_transition = pl.j.value("genre_transition").toString().isEmpty() ? QStringLiteral("fondu")
+                                                                                             : pl.j.value("genre_transition").toString();
+                    pl.precedent = rang_precedent;
+                    rang_precedent = p.plans.size();
                     fin = qMax(fin, place + pl.duree);
                     debut_precedent = place;
                     duree_precedent = pl.duree;
@@ -868,6 +879,91 @@ static void rampe(GESClip *clip, GType genre, const char *propriete, const char 
     gst_object_unref(te);
 }
 
+// Les transitions de la piste principale (film 0.12), comme Le Clap les dessine (dessinerV1()) : k va de 0 à 1 sur la
+// transition, depuis le début du plan qui entre. Le plan qui entre se pose sur celui qui sort ; GES les mêle par sa
+// transition (le type « fade-in » : le second s'allume de k sur le premier, qui ne s'éteint pas, comme chez Le Clap ; ou
+// un volet SMPTE pour le balayage, le volet et l'iris) ; le reste se fait par images clés sur les deux plans : la
+// transparence (le noir), la place (glissement, poussée, zoom) et le flou.
+struct Anime {
+    GESClip *clip = nullptr;
+    GstClockTime duree = 0, entree = 0;   // dans la ligne de temps ; l'entrée du média
+    double vitesse = 1;
+    double x = 0, y = 0, w = 0, h = 0;    // le cadre de l'image dans le film ; w = 0 : inconnu
+    qint64 noir_entree = 0, noir_sortie = 0;   // le fondu au noir du plan, en images (déjà borné), 0 : aucun
+    GstClockTime de = 0, ds = 0;          // les mêmes, en temps
+    QString entrant, sortant;             // le genre de la transition qui l'amène, et de celle qui l'emmène
+    GstClockTime t_entrant = 0, t_sortant = 0;
+};
+
+static bool genre_connu(const QString &g) {
+    static const QStringList genres = { "fondu", "noir", "balayage", "volet", "glisser", "pousser", "zoom", "iris", "flou" };
+    return genres.contains(g);
+}
+
+// Les images clés d'un plan de la piste principale qu'une transition touche. Les instants : les bornes de chaque pente,
+// et 12 pas sur chaque transition (le second plan du noir s'allume en (2k − 1) / k, que GES multiplie par son k : 12 pas
+// suffisent à suivre la courbe). Le temps d'une image clé est celui du média : l'entrée, plus le temps du plan × la vitesse.
+static void animer(const Anime &a, int largeur, int hauteur, GESEffect *flou) {
+    if (!a.clip || a.duree == 0) return;
+    QList<GstClockTime> t;
+    auto ajouter = [&](GstClockTime x) { if (x <= a.duree && !t.contains(x)) t << x; };
+    ajouter(0); ajouter(a.duree);
+    ajouter(a.de); ajouter(a.duree - qMin(a.ds, a.duree));
+    for (int i = 0; i <= 12; i++) {
+        if (a.t_entrant) ajouter(a.t_entrant * i / 12);
+        if (a.t_sortant) ajouter(a.duree - a.t_sortant + a.t_sortant * i / 12);
+    }
+    std::sort(t.begin(), t.end());
+    const bool place = a.w > 0 && (a.entrant == "glisser" || a.entrant == "pousser" || a.entrant == "zoom" || a.sortant == "pousser");
+    const bool flous = flou && (a.entrant == "flou" || a.sortant == "flou");
+    const bool alpha = a.noir_entree > 0 || a.noir_sortie > 0 || a.entrant == "noir" || a.sortant == "noir";
+    QList<QPair<GstClockTime, double>> pa, px, py, pw, ph, pf;
+    for (GstClockTime x : t) {
+        const double k = a.t_entrant ? qBound(0.0, (double)x / a.t_entrant, 1.0) : 1.0;
+        const double ks = a.t_sortant ? qBound(0.0, ((double)x - (double)(a.duree - a.t_sortant)) / a.t_sortant, 1.0) : 0.0;
+        const GstClockTime m = a.entree + (GstClockTime)(x * a.vitesse);
+        // le noir du plan (facteurNoir), puis celui des transitions
+        double v = 1;
+        if (a.noir_entree > 0 && a.de > 0 && x < a.de) v *= (double)x / a.de;
+        if (a.noir_sortie > 0 && a.ds > 0 && x > a.duree - a.ds) v *= (double)(a.duree - x) / a.ds;
+        if (a.entrant == "noir") v *= k < 0.5 ? 0.0 : (2 * k - 1) / k;   // GES multiplie par k : (2k − 1) en tout
+        if (a.sortant == "noir") v *= ks < 0.5 ? 1 - 2 * ks : 0.0;
+        pa << qMakePair(m, qBound(0.0, v, 1.0));
+        if (place) {
+            double cx = a.x, cy = a.y, cw = a.w, ch = a.h;
+            if (a.entrant == "glisser" || a.entrant == "pousser") cx += (1 - k) * largeur;
+            if (a.entrant == "zoom") {
+                const double z = 0.55 + 0.45 * k;   // autour du centre du film
+                cx = largeur / 2.0 + z * (cx - largeur / 2.0); cy = hauteur / 2.0 + z * (cy - hauteur / 2.0);
+                cw *= z; ch *= z;
+            }
+            if (a.sortant == "pousser") cx -= ks * largeur;
+            px << qMakePair(m, std::round(cx)); py << qMakePair(m, std::round(cy));
+            pw << qMakePair(m, std::round(cw)); ph << qMakePair(m, std::round(ch));
+        }
+        if (flous) {   // blur(22 points pour 1280 de large), comme cssEffets()
+            double f = 0;
+            if (a.entrant == "flou") f += (1 - k) * 22;
+            if (a.sortant == "flou") f += ks * 22;
+            pf << qMakePair(m, qMin(20.0, f * largeur / 1280.0));
+        }
+    }
+    if (alpha) rampe(a.clip, GES_TYPE_VIDEO_SOURCE, "alpha", "direct", pa);
+    if (place) {
+        rampe(a.clip, GES_TYPE_VIDEO_SOURCE, "posx", "direct-absolute", px);
+        rampe(a.clip, GES_TYPE_VIDEO_SOURCE, "posy", "direct-absolute", py);
+        rampe(a.clip, GES_TYPE_VIDEO_SOURCE, "width", "direct-absolute", pw);
+        rampe(a.clip, GES_TYPE_VIDEO_SOURCE, "height", "direct-absolute", ph);
+    }
+    if (flous) {
+        GstControlSource *cs = gst_interpolation_control_source_new();
+        g_object_set(cs, "mode", GST_INTERPOLATION_MODE_LINEAR, nullptr);
+        if (ges_track_element_set_control_source(GES_TRACK_ELEMENT(flou), cs, "sigma", "direct-absolute"))
+            for (const auto &pt : pf) gst_timed_value_control_source_set(GST_TIMED_VALUE_CONTROL_SOURCE(cs), pt.first, pt.second);
+        gst_object_unref(cs);
+    }
+}
+
 // Le montage lu, confié à GES : une ligne de temps de `lignes` lignes (le petit côté), ses pistes, ses plans, leurs effets.
 // Elle sert au rendu (preparer) comme à l'aperçu du film (grammaire 3.100) : ce que l'un rend, l'autre le montre.
 static GESTimeline *monter_ligne(Rendu::Prive &p, int lignes) {
@@ -901,7 +997,19 @@ static GESTimeline *monter_ligne(Rendu::Prive &p, int lignes) {
     p.manques.clear();
     p.bilan.rendus = 0;
     p.bilan.refuses.clear();
+    // film 0.12 : les plans que touche une transition de la piste principale ; chacun sait ce qui l'amène et l'emmène
+    QVector<Anime> animes(p.plans.size());
+    QVector<GESEffect *> flous(p.plans.size(), nullptr);
+    for (int i = 0; i < p.plans.size(); i++) {
+        const Plan &b = p.plans[i];
+        if (b.transition <= 0 || b.precedent < 0 || p.son_seul) continue;
+        animes[i].entrant = b.genre_transition;
+        animes[i].t_entrant = p.temps(b.debut + b.transition) - p.temps(b.debut);
+        animes[b.precedent].sortant = b.genre_transition;
+        animes[b.precedent].t_sortant = animes[i].t_entrant;
+    }
     for (const Plan &pl : p.plans) {
+        const int ip = (int)(&pl - p.plans.constData());
         const Piste &pi = p.pistes[pl.piste];
         if (pl.duree <= 0) continue;
         if (pi.genre == "titres" && pi.cache) continue;   // la piste des titres cachée
@@ -1019,6 +1127,8 @@ static GESTimeline *monter_ligne(Rendu::Prive &p, int lignes) {
                     const int wi = qMax(2, ((int)std::lround(w) + 1) & ~1), hi = qMax(2, ((int)std::lround(h) + 1) & ~1);
                     ges_timeline_element_set_child_properties(GES_TIMELINE_ELEMENT(clip), "posx", (int)std::lround(cx - wi / 2.0),
                                                               "posy", (int)std::lround(cy - hi / 2.0), "width", wi, "height", hi, nullptr);
+                    animes[ip].x = std::lround(cx - wi / 2.0); animes[ip].y = std::lround(cy - hi / 2.0);
+                    animes[ip].w = wi; animes[ip].h = hi;
                 } else if (incruste) {   // un média dont la taille est inconnue : le cadre de l'incrustation, sans plus
                     const int w = (int)std::lround(largeur * k), h = (int)std::lround(hauteur * k);
                     ges_timeline_element_set_child_properties(GES_TIMELINE_ELEMENT(clip),
@@ -1027,6 +1137,17 @@ static GESTimeline *monter_ligne(Rendu::Prive &p, int lignes) {
                         "width", w, "height", h, nullptr);
                     if (place) p.noter("placement d'un média de taille inconnue");
                 } else if (place) p.noter("placement d'un média de taille inconnue");
+                else if (lm > 0 && hm > 0) {   // film 0.12 : sans placement, l'image ajustée au film, centrée
+                    const double e2 = qMin((double)largeur / lm, (double)hauteur / hm);
+                    animes[ip].w = std::lround(lm * e2); animes[ip].h = std::lround(hm * e2);
+                    animes[ip].x = std::lround((largeur - animes[ip].w) / 2.0); animes[ip].y = std::lround((hauteur - animes[ip].h) / 2.0);
+                }
+                // le flou d'une transition (film 0.12) : un gaussianblur de plus, piloté dans le temps
+                if (animes[ip].entrant == "flou" || animes[ip].sortant == "flou") {
+                    GESEffect *f = present("gaussianblur") ? ges_effect_new("gaussianblur sigma=0") : nullptr;
+                    if (f && ges_container_add(GES_CONTAINER(clip), GES_TIMELINE_ELEMENT(f))) flous[ip] = f;
+                    else p.noter("flou d'une transition (le greffon « gaussianblur » manque)");
+                }
                 // la rotation, en degrés, dans le sens des aiguilles : l'image tourne dans son cadre (ses coins y sont coupés)
                 if (std::fabs(rot) > 1e-6) {
                     const QByteArray angle = QByteArray::number(-rot * M_PI / 180.0, 'f', 6);   // « rotate » tourne dans l'autre sens
@@ -1161,22 +1282,61 @@ static GESTimeline *monter_ligne(Rendu::Prive &p, int lignes) {
         if (!p.son_seul && p.pistes[pl.piste].genre != "sons") {
             qint64 ne = entier(j, "fondu_noir_entree"), ns = entier(j, "fondu_noir_sortie");
             if (pl.type == "titre") ne = ns = entier(j, "fondu");
+            const double v = pl.type == "media" ? pl.vitesse : 1;
+            Anime &an = animes[ip];
+            an.clip = clip;
+            an.duree = duree;
+            an.entree = ges_timeline_element_get_inpoint(GES_TIMELINE_ELEMENT(clip));
+            an.vitesse = v;
             if (ne > 0 || ns > 0) {
-                const double v = pl.type == "media" ? pl.vitesse : 1;
-                const GstClockTime t0 = ges_timeline_element_get_inpoint(GES_TIMELINE_ELEMENT(clip)), t1 = t0 + (GstClockTime)(duree * v);
+                const GstClockTime t0 = an.entree, t1 = t0 + (GstClockTime)(duree * v);
                 const GstClockTime de = qMin<GstClockTime>((GstClockTime)(p.temps(ne) * v), (t1 - t0) / 2);
                 const GstClockTime ds = qMin<GstClockTime>((GstClockTime)(p.temps(ns) * v), (t1 - t0) / 2);
-                rampe(clip, GES_TYPE_VIDEO_SOURCE, "alpha", "direct",
-                      { { t0, ne > 0 ? 0.0 : 1.0 }, { t0 + de, 1.0 }, { t1 - ds, 1.0 }, { t1, ns > 0 ? 0.0 : 1.0 } });
+                if (an.entrant.isEmpty() && an.sortant.isEmpty())
+                    rampe(clip, GES_TYPE_VIDEO_SOURCE, "alpha", "direct",
+                          { { t0, ne > 0 ? 0.0 : 1.0 }, { t0 + de, 1.0 }, { t1 - ds, 1.0 }, { t1, ns > 0 ? 0.0 : 1.0 } });
+                else {   // une transition le touche : le noir se mêle aux images clés de la transition (animer)
+                    an.noir_entree = ne; an.noir_sortie = ns;
+                    an.de = (GstClockTime)(de / v); an.ds = (GstClockTime)(ds / v);
+                }
             }
         }
         // ce que le moteur ne rend pas encore se compte, pour le dire
         auto actif = [&](const char *groupe) { return j.value(QLatin1String(groupe)).toObject().value("actif").toBool(); };
         if (actif("zoom_point")) p.noter("zoom sur un point");
         if (j.contains("images_cles")) p.noter("images clés");
-        const QString gt = j.value("genre_transition").toString();
-        if (!gt.isEmpty() && gt != "fondu" && entier(j, "transition") > 0) p.noter("transition autre qu'un fondu (rendue en fondu)");
+        if (pl.transition > 0 && !genre_connu(pl.genre_transition))
+            p.noter(QString::fromUtf8("transition « %1 » (rendue en fondu enchaîné)").arg(pl.genre_transition).toUtf8().constData());
     }
+    // film 0.12 : le genre de chaque transition, puis les images clés des plans qu'elles touchent
+    for (int i = 0; i < p.plans.size(); i++) {
+        const Plan &b = p.plans[i];
+        if (b.transition <= 0 || b.precedent < 0 || p.son_seul || !animes[i].clip || !animes[b.precedent].clip) continue;
+        const QString &g = b.genre_transition;
+        const GstClockTime debut = p.temps(b.debut);
+        GESVideoStandardTransitionType type = GES_VIDEO_STANDARD_TRANSITION_TYPE_FADE_IN;
+        if (g == "balayage") type = GES_VIDEO_STANDARD_TRANSITION_TYPE_BAR_WIPE_LR;
+        else if (g == "volet") type = GES_VIDEO_STANDARD_TRANSITION_TYPE_BAR_WIPE_TB;
+        else if (g == "iris") type = GES_VIDEO_STANDARD_TRANSITION_TYPE_IRIS_RECT;
+        else if (g == "glisser" || g == "pousser") type = GES_VIDEO_STANDARD_TRANSITION_TYPE_BAR_WIPE_LR;
+        GList *cl = ges_layer_get_clips(couches[b.piste]);
+        for (GList *x = cl; x; x = x->next) {
+            if (!GES_IS_TRANSITION_CLIP(x->data) || ges_timeline_element_get_start(GES_TIMELINE_ELEMENT(x->data)) != debut) continue;
+            g_object_set(x->data, "vtype", type, nullptr);
+            if (GESTrackElement *te = ges_clip_find_track_element(GES_CLIP(x->data), nullptr, GES_TYPE_VIDEO_TRANSITION)) {
+                // un bord net, comme le découpage de Le Clap. Le volet découpe le plan qui entre dans son propre cadre :
+                // pour le glissement et la poussée, décalé de (1 − k) × W et découvert sur k × W depuis sa gauche, il se
+                // montre tout entier là où il arrive (vu le 6 décembre 2026 ; inversé, il ne se montrait plus du tout)
+                ges_video_transition_set_border(GES_VIDEO_TRANSITION(te), 0);
+                gst_object_unref(te);
+            }
+        }
+        g_list_free_full(cl, gst_object_unref);
+        if ((g == "glisser" || g == "pousser" || g == "zoom") && (animes[i].w <= 0 || (g == "pousser" && animes[b.precedent].w <= 0)))
+            p.noter(QString::fromUtf8("transition « %1 » sur un média de taille inconnue").arg(g).toUtf8().constData());
+    }
+    for (int i = 0; i < p.plans.size(); i++)
+        if (!animes[i].entrant.isEmpty() || !animes[i].sortant.isEmpty()) animer(animes[i], largeur, hauteur, flous[i]);
     ges_timeline_commit_sync(tl);
     p.duree = ges_timeline_get_duration(tl);
     p.bilan.pas_rendus.clear();

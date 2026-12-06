@@ -57,6 +57,67 @@ La douceur réglée d'un plan :
     Si le champ « douceur » de l'incrustation du plan est absent, rendre 0,3.
     Rendre le nombre lu du champ « douceur » de l'incrustation du plan.
 
+Remarque : Les transitions de Le Clap (TRANSITIONS) : le nom que l'écran montre, la clé que le « .clap » garde. Une clé inconnue se montre « Fondu enchaîné », ce que le film en fait.
+
+Le nom de transition d'une clé :
+    Si la clé = « noir », rendre « Fondu par le noir ».
+    Si la clé = « balayage », rendre « Balayage ».
+    Si la clé = « volet », rendre « Volet ».
+    Si la clé = « glisser », rendre « Glissement ».
+    Si la clé = « pousser », rendre « Poussée ».
+    Si la clé = « zoom », rendre « Zoom ».
+    Si la clé = « iris », rendre « Iris ».
+    Si la clé = « flou », rendre « Flou ».
+    Rendre « Fondu enchaîné ».
+
+La clé de transition d'un nom :
+    Si le nom = « Fondu par le noir », rendre « noir ».
+    Si le nom = « Balayage », rendre « balayage ».
+    Si le nom = « Volet », rendre « volet ».
+    Si le nom = « Glissement », rendre « glisser ».
+    Si le nom = « Poussée », rendre « pousser ».
+    Si le nom = « Zoom », rendre « zoom ».
+    Si le nom = « Iris », rendre « iris ».
+    Si le nom = « Flou », rendre « flou ».
+    Rendre « fondu ».
+
+Remarque : La fréquence d'images d'une cadence écrite « 30 » ou « 30000/1001 », en images par seconde.
+
+La fréquence d'images d'une cadence :
+    Si la cadence contient « / », rendre ((la cadence avant « / ») en nombre) ÷ ((la cadence après « / ») en nombre).
+    Rendre la cadence en nombre.
+
+La transition réglée d'un plan :
+    Si la transition du plan ≤ 0, rendre « Aucune ».
+    Si le genre de transition du plan est absent, rendre « Fondu enchaîné ».
+    Rendre le nom de transition du genre de transition du plan.
+
+Remarque : La durée d'une transition, en secondes, au dixième ; sans transition, une seconde, ce que Le Clap pose au premier choix.
+
+La durée de transition réglée d'un plan :
+    Si la transition du plan ≤ 0, rendre 1.
+    Rendre l'arrondi de (la transition du plan) ÷ (la fréquence d'images de la cadence du projet de la piste du plan) à 0,1.
+
+Remarque : Transitionner (le menu « Type » et le curseur de 0 à 5 secondes de Le Clap) : « Aucune » ôte la transition et garde son genre ; sinon, sur un plan de V1 qui a un précédent, la durée change si elle a changé, le genre s'il a changé (une clé inconnue reste tant qu'on ne choisit pas autre chose), et le décalage tombe, comme dans Le Clap.
+
+Pour transitionner un plan réglé et une transition voulue et une durée voulue :
+    Le montage vaut le projet de la piste du plan réglé.
+    Si la transition voulue = « Aucune » :
+        Si la transition du plan réglé > 0, la transition du plan réglé devient 0.
+    Sinon :
+        Si le genre de la piste du plan réglé ≠ « principale », refuser « Les transitions se posent entre deux plans de V1. ».
+        La ligne vaut la piste du plan réglé.
+        Le rang réglé vaut l'ordre du plan réglé.
+        S'il n'existe aucun plan conservé dont la piste est la ligne et l'ordre < rang réglé :
+            Refuser « Choisis le 2e plan de V1 (ou un suivant) : la transition se fait avec le plan d'avant. ».
+        Si la durée voulue < 0,1 ou la durée voulue > 5, refuser « La transition dure de 0,1 à 5 secondes. ».
+        Si la transition du plan réglé ≤ 0 ou la valeur absolue de (la durée voulue − la durée de transition réglée du plan réglé) ≥ 0,05 :
+            La transition du plan réglé devient le compte d'images de la cadence du montage et de (l'arrondi de durée voulue × 10 à 1).
+        Si la transition voulue ≠ la transition réglée du plan réglé :
+            Le genre de transition du plan réglé devient la clé de transition de la transition voulue.
+        Si le décalage du plan réglé > 0, le décalage du plan réglé devient 0.
+    Disposer le montage.
+
 Remarque : Retoucher : la lumière de −0,6 à 0,6, le contraste de −0,6 à 0,8, la saturation de −1 à 1, le flou de 0 à 1.
 
 Pour retoucher un plan réglé et une lumière et un contraste et une saturation et un flou :

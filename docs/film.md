@@ -140,12 +140,22 @@ Rendus depuis le 4 décembre 2026, calculés comme Le Clap les dessine (`cssEffe
 
 - **les effets du son** (`chaineEffets`) : le gain en décibels (`audioamplify`), la hauteur en demi-tons sans changer la
   durée (`pitch`), l'effet radio (un passe-bande de 1 000 à 2 890 Hz, puis × 2,2), l'écho (`audioecho`) ;
+- **les transitions de V1** (`dessinerV1`), depuis le 6 décembre 2026 (film 0.12) : le plan qui entre et celui qui sort
+  se chevauchent le temps de la transition, k allant de 0 à 1. « fondu » : le second s'allume de k sur le premier, qui
+  ne s'éteint pas (le `CROSSFADE` de GES assombrissait le milieu : il passe à `FADE_IN`) ; « noir » : le premier
+  s'éteint en une demi-transition, le second s'allume dans l'autre ; « balayage » : le second se découvre de gauche à
+  droite ; « volet » : de haut en bas ; « glisser » : il entre par la droite ; « pousser » : de même, et il pousse le
+  premier vers la gauche ; « zoom » : il grandit de 0,55 à 1 autour du centre en s'allumant ; « iris » : il s'ouvre du
+  centre ; « flou » : il s'allume en sortant d'un flou de 22 points, le premier entre dans le même flou. Les
+  mouvements passent par des images clés sur la place et la taille du plan, douze par transition ;
 - **les titres, dessinés** (`dessinerTitre`) : le texte de 54 unités et la seconde ligne de 28 (une unité : le petit côté
   ÷ 720), à leur position (haut, centre, tiers, libre, sinon bas), sur leur bandeau ou leur ombre. Qt dessine l'image du
   titre, transparente autour, et le moteur la pose comme une image fixe. Il faut pour cela que Qt puisse écrire : la
   fenêtre du rendu, ou `QT_QPA_PLATFORM=offscreen` avec `--attendre` ; sinon le titre de GES, à la taille approchée.
 
-**Approchés** : une image tournée tourne dans son cadre, ses coins y sont coupés, et ce qui se découvre est noir ; la
+**Approchés** : l'iris s'ouvre en rectangle, pas en cercle ; le balayage et le volet découpent le plan dans son propre
+cadre, qui n'est l'écran que s'il le remplit ; le flou d'une transition s'arrête à 20 points comme les autres ; une
+transition sur un plan accéléré ou ralenti n'est pas vérifiée par un essai. Une image tournée tourne dans son cadre, ses coins y sont coupés, et ce qui se découvre est noir ; la
 douceur du fond vert suit un angle autour de la teinte de la clé, pas une distance, et son rayon s'arrête à 64 ; un flou
 s'arrête à 20 points ; les polices de Le Clap ne sont pas embarquées (une police sans empattement, grasse), et l'ombre d'un
 titre n'a pas son flou ; l'effet radio est un filtre de Tchebychev, pas le filtre de Le Clap. La hauteur du son n'est pas
@@ -156,8 +166,8 @@ vérifiée par un essai.
 **Pas encore rendus**, comptés et nommés à la fin de chaque rendu : la teinte et le sépia d'un filtre (« chaud »,
 « froid », « sépia », « nuit », « vieux film », « rêve » : seuls leur lumière, leur contraste et leur saturation sortent),
 la température, la mosaïque, la vignette, le reflet vert des bords d'un fond vert, le zoom sur un point, la distorsion
-du son, les animations d'un titre, le motif d'un carton, le zoom lent d'une image, les images clés ; une
-transition autre qu'un fondu est rendue en fondu.
+du son, les animations d'un titre, le motif d'un carton, le zoom lent d'une image, les images clés ; un
+genre de transition que le moteur ne connaît pas est rendu en fondu enchaîné, et nommé à la fin du rendu.
 
 La taille et la place des cartons sont **approchées** (un corps de 9 % du petit côté, police « Sans » grasse). L'aperçu de l'atelier a deux formes (grammaire, § 22.32) : `l'aperçu de la ligne de temps, avec …` ne lit que le fichier,
 l'entrée, la vitesse et la cadence de chaque plan ; `l'aperçu du film, d'après …` (3.100) passe par ce moteur, et montre
@@ -193,6 +203,10 @@ jamais écrasé, le WAV, puis chaque autre format offert par la machine, la feui
 `tests/film-dessin` (40 essais, dans `make test` aux mêmes conditions) : les vignettes et les crêtes d'une vidéo rouge puis
 bleue dont le son est un silence puis un la, d'une vidéo muette, d'un son et d'une image ; les refus.
 
+`tests/film-transitions` (30 essais, dans `make test` aux mêmes conditions) : les neuf transitions sur deux images
+unies, vérifiées sur des points de l'image calculée à la moitié de la transition, puis aux trois dixièmes ; un genre
+inconnu, rendu et nommé dans le bilan.
+
 `tests/film-image` (32 essais, dans `make test` aux mêmes conditions) : la retouche, le placement, le fond vert et les titres dessinés, vérifiés sur les
 points du film rendu, à partir d'images unies.
 
@@ -211,3 +225,4 @@ points du film rendu, à partir d'images unies.
 | 0.9 | 2026-12-05 | `grym-film` lit « ~/ » en tête d'un argument comme le dossier de l'utilisateur, ainsi que le font un programme GrymoiR et un « .clap » : la voix off que L'HyperClap garde dans « ~/HyperClap/Voix » se mesure par ce chemin. Essai : `tests/film-arret` (16). |
 | 0.10 | 2026-12-06 | `tests/film-image` échouait par moments (trois fois sur huit le 5 décembre, une fois sur huit le 6), sans que le film y soit pour rien : c'est le décodeur de l'essai, `avdec_h264` (gst-libav), qui s'arrêtait sur une assertion (`gst_ffmpegviddec_video_frame: assertion failed: vmeta->width == GST_VIDEO_INFO_WIDTH (info)`) en relisant le film rendu, environ une relecture sur quarante (4 sur 150, mesuré sous Linux avec GStreamer 1.24.2 ; l'essai relit quatorze films). Avec `direct-rendering=false` : 0 arrêt sur 150 relectures, et `tests/film-image` réussit seize fois sur seize. Les trois essais qui relisent un film (`tests/film-image`, `tests/film`, `tests/eprouvette`) portent ce réglage. Le moteur n'est pas changé. Non mesuré : la même relecture sous macOS, et si un film de L'HyperClap lu par ce décodeur dans l'application peut s'arrêter de même. |
 | 0.11 | 2026-12-06 | `grym-film dessiner fichier dossier` (§ 3 bis) : les vignettes et les crêtes d'un média, pour la ligne de temps (grammaire 3.136). `Film::dessiner`, `vignettes_video`, `cretes_du_son` (un `playbin` qui ne lit que le son ; sa sortie d'images reçoit un `fakesink` : laissé à lui-même, il en choisissait une, et sous Linux la sortie DirectFB tombait, comme noté dans `video_son.h`). Essai : `tests/film-dessin` (40). |
+| 0.12 | 2026-12-06 | Les transitions de V1, calculées comme `dessinerV1` de Le Clap (§ 4). `Plan` garde la durée, le genre et le plan d'avant ; `Anime` et `animer` posent les images clés (alpha, posx, posy, width, height) et le sigma d'un `gaussianblur` ; la transition de GES reçoit son `vtype` (`FADE_IN`, ou un volet SMPTE pour le balayage et le volet, bord nul). Essai : `tests/film-transitions` (30). Non vu : le rendu sous macOS et Windows. |

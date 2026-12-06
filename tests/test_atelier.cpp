@@ -711,21 +711,55 @@ static void essai_du_film() {
             VERIFIER(ouvert);
             if (ouvert) {
                 const QStringList t = textes();
-                VERIFIER(t.size() == 19);
-                if (t.size() == 19) {
+                VERIFIER(t.size() == 20);
+                // film 0.12 : la transition avec le plan d'avant, son menu (les noms de Le Clap) et sa durée en secondes
+                auto menu_genre = [&]() -> QComboBox * {   // à chercher chaque fois : l'écran se redessine après un refus
+                    for (QComboBox *c : dessus()->findChildren<QComboBox *>())
+                        if (c->isVisible() && c->findText(QString::fromUtf8("Glissement")) >= 0) return c;
+                    return nullptr;
+                };
+                QComboBox *genre = menu_genre();
+                VERIFIER(genre != nullptr && genre->findText(QString::fromUtf8("Flou")) >= 0 && genre->currentText() == "Aucune");
+                if (t.size() == 20) {
                     VERIFIER(t[0] == "1");        // la vitesse du plan, zone liée
-                    VERIFIER(t[5] == "0");        // la lumière : rien de réglé
-                    VERIFIER(t[9] == "1");        // le grossissement
-                    VERIFIER(t[17] == "0,35");    // la tolérance du fond vert, celle de Le Clap
-                    zones()[5]->setFocus();
-                    zones()[5]->setText("0,3");
-                    zones()[5]->setModified(true);
+                    VERIFIER(t[5] == "1");        // la durée d'une transition : une seconde, comme Le Clap au premier choix
+                    VERIFIER(t[6] == "0");        // la lumière : rien de réglé
+                    VERIFIER(t[10] == "1");       // le grossissement
+                    VERIFIER(t[18] == "0,35");    // la tolérance du fond vert, celle de Le Clap
+                }
+                // le premier plan de V1 n'a pas de plan d'avant : « Glissement » est refusé, et l'écran reste ouvert
+                if (genre) {
+                    { const int i = genre->findText(QString::fromUtf8("Glissement")); genre->setCurrentIndex(i); emit genre->activated(i); }   // un choix de l'utilisateur, pas un réglage du programme
+                    // la machine reçoit le choix, l'écran grisé le temps qu'elle le prenne : la souris attend le bouton
+                    VERIFIER(attendre([&] { QPushButton *b = bouton("Appliquer"); return b && b->isEnabled(); }));
+                    if (QPushButton *b = bouton("Appliquer")) { b->setFocus(); b->click(); }
+                    auto dit = [&](const char *quoi) {
+                        for (QLabel *l : dessus()->findChildren<QLabel *>()) if (l->isVisible() && l->text().contains(QString::fromUtf8(quoi))) return true;
+                        return false;
+                    };
+                    VERIFIER(attendre([&] { return dit("Choisis le 2e plan de V1"); }, 10000));
+                    // l'écran se redessine après le refus : le bouton revient, actif, quand la machine attend de nouveau
+                    VERIFIER(attendre([&] { QPushButton *b = bouton("Appliquer"); return b && b->isEnabled(); }));
+                    genre = menu_genre();
+                    VERIFIER(genre != nullptr);
+                    if (genre) { const int i = genre->findText("Aucune"); genre->setCurrentIndex(i); emit genre->activated(i); }
+                    VERIFIER(attendre([&] { QPushButton *b = bouton("Appliquer"); return b && b->isEnabled(); }));
+                }
+                {
+                    const auto z = zones();
+                    VERIFIER(z.size() == 20);
+                    if (z.size() != 20) fprintf(stderr, "réglages après le refus : %d zones\n", (int)z.size());
+                    if (z.size() == 20) {
+                        z[6]->setFocus();
+                        z[6]->setText("0,3");
+                        z[6]->setModified(true);
+                    }
                 }
                 // le clic d'une souris : le bouton prend le focus, la zone part la première, le clic suit
                 if (QPushButton *b = bouton("Appliquer")) { b->setFocus(); b->click(); }
                 VERIFIER(attendre([&] { return bouton("Film") != nullptr; }));   // l'écran du montage revient
                 VERIFIER(cliquer(QString::fromUtf8("Réglages")));
-                VERIFIER(attendre([&] { return bouton("Appliquer") != nullptr && textes().size() == 19 && textes()[5] == "0,3"; }));
+                VERIFIER(attendre([&] { return bouton("Appliquer") != nullptr && textes().size() == 20 && textes()[6] == "0,3"; }));
                 VERIFIER(cliquer("Fermer"));
                 VERIFIER(attendre([&] { return bouton("Film") != nullptr; }));
             }

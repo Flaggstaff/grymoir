@@ -246,6 +246,9 @@ L'écran des réglages, « Réglages du plan », pour un plan, montre :
         une hauteur (nombre), 0 au départ, avec l'indication « En demi-tons, de −12 à 12, sans changer la durée. »,
         un écho (nombre), 0 au départ, avec l'indication « De 0 à 1. »,
         un effet radio (vrai ou faux),
+    le groupe « La transition avec le plan d'avant (V1) » :
+        une transition choisie (« Aucune », « Fondu enchaîné », « Fondu par le noir », « Balayage », « Volet », « Glissement », « Poussée », « Zoom », « Iris » ou « Flou »), « Aucune » au départ,
+        une durée de transition (nombre), 1 au départ, avec l'indication « En secondes, de 0,1 à 5. »,
     le groupe « La couleur » :
         une lumière (nombre), 0 au départ, avec l'indication « De −0,6 à 0,6. »,
         un contraste (nombre), 0 au départ, avec l'indication « De −0,6 à 0,8. »,
@@ -270,6 +273,8 @@ L'écran des réglages, « Réglages du plan », pour un plan, montre :
 
 Quand on ouvre l'écran des réglages :
     Le réglé vaut le plan de l'écran.
+    La transition choisie de l'écran devient la transition réglée du réglé.
+    La durée de transition de l'écran devient la durée de transition réglée du réglé.
     La lumière de l'écran devient la lumière réglée du réglé.
     Le contraste de l'écran devient le contraste réglé du réglé.
     La saturation de l'écran devient la saturation réglée du réglé.
@@ -297,6 +302,7 @@ Quand on clique sur « Appliquer » dans l'écran des réglages :
     Placer le réglé et (le grossissement de l'écran) et (le glissement horizontal de l'écran) et (le glissement vertical de l'écran) et (la rotation de l'écran).
     Détourer le réglé et (le fond vert de l'écran) et (la couleur de clé de l'écran) et (la tolérance de l'écran) et (la douceur de l'écran).
     Sonoriser le réglé et (le gain de l'écran) et (la hauteur de l'écran) et (l'écho de l'écran) et (l'effet radio de l'écran).
+    Transitionner le réglé et (la transition choisie de l'écran) et (la durée de transition de l'écran).
     Disposer le projet de la piste du réglé.
     Fermer l'écran.
 

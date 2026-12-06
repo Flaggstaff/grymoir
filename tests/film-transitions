@@ -1,0 +1,141 @@
+#!/bin/sh
+# GrymoiR : les transitions entre deux plans de la piste principale (chantier 9, film 0.12 ; docs/film.md, § 4).
+# Les dix genres de Le Clap (TRANSITIONS, dessinerV1()) : aucune, fondu enchaîné, fondu par le noir, balayage, volet,
+# glissement, poussée, zoom, iris, flou. Deux plans de 60 images à 30 i/s ; le second s'enchaîne sur 30 images : il
+# commence à l'image 30, et la transition avance de k = (image − 30) / 30. Chaque essai prend une image du montage
+# (« grym-film image ») et lit des points dont la couleur se calcule d'après Le Clap. Le film fait 426 sur 240 ; les
+# images d'essai ont cette taille, rien n'est agrandi. Sauté sans GStreamer, ou si grym-film n'est pas construit.
+set -u
+racine="$(cd "$(dirname "$0")/.." && pwd)"
+film="${GRYM_FILM:-$racine/construction/grym-film}"
+if ! command -v gst-launch-1.0 > /dev/null 2>&1; then echo "film-transitions : sauté (GStreamer absent)"; exit 0; fi
+if [ ! -x "$film" ]; then
+    if [ -n "${GRYM_FILM:-}" ]; then echo "ÉCHEC : « $film » n'existe pas"; exit 1; fi
+    echo "film-transitions : sauté (grym-film n'est pas construit : cmake --build construction)"; exit 0
+fi
+borne() { if command -v timeout > /dev/null 2>&1; then timeout 300 "$@"; else "$@"; fi; }
+d="$(mktemp -d)"
+trap '[ -n "${GARDER:-}" ] || rm -rf "$d"' EXIT
+ok=0; total=0
+verifie() { total=$((total + 1)); if [ "$1" = 0 ]; then ok=$((ok + 1)); else echo "ÉCHEC : $2"; fi; }
+export QT_QPA_PLATFORM=offscreen
+L=426; H=240
+
+# uni fichier 0xAARRGGBB : une image unie de 426 sur 240
+uni() {
+    gst-launch-1.0 -q videotestsrc num-buffers=1 pattern=solid-color foreground-color="$2" ! video/x-raw,width=$L,height=$H \
+        ! videoconvert ! pngenc ! filesink location="$d/$1" > /dev/null 2>&1
+}
+uni rouge.png 0xFFFF0000
+uni bleu.png 0xFF0000FF
+# moitie.png : rouge à gauche, vert à droite, le bord à x = 213
+gst-launch-1.0 -q videotestsrc num-buffers=1 pattern=solid-color foreground-color=0xFF00FF00 ! video/x-raw,width=$L,height=$H \
+    ! videoconvert ! compositor name=c background=black sink_0::xpos=0 sink_1::xpos=0 ! videoconvert ! pngenc ! filesink location="$d/moitie.png" \
+    videotestsrc num-buffers=1 pattern=solid-color foreground-color=0xFFFF0000 ! video/x-raw,width=213,height=$H ! videoconvert ! c. > /dev/null 2>&1
+[ -s "$d/rouge.png" ] && [ -s "$d/bleu.png" ] && [ -s "$d/moitie.png" ]
+verifie $? "les images d'essai se fabriquent"
+
+# monter nom A B genre : deux plans de 60 images, le second enchaîné sur 30 images
+monter() {
+    printf '{"app":"le-clap","version":2,"projet":{"nom":"essai","format":"16:9","cadence":"30","medias":[{"id":"a","nom":"%s","genre":"image","chemin":"%s"},{"id":"b","nom":"%s","genre":"image","chemin":"%s"}],"pistes":[{"id":"v","genre":"principale","muet":false,"volume":1,"plans":[{"id":"c1","type":"media","media":"a","duree":60,"cadre":"ajuster","transition":0,"decalage":0},{"id":"c2","type":"media","media":"b","duree":60,"cadre":"ajuster","transition":30,"genre_transition":"%s","decalage":0}]}]}}\n' \
+        "$2" "$2" "$3" "$3" "$4" > "$d/$1.clap"
+}
+# vue nom image : l'image du montage, en RVB brut, dans « nom-image.rvb »
+vue() {
+    ( cd "$d" && borne "$film" image "$1.clap" "$2" $H "$1-$2.png" > /dev/null 2> "$1-$2.err" ) || { cat "$d/$1-$2.err"; return 1; }
+    gst-launch-1.0 -q filesrc location="$d/$1-$2.png" ! pngdec ! videoconvert ! video/x-raw,format=RGB ! filesink location="$d/$1-$2.rvb" > /dev/null 2>&1
+}
+# point nom image x y : « r v b »
+# (gst complète chaque ligne à un multiple de 4 octets : 426 × 3 = 1 278, donc 1 280)
+point() { od -v -An -tu1 -j $(( $4 * ((L * 3 + 3) / 4 * 4) + $3 * 3 )) -N 3 "$d/$1-$2.rvb" | tr -s ' ' | sed 's/^ //'; }
+# couleur nom image x y r v b « quoi » : à 45 près
+couleur() {
+    quoi="$8"; attendu="$5 $6 $7"
+    set -- $(point "$1" "$2" "$3" "$4") "$5" "$6" "$7"
+    if [ $# -ne 6 ]; then verifie 1 "$quoi (point illisible)"; return; fi
+    e=0
+    for k in 1 2 3; do
+        eval "a=\$$k; b=\$$((k + 3))"
+        if [ $((a - b)) -gt 45 ] || [ $((b - a)) -gt 45 ]; then e=1; fi
+    done
+    verifie $e "$quoi (attendu $attendu, obtenu $1 $2 $3)"
+}
+# vert nom image x y min max « quoi » : la composante verte entre min et max
+vert() {
+    set -- $(point "$1" "$2" "$3" "$4") "$5" "$6" "$7"
+    if [ $# -ne 6 ]; then verifie 1 "$6 (point illisible)"; return; fi
+    verifie "$([ "$2" -ge "$4" ] && [ "$2" -le "$5" ] && echo 0 || echo 1)" "$6 (vert : $2, attendu de $4 à $5)"
+}
+G=106; D=320; HA=60; BA=180; X=213; Y=120   # un quart, trois quarts, le centre
+
+# 0. sans transition (« aucune », ou durée 0) : le second plan commence à l'image 60 ; à 45, le premier seul
+monter aucune rouge.png bleu.png aucune
+sed 's/"transition":30/"transition":0/' "$d/aucune.clap" > "$d/aucune2.clap" && mv "$d/aucune2.clap" "$d/aucune.clap"
+vue aucune 45 && couleur aucune 45 $X $Y 255 0 0 "sans transition, à l'image 45 : le premier plan seul"
+
+# 1. le fondu enchaîné, à mi-chemin : moitié l'un, moitié l'autre
+monter fondu rouge.png bleu.png fondu
+vue fondu 45 && couleur fondu 45 $X $Y 128 0 128 "fondu enchaîné, k = 0,5 : moitié rouge, moitié bleu"
+
+# 2. le fondu par le noir : le premier s'éteint jusqu'à k = 0,5, le second s'allume ensuite
+monter noir rouge.png bleu.png noir
+vue noir 38 && couleur noir 38 $X $Y 119 0 0 "par le noir, k = 0,27 : le premier à 47 %"
+vue noir 45 && couleur noir 45 $X $Y 0 0 0 "par le noir, k = 0,5 : noir"
+vue noir 52 && couleur noir 52 $X $Y 0 0 119 "par le noir, k = 0,73 : le second à 47 %"
+
+# 3. le balayage : le second gagne de gauche à droite (Le Clap : rect(0, 0, W × k, H))
+monter balayage rouge.png bleu.png balayage
+vue balayage 45 && couleur balayage 45 $G $Y 0 0 255 "balayage, k = 0,5 : à gauche, le second"
+couleur balayage 45 $D $Y 255 0 0 "balayage, k = 0,5 : à droite, le premier"
+
+vue balayage 38 && couleur balayage 38 60 $Y 0 0 255 "balayage, k = 0,27 : à 60, le second (il a gagné 114 points)"
+couleur balayage 38 200 $Y 255 0 0 "balayage, k = 0,27 : à 200, encore le premier"
+
+# 4. le volet : le second descend de haut en bas
+monter volet rouge.png bleu.png volet
+vue volet 45 && couleur volet 45 $X $HA 0 0 255 "volet, k = 0,5 : en haut, le second"
+couleur volet 45 $X $BA 255 0 0 "volet, k = 0,5 : en bas, le premier"
+
+# 5. le glissement : le second arrive par la droite, décalé de (1 − k) × W ; le premier ne bouge pas
+monter glisser moitie.png bleu.png glisser
+vue glisser 45 && couleur glisser 45 $G $Y 255 0 0 "glissement, k = 0,5 : à gauche, la moitié gauche du premier, en place"
+couleur glisser 45 $D $Y 0 0 255 "glissement, k = 0,5 : à droite, le second"
+
+vue glisser 38 && couleur glisser 38 380 $Y 0 0 255 "glissement, k = 0,27 : à 380, le second (il commence à 312)"
+couleur glisser 38 280 $Y 0 255 0 "glissement, k = 0,27 : à 280, la moitié droite du premier, en place"
+
+# 6. la poussée : de même, et le premier part à gauche, décalé de − k × W
+monter pousser moitie.png bleu.png pousser
+vue pousser 45 && couleur pousser 45 $G $Y 0 255 0 "poussée, k = 0,5 : à gauche, la moitié droite du premier, poussée"
+couleur pousser 45 $D $Y 0 0 255 "poussée, k = 0,5 : à droite, le second"
+
+vue pousser 38 && couleur pousser 38 380 $Y 0 0 255 "poussée, k = 0,27 : à 380, le second"
+couleur pousser 38 60 $Y 255 0 0 "poussée, k = 0,27 : à 60, le premier décalé de 114 : sa moitié gauche"
+couleur pousser 38 150 $Y 0 255 0 "poussée, k = 0,27 : à 150, sa moitié droite (le bord est passé à 99)"
+
+# 7. le zoom : le second grandit de 0,55 à 1, autour du centre, et s'allume de k
+monter zoom rouge.png bleu.png zoom
+vue zoom 45 && couleur zoom 45 $X $Y 128 0 128 "zoom, k = 0,5 : au centre, le second à moitié"
+couleur zoom 45 8 8 255 0 0 "zoom, k = 0,5 : dans le coin, hors du second (0,775 de la taille), le premier seul"
+
+# 8. l'iris : le second s'ouvre depuis le centre
+monter iris rouge.png bleu.png iris
+vue iris 45 && couleur iris 45 $X $Y 0 0 255 "iris, k = 0,5 : au centre, le second"
+couleur iris 45 6 6 255 0 0 "iris, k = 0,5 : dans le coin, le premier"
+
+# 9. le flou : comme un fondu, et les deux images se brouillent (k × 22 et (1 − k) × 22 points pour 1280 de large) ;
+# deux images au bord net, rouge et vert, en x = 213 : à 4 points du bord, le fondu reste rouge, le flou y mêle du vert
+monter flou moitie.png moitie.png flou
+monter net moitie.png moitie.png fondu
+vue net 45 && vert net 45 209 $Y 0 12 "fondu de deux images au bord net : à 4 points du bord, pas de vert"
+vue flou 45 && vert flou 45 209 $Y 20 110 "flou, k = 0,5 : à 4 points du bord, le vert déborde"
+couleur flou 45 60 $Y 255 0 0 "flou, k = 0,5 : loin du bord, le rouge reste rouge"
+
+# 10. un genre inconnu se rend en fondu enchaîné, et se dit
+monter autre rouge.png bleu.png tourbillon
+vue autre 45 && couleur autre 45 $X $Y 128 0 128 "un genre inconnu : un fondu enchaîné"
+( cd "$d" && borne "$film" rendre autre.clap autre.mp4 "MP4 H.264, 240p, logiciel" --attendre > autre.txt 2>&1 )
+grep -q "Pas encore rendu : transition « tourbillon » (rendue en fondu enchaîné)" "$d/autre.txt"; verifie $? "et le bilan du rendu le nomme ($(grep -i "rendu" "$d/autre.txt" | head -2))"
+
+echo "$ok/$total tests réussis"
+[ "$ok" = "$total" ]
