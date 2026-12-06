@@ -47,7 +47,7 @@ static void dire(FILE *ou, const QString &t) {
 
 static int usage() {
     dire(stderr, QString::fromUtf8("Usage : grym-film mesurer fichier [cadence] | sorties | verifier montage.clap | "
-                                   "figer film.mp4 image cadence | image montage.clap image lignes sortie.png | rendre montage.clap sortie « réglages » [--attendre]"));
+                                   "figer film.mp4 image cadence | dessiner fichier dossier | image montage.clap image lignes sortie.png | rendre montage.clap sortie « réglages » [--attendre]"));
     return 2;
 }
 
@@ -225,6 +225,12 @@ int main(int argc, char **argv) {
         if (!entier) { dire(stderr, QString::fromUtf8("Image attendue, un nombre entier : « grym-film figer film.mp4 120 30 ».")); return 1; }
         if (!Film::figer(a[0], image, a[2], &ou, &mal)) { dire(stderr, mal); return 1; }
         dire(stdout, ou);
+        return 0;
+    }
+    if (commande == "dessiner" && a.size() == 2) {   // ce que la ligne de temps dessine sur un plan (grammaire 3.136)
+        Film::Dessin d;
+        if (!Film::dessiner(a[0], a[1], &d, &mal)) { dire(stderr, mal); return 1; }
+        dire(stdout, QString::fromUtf8(Film::dessin_en_json(d)));
         return 0;
     }
     if (commande == "image" && a.size() == 4) {   // la capture : une image du montage entier, en PNG

@@ -256,7 +256,7 @@ static void iface_ecran_ouvrir(void *contexte, Chaine *sortie, const char *titre
         t->places << (el[k].place ? QVector<int>{el[k].gauche, el[k].haut, el[k].largeur, el[k].hauteur} : QVector<int>());
         // un graphique : sa forme ; l'aperçu (3.76) : −(sa tête + 2), un nombre négatif que nul graphique ne prend
         // 3.91, 3.97, 3.124 : les drapeaux d'une ligne de temps (2 : les pistes nommées, 4 : les couleurs, 8 et 16 : les
-        // fondus, une paire ou deux) ; au-dessus, la touche
+        // fondus, une paire ou deux ; 32 : le dessin des plans, 3.136) ; au-dessus, la touche
         // seule d'un bouton (3.103), qui n'est jamais une ligne de temps
         // plus haut encore, pour une ligne de temps : le rang + 1 du bouton que clique l'onglet de sa tête (3.106)
         t->pistes_nommees << (el[k].ligne_de_temps | ((el[k].touche & 0x7F) << 8)
@@ -2119,6 +2119,7 @@ void Execution::montrer_ecran(const QString &titre, const QVector<int> &sortes, 
         }
         if (auto *tab = v.tables[k]; tab && tab->property("ligne_de_temps").isValid()) {   // 3.69 (H6) : choisir, déplacer, retailler
             if (auto *lt = qobject_cast<LigneDeTemps *>(tab->property("ligne_de_temps").value<QObject *>())) {
+                lt->donner_dossier(QFileInfo(travail.chemin_du_programme()).absolutePath());   // 3.136 : un chemin relatif part du programme
                 // l'objet touché devient la ligne choisie de la table cachée : « le plan choisi de l'écran » (un bouton
                 // « Couper » agit sur lui), comme un clic dans la liste
                 const auto choisir_ligne = [tab](int rang) {

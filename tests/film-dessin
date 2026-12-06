@@ -1,0 +1,123 @@
+#!/bin/sh
+# GrymoiR : ce que la ligne de temps dessine sur un plan (chantier 9, grammaire 3.136 ; docs/film.md, § 3 bis).
+# « grym-film dessiner fichier dossier » calcule, comme Le Clap (vignettes(), cretes()), les vignettes d'une vidéo (de 2 à
+# 16, une toutes les 1,5 seconde environ, prise au milieu de son intervalle, 64 points de haut) et ses crêtes (la plus
+# grande valeur absolue du son, tous canaux, par centième de seconde), et les écrit dans le dossier : « vignettes.png »,
+# « cretes.bin » (un octet par centième, de 0 à 255) et « dessin.json ». Une image donne une vignette ; un son, ses crêtes.
+# Sauté sans GStreamer, ou si grym-film n'est pas construit. Aucun essai ne dépend de la vitesse de la machine.
+set -u
+racine="$(cd "$(dirname "$0")/.." && pwd)"
+film="${GRYM_FILM:-$racine/construction/grym-film}"
+if ! command -v gst-launch-1.0 > /dev/null 2>&1; then echo "film-dessin : sauté (GStreamer absent)"; exit 0; fi
+if [ ! -x "$film" ]; then
+    if [ -n "${GRYM_FILM:-}" ]; then echo "ÉCHEC : « $film » n'existe pas"; exit 1; fi
+    echo "film-dessin : sauté (grym-film n'est pas construit : cmake --build construction)"; exit 0
+fi
+borne() { if command -v timeout > /dev/null 2>&1; then timeout 300 "$@"; else "$@"; fi; }
+d="$(mktemp -d)"
+trap 'rm -rf "$d"' EXIT
+ok=0; total=0
+verifie() { total=$((total + 1)); if [ "$1" = 0 ]; then ok=$((ok + 1)); else echo "ÉCHEC : $2"; fi; }
+contient() { case "$1" in *"$2"*) verifie 0 "$3" ;; *) verifie 1 "$3 (attendu : « $2 », obtenu : « $1 »)" ;; esac; }
+export QT_QPA_PLATFORM=offscreen
+
+# Une vidéo de 6 secondes : 3 s de rouge puis 3 s de bleu, en 320 sur 180 ; son son : 3 s de silence puis 3 s d'un la
+# à 0,8. L'encodeur AAC ajoute 21 ms de son : le fichier dure 6,021 s, d'où 4 vignettes (6,021 / 1,5, arrondi), prises
+# à 0,75 s, 2,26 s, 3,76 s et 5,27 s : rouge, rouge, bleu, bleu.
+gst-launch-1.0 -q concat name=v ! videoconvert ! x264enc speed-preset=ultrafast ! h264parse ! mp4mux name=m ! filesink location="$d/deux.mp4" \
+    videotestsrc pattern=red num-buffers=90 ! video/x-raw,width=320,height=180,framerate=30/1 ! v. \
+    videotestsrc pattern=blue num-buffers=90 ! video/x-raw,width=320,height=180,framerate=30/1 ! v. \
+    concat name=a ! audioconvert ! avenc_aac ! m. \
+    audiotestsrc wave=silence num-buffers=300 samplesperbuffer=480 ! audio/x-raw,rate=48000,channels=2 ! a. \
+    audiotestsrc wave=sine volume=0.8 num-buffers=300 samplesperbuffer=480 ! audio/x-raw,rate=48000,channels=2 ! a. > /dev/null 2>&1
+gst-launch-1.0 -q videotestsrc num-buffers=90 pattern=green ! video/x-raw,width=320,height=180,framerate=30/1 \
+    ! x264enc speed-preset=ultrafast ! h264parse ! mp4mux ! filesink location="$d/muette.mp4" > /dev/null 2>&1
+gst-launch-1.0 -q audiotestsrc wave=sine volume=0.5 num-buffers=100 samplesperbuffer=480 ! audio/x-raw,rate=48000,channels=1 \
+    ! wavenc ! filesink location="$d/voix.wav" > /dev/null 2>&1
+gst-launch-1.0 -q videotestsrc num-buffers=1 pattern=solid-color foreground-color=0xFFC83232 ! video/x-raw,width=200,height=100 \
+    ! videoconvert ! pngenc ! filesink location="$d/rouge.png" > /dev/null 2>&1
+[ -s "$d/deux.mp4" ] && [ -s "$d/muette.mp4" ] && [ -s "$d/voix.wav" ] && [ -s "$d/rouge.png" ]
+verifie $? "les médias d'essai se fabriquent"
+
+# png fichier : l'image en RVB brut, à côté (« fichier.rvb »)
+png() { gst-launch-1.0 -q filesrc location="$1" ! pngdec ! videoconvert ! video/x-raw,format=RGB ! filesink location="$1.rvb" > /dev/null 2>&1; }
+# point fichier.rvb largeur x y : « r v b »
+point() { od -v -An -tu1 -j $(( ($4 * $2 + $3) * 3 )) -N 3 "$1" | tr -s ' ' | sed 's/^ //'; }
+# octet fichier rang : l'octet, en nombre
+octet() { od -v -An -tu1 -j "$2" -N 1 "$1" | tr -d ' '; }
+# plus_grand fichier de a : le plus grand octet de a à b (exclu)
+plus_grand() { od -v -An -tu1 -j "$2" -N $(($3 - $2)) "$1" | tr -s ' ' '\n' | sed '/^$/d' | sort -n | tail -1; }
+plus_petit() { od -v -An -tu1 -j "$2" -N $(($3 - $2)) "$1" | tr -s ' ' '\n' | sed '/^$/d' | sort -n | head -1; }
+# couleur "r v b" r v b "quoi" : à 40 près
+couleur() {
+    quoi="$5"
+    set -- $1 "$2" "$3" "$4"
+    if [ $# -ne 6 ]; then verifie 1 "$quoi (point illisible)"; return; fi
+    e=0
+    for k in 1 2 3; do
+        eval "a=\$$k; b=\$$((k + 3))"
+        if [ $((a - b)) -gt 40 ] || [ $((b - a)) -gt 40 ]; then e=1; fi
+    done
+    verifie $e "$quoi (attendu $4 $5 $6, obtenu $1 $2 $3)"
+}
+
+# dessiner fichier dossier : la sortie de la commande (le JSON) ; sa sortie d'erreur va dans « erreur.txt »
+dessiner() { borne "$film" dessiner "$@" 2> "$d/erreur.txt"; }
+
+# 1. une vidéo qui a du son : quatre vignettes de 114 sur 64 (64 × 320 / 180), toutes les 1,505 s ; 603 crêtes
+x=$(dessiner "$d/deux.mp4" "$d/deux"); verifie $? "une vidéo se dessine ($x)"
+contient "$x" '"genre":"vidéo"' "c'est une vidéo"
+contient "$x" '"vignettes":4' "quatre vignettes pour 6 secondes"
+contient "$x" '"pas":1505' "une vignette toutes les 1,505 seconde"
+contient "$x" '"largeur":114' "une vignette large de 114 points"
+contient "$x" '"hauteur":64' "et haute de 64"
+contient "$x" '"son":true' "la vidéo a du son"
+contient "$x" '"cretes":603' "603 crêtes, une par centième de seconde"
+verifie "$([ "$(cat "$d/deux/dessin.json" 2>/dev/null)" = "$x" ] && echo 0 || echo 1)" "dessin.json garde ce que la commande a dit"
+png "$d/deux/vignettes.png"
+couleur "$(point "$d/deux/vignettes.png.rvb" 456 57 32)" 255 0 0 "la première vignette est rouge"
+couleur "$(point "$d/deux/vignettes.png.rvb" 456 171 32)" 255 0 0 "la deuxième aussi"
+couleur "$(point "$d/deux/vignettes.png.rvb" 456 285 32)" 0 0 255 "la troisième est bleue"
+couleur "$(point "$d/deux/vignettes.png.rvb" 456 399 32)" 0 0 255 "la quatrième aussi"
+verifie "$([ "$(wc -c < "$d/deux/vignettes.png.rvb" | tr -d ' ')" = $((456 * 64 * 3)) ] && echo 0 || echo 1)" "le bandeau mesure 456 sur 64"
+verifie "$([ "$(wc -c < "$d/deux/cretes.bin" | tr -d ' ')" = 603 ] && echo 0 || echo 1)" "cretes.bin a 603 octets"
+g=$(plus_grand "$d/deux/cretes.bin" 20 280); verifie "$([ "${g:-999}" -le 3 ] && echo 0 || echo 1)" "le silence est plat (au plus $g)"
+p=$(plus_petit "$d/deux/cretes.bin" 320 580); verifie "$([ "${p:-0}" -ge 170 ] && [ "${p:-0}" -le 225 ] && echo 0 || echo 1)" "le la à 0,8 monte à 204 environ (au moins $p)"
+
+# 2. une vidéo muette : des vignettes, pas de crêtes, pas de cretes.bin
+x=$(dessiner "$d/muette.mp4" "$d/muette"); verifie $? "une vidéo muette se dessine ($x)"
+contient "$x" '"vignettes":2' "trois secondes : deux vignettes, le minimum de Le Clap"
+contient "$x" '"son":false' "elle n'a pas de son"
+contient "$x" '"cretes":0' "ni de crêtes"
+verifie "$([ ! -e "$d/muette/cretes.bin" ] && echo 0 || echo 1)" "pas de cretes.bin"
+
+# 3. un son : des crêtes, pas de vignettes
+x=$(dessiner "$d/voix.wav" "$d/voix"); verifie $? "un son se dessine ($x)"
+contient "$x" '"genre":"son"' "c'est un son"
+contient "$x" '"vignettes":0' "sans vignettes"
+contient "$x" '"cretes":100' "une seconde : 100 crêtes"
+p=$(plus_petit "$d/voix/cretes.bin" 5 95); verifie "$([ "${p:-0}" -ge 115 ] && [ "${p:-0}" -le 140 ] && echo 0 || echo 1)" "un la à 0,5 monte à 128 environ (au moins $p)"
+verifie "$([ ! -e "$d/voix/vignettes.png" ] && echo 0 || echo 1)" "pas de vignettes.png"
+
+# 4. une image : une vignette, l'image même
+x=$(dessiner "$d/rouge.png" "$d/rouge"); verifie $? "une image se dessine ($x)"
+contient "$x" '"genre":"image"' "c'est une image"
+contient "$x" '"vignettes":1' "une vignette"
+contient "$x" '"largeur":128' "128 sur 64, comme l'image"
+png "$d/rouge/vignettes.png"
+couleur "$(point "$d/rouge/vignettes.png.rvb" 128 64 32)" 200 50 50 "la vignette a la couleur de l'image"
+
+# 5. les refus : un fichier absent, un fichier qui n'est pas un média ; le dossier se crée, un second calcul remplace
+x=$(dessiner "$d/absent.mp4" "$d/absent"); c=$?
+verifie "$([ $c != 0 ] && echo 0 || echo 1)" "un fichier absent ne se dessine pas"
+contient "$(cat "$d/erreur.txt")" "absent.mp4" "le message nomme le fichier"
+printf 'pas un film\n' > "$d/texte.mp4"
+x=$(dessiner "$d/texte.mp4" "$d/texte"); c=$?
+verifie "$([ $c != 0 ] && echo 0 || echo 1)" "un texte ne se dessine pas ($x)"
+x=$(dessiner "$d/voix.wav" "$d/voix"); verifie $? "un second calcul dans le même dossier"
+contient "$x" '"cretes":100' "il remplace le premier"
+x=$(dessiner "$d/voix.wav"); c=$?
+verifie "$([ $c != 0 ] && echo 0 || echo 1)" "sans dossier : l'usage"
+
+echo "$ok/$total tests réussis"
+[ "$ok" = "$total" ]

@@ -565,6 +565,53 @@ static void essais_dossier_surveille(void) {
     VE("Quand on dépose un fichier dans l'écran x :\n    Afficher 1.\n", 1, 10, "Événement attendu");
 }
 
+/* Les plans dessinés d'une ligne de temps (3.136, § 22.31, décision du 6 décembre 2026) : « , les plans dessinés d'après
+ * le chemin du média, l'entrée et la vitesse ». Trois colonnes de fin : le chemin du fichier (un texte ou une vidéo),
+ * l'entrée (des images) et la vitesse (un nombre) ; la ligne de temps dessine vignettes et forme d'onde comme Le Clap. */
+#define DESSIN "Un média, conservé, a :\n    un chemin (texte),\n    un rush (vidéo), facultatif,\n    un poids (nombre entier).\n" \
+               "Un plan, conservé, a :\n    une piste (nombre entier),\n    un début (nombre entier),\n    une durée (nombre entier),\n" \
+               "    un média (média), facultatif,\n    une entrée (nombre entier),\n    une vitesse (nombre),\n" \
+               "    une ouverture au noir (nombre entier), facultative,\n    une fermeture au noir (nombre entier), facultative,\n" \
+               "    un nom (texte).\n"
+#define DESSIN_ARBRE "(entité [média] [chemin : texte] [rush : vidéo facultatif] [poids : nombre entier])\n" \
+                     "(entité [plan] [piste : nombre entier] [début : nombre entier] [durée : nombre entier] [média : média facultatif] " \
+                     "[entrée : nombre entier] [vitesse : nombre] [ouverture au noir : nombre entier facultatif] " \
+                     "[fermeture au noir : nombre entier facultatif] [nom : texte])\n"
+static void essais_plans_dessines(void) {
+    /* seule ; d'après une vidéo ; après les fondus et avant la coupe */
+    V(DESSIN "L'écran du montage montre :\n    la liste des plans conservés, avec la piste, le début et la durée, en ligne de temps, les plans dessinés d'après le chemin du média, l'entrée et la vitesse.\n",
+      DESSIN_ARBRE "(écran [du montage] (conservés [plan]))");
+    V(DESSIN "L'écran du montage montre :\n    la liste des plans conservés, avec la piste, le début et la durée, en ligne de temps, les plans dessinés d'après le rush du média, l'entrée et la vitesse.\n",
+      DESSIN_ARBRE "(écran [du montage] (conservés [plan]))");
+    V(DESSIN "L'écran du montage montre :\n    un bouton « Couper »,\n    la liste des plans conservés, avec la piste, le début et la durée, en ligne de temps, les fondus par l'ouverture au noir et "
+      "la fermeture au noir, les plans dessinés d'après le chemin du média, l'entrée et la vitesse, la coupe par « Couper ».\nQuand on clique sur « Couper » dans l'écran du montage :\n    Fermer l'écran.\n",
+      DESSIN_ARBRE "(écran [du montage] (bouton « Couper ») (conservés [plan]))\n(quand clic « Couper » [du montage] (bloc (fermer-écran)))");
+    /* ce que l'analyse refuse */
+    VE(DESSIN "L'écran du montage montre :\n    la liste des plans conservés, avec la piste, le début et la durée, en ligne de temps, les plans dessinés le chemin du média, l'entrée et la vitesse.\n", 16, 101,
+       "Forme attendue : « , les plans dessinés d'après le chemin du média, l'entrée et la vitesse ».");
+    VE(DESSIN "L'écran du montage montre :\n    la liste des plans conservés, avec la piste, le début et la durée, en ligne de temps, les plans dessinés d'après le chemin du média et l'entrée.\n", 16, 101,
+       "Forme attendue : « , les plans dessinés d'après le chemin du média, l'entrée et la vitesse ».");
+    VE(DESSIN "L'écran du montage montre :\n    la liste des plans conservés, avec la piste, le début et la durée, en ligne de temps, les plans dessinés d'après le chemin du média, l'entrée.\n", 16, 101,
+       "Forme attendue : « , les plans dessinés d'après le chemin du média, l'entrée et la vitesse ».");
+    VE(DESSIN "L'écran du montage montre :\n    la liste des plans conservés, avec la piste, le début et la durée, en ligne de temps, les plans dessinés d'après le chemin du média, l'entrée et la teinte.\n", 16, 150,
+       "Colonne « la teinte » : un champ de « plan », ou le champ d'un objet qu'il désigne (« le nom de la piste »).");
+    VE(DESSIN "L'écran du montage montre :\n    la liste des plans conservés, avec la piste, le début et la durée, en ligne de temps, les plans dessinés d'après le poids du média, l'entrée et la vitesse.\n", 16, 118,
+       "Un plan se dessine d'après le chemin de son fichier : « le poids du média » n'est ni un texte ni une vidéo.");
+    VE(DESSIN "L'écran du montage montre :\n    la liste des plans conservés, avec la piste, le début et la durée, en ligne de temps, les plans dessinés d'après le chemin du média, la vitesse et la vitesse.\n", 16, 138,
+       "L'entrée se compte en images : « la vitesse » n'est pas un nombre entier.");
+    VE(DESSIN "L'écran du montage montre :\n    la liste des plans conservés, avec la piste, le début et la durée, en ligne de temps, les plans dessinés d'après le chemin du média, l'entrée et le nom.\n", 16, 150,
+       "La vitesse est un nombre : « le nom » n'en est pas un.");
+    VE(DESSIN "L'écran du montage montre :\n    la liste des plans conservés, avec la piste, le début et la durée, en ligne de temps, les plans dessinés d'après le chemin du média, l'entrée et la vitesse, les plans dessinés d'après le chemin du média, l'entrée et la vitesse.\n", 16, 162,
+       "Les plans se dessinent une seule fois.");
+    VE(DESSIN "L'écran du montage montre :\n    la liste des plans conservés, avec la piste, le début et la durée, en ligne de temps, les plans dessinés d'après le chemin du média, l'entrée et la vitesse, les fondus par l'ouverture au noir et la fermeture au noir.\n", 16, 162,
+       "Les plans se dessinent après les fondus et avant la coupe : « …, en ligne de temps, les fondus par l'ouverture au noir et la fermeture au noir, les plans dessinés d'après le chemin du média, l'entrée et la vitesse, la coupe par « Couper » ».");
+    VE(DESSIN "L'écran du montage montre :\n    un bouton « Couper »,\n    la liste des plans conservés, avec la piste, le début et la durée, en ligne de temps, la coupe par « Couper », les plans dessinés d'après le chemin du média, l'entrée et la vitesse.\n"
+       "Quand on clique sur « Couper » dans l'écran du montage :\n    Fermer l'écran.\n", 17, 116,
+       "Les plans se dessinent après les fondus et avant la coupe : ");
+    VE(DESSIN "L'écran du montage montre :\n    la liste des plans conservés, avec la piste, le début et la durée, les plans dessinés d'après le chemin du média, l'entrée et la vitesse.\n", 16, 72,
+       "Les plans se dessinent sur une ligne de temps : « …, avec la piste, le début, la durée et le nom, en ligne de temps, les plans dessinés d'après le chemin du média, l'entrée et la vitesse ».");
+}
+
 /* Les poignées de fondu d'une ligne de temps (3.124, § 22.31, décision du 6 décembre 2026) : la clause « , les fondus par
  * … et …, ou par … et … », l'événement « Quand on fond un plan dans l'écran X : » et le geste « On fond … ». */
 #define FONDUS "Un plan, conservé, a :\n    une piste (nombre entier),\n    un début (nombre entier),\n    une durée (nombre entier),\n" \
@@ -1762,6 +1809,7 @@ int main(void) {
     essais_video();               /* 3.68 */
     essais_fondus();              /* 3.124 */
     essais_langues();             /* conception 7 */
+    essais_plans_dessines();      /* 3.136 */
 
     /* plusieurs erreurs (1er novembre 2026) : trois déclarations fautives, une saine entre elles */
     VP("Le a vaut 1 +.\nLe b vaut 2.\nPour doubler un nombre :\n    Rendre nombre ×.\nAfficher b.\nAfficher (3.\n",

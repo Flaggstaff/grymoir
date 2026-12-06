@@ -90,6 +90,34 @@ grym-film rendre montage.clap sortie « réglages » [--attendre] [--feuille]
 `grym-film verifier montage.clap` lit et place le montage sans rien rendre : chaque plan, sa piste, son début et sa
 durée en images.
 
+## 3 bis. Dessiner
+
+```
+grym-film dessiner fichier dossier
+```
+
+Ce que la ligne de temps dessine sur un plan (grammaire 3.136, § 22.31), calculé comme Le Clap le fait (`vignettes()`,
+`cretes()`) et écrit dans `dossier`, créé s'il manque :
+
+- **Une vidéo** : N vignettes, N = durée ÷ 1,5 s arrondi, borné de 2 à 16 ; la vignette i est l'image à i × pas + pas ÷ 2
+  (pas = durée ÷ N), au plus 0,05 s avant la fin, cherchée exactement ; 64 points de haut, la largeur du rapport de
+  l'image (au moins 24). Elles vont côte à côte dans `vignettes.png`.
+- **Une image** : une vignette, l'image même, à la même hauteur.
+- **Un son, ou une vidéo qui en a** : une crête par centième de seconde, la plus grande valeur absolue des
+  échantillons sur tous les canaux, de 0 à 1, rendue en octet (× 255), dans `cretes.bin`. Le son est lu en entier, sans
+  les images, aussi vite que la machine décode ; un rush de plusieurs heures prend le temps de son décodage.
+  Le Clap ne lit qu'un échantillon sur deux de chaque canal ; ici, tous.
+- `dessin.json`, écrit en dernier, dit ce qui a été fait ; la commande l'écrit aussi sur sa sortie :
+  `{"cretes":603,"genre":"vidéo","hauteur":64,"largeur":114,"pas":1505,"son":true,"vignettes":4}` (`pas` en
+  millisecondes). Un second calcul dans le même dossier remplace le premier.
+- Un fichier absent, illisible, ou dont les images ne se lisent pas : rien n'est écrit d'utile, la commande le dit et
+  rend 1.
+- Sans plate-forme graphique (`QT_QPA_PLATFORM` vide) : la commande n'en a pas besoin, les vignettes s'assemblent
+  sans `QPainter`.
+
+L'atelier lance cette commande en arrière-plan, un fichier à la fois, et garde le dossier dans le cache de
+l'utilisateur (`src/atelier/dessins.cpp`), sous une clé faite du chemin, de la taille et de la date du fichier.
+
 ## 4. Ce qui est rendu
 
 Le placement est celui de `projets/HyperClap` (« disposer », `règles.grym`), refait ici en images : la piste principale
@@ -162,6 +190,9 @@ jamais écrasé, le WAV, puis chaque autre format offert par la machine, la feui
 
 `tests/film-son` (10 essais) : le gain, l'effet radio et l'écho, sur le niveau du son rendu.
 
+`tests/film-dessin` (40 essais, dans `make test` aux mêmes conditions) : les vignettes et les crêtes d'une vidéo rouge puis
+bleue dont le son est un silence puis un la, d'une vidéo muette, d'un son et d'une image ; les refus.
+
 `tests/film-image` (32 essais, dans `make test` aux mêmes conditions) : la retouche, le placement, le fond vert et les titres dessinés, vérifiés sur les
 points du film rendu, à partir d'images unies.
 
@@ -179,3 +210,4 @@ points du film rendu, à partir d'images unies.
 | 0.8 | 2026-12-05 | `grym-film` recompose les accents de ses arguments : macOS les passe décomposés d'un programme à l'autre, et « légère » devenait un « format de sortie inconnu » ; c'est ce qui empêchait le rendu dans sa fenêtre sous macOS (le journal de la fenêtre l'a dit). L'avertissement propre à macOS de `tests/film` est retiré : l'essai y compte de nouveau |
 | 0.9 | 2026-12-05 | `grym-film` lit « ~/ » en tête d'un argument comme le dossier de l'utilisateur, ainsi que le font un programme GrymoiR et un « .clap » : la voix off que L'HyperClap garde dans « ~/HyperClap/Voix » se mesure par ce chemin. Essai : `tests/film-arret` (16). |
 | 0.10 | 2026-12-06 | `tests/film-image` échouait par moments (trois fois sur huit le 5 décembre, une fois sur huit le 6), sans que le film y soit pour rien : c'est le décodeur de l'essai, `avdec_h264` (gst-libav), qui s'arrêtait sur une assertion (`gst_ffmpegviddec_video_frame: assertion failed: vmeta->width == GST_VIDEO_INFO_WIDTH (info)`) en relisant le film rendu, environ une relecture sur quarante (4 sur 150, mesuré sous Linux avec GStreamer 1.24.2 ; l'essai relit quatorze films). Avec `direct-rendering=false` : 0 arrêt sur 150 relectures, et `tests/film-image` réussit seize fois sur seize. Les trois essais qui relisent un film (`tests/film-image`, `tests/film`, `tests/eprouvette`) portent ce réglage. Le moteur n'est pas changé. Non mesuré : la même relecture sous macOS, et si un film de L'HyperClap lu par ce décodeur dans l'application peut s'arrêter de même. |
+| 0.11 | 2026-12-06 | `grym-film dessiner fichier dossier` (§ 3 bis) : les vignettes et les crêtes d'un média, pour la ligne de temps (grammaire 3.136). `Film::dessiner`, `vignettes_video`, `cretes_du_son` (un `playbin` qui ne lit que le son ; sa sortie d'images reçoit un `fakesink` : laissé à lui-même, il en choisissait une, et sous Linux la sortie DirectFB tombait, comme noté dans `video_son.h`). Essai : `tests/film-dessin` (40). |

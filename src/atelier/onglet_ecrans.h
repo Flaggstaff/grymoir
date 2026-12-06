@@ -23,7 +23,7 @@ struct ElementLu {
     bool principal = false;  // bouton « , principal » (2.14)
     bool destructif = false; // bouton « , destructif » (2.72)
     bool agenda = false;     // liste « , en agenda selon … » (2.74)
-    int ligne_de_temps = 0;   // liste « , en ligne de temps » (3.69) ; des drapeaux : 2 les pistes nommées (3.91), 4 les couleurs (3.97), 8 les fondus et 16 leur seconde paire (3.124)
+    int ligne_de_temps = 0;   // liste « , en ligne de temps » (3.69) ; des drapeaux : 2 les pistes nommées (3.91), 4 les couleurs (3.97), 8 les fondus et 16 leur seconde paire (3.124), 32 le dessin des plans (3.136)
     bool apercu = false;           // l'aperçu (3.76)
     bool a_cote_du_titre = false;   // bouton « , à côté du titre » (2.17)
     bool inverse = false;           // groupe « , en couleur inversée » (2.18)

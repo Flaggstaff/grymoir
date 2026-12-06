@@ -3,9 +3,11 @@
 #include <QPointer>
 #include <QTimer>
 #include "palette_montage.h"
+#include "dessins.h"
 #include "theme.h"
 
 #include <QMouseEvent>
+#include <QDir>
 #include <QPainter>
 #include <QPainterPath>
 #include <QScrollArea>
@@ -25,6 +27,15 @@ static bool entier_lu(QString x, int *n) {
     }
     if (chiffre) *n = (int)(negatif ? -v : v);
     return chiffre;
+}
+
+// Un nombre tel que la machine l'écrit (« 1,5 », « 1'200,25 », « −0,5 ») ; `defaut` s'il ne se lit pas.
+static double nombre_lu(QString x, double defaut) {
+    if (x.startsWith(QChar(0x1d))) x = x.mid(2);
+    x = x.trimmed().remove(QChar('\'')).remove(QChar(0x2019)).replace(QChar(0x2212), QChar('-')).replace(QChar(','), QChar('.'));
+    bool ok = false;
+    const double v = x.toDouble(&ok);
+    return ok ? v : defaut;
 }
 
 LigneDeTemps::LigneDeTemps(QWidget *parent) : QWidget(parent) {
@@ -48,8 +59,16 @@ void LigneDeTemps::donner_lignes(const QStringList &cellules, int nb_lignes, int
         b.piste = qBound(1, b.piste, 64);
         b.debut = qMax(0, b.debut);
         // les colonnes de fin : le nom de la piste (3.91), puis la valeur colorée qui donne sa couleur à l'objet (3.97),
-        // puis les fondus (3.124) ; on les retire depuis la fin : les fondus d'abord, puis la couleur, puis le nom
+        // puis les fondus (3.124), puis le dessin (3.136) ; on les retire depuis la fin : le dessin d'abord, puis les
+        // fondus, puis la couleur, puis le nom
         int reste = nb_colonnes;
+        if (dessin_ && reste - 3 >= 3) {   // 3.136 : les trois toutes dernières, le chemin, l'entrée et la vitesse
+            reste -= 3;
+            b.fichier = c(reste).trimmed();
+            if (!entier_lu(c(reste + 1), &b.entree) || b.entree < 0) b.entree = 0;
+            b.vitesse = nombre_lu(c(reste + 2), 1.0);
+            if (!(b.vitesse > 0)) b.vitesse = 1.0;
+        }
         if (fondus_ && reste - fondus_ >= 3) {
             reste -= fondus_;
             // la première paire vaut pour l'objet dont l'un des deux champs au moins est présent ; sinon la seconde,
@@ -293,6 +312,91 @@ void LigneDeTemps::zoomer(bool plus) {
 
 // « Tout voir » (atelier 1.115) : l'échelle qui fait tenir le montage entier dans le cadre, de son début à sa dernière
 // image, avec une marge de 24 points à droite ; le cadre revient au début. Un montage vide garde son échelle.
+void LigneDeTemps::donner_dessin(bool oui) {
+    if (oui && !dessin_)
+        connect(&Dessins::commun(), &Dessins::pret, this, [this](const QString &) { update(); });
+    dessin_ = oui;
+    update();
+}
+
+QString LigneDeTemps::chemin_de(const Bloc &b) const {
+    if (b.fichier.isEmpty()) return QString();
+    QString f = b.fichier;
+    if (f.startsWith(QStringLiteral("~/"))) f = QDir::homePath() + f.mid(1);
+    if (QDir::isRelativePath(f) && !dossier_.isEmpty()) f = QDir(dossier_).filePath(f);
+    return QDir::cleanPath(f);
+}
+
+const DessinPlan *LigneDeTemps::dessin_de(const Bloc &b) const {
+    if (!dessin_ || num_ <= 0) return nullptr;
+    const QString f = chemin_de(b);
+    return f.isEmpty() ? nullptr : Dessins::commun().dessin(f);
+}
+
+QString LigneDeTemps::dessin(int rang) const {
+    const Bloc *b = bloc(rang);
+    if (!b || !dessin_ || num_ <= 0 || chemin_de(*b).isEmpty()) return QString();
+    const DessinPlan *d = dessin_de(*b);
+    if (!d) return QStringLiteral("attente");
+    if (d->illisible || d->genre.isEmpty()) return QStringLiteral("illisible");
+    if (d->genre == QString::fromUtf8("vidéo")) return d->cretes.isEmpty() ? QString::fromUtf8("vidéo") : QString::fromUtf8("vidéo+son");
+    return d->genre;
+}
+
+// La forme d'onde (onde() de Le Clap) : pour chaque colonne de points, la plus grande crête du passage du fichier qu'elle
+// couvre, de a à b secondes ; sa racine carrée fait la demi-hauteur du trait, centré.
+static void onde(QPainter &p, const QByteArray &c, double a, double b, int x0, int y0, int w, int h, const QColor &coul, int de, int a_x) {
+    const double mid = y0 + h / 2.0;
+    for (int x = qMax(0, de); x < qMin(w, a_x); x++) {
+        const long i0 = (long)std::floor((a + (b - a) * x / w) * 100);
+        const long i1 = qMax(i0 + 1, (long)std::floor((a + (b - a) * (x + 1) / w) * 100));
+        int mx = 0;
+        for (long i = qMax(0L, i0); i < i1 && i < c.size(); i++) mx = qMax(mx, (int)(unsigned char)c[(qsizetype)i]);
+        const double hh = std::sqrt(qMin(1.0, mx / 255.0)) * h / 2;
+        p.fillRect(QRectF(x0 + x, mid - hh, 1, qMax(1.0, hh * 2)), coul);
+    }
+}
+
+// Le dessin d'un plan (dessinerClips() de Le Clap) : une image, répétée ; une vidéo, ses vignettes, chacune celle du passage
+// du fichier qu'elle couvre (l'entrée et la vitesse comptées), et, si elle a du son, sa forme d'onde dans une bande de 14
+// points en bas ; un son, sa forme d'onde sur toute la hauteur. Une bande sombre de 18 points en haut garde le nom lisible.
+// Le volume du plan ne change pas la hauteur de l'onde (Le Clap la règle) : la ligne de temps ne le connaît pas.
+void LigneDeTemps::dessiner_plan(QPainter &p, const Bloc &b, const QRect &r) const {
+    const DessinPlan *d = dessin_de(b);
+    if (!d || d->illisible || d->genre.isEmpty()) return;
+    QPainterPath forme;
+    forme.addRoundedRect(r, 6, 6);
+    p.save();
+    p.setClipPath(forme, Qt::IntersectClip);
+    p.setRenderHint(QPainter::SmoothPixmapTransform);
+    const int w = r.width(), h = r.height();
+    const double ips = (double)num_ / den_;
+    const double debut = b.entree / ips, fin = debut + b.duree / ips * b.vitesse;   // le passage du fichier, en secondes
+    const QRect vu = visibleRegion().boundingRect();   // seulement ce qui se voit : un plan grossi peut faire des milliers de points
+    const int de = qMax(0, vu.left() - r.left() - 1), a_x = qMin(w, vu.right() - r.left() + 2);
+    if (d->genre == QString::fromUtf8("image") && !d->bande.isNull()) {
+        const int tw = qMax(1, (int)std::lround((double)h * d->bande.width() / d->bande.height()));
+        for (int x = (de / tw) * tw; x < a_x; x += tw) p.drawImage(QRect(r.left() + x, r.top(), tw, h), d->bande);
+    } else if (d->genre == QString::fromUtf8("vidéo") && d->vignettes > 0 && !d->bande.isNull()) {
+        const int bh = d->cretes.isEmpty() ? h : h - 14;
+        const int tw = qMax(16, (int)std::lround((double)bh * d->largeur / qMax(1, d->hauteur)));
+        for (int x = (de / tw) * tw; x < a_x; x += tw) {
+            const double st = debut + (x + tw / 2.0) / ppi_ / ips * b.vitesse;
+            const int i = qBound(0, d->pas > 0 ? (int)std::floor(st / d->pas) : 0, d->vignettes - 1);
+            p.drawImage(QRect(r.left() + x, r.top(), tw, bh), d->bande, QRect(i * d->largeur, 0, d->largeur, d->hauteur));
+        }
+        if (!d->cretes.isEmpty()) {
+            p.fillRect(QRect(r.left(), r.top() + h - 14, w, 14), QColor(0, 0, 0, 140));
+            onde(p, d->cretes, debut, fin, r.left(), r.top() + h - 14, w, 14, QColor(255, 255, 255, 217), de, a_x);
+        }
+    } else if (d->genre == QString::fromUtf8("son") && !d->cretes.isEmpty()) {
+        p.fillRect(r, QColor(0, 0, 0, 46));
+        onde(p, d->cretes, debut, fin, r.left(), r.top() + 16, w, h - 18, QColor(255, 255, 255, 230), de, a_x);
+    }
+    if (d->genre != QString::fromUtf8("son")) p.fillRect(QRect(r.left(), r.top(), w, 18), QColor(0, 0, 0, 64));
+    p.restore();
+}
+
 void LigneDeTemps::tout_voir() {
     auto *defile = qobject_cast<QScrollArea *>(parentWidget() ? parentWidget()->parentWidget() : nullptr);
     const int cadre = defile ? defile->viewport()->width() : width();
@@ -384,6 +488,7 @@ void LigneDeTemps::paintEvent(QPaintEvent *) {
         p.setPen(QPen(sel ? Banc::accent() : QColor(0, 0, 0, 90), sel ? 2.5 : 1.5));
         p.setBrush(couleur_de(b.rang));
         p.drawRoundedRect(r, 6, 6);
+        if (dessin_) dessiner_plan(p, b, r);   // 3.136 : vignettes et forme d'onde, comme Le Clap
         // les poignées des bords, un reflet clair, comme sur un plan de Le Clap
         if (r.width() > 28) {
             QLinearGradient g(r.left(), 0, r.left() + 9, 0), d(r.right() - 9, 0, r.right(), 0);
@@ -396,7 +501,19 @@ void LigneDeTemps::paintEvent(QPaintEvent *) {
         // 3.124 : la zone fondue, un dégradé noir sur la largeur du fondu, du bord vers l'intérieur
         int fondu_e = 0, fondu_s = 0;
         if (fondus_) fondus_montres(b, &fondu_e, &fondu_s);
-        if (fondu_e > 0 || fondu_s > 0) {
+        const DessinPlan *dp = dessin_ ? dessin_de(b) : nullptr;
+        if ((fondu_e > 0 || fondu_s > 0) && dp && dp->genre == QString::fromUtf8("son")) {
+            // 3.136 : sur un son, l'enveloppe des fondus, une ligne jaune du haut de l'onde, comme Le Clap
+            const int y1 = r.top() + 17, y0 = r.bottom() - 2;
+            const int le = qMin(r.width(), (int)(fondu_e * ppi_)), ls = qMin(r.width(), (int)(fondu_s * ppi_));
+            p.save();
+            p.setPen(QPen(QColor(0xFF, 0xC9, 0x3C), 1.5));
+            p.setBrush(Qt::NoBrush);
+            const QPointF pts[] = { QPointF(r.left(), fondu_e > 0 ? y0 : y1), QPointF(r.left() + le, y1),
+                                    QPointF(r.left() + r.width() - ls, y1), QPointF(r.left() + r.width(), fondu_s > 0 ? y0 : y1) };
+            p.drawPolyline(pts, 4);
+            p.restore();
+        } else if (fondu_e > 0 || fondu_s > 0) {
             QPainterPath forme;
             forme.addRoundedRect(r, 6, 6);
             p.save();
@@ -421,9 +538,11 @@ void LigneDeTemps::paintEvent(QPaintEvent *) {
         p.setPen(Qt::white);
         p.drawText(ou, Qt::AlignLeft | Qt::AlignTop, p.fontMetrics().elidedText(nom, Qt::ElideRight, ou.width()));
         if (num_ > 0 && ou.width() > 70) {   // sa durée, en petit, sous son nom
+            // 3.136 : sur un plan dessiné, en haut à droite, dans la bande du nom : en bas, l'onde la cacherait
+            const bool dessine = dp && !dp->illisible && !dp->genre.isEmpty();
             p.setFont(petite);
             p.setPen(QColor(255, 255, 255, 215));
-            p.drawText(ou, Qt::AlignLeft | Qt::AlignBottom, Banc::temps(b.duree, num_, den_));
+            p.drawText(ou, (dessine ? Qt::AlignRight | Qt::AlignTop : Qt::AlignLeft | Qt::AlignBottom), Banc::temps(b.duree, num_, den_));
             p.setFont(grasse);
         }
         // 3.124 : les deux poignées de fondu, blanches et cerclées de sombre ; à la couleur d'accent sous la souris ou tirée

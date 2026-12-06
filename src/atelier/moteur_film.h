@@ -33,6 +33,23 @@ bool figer(const QString &fichier, qint64 image, const QString &cadence, QString
 // que le film la rend, titres et retouches compris, en `lignes` lignes de haut. Une image hors du montage, un montage
 // illisible : faux, et la phrase qui le dit. Il faut une QGuiApplication pour que les titres soient dessinés.
 bool image_du_montage(const QByteArray &clap, const QString &dossier, qint64 image, int lignes, QImage *vue, QString *erreur);
+// Ce que la ligne de temps dessine sur un plan (grammaire 3.136, film 0.11), calculé comme Le Clap (vignettes(),
+// cretes()) : pour une vidéo, de 2 à 16 vignettes (une toutes les 1,5 seconde environ, chacune prise au milieu de son
+// intervalle), 64 points de haut ; pour une image, une vignette ; pour un son, ou une vidéo qui en a, une crête par
+// centième de seconde, la plus grande valeur absolue du son sur tous ses canaux. Écrit dans `dossier` (créé s'il manque) :
+// « vignettes.png » (les vignettes côte à côte), « cretes.bin » (un octet par crête, 0 à 255) et « dessin.json », ce que
+// *dessin dit aussi. Un fichier absent ou illisible : faux, et la phrase qui le dit.
+struct Dessin {
+    QString genre;          // « vidéo », « image » ou « son »
+    int vignettes = 0;
+    qint64 pas = 0;         // millisecondes entre deux vignettes
+    int largeur = 0, hauteur = 64;   // d'une vignette
+    bool son = false;
+    int cretes = 0;
+};
+bool dessiner(const QString &fichier, const QString &dossier, Dessin *dessin, QString *erreur);
+QByteArray dessin_en_json(const Dessin &d);
+
 // La durée comptée en images à une cadence écrite « 30 » ou « 30000/1001 » ; la moitié monte.
 qint64 en_images(qint64 millisecondes, const QString &cadence);
 

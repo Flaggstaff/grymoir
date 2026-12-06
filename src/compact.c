@@ -2561,7 +2561,8 @@ static void instruction(Reecriture *r, size_t d, size_t f) {
                 }
                 if (q < places && est_cle(&r->e[q], "pistes")) {
                     size_t f = q + 1;
-                    while (f < places && !est_cle(&r->e[f], "couleurs") && !est_cle(&r->e[f], "fondus") && !est_cle(&r->e[f], "coupe")) f++;
+                    while (f < places && !est_cle(&r->e[f], "couleurs") && !est_cle(&r->e[f], "fondus") && !est_cle(&r->e[f], "dessin")
+                           && !est_cle(&r->e[f], "coupe")) f++;
                     if (f == q + 1) {
                         echouer(r, &r->e[q], grym_dupliquer("« _pistes » attend un champ : « _pistes piste.nom »."));
                         return;
@@ -2575,7 +2576,7 @@ static void instruction(Reecriture *r, size_t d, size_t f) {
                     q = f;
                 }
                 if (q < places && est_cle(&r->e[q], "couleurs")) {
-                    if (q + 1 >= places || est_cle(&r->e[q + 1], "coupe") || est_cle(&r->e[q + 1], "fondus")) {
+                    if (q + 1 >= places || est_cle(&r->e[q + 1], "coupe") || est_cle(&r->e[q + 1], "fondus") || est_cle(&r->e[q + 1], "dessin")) {
                         echouer(r, &r->e[q], grym_dupliquer("« _couleurs » attend un champ : « _couleurs nature »."));
                         return;
                     }
@@ -2584,7 +2585,7 @@ static void instruction(Reecriture *r, size_t d, size_t f) {
                     mot(r, "couleurs", &r->e[q]);
                     mot(r, "selon", &r->e[q]);
                     size_t f = q + 1;
-                    while (f < places && !est_cle(&r->e[f], "fondus") && !est_cle(&r->e[f], "coupe")) f++;
+                    while (f < places && !est_cle(&r->e[f], "fondus") && !est_cle(&r->e[f], "dessin") && !est_cle(&r->e[f], "coupe")) f++;
                     expression(r, q + 1, f);
                     q = f;
                 }
@@ -2594,7 +2595,7 @@ static void instruction(Reecriture *r, size_t d, size_t f) {
                 for (int paire = 0; paire < 2 && q < places && est_cle(&r->e[q], paire ? "ou" : "fondus"); paire++) {
                     size_t f = q + 1, pv = 0;
                     while (f < places && !est_cle(&r->e[f], "ou") && !est_cle(&r->e[f], "coupe") && !est_cle(&r->e[f], "couleurs")
-                           && !est_cle(&r->e[f], "pistes") && !est_cle(&r->e[f], "fondus")) {
+                           && !est_cle(&r->e[f], "pistes") && !est_cle(&r->e[f], "fondus") && !est_cle(&r->e[f], "dessin")) {
                         if (r->e[f].type == J_POINT_VIRGULE && !pv) pv = f;
                         f++;
                     }
@@ -2613,6 +2614,32 @@ static void instruction(Reecriture *r, size_t d, size_t f) {
                     expression(r, pv + 1, f);
                     q = f;
                 }
+                /* « _dessin média.chemin ; entrée ; vitesse » → « , les plans dessinés d'après le chemin du média, l'entrée et
+                   la vitesse » (3.136), après les fondus, avant la coupe */
+                if (q < places && est_cle(&r->e[q], "dessin")) {
+                    size_t f = q + 1, pv[2] = { 0, 0 }, npv = 0;
+                    while (f < places && !est_cle(&r->e[f], "coupe") && !est_cle(&r->e[f], "couleurs") && !est_cle(&r->e[f], "pistes")
+                           && !est_cle(&r->e[f], "fondus") && !est_cle(&r->e[f], "ou") && !est_cle(&r->e[f], "dessin")) {
+                        if (r->e[f].type == J_POINT_VIRGULE && npv < 2) pv[npv++] = f;
+                        f++;
+                    }
+                    if (npv != 2 || pv[0] == q + 1 || pv[1] == pv[0] + 1 || pv[1] + 1 == f) {
+                        echouer(r, &r->e[q], grym_dupliquer("« _dessin » attend trois champs : « _dessin média.chemin ; entrée ; vitesse »."));
+                        return;
+                    }
+                    emettre(r, J_VIRGULE, NULL, &r->e[q], 1);
+                    mot(r, "les", &r->e[q]);
+                    mot(r, "plans", &r->e[q]);
+                    mot(r, "dessinés", &r->e[q]);
+                    emettre(r, J_ELISION, "d", &r->e[q], 1);
+                    mot(r, "après", &r->e[q]);
+                    expression(r, q + 1, pv[0]);
+                    emettre(r, J_VIRGULE, NULL, &r->e[pv[0]], 1);
+                    expression(r, pv[0] + 1, pv[1]);
+                    mot(r, "et", &r->e[pv[1]]);
+                    expression(r, pv[1] + 1, f);
+                    q = f;
+                }
                 if (q < places && est_cle(&r->e[q], "coupe")) {   /* « _coupe « Couper » » → « , la coupe par « Couper » » (3.106) */
                     if (q + 2 != places || r->e[q + 1].type != J_TEXTE) {
                         echouer(r, &r->e[q], grym_dupliquer("« _coupe » attend le nom d'un bouton, en dernier : « _coupe « Couper » »."));
@@ -2626,7 +2653,7 @@ static void instruction(Reecriture *r, size_t d, size_t f) {
                     q = places;
                 }
                 if (q < places) {
-                    echouer(r, &r->e[q], grym_dupliquer("Après « _ligne_de_temps », seulement « _sur piste _conservé … », « _pistes piste.nom », « _couleurs nature », « _fondus ouverture_au_noir ; fermeture_au_noir » puis « _coupe « Couper » »."));
+                    echouer(r, &r->e[q], grym_dupliquer("Après « _ligne_de_temps », seulement « _sur piste _conservé … », « _pistes piste.nom », « _couleurs nature », « _fondus ouverture_au_noir ; fermeture_au_noir », « _dessin média.chemin ; entrée ; vitesse » puis « _coupe « Couper » »."));
                     return;
                 }
             } else if (cartes < places) {   /* « _cartes » → « , en cartes » (2.19) */

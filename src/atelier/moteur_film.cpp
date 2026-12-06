@@ -29,6 +29,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 
 namespace Film {
 
@@ -56,6 +57,181 @@ static void lire_cadence(const QString &ecrit, int *num, int *den) {
     *num = 30;
     *den = 1;
     if (a > 0 && b > 0 && a / b <= 240) { *num = a; *den = b; }
+}
+
+// Une image d'une vidéo ouverte dans `lecteur` (un playbin en pause dont la sortie d'images est `puits`, un appsink en
+// BGRx), à `instant` nanosecondes : nulle si elle ne se lit pas. La recherche est exacte, comme celle de Le Clap.
+static QImage image_a(GstElement *lecteur, GstElement *puits, gint64 instant) {
+    QImage vue;
+    if (!gst_element_seek_simple(lecteur, GST_FORMAT_TIME, GstSeekFlags(GST_SEEK_FLAG_FLUSH | GST_SEEK_FLAG_ACCURATE), instant)
+        || gst_element_get_state(lecteur, nullptr, nullptr, 60 * GST_SECOND) != GST_STATE_CHANGE_SUCCESS)
+        return vue;
+    GstSample *e = nullptr;
+    g_signal_emit_by_name(puits, "try-pull-preroll", (guint64)(20 * GST_SECOND), &e);
+    if (!e) return vue;
+    GstCaps *c = gst_sample_get_caps(e);
+    GstStructure *st = c ? gst_caps_get_structure(c, 0) : nullptr;
+    int l = 0, h = 0;
+    GstMapInfo carte;
+    GstBuffer *b = gst_sample_get_buffer(e);
+    if (st && gst_structure_get_int(st, "width", &l) && gst_structure_get_int(st, "height", &h) && l > 0 && h > 0 && b
+        && gst_buffer_map(b, &carte, GST_MAP_READ)) {
+        const int rang = l * 4;
+        if ((gsize)rang * (gsize)h <= carte.size) vue = QImage(carte.data, l, h, rang, QImage::Format_RGB32).copy();
+        gst_buffer_unmap(b, &carte);
+    }
+    gst_sample_unref(e);
+    return vue;
+}
+
+// Les vignettes d'une vidéo (vignettes() de Le Clap) : N = round(durée / 1,5 s), borné de 2 à 16 ; la vignette i est
+// l'image à i × pas + pas / 2 (au plus 0,05 s avant la fin), réduite à la hauteur h. Vide si une seule ne se lit pas.
+static QImage vignettes_video(const QString &fichier, qint64 ms, int n, int l, int h) {
+    GstElement *lecteur = gst_element_factory_make("playbin", nullptr);
+    GstElement *puits = gst_element_factory_make("appsink", nullptr);
+    GstElement *muet = gst_element_factory_make("fakesink", nullptr);
+    if (!lecteur || !puits || !muet) {
+        if (lecteur) gst_object_unref(lecteur);
+        if (puits) gst_object_unref(puits);
+        if (muet) gst_object_unref(muet);
+        return QImage();
+    }
+    GstCaps *bgrx = gst_caps_new_simple("video/x-raw", "format", G_TYPE_STRING, "BGRx", nullptr);
+    g_object_set(puits, "caps", bgrx, "max-buffers", 1, "drop", TRUE, nullptr);
+    gst_caps_unref(bgrx);
+    const QByteArray uri = QUrl::fromLocalFile(QFileInfo(fichier).absoluteFilePath()).toEncoded();
+    g_object_set(lecteur, "uri", uri.constData(), "video-sink", puits, "audio-sink", muet, nullptr);
+    QImage bande(l * n, h, QImage::Format_RGB32);
+    bande.fill(Qt::black);
+    bool tout = gst_element_set_state(lecteur, GST_STATE_PAUSED) != GST_STATE_CHANGE_FAILURE
+                && gst_element_get_state(lecteur, nullptr, nullptr, 60 * GST_SECOND) == GST_STATE_CHANGE_SUCCESS;
+    // assemblées ligne à ligne, sans QPainter : grym-film tourne aussi sans plate-forme graphique (une application
+    // empaquetée n'a pas forcément le greffon « offscreen »)
+    const double pas = (double)ms / n;
+    for (int i = 0; i < n && tout; i++) {
+        const double t = std::min((double)ms - 50.0, i * pas + pas / 2);   // en millisecondes
+        const QImage vue = image_a(lecteur, puits, (gint64)std::llround(std::max(0.0, t) * GST_MSECOND));
+        if (vue.isNull()) { tout = false; break; }
+        const QImage petite = vue.scaled(l, h, Qt::IgnoreAspectRatio, Qt::SmoothTransformation).convertToFormat(QImage::Format_RGB32);
+        for (int y = 0; y < h; y++)
+            std::memcpy(bande.scanLine(y) + (size_t)i * l * 4, petite.constScanLine(y), (size_t)l * 4);
+    }
+    gst_element_set_state(lecteur, GST_STATE_NULL);
+    gst_object_unref(lecteur);
+    return tout ? bande : QImage();
+}
+
+// Les crêtes d'un son (cretes() de Le Clap) : pour chaque centième de seconde, la plus grande valeur absolue des
+// échantillons, tous canaux confondus, de 0 à 1, rendue en octet (× 255). Le son est lu en entier, sans les images, aussi
+// vite que la machine décode. `n` crêtes ; un échantillon au-delà est oublié. Vide si le son ne se lit pas.
+static QByteArray cretes_du_son(const QString &fichier, int n) {
+    GstElement *lecteur = gst_element_factory_make("playbin", nullptr);
+    GstElement *puits = gst_element_factory_make("appsink", nullptr);
+    // une sortie d'images muette, même sans images voulues : laissé à lui-même, le playbin d'une vidéo choisit sa sortie,
+    // et sous Linux la sortie DirectFB tombe (libfusion ; vu le 6 décembre 2026, comme dans video_son.h)
+    GstElement *aveugle = gst_element_factory_make("fakesink", nullptr);
+    if (!lecteur || !puits || !aveugle) {
+        if (lecteur) gst_object_unref(lecteur);
+        if (puits) gst_object_unref(puits);
+        if (aveugle) gst_object_unref(aveugle);
+        return QByteArray();
+    }
+    GstCaps *f32 = gst_caps_new_simple("audio/x-raw", "format", G_TYPE_STRING, "F32LE", "layout", G_TYPE_STRING, "interleaved", nullptr);
+    g_object_set(puits, "caps", f32, "sync", FALSE, nullptr);
+    gst_caps_unref(f32);
+    const QByteArray uri = QUrl::fromLocalFile(QFileInfo(fichier).absoluteFilePath()).toEncoded();
+    g_object_set(lecteur, "uri", uri.constData(), "audio-sink", puits, "video-sink", aveugle, "flags", 0x2, nullptr);   // 0x2 : le son seul (GST_PLAY_FLAG_AUDIO)
+    QVector<float> c(n, 0.0f);
+    bool lu = false;
+    if (gst_element_set_state(lecteur, GST_STATE_PLAYING) != GST_STATE_CHANGE_FAILURE) {
+        for (;;) {
+            GstSample *e = nullptr;
+            g_signal_emit_by_name(puits, "try-pull-sample", (guint64)(60 * GST_SECOND), &e);
+            if (!e) break;   // la fin, ou plus rien depuis une minute
+            GstCaps *caps = gst_sample_get_caps(e);
+            GstStructure *st = caps ? gst_caps_get_structure(caps, 0) : nullptr;
+            int taux = 0, canaux = 0;
+            GstBuffer *b = gst_sample_get_buffer(e);
+            GstMapInfo carte;
+            if (st && gst_structure_get_int(st, "rate", &taux) && gst_structure_get_int(st, "channels", &canaux) && taux > 0
+                && canaux > 0 && b && GST_BUFFER_PTS_IS_VALID(b) && gst_buffer_map(b, &carte, GST_MAP_READ)) {
+                lu = true;
+                const float *x = reinterpret_cast<const float *>(carte.data);
+                const gsize trames = carte.size / sizeof(float) / (gsize)canaux;
+                const double t0 = (double)GST_BUFFER_PTS(b) / GST_SECOND;
+                for (gsize j = 0; j < trames; j++) {
+                    const long i = (long)std::floor((t0 + (double)j / taux) * 100.0);
+                    if (i < 0 || i >= n) continue;
+                    for (int k = 0; k < canaux; k++) {
+                        const float v = std::fabs(x[j * canaux + k]);
+                        if (v > c[i]) c[i] = v;
+                    }
+                }
+                gst_buffer_unmap(b, &carte);
+            }
+            gst_sample_unref(e);
+        }
+    }
+    gst_element_set_state(lecteur, GST_STATE_NULL);
+    gst_object_unref(lecteur);
+    if (!lu) return QByteArray();
+    QByteArray o(n, '\0');
+    for (int i = 0; i < n; i++) o[i] = (char)(unsigned char)std::lround(std::min(1.0f, c[i]) * 255.0f);
+    return o;
+}
+
+QByteArray dessin_en_json(const Dessin &d) {
+    QJsonObject o;
+    o["genre"] = d.genre;
+    o["vignettes"] = d.vignettes;
+    o["pas"] = (double)d.pas;
+    o["largeur"] = d.largeur;
+    o["hauteur"] = d.hauteur;
+    o["son"] = d.son;
+    o["cretes"] = d.cretes;
+    return QJsonDocument(o).toJson(QJsonDocument::Compact);
+}
+
+bool dessiner(const QString &fichier, const QString &dossier, Dessin *d, QString *erreur) {
+    Mesures m;
+    if (!mesurer(fichier, &m, erreur)) return false;
+    const QString nom = QFileInfo(fichier).fileName();
+    if (!QDir().mkpath(dossier)) { *erreur = QString::fromUtf8("Le dossier « %1 » ne se crée pas.").arg(dossier); return false; }
+    QDir ici(dossier);
+    for (const char *vieux : { "vignettes.png", "cretes.bin", "dessin.json" }) ici.remove(QString::fromUtf8(vieux));
+    *d = Dessin();
+    d->genre = m.genre;
+    d->hauteur = 64;
+    if (m.genre == QString::fromUtf8("vidéo") || m.genre == QString::fromUtf8("image")) {
+        if (m.largeur <= 0 || m.hauteur <= 0) { *erreur = QString::fromUtf8("« %1 » n'a pas de taille d'image.").arg(nom); return false; }
+        d->largeur = std::max(24, (int)std::lround(64.0 * m.largeur / m.hauteur));
+        QImage bande;
+        if (m.genre == QString::fromUtf8("image")) {
+            const QImage i(fichier);
+            if (!i.isNull()) bande = i.scaled(d->largeur, 64, Qt::IgnoreAspectRatio, Qt::SmoothTransformation).convertToFormat(QImage::Format_RGB32);
+            d->vignettes = 1;
+        } else {
+            d->vignettes = std::clamp((int)std::lround(m.millisecondes / 1500.0), 2, 16);
+            d->pas = m.millisecondes / d->vignettes;
+            bande = vignettes_video(fichier, m.millisecondes, d->vignettes, d->largeur, 64);
+        }
+        if (bande.isNull()) { *erreur = QString::fromUtf8("Les images de « %1 » ne se lisent pas.").arg(nom); return false; }
+        if (!bande.save(ici.filePath("vignettes.png"), "PNG")) { *erreur = QString::fromUtf8("« %1 » ne s'écrit pas.").arg(ici.filePath("vignettes.png")); return false; }
+    }
+    if (m.genre == QString::fromUtf8("son") || (m.genre == QString::fromUtf8("vidéo") && m.pistes_son > 0)) {
+        const int n = std::max(1, (int)std::ceil(m.millisecondes / 10.0));
+        const QByteArray c = cretes_du_son(fichier, n);
+        if (c.isEmpty() && m.genre == QString::fromUtf8("son")) { *erreur = QString::fromUtf8("Le son de « %1 » ne se lit pas.").arg(nom); return false; }
+        if (!c.isEmpty()) {
+            QFile f(ici.filePath("cretes.bin"));
+            if (!f.open(QIODevice::WriteOnly) || f.write(c) != c.size()) { *erreur = QString::fromUtf8("« %1 » ne s'écrit pas.").arg(f.fileName()); return false; }
+            d->son = true;
+            d->cretes = n;
+        }
+    }
+    QFile j(ici.filePath("dessin.json"));
+    if (!j.open(QIODevice::WriteOnly) || j.write(dessin_en_json(*d)) < 0) { *erreur = QString::fromUtf8("« %1 » ne s'écrit pas.").arg(j.fileName()); return false; }
+    return true;
 }
 
 bool figer(const QString &fichier, qint64 image, const QString &cadence, QString *sortie, QString *erreur) {

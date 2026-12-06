@@ -1133,6 +1133,7 @@ static long description_ecran(Compilation *c, const Noeud *e, const Noeud *ph) {
             /* « ␕ tncf », « ␕ tff » : les deux dernières colonnes sont les fondus de chaque objet ; « ff » : les quatre
                dernières, deux paires (3.124) */
             if (el->fondus) chaine_ajouter(&d, el->fondus == 4 ? "ff" : "f");
+            if (el->dessin) chaine_ajouter(&d, "d");   /* « ␕ tfd » : les trois toutes dernières, le dessin des plans (3.136) */
             if (el->coupe) { chaine_ajouter(&d, "\x16"); chaine_ajouter(&d, el->coupe); }   /* « ␖ Couper » : le bouton de la coupe (3.106) */
         }
         if (el->type == N_CHERCHER && el->apercu) {   /* l'aperçu (3.76) : « ␕ p », puis le nom de la zone de la tête, sans article */

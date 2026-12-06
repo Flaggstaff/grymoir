@@ -191,6 +191,20 @@ static void essais_site(void) {
          "Le site montre l'écran des œuvres.\nLe site ne montre pas le titre de l'œuvre.\n");
 }
 
+/* Les plans dessinés d'une ligne de temps (3.136, § 22.31) : la clause, seule puis entre les fondus et la coupe, dans les
+ * deux formes. */
+static void essais_plans_dessines(void) {
+    FIXE("Un média, conservé, a :\n    un chemin (texte).\nUn plan, conservé, a :\n    une piste (nombre entier),\n    un début (nombre entier),\n    une durée (nombre entier),\n    un média (média), facultatif,\n    une entrée (nombre entier),\n    une vitesse (nombre),\n    une ouverture au noir (nombre entier), facultative,\n    une fermeture au noir (nombre entier), facultative.\nL'écran du montage montre :\n    la liste des plans conservés, avec la piste, le début et la durée, en ligne de temps, les plans dessinés d'après le chemin du média, l'entrée et la vitesse.\n");
+    COMP("Un média, conservé, a :\n    un chemin (texte).\nUn plan, conservé, a :\n    une piste (nombre entier),\n    un début (nombre entier),\n    une durée (nombre entier),\n    un média (média), facultatif,\n    une entrée (nombre entier),\n    une vitesse (nombre),\n    une ouverture au noir (nombre entier), facultative,\n    une fermeture au noir (nombre entier), facultative.\nL'écran du montage montre :\n    la liste des plans conservés, avec la piste, le début et la durée, en ligne de temps, les plans dessinés d'après le chemin du média, l'entrée et la vitesse.\n",
+         "_classe _un média _conservé\n    _un chemin (texte)\n_fin\n_classe _un plan _conservé\n    _une piste (nombre_entier)\n    _un début (nombre_entier)\n    _une durée (nombre_entier)\n    _un média (média) _facultatif\n    _une entrée (nombre_entier)\n    _une vitesse (nombre)\n    _une ouverture_au_noir (nombre_entier) _facultatif\n    _une fermeture_au_noir (nombre_entier) _facultatif\n_fin\n_écran du_montage\n    _liste plan _conservé _avec piste ; début ; durée _ligne_de_temps _dessin média.chemin ; entrée ; vitesse\n_fin\n");
+    FIXE("Un média, conservé, a :\n    un chemin (texte).\nUn plan, conservé, a :\n    une piste (nombre entier),\n    un début (nombre entier),\n    une durée (nombre entier),\n    un média (média), facultatif,\n    une entrée (nombre entier),\n    une vitesse (nombre),\n    une ouverture au noir (nombre entier), facultative,\n    une fermeture au noir (nombre entier), facultative.\nL'écran du montage montre :\n    un bouton « Couper »,\n    la liste des plans conservés, avec la piste, le début et la durée, en ligne de temps, les fondus par l'ouverture au noir et la fermeture au noir, les plans dessinés d'après le chemin du média, l'entrée et la vitesse, la coupe par « Couper ».\n"
+         "Quand on clique sur « Couper » dans l'écran du montage :\n    Fermer l'écran.\n");
+    COMP("Un média, conservé, a :\n    un chemin (texte).\nUn plan, conservé, a :\n    une piste (nombre entier),\n    un début (nombre entier),\n    une durée (nombre entier),\n    un média (média), facultatif,\n    une entrée (nombre entier),\n    une vitesse (nombre),\n    une ouverture au noir (nombre entier), facultative,\n    une fermeture au noir (nombre entier), facultative.\nL'écran du montage montre :\n    un bouton « Couper »,\n    la liste des plans conservés, avec la piste, le début et la durée, en ligne de temps, les fondus par l'ouverture au noir et la fermeture au noir, les plans dessinés d'après le chemin du média, l'entrée et la vitesse, la coupe par « Couper ».\n"
+         "Quand on clique sur « Couper » dans l'écran du montage :\n    Fermer l'écran.\n",
+         "_classe _un média _conservé\n    _un chemin (texte)\n_fin\n_classe _un plan _conservé\n    _une piste (nombre_entier)\n    _un début (nombre_entier)\n    _une durée (nombre_entier)\n    _un média (média) _facultatif\n    _une entrée (nombre_entier)\n    _une vitesse (nombre)\n    _une ouverture_au_noir (nombre_entier) _facultatif\n    _une fermeture_au_noir (nombre_entier) _facultatif\n_fin\n_écran du_montage\n    _bouton « Couper »\n    _liste plan _conservé _avec piste ; début ; durée _ligne_de_temps _fondus ouverture_au_noir ; fermeture_au_noir "
+         "_dessin média.chemin ; entrée ; vitesse _coupe « Couper »\n_fin\n_quand _clique « Couper » _dans du_montage\n    _fermer\n_fin\n");
+}
+
 /* Les poignées de fondu d'une ligne de temps (3.124, § 22.31) : la clause, l'événement, le geste, dans les deux formes. */
 static void essais_fondus(void) {
     FIXE("Un plan, conservé, a :\n    une piste (nombre entier),\n    un début (nombre entier),\n    une durée (nombre entier),\n"
@@ -281,6 +295,7 @@ int main(void) {
          "Les traductions se lisent dans « traductions.csv ».",
          "_langues français allemand\n_en_allemand « Facture » « Rechnung »\n_traductions « traductions.csv »\n");
     FIXE("L'application parle français et allemand.\nEn allemand, « Facture » se dit « Rechnung ».\n");
+    essais_plans_dessines();   /* 3.136 */
     /* --- Forme littéraire canonique (§ 12) : présentation normalisée, programme conservé --- */
     LITT("le  TOTAL   vaut 1\u00a0000.   Afficher \"x\" puis TOTAL.\n\n\n\nsi total > 3 :\n      afficher \" a \".\n"
          "SINON, afficher “b”.",

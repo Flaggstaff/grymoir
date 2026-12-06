@@ -2016,7 +2016,7 @@ static void etats_ecran(Impression *im, const Noeud *el, int feminin) {
 /* Le nombre de colonnes de fin d'une ligne de temps : celle des pistes nommées (3.91), celle des couleurs (3.97), puis
  * les deux ou quatre des fondus (3.124). */
 static int nombre_de_colonnes_de_fin(const Noeud *el) {
-    return el->agenda == 2 ? (el->pistes_nommees ? 1 : 0) + (el->couleurs_selon ? 1 : 0) + el->fondus : 0;
+    return el->agenda == 2 ? (el->pistes_nommees ? 1 : 0) + (el->couleurs_selon ? 1 : 0) + el->fondus + el->dessin : 0;   /* 3.136 : et les trois du dessin */
 }
 
 /* Les colonnes de fin d'une ligne de temps (3.91, 3.97, 3.124) : celle des pistes nommées, celle des couleurs, puis
@@ -2538,9 +2538,11 @@ static void phrase(Impression *im, const Noeud *n, int niveau) {
                     if (!fin) fin = q + strlen(q);
                     const int pistes = el->pistes_nommees && rang_fin == 0;
                     const int fondu = rang_fin - (el->pistes_nommees ? 1 : 0) - (el->couleurs_selon ? 1 : 0);   /* 0 à 3 ; négatif : pas un fondu */
+                    const int dessin = fondu - el->fondus;   /* 3.136 : 0 à 2 après les fondus, « _dessin média.chemin ; entrée ; vitesse » */
                     const char *chemin = memchr(q, '\x1d', (size_t)(fin - q));
                     chemin = chemin ? chemin + 1 : q;
-                    aj(im, fondu == 0 ? " _fondus " : fondu == 2 ? " _ou " : fondu > 0 ? " ; " : pistes ? " _pistes " : " _couleurs ");
+                    aj(im, dessin == 0 ? " _dessin " : dessin > 0 ? " ; " : fondu == 0 ? " _fondus " : fondu == 2 ? " _ou " : fondu > 0 ? " ; "
+                           : pistes ? " _pistes " : " _couleurs ");
                     for (const char *p = chemin; p < fin;) {
                         const char *f2 = memchr(p, '\x1f', (size_t)(fin - p));
                         if (!f2) f2 = fin;
@@ -2675,7 +2677,9 @@ static void phrase(Impression *im, const Noeud *n, int niveau) {
                     char *ecrit = grym_formater("%.*s", (int)((sep ? sep : fin) - q), q);
                     char *refait = sep ? colonne_avec_articles(im, ecrit, sep + 1, fin) : NULL;
                     char *sigles = texte_avec_sigles(refait ? refait : ecrit);
-                    aj(im, fondu == 0 ? ", les fondus par " : fondu == 2 ? ", ou par " : fondu > 0 ? " et "
+                    const int dessin = fondu - el->fondus;   /* 3.136 : 0 à 2 après les fondus */
+                    aj(im, dessin == 0 ? ", les plans dessinés d'après " : dessin == 1 ? ", " : dessin == 2 ? " et "
+                           : fondu == 0 ? ", les fondus par " : fondu == 2 ? ", ou par " : fondu > 0 ? " et "
                            : pistes ? ", les pistes nommées par " : ", les couleurs selon ");
                     aj(im, sigles);
                     free(sigles);

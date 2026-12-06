@@ -17,6 +17,8 @@
 #include <QVector>
 #include <QWidget>
 
+class QPainter;
+
 class LigneDeTemps : public QWidget {
     Q_OBJECT
 public:
@@ -50,6 +52,15 @@ public:
     // de la valeur en cours ; et le fondu lu dans la liste, en images
     QRect poignee(int rang, bool sortie) const;
     int fondu(int rang, bool sortie) const;
+    // le dessin des plans (grammaire 3.136) : les 3 toutes dernières colonnes, après les fondus, sont le chemin du fichier,
+    // l'entrée (en images) et la vitesse de chaque objet ; la ligne de temps y dessine vignettes et forme d'onde comme
+    // Le Clap, dès que grym-film les a calculées (dessins.h). Il faut la cadence : sans elle, rien ne se dessine. Un chemin
+    // relatif part de `dossier` (celui du programme), « ~/ » du dossier de l'utilisateur.
+    void donner_dessin(bool oui);
+    void donner_dossier(const QString &dossier) { dossier_ = dossier; update(); }
+    // pour les essais : ce qui se dessine sur un objet : « image », « vidéo », « vidéo+son », « son » ; « attente » pendant
+    // le calcul, « illisible » si rien ne s'en tire, vide s'il n'y a rien à dessiner
+    QString dessin(int rang) const;
     // 3.106 : l'onglet de la tête de lecture devient un bouton, marqué de ciseaux ; cliqué sans glisser, il demande la coupe
     void permettre_coupe(bool oui) { coupe_ = oui; update(); }
     // 3.109 : toutes les pistes, « rang, nom » par ligne ; la ligne de temps les dessine même vides, sans rangée de plus
@@ -80,7 +91,8 @@ protected:
 
 private:
     struct Bloc { int piste = 1; int debut = 0; int duree = 1; QStringList textes; int rang = -1; QChar teinte;
-                  int fondu_entree = 0; int fondu_sortie = 0; };
+                  int fondu_entree = 0; int fondu_sortie = 0;
+                  QString fichier; int entree = 0; double vitesse = 1; };   // 3.136 : le dessin
     enum Geste { AUCUN, DEPLACER, BORD_GAUCHE, BORD_DROIT, FONDU_ENTREE, FONDU_SORTIE };
     QVector<Bloc> blocs_;
     int pistes_ = 1;
@@ -97,7 +109,12 @@ private:
     bool glisse_ = false;
     bool nommees_ = false;     // 3.91 : la dernière colonne nomme les pistes
     bool colorees_ = false;    // 3.97 : la colonne de fin qui suit colore les objets
-    int fondus_ = 0;           // 3.124 : 0, 2 ou 4 colonnes de fin, les toutes dernières, pour les fondus
+    int fondus_ = 0;           // 3.124 : 0, 2 ou 4 colonnes de fin, après la couleur, pour les fondus
+    bool dessin_ = false;      // 3.136 : les 3 toutes dernières colonnes, le dessin des plans
+    QString dossier_;          // d'où part un chemin relatif
+    QString chemin_de(const Bloc &b) const;
+    const struct DessinPlan *dessin_de(const Bloc &b) const;   // nullptr : rien à dessiner, ou pas encore
+    void dessiner_plan(QPainter &p, const Bloc &b, const QRect &r) const;
     int survol_ = -1;          // le rang de l'objet dont une poignée de fondu est sous la souris, ou -1
     bool survol_sortie_ = false;
     QMap<int, QString> pistes_donnees_;   // 3.109 : le nom de chaque piste donnée, vide ou non

@@ -4690,7 +4690,7 @@ static EcranVM *ecran_lire(const Machine *m, const char *desc, char **erreur) {
         /* « ␕ tncff ␖ Couper » : après « t », « n », « c », puis « f » (8 : deux colonnes de fondus, 3.124) ou « ff »
            (8 + 16 : quatre, deux paires), dans cet ordre, jusqu'au bouton de la coupe ou à la fin */
         for (const char *q = en_temps ? nak + 2 : NULL; q && *q && *q != '\x16'; q++)
-            en_temps |= *q == 'n' ? 2 : *q == 'c' ? 4 : *q == 'f' ? ((en_temps & 8) ? 16 : 8) : 0;
+            en_temps |= *q == 'n' ? 2 : *q == 'c' ? 4 : *q == 'f' ? ((en_temps & 8) ? 16 : 8) : *q == 'd' ? 32 : 0;   /* « d » : 3.136 */
         const int apercu = nak && nak[1] == 'p';                  /* « ␕ p tête » : l'aperçu, et sa zone (3.76) */
         e->elements[k].tete = -1;
         /* « ␕ tnc ␖ Couper » (3.106) : le bouton que clique l'onglet de la tête d'une ligne de temps, relié plus bas */

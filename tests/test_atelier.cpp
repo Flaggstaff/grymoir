@@ -584,6 +584,13 @@ static void essai_du_film() {
             LigneDeTemps *lt = nullptr;
             VERIFIER(attendre([&] { lt = e.findChild<LigneDeTemps *>(); return lt && !lt->place(0).isNull(); }));
             if (lt) VERIFIER(lt->nom_de_piste(3) == QString::fromUtf8("V1 Vidéo"));
+            // grammaire 3.136, atelier 1.131 : le plan se dessine d'après son fichier ; l'image rouge se voit sur V1
+            VERIFIER(attendre([&] { lt = e.findChild<LigneDeTemps *>(); return lt && lt->dessin(0) == "image"; }, 60000));
+            if (lt && lt->dessin(0) == "image") {
+                const QImage vue = lt->grab().toImage();
+                const QColor c = vue.pixelColor(lt->place(0).center().x(), lt->place(0).bottom() - 5);
+                VERIFIER(c.red() > 150 && c.green() < 90 && c.blue() < 90);
+            } else if (lt) fprintf(stderr, "dessin de l'image : « %s »\n", qPrintable(lt->dessin(0)));
             // atelier 1.88 : une zone sur plusieurs lignes se voit, bordée comme une zone d'une ligne (le dépôt de fichiers
             // ne se voyait pas sur le fond sombre)
             {
@@ -1030,6 +1037,105 @@ static void essai_du_film() {
 #endif
 }
 
+// Le dessin des plans (grammaire 3.136, atelier 1.131, 6 décembre 2026) : « , les plans dessinés d'après le chemin du média,
+// l'entrée et la vitesse ». La ligne de temps seule, sans programme : cinq objets, une image, une vidéo qui a du son
+// (tests/videos/a25.mp4), un son (un la à 0,5, écrit ici), un objet sans fichier (un carton), un fichier absent. grym-film
+// calcule les vignettes et les crêtes en arrière-plan ; la ligne de temps dessine ce qui est prêt.
+static void essai_du_dessin() {
+    QTemporaryDir dossier;
+    QImage rouge(320, 180, QImage::Format_RGB32);
+    rouge.fill(QColor(220, 20, 20));
+    VERIFIER(rouge.save(dossier.filePath("rouge.png")));
+    VERIFIER(QFile::copy(QString(GRYM_SOURCE) + "/tests/videos/a25.mp4", dossier.filePath("a25.mp4")));
+    {   // une seconde d'un la (440 Hz) à 0,5, en 16 bits, mono, 8000 Hz
+        QByteArray pcm;
+        for (int i = 0; i < 8000; i++) {
+            const qint16 v = (qint16)std::lround(0.5 * 32767 * std::sin(2 * M_PI * 440 * i / 8000.0));
+            pcm.append((char)(v & 0xFF)).append((char)((v >> 8) & 0xFF));
+        }
+        auto mot = [](QByteArray &b, quint32 v, int n) { for (int k = 0; k < n; k++) b.append((char)((v >> (8 * k)) & 0xFF)); };
+        QByteArray w("RIFF");
+        mot(w, 36 + (quint32)pcm.size(), 4);
+        w.append("WAVEfmt ");
+        mot(w, 16, 4); mot(w, 1, 2); mot(w, 1, 2); mot(w, 8000, 4); mot(w, 16000, 4); mot(w, 2, 2); mot(w, 16, 2);
+        w.append("data");
+        mot(w, (quint32)pcm.size(), 4);
+        w.append(pcm);
+        QFile f(dossier.filePath("la.wav"));
+        VERIFIER(f.open(QIODevice::WriteOnly) && f.write(w) == w.size());
+    }
+    // les colonnes : la piste, le début, la durée, le nom, puis les trois du dessin : le chemin, l'entrée, la vitesse
+    const QStringList cellules = {
+        "1", "0", "50", "rouge", "rouge.png", "0", "1",
+        "2", "0", "50", "a25", "a25.mp4", "0", "1",
+        "3", "0", "25", "la", "la.wav", "0", "1",
+        "4", "0", "50", "carton", "", "0", "1",
+        "5", "0", "50", "absent", "absent.mp4", "0", "1" };
+    auto attendre = [](const std::function<bool()> &cond) {
+        QElapsedTimer z;
+        z.start();
+        while (z.elapsed() < 60000 && !cond()) QApplication::processEvents(QEventLoop::AllEvents, 20);
+        return cond();
+    };
+    LigneDeTemps lt;
+    lt.resize(900, 330);
+    lt.donner_cadence(25, 1);
+    lt.donner_dessin(true);
+    lt.donner_dossier(dossier.path());
+    lt.donner_lignes(cellules, 5, 7);
+    lt.show();
+    // le nom reste un texte du plan ; les trois colonnes du dessin n'en sont pas
+    VERIFIER(lt.textes_de(0) == QStringList{ "rouge" });
+    VERIFIER(attendre([&] { return lt.dessin(0) == "image" && lt.dessin(1) == QString::fromUtf8("vidéo+son") && lt.dessin(2) == "son"
+                                  && lt.dessin(4) == "illisible"; }));
+    if (lt.dessin(1) != QString::fromUtf8("vidéo+son") || lt.dessin(2) != "son")
+        fprintf(stderr, "dessin : %s, %s, %s, %s, %s\n", qPrintable(lt.dessin(0)), qPrintable(lt.dessin(1)), qPrintable(lt.dessin(2)),
+                qPrintable(lt.dessin(3)), qPrintable(lt.dessin(4)));
+    VERIFIER(lt.dessin(3).isEmpty());   // sans fichier, rien à dessiner : la couleur de la piste
+    const QImage vue = lt.grab().toImage();
+    {   // l'image : sous la bande du nom (18 points), le plan est rouge
+        const QRect r = lt.place(0);
+        const QColor c = vue.pixelColor(r.center().x(), r.bottom() - 5);
+        VERIFIER(c.red() > 150 && c.green() < 90 && c.blue() < 90);
+        if (!(c.red() > 150 && c.green() < 90)) fprintf(stderr, "image : %d %d %d\n", c.red(), c.green(), c.blue());
+    }
+    {   // le son : la forme d'onde d'un la à 0,5 est une bande claire au milieu du plan, son haut et son bas restent sombres
+        const QRect r = lt.place(2);
+        const int milieu = r.top() + 16 + (r.height() - 18) / 2;
+        const QColor c = vue.pixelColor(r.center().x(), milieu);
+        VERIFIER(c.lightness() > 170);
+        if (c.lightness() <= 170) fprintf(stderr, "onde : %d %d %d\n", c.red(), c.green(), c.blue());
+        const QColor bord = vue.pixelColor(r.center().x(), r.bottom() - 1);
+        VERIFIER(bord.lightness() < c.lightness() - 40);
+    }
+    {   // la vidéo : sa bande d'onde, en bas, est assombrie (le silence de a25 n'y trace qu'un trait)
+        const QRect r = lt.place(1);
+        const QColor bas = vue.pixelColor(r.center().x(), r.bottom() - 4), haut = vue.pixelColor(r.center().x(), r.top() + r.height() / 2);
+        VERIFIER(bas.lightness() < 90);
+        VERIFIER(haut != bas);
+    }
+    // sans la clause, les mêmes lignes : sept colonnes, dont quatre textes ; rien ne se dessine, le plan garde sa couleur
+    LigneDeTemps nu;
+    nu.resize(900, 330);
+    nu.donner_cadence(25, 1);
+    nu.donner_dossier(dossier.path());
+    nu.donner_lignes(cellules, 5, 7);
+    nu.show();
+    VERIFIER(nu.dessin(0).isEmpty() && nu.textes_de(0).size() == 4);
+    {
+        const QImage v2 = nu.grab().toImage();
+        const QRect r = nu.place(0);
+        const QColor c = v2.pixelColor(r.center().x(), r.bottom() - 5);
+        VERIFIER(!(c.red() > 150 && c.green() < 90 && c.blue() < 90));
+    }
+    // sans cadence, l'entrée ne se lit pas en secondes : rien ne se dessine
+    LigneDeTemps sans;
+    sans.donner_dessin(true);
+    sans.donner_dossier(dossier.path());
+    sans.donner_lignes(cellules, 5, 7);
+    VERIFIER(sans.dessin(0).isEmpty());
+}
+
 // Les poignées de fondu (grammaire 3.124, atelier 1.118, 6 décembre 2026) : « , les fondus par … et …, ou par … et … ».
 // Chaque objet assez large porte deux poignées ; la première paire de champs vaut pour l'objet qui y a une valeur,
 // sinon la seconde ; tirer une poignée envoie « Quand on fond un plan », bornée par l'autre fondu, aimantée par zéro
@@ -1403,6 +1509,11 @@ int main(int argc, char **argv) {
     QApplication::setApplicationName("test_atelier");
     if (qgetenv("GRYM_ESSAI_SEUL") == "boutons") {   // GRYM_ESSAI_SEUL=boutons : le mode « Arranger »
         essai_des_boutons_mobiles();
+        std::printf("%d/%d tests réussis\n", total - echecs, total);
+        return echecs ? 1 : 0;
+    }
+    if (qgetenv("GRYM_ESSAI_SEUL") == "dessin") {   // GRYM_ESSAI_SEUL=dessin : les plans dessinés de la ligne de temps
+        essai_du_dessin();
         std::printf("%d/%d tests réussis\n", total - echecs, total);
         return echecs ? 1 : 0;
     }
@@ -2827,6 +2938,7 @@ int main(int argc, char **argv) {
     }
 
     essai_des_fondus();   // les poignées de fondu de la ligne de temps (3.124, atelier 1.118)
+    essai_du_dessin();    // les plans dessinés de la ligne de temps (3.136, atelier 1.131)
 
     // Les pistes nommées (3.91) : la dernière colonne écrit le nom en tête de sa piste, et pas sur le plan ; une piste sans
     // objet garde son numéro ; la colonne des pistes s'élargit pour les noms

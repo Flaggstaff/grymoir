@@ -9880,6 +9880,89 @@ static char *lire_nom_ecran(Analyse *a, size_t d, size_t *f) {
     return k > d ? nom_ecran(a, d, k) : NULL;
 }
 
+/* Les plans dessinés d'une ligne de temps (3.136, § 22.31) : les messages, et la lecture de la clause. */
+#define PLANS_DESSINES_FORME "Forme attendue : « , les plans dessinés d'après le chemin du média, l'entrée et la vitesse »."
+#define PLANS_DESSINES_HORS "Les plans se dessinent sur une ligne de temps : « …, avec la piste, le début, la durée et le nom, " \
+                            "en ligne de temps, les plans dessinés d'après le chemin du média, l'entrée et la vitesse »."
+#define PLANS_DESSINES_PLACE "Les plans se dessinent après les fondus et avant la coupe : « …, en ligne de temps, les fondus par " \
+                             "l'ouverture au noir et la fermeture au noir, les plans dessinés d'après le chemin du média, l'entrée " \
+                             "et la vitesse, la coupe par « Couper » »."
+
+/* Le type du dernier champ d'un chemin de colonne (« média␟chemin » : le type de « chemin » dans « média »), ou NULL. */
+static const char *type_au_bout(Analyse *a, const Classe *c, const char *chemin) {
+    const Classe *cl = c;
+    const char *type = NULL;
+    for (const char *p = chemin; cl && p;) {
+        const char *f = strchr(p, '\x1f');
+        char *seg = f ? grym_formater("%.*s", (int)(f - p), p) : grym_dupliquer(p);
+        type = type_du_champ(a->portee, cl, seg);
+        free(seg);
+        cl = f && type ? classe_de(a->portee, type) : NULL;
+        p = f ? f + 1 : NULL;
+        if (p && !cl) return NULL;
+    }
+    return type;
+}
+
+/* « , les plans dessinés d'après <chemin>, <entrée> et <vitesse> », à partir de la virgule (a->i) : le chemin du fichier
+ * (un texte ou une vidéo), l'entrée (un nombre entier d'images) et la vitesse (un nombre), chacun écrit comme une colonne
+ * (chemin_colonne), ajoutés en colonnes de fin de la liste (texte3). Rend 1 et place *fin après la vitesse, ou 0, l'erreur
+ * dite. */
+static int plans_dessines(Analyse *a, Noeud *el, const Classe *c, size_t *fin) {
+    const size_t i = a->i;   /* , les plans dessinés d' après */
+    const Jeton *ou = voir(a, 3);
+    if (voir(a, 4)->type != J_ELISION || strcmp(voir(a, 4)->valeur, "d") != 0 || !est_mot(voir(a, 5), "après")) {
+        erreur(a, ou, grym_dupliquer(PLANS_DESSINES_FORME));
+        return 0;
+    }
+    const size_t d1 = i + 6;
+    size_t k1 = d1;   /* la virgule après le chemin */
+    while (k1 < a->n && a->j[k1].type != J_VIRGULE && a->j[k1].type != J_POINT && a->j[k1].type != J_FIN) k1++;
+    if (k1 >= a->n || a->j[k1].type != J_VIRGULE || k1 == d1) {
+        erreur(a, ou, grym_dupliquer(PLANS_DESSINES_FORME));
+        return 0;
+    }
+    const size_t d2 = k1 + 1;
+    size_t k3 = d2;   /* la fin de la vitesse */
+    while (k3 < a->n && a->j[k3].type != J_VIRGULE && a->j[k3].type != J_POINT && a->j[k3].type != J_FIN) k3++;
+    size_t et = 0;
+    for (size_t q = d2 + 1; q + 1 < k3 && !et; q++) if (est_mot(&a->j[q], "et")) et = q;
+    if (!et) {
+        erreur(a, ou, grym_dupliquer(PLANS_DESSINES_FORME));
+        return 0;
+    }
+    const size_t debuts[3] = { d1, d2, et + 1 }, fins[3] = { k1, et, k3 };
+    char *chemins[3] = { NULL, NULL, NULL };
+    int ok = 1;
+    for (int r = 0; r < 3 && ok; r++) {
+        chemins[r] = chemin_colonne(a, debuts[r], fins[r], c);
+        char *x = nom_ecran(a, debuts[r], fins[r]);
+        const char *type = chemins[r] ? type_au_bout(a, c, chemins[r]) : NULL;
+        if (!chemins[r])
+            erreur(a, &a->j[debuts[r]], grym_formater("Colonne « %s » : un champ de « %s », ou le champ d'un objet qu'il désigne "
+                                                      "(« le nom de la piste »).", x, c->nom));
+        else if (r == 0 && (!type || (strcmp(type, "texte") != 0 && strcmp(type, "vidéo") != 0)))
+            erreur(a, &a->j[debuts[r]], grym_formater("Un plan se dessine d'après le chemin de son fichier : « %s » n'est ni un "
+                                                      "texte ni une vidéo.", x));
+        else if (r == 1 && (!type || strcmp(type, "nombre entier") != 0))
+            erreur(a, &a->j[debuts[r]], grym_formater("L'entrée se compte en images : « %s » n'est pas un nombre entier.", x));
+        else if (r == 2 && (!type || (strcmp(type, "nombre") != 0 && strcmp(type, "nombre entier") != 0)))
+            erreur(a, &a->j[debuts[r]], grym_formater("La vitesse est un nombre : « %s » n'en est pas un.", x));
+        else {
+            char *t3 = grym_formater("%s\x1e%s\x1d%s", el->texte3, x, chemins[r]);
+            free(el->texte3);
+            el->texte3 = t3;
+            free(x);
+            continue;
+        }
+        free(x);
+        ok = 0;
+    }
+    for (int r = 0; r < 3; r++) free(chemins[r]);
+    *fin = k3;
+    return ok;
+}
+
 /* Une paire de fondus d'une ligne de temps (3.124, § 22.31) : « <champ> et <champ> », de d jusqu'à la virgule ou au point
  * qui suit. Chaque champ s'écrit comme une colonne (chemin_colonne) et compte des images : un nombre entier. Les deux
  * s'ajoutent en colonnes de fin de la liste (texte3). `ou` est le jeton où dire la forme attendue, `forme` cette forme.
@@ -10781,6 +10864,7 @@ static Noeud *apercu_lire(Analyse *a, const Jeton *u, const Noeud *temps) {
     el->entier &= ~2;
     el->apercu = 1;
     el->fondus = 0;   /* 3.124 : l'aperçu n'a pas de poignées */
+    el->dessin = 0;   /* 3.136 */
     free(el->texte3);
     el->texte3 = grym_formater("%s%s", trois, champs);
     free(trois);
@@ -10852,6 +10936,7 @@ static Noeud *apercu_film_lire(Analyse *a, const Jeton *u, const Noeud *temps) {
     el->pistes_nommees = 0;
     el->couleurs_selon = 0;
     el->fondus = 0;   /* 3.124 */
+    el->dessin = 0;   /* 3.136 */
     free(el->texte3);
     el->texte3 = trois;
     free(el->indication);
@@ -11360,6 +11445,11 @@ static Noeud *declaration_ecran(Analyse *a, const Jeton *t) {
                                                             "nature »."));
                         break;
                     }
+                    if (est_mot(&a->j[d], "les") && d + 2 < a->n && est_mot(&a->j[d + 1], "plans")
+                        && est_mot(&a->j[d + 2], "dessinés")) {   /* 3.136 */
+                        erreur(a, &a->j[d], grym_dupliquer(PLANS_DESSINES_HORS));
+                        break;
+                    }
                     if (est_mot(&a->j[d], "les") && est_mot(voir(a, 1), "fondus") && est_mot(voir(a, 2), "par")) {   /* 3.124 */
                         erreur(a, &a->j[d], grym_dupliquer("Les fondus se disent sur une ligne de temps : « …, avec la piste, le "
                                                             "début, la durée et le nom, en ligne de temps, les fondus par "
@@ -11506,6 +11596,12 @@ static Noeud *declaration_ecran(Analyse *a, const Jeton *t) {
                                                      "durée et le nom, en ligne de temps, les couleurs selon la nature »."));
                 break;
             }
+            if (!graph && !ecoutes && cour(a)->type == J_VIRGULE && est_mot(voir(a, 1), "les") && est_mot(voir(a, 2), "plans")
+                && est_mot(voir(a, 3), "dessinés")) {   /* 3.136 */
+                noeud_liberer(el);
+                erreur(a, voir(a, 1), grym_dupliquer(PLANS_DESSINES_HORS));
+                break;
+            }
             if (!graph && !ecoutes && cour(a)->type == J_VIRGULE && est_mot(voir(a, 1), "les") && est_mot(voir(a, 2), "fondus")
                 && est_mot(voir(a, 3), "par")) {   /* 3.124 */
                 noeud_liberer(el);
@@ -11602,7 +11698,29 @@ static Noeud *declaration_ecran(Analyse *a, const Jeton *t) {
                        de fin après celle des couleurs ; chaque objet porte deux poignées, l'entrée et la sortie. La seconde
                        paire, facultative, sert aux objets qui n'ont rien dans la première */
                     const int fondus = est_mot(voir(a, 2), "fondus");
-                    if (!pistes && !couleurs && !fondus) break;
+                    /* « , les plans dessinés d'après le chemin du média, l'entrée et la vitesse » (3.136, décision du 6 décembre
+                       2026) : trois colonnes de fin, les toutes dernières, après celles des fondus ; la ligne de temps dessine
+                       sur chaque objet les vignettes et la forme d'onde de son fichier, comme Le Clap */
+                    const int dessin = est_mot(voir(a, 2), "plans") && est_mot(voir(a, 3), "dessinés");
+                    if (!pistes && !couleurs && !fondus && !dessin) break;
+                    if (dessin && el->dessin) {
+                        erreur(a, voir(a, 1), grym_dupliquer("Les plans se dessinent une seule fois."));
+                        nommees_ko = 1;
+                        break;
+                    }
+                    if (!dessin && el->dessin) {
+                        erreur(a, voir(a, 1), grym_dupliquer(PLANS_DESSINES_PLACE));
+                        nommees_ko = 1;
+                        break;
+                    }
+                    if (dessin) {
+                        size_t k = 0;
+                        if (!plans_dessines(a, el, c, &k)) { nommees_ko = 1; break; }
+                        a->i = k;
+                        el->dessin = 3;
+                        el->fin = fin_jeton(&a->j[a->i - 1]);
+                        continue;
+                    }
                     static const char *place_fondus = "Les fondus se disent après les couleurs et avant la coupe : « …, en ligne de "
                                                       "temps, les couleurs selon la nature, les fondus par l'ouverture au noir et la "
                                                       "fermeture au noir, la coupe par « Couper » ».";
@@ -11700,6 +11818,10 @@ static Noeud *declaration_ecran(Analyse *a, const Jeton *t) {
                         el->fin = fin_jeton(&a->j[a->i - 1]);
                         if (cour(a)->type == J_VIRGULE && est_mot(voir(a, 1), "la") && est_mot(voir(a, 2), "coupe")) {
                             erreur(a, voir(a, 1), grym_dupliquer("La coupe se dit une seule fois."));
+                            nommees_ko = 1;
+                        } else if (cour(a)->type == J_VIRGULE && est_mot(voir(a, 1), "les") && est_mot(voir(a, 2), "plans")
+                                   && est_mot(voir(a, 3), "dessinés")) {
+                            erreur(a, voir(a, 1), grym_dupliquer(PLANS_DESSINES_PLACE));   /* 3.136 */
                             nommees_ko = 1;
                         } else if (cour(a)->type == J_VIRGULE && est_mot(voir(a, 1), "les") && est_mot(voir(a, 2), "fondus")) {
                             erreur(a, voir(a, 1), grym_dupliquer("Les fondus se disent après les couleurs et avant la coupe : « …, en "   /* 3.124 */

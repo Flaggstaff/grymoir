@@ -100,7 +100,9 @@ typedef struct {
                                        les deux dernières colonnes sont le fondu d'entrée et le fondu de sortie de chaque
                                        objet, en images (une cellule vide : pas de valeur) ; 16, avec 8 : quatre colonnes,
                                        deux paires, la seconde pour les objets qui n'ont rien dans la première. Les colonnes
-                                       de fin se suivent dans cet ordre : le nom de la piste, la couleur, les fondus */
+                                       de fin se suivent dans cet ordre : le nom de la piste, la couleur, les fondus, puis le
+                                       dessin ; 32 (3.136), les trois toutes dernières sont le chemin du fichier, l'entrée (des
+                                       images) et la vitesse de chaque objet, que la ligne de temps dessine comme Le Clap */
     int apercu;                     /* une liste qui est l'aperçu (3.76, § 22.32) : l'image du montage à la tête, et sa
                                        lecture. Ses colonnes : la piste, le début, la durée (en images, comme la ligne de
                                        temps), le fichier, l'entrée (en images du fichier), puis la vitesse et la cadence

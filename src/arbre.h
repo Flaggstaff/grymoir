@@ -354,6 +354,9 @@ typedef struct Noeud {
                              l'onglet de la tête de lecture ; NULL sinon */
     int couleurs_selon;   /* N_CHERCHER en ligne de temps (3.97) : « , les couleurs selon … » ; la toute dernière colonne
                              (texte3), à valeurs colorées, donne sa couleur à chaque objet ; après celle des pistes nommées */
+    int dessin;           /* N_CHERCHER en ligne de temps (3.136) : « , les plans dessinés d'après le chemin du média, l'entrée
+                             et la vitesse » ; 0 ou 3 : le nombre de colonnes de fin (texte3), les toutes dernières, après
+                             celles des fondus : le chemin du fichier, l'entrée (des images) et la vitesse de chaque objet */
     int fondus;           /* N_CHERCHER en ligne de temps (3.124) : « , les fondus par … et …, ou par … et … » ; 0, 2 ou 4 :
                              le nombre de colonnes de fin (texte3) qui donnent à chaque objet son fondu d'entrée et son
                              fondu de sortie, en images ; elles suivent celle des couleurs. 4 : la seconde paire sert aux
