@@ -41,6 +41,7 @@ typedef struct {
     const Noeud **regles;  /* les règles du projet, fichiers utilisés compris (§ 16.14), dans l'ordre de lecture */
     char **cles;           /* la clé de chaque règle : son arbre décrit, avant que son calcul ne soit renommé */
     size_t nb_regles;
+    int traduit;           /* 3.133 : le programme a un catalogue (CATALOGUE émise) ; sans lui, jamais de TRADUIRE */
 } Compilation;
 
 static void emettre(Compilation *c, CodeInstruction code, long op, int ligne, int colonne);
@@ -1190,11 +1191,30 @@ static long description_ecran(Compilation *c, const Noeud *e, const Noeud *ph) {
     return kd;
 }
 
+/* Une expression qu'on affiche (3.133) : une constante littérale (« Afficher « Bonjour ». ») est suivie de TRADUIRE quand
+ * le programme a un catalogue. Un texte assemblé (« suivi de ») ne se traduit pas : règle de sûreté, conception 7, § 4.2. */
+static void expression_affichee(Compilation *c, const Noeud *n) {
+    expression(c, n);
+    if (c->traduit && n->type == N_TEXTE) emettre(c, I_TRADUIRE, 0, n->ligne, n->colonne);
+}
+
+/* Le texte calculé d'un écran ou d'un document (3.133) : chacun de ses morceaux littéraux se traduit, la valeur jointe non
+ * (« le texte « Total : » suivi du total »). */
+static void expression_d_ecran(Compilation *c, const Noeud *n) {
+    if (c->traduit && n->type == N_COLLAGE) {
+        expression_d_ecran(c, n->enfants[0]);
+        expression_d_ecran(c, n->enfants[1]);
+        emettre(c, I_COLLER, 0, n->op_ligne, n->op_colonne);
+        return;
+    }
+    expression_affichee(c, n);
+}
+
 /* Ce qu'un écran relit avant chaque attente, et qu'un document lit une fois (2.25) : listes, états, images, textes. */
 static void relire_ecran(Compilation *c, const Noeud *e, const Noeud *ph) {
     (void)ph;
     if (e->titre_calcule) {   /* le titre calculé (2.33) : ÉCRAN_TEXTE 0xFFFF, relu à chaque tour comme un texte */
-        expression(c, e->titre_calcule);
+        expression_d_ecran(c, e->titre_calcule);
         emettre(c, I_ECRAN_TEXTE, 0xFFFF, e->ligne, e->colonne);
     }
     for (size_t k = 0; k < e->nb_enfants; k++) {
@@ -1214,7 +1234,7 @@ static void relire_ecran(Compilation *c, const Noeud *e, const Noeud *ph) {
                 continue;
             }
             if (si->forme == 4) {   /* le texte calculé (2.24) : sa valeur, relue à chaque tour */
-                expression(c, si->enfants[0]);
+                expression_d_ecran(c, si->enfants[0]);
                 emettre(c, I_ECRAN_TEXTE, (long)k, si->ligne, si->colonne);
                 continue;
             }
@@ -1638,7 +1658,7 @@ static void phrase(Compilation *c, const Noeud *ph) {
     case P_SIGNALER:   /* « Signaler « … » puis x. » (§ 22.22) */
     case P_REFUSER:   /* « Refuser « … » puis x. » (§ 18.1) */
         if (ph->nb_enfants > 0xFFFF) { trop_grand(c, ph); return; }
-        for (size_t e = 0; e < ph->nb_enfants; e++) expression(c, ph->enfants[e]);
+        for (size_t e = 0; e < ph->nb_enfants; e++) expression_affichee(c, ph->enfants[e]);   /* 3.133 */
         emettre(c, ph->type == P_SIGNALER ? I_SIGNALER : I_REFUSER, (long)ph->nb_enfants, ph->ligne, ph->colonne);
         return;
     case P_APPARENCE: {   /* « Les écrans ont la couleur verte et le logo « … ». » (§ 22.5) : le logo lu, ou absent */
@@ -1684,7 +1704,7 @@ static void phrase(Compilation *c, const Noeud *ph) {
     }
     case P_AFFICHAGE:
         if (ph->nb_enfants > 0xFFFF) { trop_grand(c, ph); return; }
-        for (size_t e = 0; e < ph->nb_enfants; e++) expression(c, ph->enfants[e]);
+        for (size_t e = 0; e < ph->nb_enfants; e++) expression_affichee(c, ph->enfants[e]);   /* 3.133 */
         emettre(c, ph->forme ? I_AFFICHER_SANS_LIGNE : I_AFFICHER, (long)ph->nb_enfants, ph->ligne, ph->colonne);
         return;
     case P_EXPRESSION:
@@ -2851,7 +2871,7 @@ static void compiler_catalogue(Compilation *c, const Programme *p) {
         long n = bloc_constante(c->b, C_TEXTE, texte);
         free(texte);
         if (n < 0) trop_grand(c, k.phrase);
-        else emettre(c, I_CATALOGUE, n, 0, 0);
+        else { emettre(c, I_CATALOGUE, n, 0, 0); c->traduit = 1; }
     }
     for (size_t q = 0; q < k.nb; q++) {
         free(k.e[q].cle);
@@ -2864,7 +2884,7 @@ static void compiler_catalogue(Compilation *c, const Programme *p) {
 
 Module *compiler(const Programme *p, Diagnostic *diag) {
     Module *m = module_creer();
-    Compilation c = { bloc_creer(), m, diag, 0, NULL, 0, 0, p, NULL, NULL, NULL, 0 };
+    Compilation c = { bloc_creer(), m, diag, 0, NULL, 0, 0, p, NULL, NULL, NULL, 0, 0 };
     recenser_regles(&c, p->phrases, p->nb);
     c.b->nb_locaux = p->nb_locaux;
     module_ajouter(m, c.b);

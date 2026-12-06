@@ -122,5 +122,50 @@ printf '%s\n' "L'application parle français, allemand et anglais." "Les traduct
     "En allemand, « Facture » se dit « Rechnung »." > ok.grym
 contient "$("$grym" desassembler ok.grym 2>&1)" "« Facture␟␟Rechnung␟␟Invoice »" "deux langues, deux sources : accepté"
 
+# 7. étape 2 (tâche 2) : la machine traduit. TRADUIRE suit la constante littérale d'« Afficher », « Refuser », « Signaler »,
+#    et chaque morceau littéral d'un texte calculé d'écran ; jamais un assemblage hors écran ; rien sans catalogue
+printf '%s\n' "L'application parle français et allemand." "En allemand, « Bonjour » se dit « Guten Tag »." \
+    "Passer l'application en allemand." "Afficher « Bonjour »." "Afficher « Bon » suivi de « jour »." > tr.grym
+destr=$("$grym" desassembler tr.grym 2>&1)
+verifier "$(printf '%s\n' "$destr" | grep -c ' TRADUIRE$')" "1" "un seul TRADUIRE : le littéral, pas l'assemblage"
+verifier "$(printf '%s\n' "$destr" | grep -A1 '« Bonjour »' | tail -n 1 | grep -c TRADUIRE)" "1" "TRADUIRE juste après la constante"
+verifier "$("$grym" lancer tr.grym 2>&1)" "Guten Tag
+Bonjour" "la sortie traduite, l'assemblage intact"
+for f in a.grym b.grym c.grym; do
+    absent "$("$grym" desassembler "$f" 2>&1)" "TRADUIRE" "sans traduction ($f) : pas de TRADUIRE"
+done
+printf '%s\n' "Afficher « Bonjour »." "Refuser « Non »." > sanscat.grym
+absent "$("$grym" desassembler sanscat.grym 2>&1)" "TRADUIRE" "sans catalogue : pas de TRADUIRE"
+verifier "$("$grym" lancer sanscat.grym 2>&1 | head -n 1)" "Bonjour" "sans catalogue : la sortie inchangée"
+# un texte calculé d'écran : ses morceaux littéraux se traduisent, la valeur jointe non
+cat > ec.grym <<'FIN'
+L'application parle français et allemand.
+En allemand, « Total : » se dit « Summe: ».
+L'écran x montre :
+    le texte « Total : » suivi de 5,
+    un bouton « Fermer ».
+Quand on clique sur « Fermer » dans l'écran x :
+    Fermer l'écran.
+Ouvrir l'écran x.
+FIN
+desec=$("$grym" desassembler ec.grym 2>&1)
+verifier "$(printf '%s\n' "$desec" | grep -A1 '« Total : »' | grep -c TRADUIRE)" "1" "le morceau littéral d'un texte calculé"
+# un scénario, l'application passée en allemand : le geste nomme le bouton en français, l'écran montre « Speichern »
+cat > sm.grym <<'FIN'
+L'application parle français et allemand.
+En allemand, « Enregistrer » se dit « Speichern ».
+En allemand, « Saisie » se dit « Eingabe ».
+L'écran x, « Saisie », montre :
+    un bouton « Enregistrer ».
+Quand on clique sur « Enregistrer » dans l'écran x :
+    Signaler « enregistré ».
+    Fermer l'écran.
+Scénario « le clic vise le français » :
+    Passer l'application en allemand.
+    On clique sur « Enregistrer » dans l'écran x.
+    Ouvrir l'écran x.
+FIN
+contient "$("$grym" scenarios sm.grym 2>&1)" "1 scénario, 1 réussi" "le geste d'un scénario vise le nom français"
+
 echo "$((total - echecs))/$total tests réussis"
 [ "$echecs" = 0 ]

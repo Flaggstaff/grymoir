@@ -119,6 +119,7 @@ public:
     QVector<int> pistes_nommees;                          // ligne de temps : ses drapeaux (3.91, 3.97) ; bouton : sa touche seule, × 256 (3.103)
     int taille_titre = 0;                                 // la taille du titre de l'écran qui s'ouvre (§ 22.5)
     QStringList indications;                              // zone : son indication, vide sinon (§ 22.6)
+    QStringList sources;                                  // 3.133 : le texte français d'un élément traduit, vide sinon
     QStringList confirmations;                            // bouton à confirmer : « question ␟ mot », vide sinon (2.65)
     QVector<int> longueurs;                               // zone de texte : « au plus N caractères », 0 sinon (§ 22.6)
     QStringList unites;                                   // zone : « <CHF » devant, « >% » derrière, vide sinon (§ 22.6)

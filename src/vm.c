@@ -346,7 +346,15 @@ struct Machine {
     Langue langue_session;  /* LANGUE_FRANCAIS (0) tant que LANGUES ne s'est pas exécutée */
     Langue langues[4];      /* LANGUES : celles que l'application parle, dans l'ordre écrit */
     int nb_langues;         /* 0 sans « L'application parle … » */
+    /* Le catalogue des traductions (CATALOGUE, 3.133) : la constante copiée et coupée en place, ses entrées triées par clé */
+    char *catalogue;
+    struct TraductionVM *traductions;
+    size_t nb_traductions;
 };
+
+/* Une entrée du catalogue : le texte français (la clé, NFC), puis sa traduction dans chaque langue (ordre de Langue), vide
+ * si elle manque ; des pointeurs dans Machine.catalogue. */
+typedef struct TraductionVM { const char *cle; const char *texte[4]; } TraductionVM;
 
 /* Une occurrence qu'un geste du temps va jouer (3.52) : son échéance (rang, à partir de 1), son moment écrit, et
  * l'horloge pendant qu'elle se joue (« aujourd'hui », « maintenant »). */
@@ -621,6 +629,8 @@ typedef struct EcranVM {
     size_t n;
     ElementEcran *elements;
     char **textes;         /* libellés, textes fixes, entités : possédés */
+    char **textes_source;  /* 3.133 : le texte français d'un élément traduit (bouton, texte fixe, onglet, groupe, menu), NULL
+                              sinon, ou le tableau NULL sans traduction ; possédés. L'élément le montre par `source` */
     char ***colonnes;      /* pour chaque liste : titres des colonnes (possédés) */
     size_t *nb_colonnes;
     size_t **champs;       /* pour chaque liste : l'index du champ de chaque colonne */
@@ -820,7 +830,8 @@ static Issue sim_attendre(void *c, Chaine *sortie, Evenement *e) {
     }
     size_t k = 0;
     if (g->sorte == 3) {   /* cliquer sur « B » */
-        while (k < ec->n && !(ec->elements[k].sorte == ELEMENT_BOUTON && strcmp(ec->elements[k].texte, g->element) == 0)) k++;
+        /* le nom français du bouton, quelle que soit la langue affichée (3.133) */
+        while (k < ec->n && !(ec->elements[k].sorte == ELEMENT_BOUTON && strcmp(element_nom(&ec->elements[k]), g->element) == 0)) k++;
         if (k == ec->n) return sim_refuser_l(m, g->ligne, grym_formater("« %s » n'est pas un bouton de l'écran %s.", g->element, ec->nom));
         if (ec->etats[k] & 3)
             return sim_refuser_l(m, g->ligne, grym_formater("« %s » est %s dans l'écran %s : le geste ne peut pas se faire.", g->element,
@@ -1097,6 +1108,8 @@ void machine_montrer_echecs(Machine *m, void (*montrer)(void *contexte, const ch
 
 void machine_detruire(Machine *m) {
     xml_oublier(m);   /* un XML ou un calendrier (3.63) qu'une erreur a laissé ouvert */
+    free(m->catalogue);   /* 3.133 */
+    free(m->traductions);
     for (size_t k = 0; k < m->nb_gestes; k++) {
         free(m->gestes[k].ecran);
         free(m->gestes[k].element);
@@ -1916,6 +1929,47 @@ static char *nombre_au_style(const Decimal *d, int style) {
 /* Dit à l'interface la langue de session (son code), pour l'attribut lang de ses pages. */
 static void signaler_langue(const Machine *m) {
     if (m->iface.langue) m->iface.langue(m->iface.contexte, langue_code(m->langue_session));
+}
+
+static int traduction_comparer(const void *a, const void *b) {
+    return strcmp(((const TraductionVM *)a)->cle, ((const TraductionVM *)b)->cle);
+}
+
+/* CATALOGUE (3.133) : « clé␟fr␟de␟it␟en » par texte, ␞ entre deux textes ; la constante copiée, coupée en place, triée. */
+static void catalogue_charger(Machine *m, const char *t) {
+    free(m->catalogue);
+    free(m->traductions);
+    m->catalogue = grym_dupliquer(t);
+    size_t n = 1;
+    for (const char *p = t; *p; p++) n += *p == '\x1e';
+    m->traductions = grym_allouer(n * sizeof *m->traductions);
+    m->nb_traductions = 0;
+    for (char *ligne = m->catalogue; ligne; ) {
+        char *fin = strchr(ligne, '\x1e');
+        if (fin) *fin = '\0';
+        TraductionVM x = { ligne, { "", "", "", "" } };
+        char *p = strchr(ligne, '\x1f');
+        if (p) *p++ = '\0';
+        for (int l = 0; l < 4 && p; l++) {   /* le champ fr (rang 0) reste vide : la clé est le français */
+            char *f = strchr(p, '\x1f');
+            if (f) *f++ = '\0';
+            x.texte[l] = p;
+            p = f;
+        }
+        if (*x.cle) m->traductions[m->nb_traductions++] = x;
+        ligne = fin ? fin + 1 : NULL;
+    }
+    qsort(m->traductions, m->nb_traductions, sizeof *m->traductions, traduction_comparer);
+}
+
+/* Le texte du développeur dans la langue de session (3.133, conception 7, § 4.2) : sa traduction, telle quelle ; le
+ * français lui-même sans catalogue, sans entrée ou sans traduction dans cette langue (le repli toujours lisible). */
+static const char *traduire(const Machine *m, const char *francais) {
+    if (!m->nb_traductions || !francais || m->langue_session <= LANGUE_FRANCAIS || m->langue_session > LANGUE_ANGLAIS)
+        return francais;
+    const TraductionVM cle = { francais, { NULL, NULL, NULL, NULL } };
+    const TraductionVM *x = bsearch(&cle, m->traductions, m->nb_traductions, sizeof *m->traductions, traduction_comparer);
+    return x && *x->texte[m->langue_session] ? x->texte[m->langue_session] : francais;
 }
 
 /* Le texte d'une valeur NUE, tel que « Afficher » l'écrit à son lecteur (conception 7, § 4.2) : vrai, faux et absent
@@ -4456,6 +4510,7 @@ static void ecran_detruire(EcranVM *e) {
     for (size_t k = 0; k < e->n; k++) {
         if (e->images) valeur_liberer(&e->images[k]);
         free(e->textes[k]);
+        if (e->textes_source) free(e->textes_source[k]);
         for (size_t c = 0; c < e->nb_colonnes[k]; c++) free(e->colonnes[k][c]);
         free(e->colonnes[k]);
         free(e->champs[k]);
@@ -4496,6 +4551,7 @@ static void ecran_detruire(EcranVM *e) {
     free(e->nom);
     free(e->elements);
     free(e->textes);
+    free(e->textes_source);
     free(e->colonnes);
     free(e->nb_colonnes);
     free(e->champs);
@@ -4994,6 +5050,66 @@ static EcranVM *ecran_lire(const Machine *m, const char *desc, char **erreur) {
     free(parts);
     if (*erreur) { ecran_detruire(e); return NULL; }
     return e;
+}
+
+/* Un texte possédé remplacé par sa traduction (3.133) ; rend 1 s'il a changé. */
+static int traduire_en_place(const Machine *m, char **t) {
+    const char *x = *t ? traduire(m, *t) : NULL;
+    if (!x || x == *t) return 0;
+    char *nouveau = grym_dupliquer(x);
+    free(*t);
+    *t = nouveau;
+    return 1;
+}
+
+/* L'écran dans la langue de session (3.133, conception 7, § 4.2), juste après sa lecture : le titre ; le texte d'un bouton,
+ * d'un texte fixe, d'un onglet, d'un groupe, d'un menu ; l'indication et l'unité d'une zone ; l'indication (la description
+ * d'une tuile), la question et le mot à taper d'un bouton à confirmer. Les zones gardent leur libellé, les listes leur
+ * entité. L'identité d'un élément reste son rang ; le français d'un texte traduit reste dans textes_source, que `source`
+ * montre à l'interface : les gestes cherchent un bouton par ce nom-là. Sans catalogue, rien ne change. */
+static void ecran_traduire(const Machine *m, EcranVM *e) {
+    if (!m->nb_traductions || m->langue_session == LANGUE_FRANCAIS) return;
+    traduire_en_place(m, &e->titre);
+    for (size_t k = 0; k < e->n; k++) {
+        ElementEcran *el = &e->elements[k];
+        const SorteElement s = el->sorte;
+        if ((s == ELEMENT_BOUTON || s == ELEMENT_TEXTE || s == ELEMENT_ONGLET || s == ELEMENT_GROUPE || s == ELEMENT_MENU)
+            && e->textes[k] && !el->calculee) {
+            char *francais = e->textes[k];
+            const char *x = traduire(m, francais);
+            if (x != francais) {
+                if (!e->textes_source) e->textes_source = allouer_a_zero((e->n ? e->n : 1) * sizeof *e->textes_source);
+                e->textes_source[k] = francais;
+                e->textes[k] = grym_dupliquer(x);
+                el->texte = e->textes[k];
+                el->source = e->textes_source[k];
+            }
+        }
+        if (s == ELEMENT_ZONE || s == ELEMENT_BOUTON) {
+            if (traduire_en_place(m, &e->indications[k])) el->indication = e->indications[k];
+        }
+        if (s == ELEMENT_ZONE && e->unites[k] && e->unites[k][0]) {   /* « <CHF » : le côté, puis l'unité */
+            const char *x = traduire(m, e->unites[k] + 1);
+            if (x != e->unites[k] + 1) {
+                char *nouveau = grym_formater("%c%s", e->unites[k][0], x);
+                free(e->unites[k]);
+                e->unites[k] = nouveau;
+                el->unite = nouveau + 1;
+            }
+        }
+        if (s == ELEMENT_BOUTON && el->confirmation) {   /* « question ␀ mot », gardés ensemble dans unites (2.65) */
+            const char *q = traduire(m, el->confirmation);
+            const char *w = el->confirmation_mot ? traduire(m, el->confirmation_mot) : "";
+            const size_t lq = strlen(q), lw = strlen(w);
+            char *nouveau = grym_allouer(lq + lw + 2);
+            memcpy(nouveau, q, lq + 1);
+            memcpy(nouveau + lq + 1, w, lw + 1);
+            free(e->unites[k]);
+            e->unites[k] = nouveau;
+            el->confirmation = nouveau;
+            el->confirmation_mot = *w ? nouveau + lq + 1 : NULL;
+        }
+    }
 }
 
 /* Les cellules d'une liste, ligne par ligne : chaque objet est lu, un lien montre la clé de l'objet désigné,
@@ -8039,6 +8155,7 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
             }
             char *probleme = NULL;
             EcranVM *e = ecran_lire(m, b->constantes[op].texte, &probleme);
+            if (e) ecran_traduire(m, e);   /* 3.133 : dans la langue de session, avant que l'interface ne le voie */
             oublier_filtres(m);   /* servis à la lecture de l'écran (2.48) */
             if (e) {
                 /* l'objet de l'écran : ses zones vivent le temps de l'écran, jamais conservées */
@@ -8150,8 +8267,21 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
             valeur_liberer(&v);
             break;
         }
-        case I_CATALOGUE:   /* le catalogue des traductions (3.133) : accepté ; les textes des écrans ne le lisent pas encore */
+        case I_CATALOGUE:   /* le catalogue des traductions (3.133) : retenu, trié par clé */
+            catalogue_charger(m, b->constantes[op].texte);
             break;
+        case I_TRADUIRE: {   /* 3.133 : un texte du développeur dans la langue de session ; autre chose passe tel quel */
+            Valeur *v = &pile.v[pile.n - 1];
+            if (v->type == V_TEXTE && v->texte) {
+                const char *x = traduire(m, v->texte);
+                if (x != v->texte) {
+                    Valeur t = vi_texte(x);
+                    valeur_liberer(v);
+                    *v = t;
+                }
+            }
+            break;
+        }
         case I_SIGLES: {   /* les sigles du programme (§ 2.4), retenus pour les libellés */
             const char *t = b->constantes[op].texte;
             for (const char *p = t; *p; ) {
@@ -8597,6 +8727,7 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
             free(e->textes[op]);
             e->textes[op] = t;
             e->elements[op].texte = t;
+            e->elements[op].source = NULL;   /* 3.133 : un texte calculé n'a pas de nom français fixe ; ses morceaux sont traduits */
             e->calcules[op] = 1;
             break;
         }

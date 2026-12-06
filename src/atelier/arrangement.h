@@ -15,6 +15,13 @@
 #include <QStringList>
 #include <QVector>
 
+// Le nom d'un bouton tel que le programme l'écrit (grammaire 3.133) : son texte français, gardé dans la propriété « source »
+// quand l'écran en montre la traduction ; sinon son texte. Les gestes et le rangement le visent, quelle que soit la langue.
+inline QString nom_du_bouton(const QPushButton *b) {
+    const QVariant s = b->property("source");
+    return s.isValid() && !s.toString().isEmpty() ? s.toString() : b->text();
+}
+
 class QFrame;
 class QLayout;
 class QPushButton;

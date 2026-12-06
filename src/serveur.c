@@ -2247,7 +2247,8 @@ static int evenements_de(Serveur *s, Envoi *env) {
         if (fin == pc->valeur || *fin) {   /* « clic=Enregistrer » (2.36) : un bouton par son libellé, unique dans l'écran */
             k = e->n;
             for (size_t q = 0; q < e->n && k == e->n; q++)
-                if (e->el[q].sorte == ELEMENT_BOUTON && e->el[q].texte && strcmp(e->el[q].texte, pc->valeur) == 0) k = q;
+                /* son nom français, quelle que soit la langue affichée (3.133) */
+                if (e->el[q].sorte == ELEMENT_BOUTON && element_nom(&e->el[q]) && strcmp(element_nom(&e->el[q]), pc->valeur) == 0) k = q;
             fin = (char *)"";
         }
         int confirme = 1;
@@ -2262,7 +2263,7 @@ static int evenements_de(Serveur *s, Envoi *env) {
             char *fq = NULL;
             const unsigned long kq = pq && !pq->fichier ? strtoul(pq->valeur, &fq, 10) : 0;
             confirme = attendue == k + 1 && pq && !pq->fichier
-                       && ((fq != pq->valeur && !*fq && kq == k) || strcmp(pq->valeur, e->el[k].texte) == 0);   /* le rang, ou le libellé (2.36) */
+                       && ((fq != pq->valeur && !*fq && kq == k) || strcmp(pq->valeur, element_nom(&e->el[k])) == 0);   /* le rang, ou le libellé (2.36, 3.133) */
             if (confirme && e->el[k].confirmation_mot) {
                 Partie *pm = envoi_partie(env, "mot_confirmation");
                 confirme = pm && !pm->fichier && meme_mot(pm->valeur, e->el[k].confirmation_mot);
@@ -2713,6 +2714,7 @@ static void ecran_liberer(EcranWeb *e) {
     for (size_t k = 0; k < e->n; k++) {
         ElementEcran *el = &e->el[k];
         free((char *)el->texte);
+        free((char *)el->source);
         free((char *)el->type);
         for (size_t q = 0; q < el->nb_colonnes; q++) free((char *)el->colonnes[q]);
         free((char **)el->colonnes);
@@ -2798,6 +2800,7 @@ static void serveur_ecran_ouvrir(void *contexte, Chaine *sortie, const char *tit
     for (size_t k = 0; k < n; k++) {
         e->el[k] = el[k];
         e->el[k].texte = el[k].texte ? grym_dupliquer(el[k].texte) : NULL;
+        e->el[k].source = el[k].source ? grym_dupliquer(el[k].source) : NULL;   /* 3.133 : le nom français d'un texte traduit */
         e->el[k].type = el[k].type ? grym_dupliquer(el[k].type) : NULL;
         e->el[k].colonnes = copier_textes(el[k].colonnes, el[k].nb_colonnes);
         e->el[k].choix = copier_textes(el[k].choix, el[k].nb_choix);
@@ -3132,6 +3135,8 @@ static void serveur_ecran_texte(void *contexte, size_t k, const char *texte) {
     }
     free((char *)e->el[k].texte);
     e->el[k].texte = grym_dupliquer(texte ? texte : "");
+    free((char *)e->el[k].source);   /* 3.133 : un texte calculé n'a plus de nom français fixe */
+    e->el[k].source = NULL;
 }
 
 /* ---------------------------------------------------------------- */

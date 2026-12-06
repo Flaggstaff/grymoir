@@ -3131,6 +3131,49 @@ int main(int argc, char **argv) {
         }
     }
 
+    // grammaire 3.133 : l'écran en allemand ; le bouton « Fermer » s'affiche « Schließen », garde son nom français dans
+    // la propriété « source », et Échap le trouve par ce nom-là
+    {
+        QTemporaryDir dossier;
+        const QString prog = dossier.filePath("p.grym");
+        {
+            QFile f(prog);
+            VERIFIER(f.open(QIODevice::WriteOnly));
+            f.write("L'application parle français et allemand.\nEn allemand, « Fermer » se dit « Schließen ».\n"
+                    "L'écran x montre :\n    un nom (texte), facultatif,\n    un bouton « Fermer ».\n"
+                    "Quand on clique sur « Fermer » dans l'écran x :\n    Le nom de l'écran devient « F ».\n"
+                    "Passer l'application en allemand.\nOuvrir l'écran x.\n");
+        }
+        Execution e(prog);
+        e.show();
+        e.demarrer();
+        auto bouton = [&e](const char *l) -> QPushButton * {
+            for (QPushButton *b : e.findChildren<QPushButton *>())
+                if (b->text() == QString::fromUtf8(l) && b->isVisible() && b->isEnabled() && b->window() == &e) return b;
+            return nullptr;
+        };
+        auto zone = [&e]() -> QLineEdit * {
+            for (QLineEdit *l : e.findChildren<QLineEdit *>()) if (l->window() == &e && l->isVisible()) return l;
+            return nullptr;
+        };
+        auto attendre = [](const std::function<bool()> &fini) {
+            QElapsedTimer z;
+            z.start();
+            while (z.elapsed() < 15000 && !fini()) QApplication::processEvents(QEventLoop::AllEvents, 20);
+        };
+        attendre([&] { return bouton("Schließen") != nullptr && zone() != nullptr; });
+        VERIFIER(bouton("Schließen") && zone() && !bouton("Fermer"));
+        if (bouton("Schließen") && zone()) {
+            VERIFIER(bouton("Schließen")->property("source").toString() == QString::fromUtf8("Fermer"));
+            QShortcut *echap = nullptr;
+            for (QShortcut *x : e.findChildren<QShortcut *>()) if (x->key() == QKeySequence(Qt::Key_Escape)) echap = x;
+            VERIFIER(echap != nullptr);
+            if (echap) emit echap->activated();
+            attendre([&] { return zone() && zone()->text() == "F"; });
+            VERIFIER(zone() && zone()->text() == "F");
+        }
+    }
+
     // « , au clavier « N » » (2.68) : le raccourci clique le bouton, la saisie en cours envoyée d'abord ; un bouton
     // masqué ne répond pas au sien ; l'infobulle montre la combinaison
     {

@@ -5592,6 +5592,26 @@ int main(void) {
     PROG("L'application parle italien et anglais.\nAfficher 16.10.2026 en toutes lettres.\nPasser l'application en anglais.\n"
          "Afficher 16.10.2026 en toutes lettres.", "venerdì 16 ottobre 2026\nFriday 16 October 2026");
     PROG("Afficher la langue de l'application.", "français");   /* sans déclaration : le français, rien d'autre */
+    /* conception 7, étape 2 (grammaire 3.133, vm 2.73) : les textes du développeur dans la langue de session */
+    PROG("L'application parle français et allemand.\nEn allemand, « Bonjour » se dit « Guten Tag ».\n"
+         "Passer l'application en allemand.\nAfficher « Bonjour ».", "Guten Tag");
+    PROG("L'application parle français et allemand.\nEn allemand, « Bonjour » se dit « Guten Tag ».\nAfficher « Bonjour ».",
+         "Bonjour");   /* la session en français */
+    PROG("L'application parle français et allemand.\nEn allemand, « Bonjour » se dit « Guten Tag ».\n"
+         "Passer l'application en allemand.\nAfficher « Au revoir ».", "Au revoir");   /* une clé absente : le français */
+    PROG("L'application parle français et allemand.\nEn allemand, « Bonjour » se dit « Guten Tag ».\n"
+         "Passer l'application en allemand.\nAfficher « Bonjour » puis « Bonjour ».", "Guten Tag Guten Tag");
+    PROG("L'application parle français et allemand.\nEn allemand, « Montant négatif. » se dit « Negativer Betrag. ».\n"
+         "Passer l'application en allemand.\nEssayer :\n    Refuser « Montant négatif. ».\n"
+         "En cas d'échec :\n    Afficher le motif de l'échec.\n    Afficher la sorte de l'échec.",
+         "Negativer Betrag.\nrefus");
+    PROG("L'application parle français et allemand.\nEn allemand, « Attention » se dit « Achtung ».\n"
+         "Passer l'application en allemand.\nSignaler « Attention ».", "Achtung");
+    /* règle de sûreté (§ 4.2) : un texte assemblé hors d'un écran ne se traduit pas, même quand ses morceaux le sont */
+    PROG("L'application parle français et allemand.\nEn allemand, « Bon » se dit « Gut ».\nEn allemand, « jour » se dit « Tag ».\n"
+         "Passer l'application en allemand.\nAfficher « Bon » suivi de « jour ».", "Bonjour");
+    PROG("L'application parle français et allemand.\nEn allemand, « Bon » se dit « Gut ».\n"
+         "Passer l'application en allemand.\nLe t vaut « Bon ».\nAfficher t.", "Bon");   /* une valeur rangée garde son texte */
     PROG("Pour changer :\n    Passer l'application en allemand.\nL'application parle français et allemand.\nAfficher 1.",
          "~« Passer l'application » demande « L'application parle … » en tête du programme.");
     PROG("Le d vaut 01.01.2000.\nAfficher taille de d.", "~Une date n'a pas de champ « taille » : « année », « mois », « jour » ou « jour de la semaine ».");

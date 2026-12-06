@@ -169,6 +169,7 @@ const char *instruction_nom(CodeInstruction code) {
     case I_LANGUES:        return "LANGUES";
     case I_PASSER_LANGUE:  return "PASSER_LANGUE";
     case I_CATALOGUE:      return "CATALOGUE";
+    case I_TRADUIRE:       return "TRADUIRE";
     case I_ENREGISTRER_ICI: return "ENREGISTRER_ICI";
     case I_SUPPRIMER_DEFINITIVEMENT: return "SUPPRIMER_DÉFINITIVEMENT";
     case I_RETABLIR:       return "RÉTABLIR";
@@ -486,7 +487,7 @@ int bloc_verifier(const Bloc *b, char **erreur) {
             case I_ABSENT: effet = 1; break;
             case I_ELEMENT: besoin = 2; effet = -1; break;
             case I_INITIALISER_CHAMP: besoin = 2; effet = -1; break;
-            case I_LIRE_CHAMP: case I_SAISIR: case I_ELIDER: besoin = 1; break;
+            case I_LIRE_CHAMP: case I_SAISIR: case I_ELIDER: case I_TRADUIRE: besoin = 1; break;
             case I_COLLER: case I_DECALER: case I_ARRONDIR: case I_CONTIENT: case I_RESTE: case I_COLONNE: case I_AJOUTER: case I_PARMI: case I_JOINDRE:
                 besoin = 2; effet = -1; break;
             case I_TAILLE_ENSEMBLE: besoin = 1; break;

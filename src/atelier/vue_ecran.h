@@ -96,6 +96,7 @@ struct ElementVue {
     char touche = 0;                // un bouton « , à la touche « S » » : S pressé seul (3.103)
     char raccourci = 0;             // un bouton « , au clavier « N » » : Cmd+N sous macOS, Ctrl+N ailleurs (2.68)
     QString texte;          // libellé d'un bouton, texte fixe, nom affiché d'une zone ; pour une liste, l'entité
+    QString source;         // 3.133 : le texte français écrit dans le programme quand `texte` en est la traduction, vide sinon
     QStringList colonnes;   // liste : titres des colonnes
     QString type;           // zone : son type
     QStringList choix;      // zone liée à une entité : les clés, pour un menu

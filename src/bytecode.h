@@ -219,12 +219,14 @@ typedef enum {
                            la première de départ ; GRYM_LANGUE en choisit une autre, si elle est parlée (3.128, docs/vm.md) */
     I_PASSER_LANGUE,    /* opérande 0 : dépile un texte, le nom d'une langue, et en fait la langue de session (échec de sorte
                            langue si l'application ne la parle pas) ; 1 : empile le nom de la langue de session (3.128) */
-    I_CATALOGUE         /* opérande : constante texte, le catalogue des traductions : une ligne par texte français, lignes séparées
+    I_CATALOGUE,        /* opérande : constante texte, le catalogue des traductions : une ligne par texte français, lignes séparées
                            par ␞ (U+001E), champs par ␟ (U+001F) : « clé␟fr␟de␟it␟en », les traductions dans l'ordre de Langue,
                            vides si absentes ; émise juste après LANGUES, seulement s'il y a une traduction (3.133, docs/vm.md) */
+    I_TRADUIRE          /* dépile un texte, empile sa traduction dans la langue de session (le texte lui-même sans entrée) ;
+                           émise après une constante littérale affichée, seulement si le programme a un catalogue (3.133) */
 } CodeInstruction;
 
-#define I_DERNIER I_CATALOGUE
+#define I_DERNIER I_TRADUIRE
 
 /* Paramètres d'un descripteur de recherche (le plus grand « ?n »), ou −1 s'il est mal formé. */
 long requete_parametres(const char *descripteur);

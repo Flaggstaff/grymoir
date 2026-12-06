@@ -109,7 +109,7 @@ QStringList Arrangement::rangement() const {
         if (!l) continue;
         for (int k = 0; k < l->count(); k++)
             if (auto *b = qobject_cast<QPushButton *>(l->itemAt(k)->widget()))
-                if (mobiles_.contains(b)) r << QString::number(c) + SEP + b->text();
+                if (mobiles_.contains(b)) r << QString::number(c) + SEP + nom_du_bouton(b);   // 3.133 : le nom français
     }
     return r;
 }
@@ -124,7 +124,7 @@ void Arrangement::appliquer(const QStringList &rangement) {
         const QString nom = ligne.mid(s + 1);
         if (c < 0 || c >= conteneurs_.size() || !conteneurs_[c]) continue;
         QPushButton *b = nullptr;
-        for (const QPointer<QPushButton> &x : mobiles_) if (x && x->text() == nom) { b = x; break; }
+        for (const QPointer<QPushButton> &x : mobiles_) if (x && nom_du_bouton(x) == nom) { b = x; break; }
         if (!b) continue;
         if (QLayout *avant = rangee_de(b)) avant->removeWidget(b);
         poser(conteneurs_[c], -1, b);

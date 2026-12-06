@@ -236,6 +236,7 @@ static void iface_ecran_ouvrir(void *contexte, Chaine *sortie, const char *titre
     t->pistes_nommees.clear();
     t->indications.clear();
     t->confirmations.clear();
+    t->sources.clear();
     t->longueurs.clear();
     t->unites.clear();
     t->valeurs_fiche.clear();
@@ -272,6 +273,7 @@ static void iface_ecran_ouvrir(void *contexte, Chaine *sortie, const char *titre
                              | ((el[k].raccourci & 0x7F) << 24)   // « , au clavier « N » » (2.68)
                              | (el[k].ligne_de_temps ? (int)0x80000000u : 0));   // le dernier bit : « , en ligne de temps » (3.69, H6)
         t->facultatives << el[k].facultatif;
+        t->sources << QString::fromUtf8(el[k].source ? el[k].source : "");   // 3.133 : le nom français d'un texte traduit
         t->indications << QString::fromUtf8(el[k].indication ? el[k].indication : "");
         // « question ␟ mot ␟ m » : le « m » d'une confirmation « … si l'écran est modifié » (2.67)
         t->confirmations << (el[k].confirmation ? QString::fromUtf8(el[k].confirmation) + QChar(0x1f)
@@ -2009,6 +2011,7 @@ void Execution::montrer_ecran(const QString &titre, const QVector<int> &sortes, 
         elements[k].choix = k < travail.choix_zones.size() ? travail.choix_zones[k] : QStringList();
         elements[k].facultatif = k < travail.facultatives.size() && travail.facultatives[k];
         elements[k].indication = travail.indications.value(k);
+        elements[k].source = travail.sources.value(k);   // 3.133
         if (const QString c = travail.confirmations.value(k); !c.isEmpty()) {   // 2.65
             elements[k].confirmation = c.section(QChar(0x1f), 0, 0);
             elements[k].confirmation_mot = c.section(QChar(0x1f), 1, 1);
@@ -2605,7 +2608,7 @@ void Execution::fermer_par_echap() {
     if (arrangement && arrangement->en_cours()) { arrangement->terminer(); return; }   // atelier 1.115 : Échap termine « Arranger »
     if (!vue_ecran || !attente_ecran) return;
     for (QWidget *w : controles_ecran)
-        if (auto *b = qobject_cast<QPushButton *>(w); b && b->text() == QString::fromUtf8("Fermer") && b->isVisible() && b->isEnabled()) {
+        if (auto *b = qobject_cast<QPushButton *>(w); b && nom_du_bouton(b) == QString::fromUtf8("Fermer") && b->isVisible() && b->isEnabled()) {
             b->click();
             return;
         }
@@ -2803,7 +2806,7 @@ void Execution::closeEvent(QCloseEvent *e) {
             if (d->isVisible()) { e->ignore(); return; }   // une question déjà posée : on y répond d'abord
         for (QWidget *w : controles_ecran) {
             auto *b = qobject_cast<QPushButton *>(w);
-            if (!b || b->text() != QString::fromUtf8("Fermer") || !b->isVisible() || !b->isEnabled()) continue;
+            if (!b || nom_du_bouton(b) != QString::fromUtf8("Fermer") || !b->isVisible() || !b->isEnabled()) continue;
             const QString question = b->property("confirmation").toString();
             if (question.isEmpty()) break;
             const int k = b->property("indice").toInt();

@@ -862,6 +862,61 @@ int main(void) {
     NE_CONTIENT_PAS(sc.reponses[0], "<html lang=\"fr\">");
     liberer(&sc);
 
+    /* conception 7, étape 2 (grammaire 3.133, vm 2.73) : un écran rendu en allemand ; « clic=Enregistrer » vise toujours
+       le nom français (point d'attention 2) ; une traduction est du texte, échappée (point 1) ; deux boutons traduits
+       « OK » gardent chacun leur événement (point 4) ; le mot à taper d'une confirmation est celui qui s'affiche */
+    {
+        const char *src = "L'application parle français et allemand.\n"
+                          "En allemand, « Enregistrer » se dit « Speichern ».\nEn allemand, « Supprimer » se dit « Löschen ».\n"
+                          "En allemand, « Fermer » se dit « Schließen ».\nEn allemand, « Saisie » se dit « Eingabe ».\n"
+                          "En allemand, « Attention » se dit « <script>x</script> & co ».\n"
+                          "En allemand, « Oui » se dit « OK ».\nEn allemand, « Bien » se dit « OK ».\n"
+                          "En allemand, « 4 chiffres » se dit « 4 Ziffern ».\n"
+                          "En allemand, « Tout effacer ? » se dit « Alles löschen? ».\nEn allemand, « effacer » se dit « löschen ».\n"
+                          "En allemand, « Effacer » se dit « Leeren ».\n"
+                          "L'écran x, « Saisie », montre :\n    un nom (texte), facultatif, avec l'indication « 4 chiffres »,\n"
+                          "    le texte « Attention »,\n"
+                          "    un bouton « Enregistrer »,\n    un bouton « Supprimer »,\n    un bouton « Fermer »,\n"
+                          "    un bouton « Oui »,\n    un bouton « Bien »,\n"
+                          "    un bouton « Effacer », à confirmer par « Tout effacer ? » en tapant « effacer ».\n"
+                          "Quand on clique sur « Enregistrer » dans l'écran x :\n    Le nom de l'écran devient « E ».\n"
+                          "Quand on clique sur « Supprimer » dans l'écran x :\n    Le nom de l'écran devient « S ».\n"
+                          "Quand on clique sur « Oui » dans l'écran x :\n    Le nom de l'écran devient « O ».\n"
+                          "Quand on clique sur « Bien » dans l'écran x :\n    Le nom de l'écran devient « B ».\n"
+                          "Quand on clique sur « Effacer » dans l'écran x :\n    Le nom de l'écran devient « X ».\n"
+                          "Quand on clique sur « Fermer » dans l'écran x :\n    Fermer l'écran.\n"
+                          "Passer l'application en allemand.\nOuvrir l'écran x.\n";
+        memset(&sc, 0, sizeof sc);
+        REQUETES(get("/"), evenement("q=1&z0=&clic=Enregistrer"), get("/"),                                 /* 0, 1, 2 */
+                 evenement("q=2&z0=&clic=5"), get("/"), evenement("q=3&z0=&clic=6"), get("/"),                /* 3 à 6 */
+                 evenement("q=4&z0=&clic=Supprimer"), get("/"),                                              /* 7, 8 */
+                 evenement("q=5&z0=&clic=7"), get("/"),                                                      /* 9, 10 */
+                 evenement("q=6&z0=&confirme=7&mot_confirmation=effacer&clic=7"), get("/"),                  /* 11, 12 */
+                 evenement("q=6&z0=&clic=7"), evenement("q=6&z0=&confirme=7&mot_confirmation=l%C3%B6schen&clic=7"),
+                 get("/"));                                                                                  /* 13, 14, 15 */
+        servir(src, &sc);
+        CONTIENT(sc.reponses[0], ">Speichern</button>");
+        CONTIENT(sc.reponses[0], ">Löschen</button>");
+        CONTIENT(sc.reponses[0], ">Schließen</button>");
+        CONTIENT(sc.reponses[0], ">Leeren</button>");
+        CONTIENT(sc.reponses[0], "Eingabe");
+        CONTIENT(sc.reponses[0], "4 Ziffern");
+        NE_CONTIENT_PAS(sc.reponses[0], ">Enregistrer</button>");
+        NE_CONTIENT_PAS(sc.reponses[0], ">Fermer</button>");
+        NE_CONTIENT_PAS(sc.reponses[0], "<script>x</script>");                  /* point 1 */
+        CONTIENT(sc.reponses[0], "&lt;script&gt;x&lt;/script&gt; &amp; co");
+        CONTIENT(sc.reponses[2], "value=\"E\"");                                /* point 2 */
+        CONTIENT(sc.reponses[4], "value=\"O\"");                                /* point 4 : le premier « OK » */
+        CONTIENT(sc.reponses[6], "value=\"B\"");                                /* point 4 : le second */
+        CONTIENT(sc.reponses[8], "value=\"S\"");
+        CONTIENT(sc.reponses[10], "Alles löschen?");                            /* la question, en allemand */
+        CONTIENT(sc.reponses[10], "« löschen »");                               /* le mot à taper, celui qui s'affiche */
+        CONTIENT(sc.reponses[12], "Le mot tapé ne correspond pas.");            /* le mot français ne vaut pas */
+        NE_CONTIENT_PAS(sc.reponses[12], "value=\"X\"");
+        CONTIENT(sc.reponses[15], "value=\"X\"");
+        liberer(&sc);
+    }
+
     /* Attaques : autre hôte (DNS), sans cookie, mauvais cookie, envoi sans ou avec une autre origine */
     memset(&sc, 0, sizeof sc);
     REQUETES(grym_dupliquer("GET / HTTP/1.1\r\nHost: evil.example:4242\r\n" COOKIE "\r\n"),

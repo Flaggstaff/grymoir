@@ -855,6 +855,7 @@ VueEcran dessiner_ecran(const QString &titre, const QVector<ElementVue> &element
                 tuiles_posees = 0;
             }
             auto *b = new QPushButton;
+            if (!e.source.isEmpty()) b->setProperty("source", e.source);   // 3.133 : son nom français
             b->setProperty("role", e.principal ? "tuile-principale" : "tuile");
             b->setAccessibleName(e.texte);
             b->setMinimumHeight(120);
@@ -902,6 +903,7 @@ VueEcran dessiner_ecran(const QString &titre, const QVector<ElementVue> &element
             tuiles_posees++;
         } else {
             auto *b = new QPushButton(e.texte);
+            if (!e.source.isEmpty()) b->setProperty("source", e.source);   // 3.133 : son nom français, que les gestes visent
             if (e.principal) b->setProperty("role", "principal");   // la feuille du thème : fond d'accent (2.14)
             else if (e.destructif) b->setProperty("role", "danger");   // bordure et texte rouges (2.72)
             r.boutons << b;
@@ -921,7 +923,7 @@ VueEcran dessiner_ecran(const QString &titre, const QVector<ElementVue> &element
                 }
                 if (ligne_titre) { ligne_titre->addWidget(b, 0, Qt::AlignVCenter); continue; }
             }
-            if (!toile && !fermer && e.texte == QString::fromUtf8("Fermer")) { fermer = b; continue; }   // posé à la fin
+            if (!toile && !fermer && (e.source.isEmpty() ? e.texte : e.source) == QString::fromUtf8("Fermer")) { fermer = b; continue; }   // posé à la fin
             // Dans un bloc « côte à côte », les boutons d'un groupe passent à la ligne selon la place (5 décembre 2026) : dix
             // boutons d'affilée rendaient le banc de montage plus large que la fenêtre, et tout l'écran défilait de côté
             if (!toile) {

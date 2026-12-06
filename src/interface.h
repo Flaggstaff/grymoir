@@ -116,7 +116,13 @@ typedef struct {
     long tete;                      /* l'aperçu : l'élément de la zone de la tête de lecture (nombre entier), ou −1 ; une ligne
                                        de temps (3.106) : l'élément du bouton que clique l'onglet de sa tête, ou −1 ; un bouton
                                        (3.112) : l'élément de la zone qui reçoit les fichiers qu'il fait choisir, ou −1 */
+    const char *source;             /* 3.133 : le texte français écrit dans le programme quand `texte` en est la traduction, NULL
+                                       sinon ; un geste qui nomme un bouton (scénario, « clic=Enregistrer », Échap sur « Fermer »)
+                                       le cherche par ce nom-là, quelle que soit la langue affichée */
 } ElementEcran;
+
+/* Le nom d'un élément tel que le programme l'écrit : le texte français, même quand l'écran en montre la traduction (3.133). */
+static inline const char *element_nom(const ElementEcran *e) { return e->source ? e->source : e->texte; }
 
 /* Les états d'un élément (ecran_etats, § 22.6) : bit 1 inactif, bit 2 caché ; bit 4 sur un bouton « … si l'écran est
    modifié » (2.67) : une zone de l'écran a reçu une saisie que rien n'a encore écrite dans la base. Ce bit n'empêche
