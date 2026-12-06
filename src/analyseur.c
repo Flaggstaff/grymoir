@@ -9,6 +9,7 @@
 #include "decimal.h"
 #include "compact.h"
 #include "lexeur.h"
+#include "langues.h"
 #include "texte.h"
 #include "types.h"
 
@@ -12099,10 +12100,11 @@ static EcranConnu *ecran_nomme(Analyse *a, size_t k, size_t *f, char **nom) {
  * niveau, suivies d'un bloc qui se lit comme une action sans paramètre ; ce bloc voit les déclarations et la base, jamais
  * les variables du programme (comme un scénario), ne pose pas de question et n'ouvre rien. Rien ne le joue encore : le
  * compilateur en fait une action que le programme n'appelle pas. Aucun mot réservé : ces mots ne comptent qu'ainsi placés. */
-static const char *const JOURS_SEMAINE[] = { "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche" };
+/* le source est français : l'analyse prend la table française des jours */
+#define JOURS_SEMAINE_FR(k) langue_jour(LANGUE_FRANCAIS, (k))
 
 static int jour_de_semaine(const Jeton *t) {
-    for (int k = 0; k < 7; k++) if (est_mot(t, JOURS_SEMAINE[k])) return k + 1;
+    for (int k = 0; k < 7; k++) if (est_mot(t, JOURS_SEMAINE_FR(k))) return k + 1;
     return 0;
 }
 
@@ -12260,7 +12262,7 @@ static Noeud *echeance_chaque(Analyse *a, int colonne) {
     int forme = 1, valeur = 0;
     if (est_mot(u, "jour") && est_mot(&a->j[k], "ouvrable")) { forme = 2; k++; }
     else if (!est_mot(u, "jour")) { forme = 3; valeur = jour_de_semaine(u); }
-    char *ecrit = forme == 3 ? grym_formater("Chaque %s", JOURS_SEMAINE[valeur - 1])
+    char *ecrit = forme == 3 ? grym_formater("Chaque %s", JOURS_SEMAINE_FR(valeur - 1))
                              : grym_dupliquer(forme == 2 ? "Chaque jour ouvrable" : "Chaque jour");
     const int minute = echeance_heure(a, k, ecrit, forme == 3 ? "8:00" : "7:00");
     free(ecrit);

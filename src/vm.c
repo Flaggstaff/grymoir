@@ -14,6 +14,7 @@
 #include "base.h"
 #include "lexeur.h"
 #include "date.h"
+#include "langues.h"
 #include "echeances.h"
 #include "mime.h"
 #include "decimal.h"
@@ -5676,7 +5677,6 @@ static void ensemble_gagner(Valeur *e, Valeur x) {
 }
 
 /* Le jour de la semaine d'une date : 0 lundi … 6 dimanche ; le 1er janvier 2024 était un lundi (§ 14.8). */
-static const char *const JOURS_SEMAINE[] = { "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche" };
 static int jour_semaine(long jours) {
     const long r = (jours - date_jours(2024, 1, 1)) % 7;
     return (int)(r < 0 ? r + 7 : r);
@@ -5839,12 +5839,10 @@ static char *ecran_montrer_liste(Machine *m, EcranVM *e, size_t k, Valeur *l) {
                     char *tc = cles[j]; cles[j] = cles[j - 1]; cles[j - 1] = tc;
                     Decimal td = totaux[j]; totaux[j] = totaux[j - 1]; totaux[j - 1] = td;
                 }
-            static const char *const MOIS[] = { "janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août",
-                                                "septembre", "octobre", "novembre", "décembre" };
             for (size_t g = 0; g < ng; g++) {
                 int an = 0, n = 0;
                 if (strcmp(cles[g], "—") == 0 || sscanf(cles[g], "%d-%d", &an, &n) < 1) continue;
-                char *lisible = (graphe & 8) && n >= 1 && n <= 12 ? grym_formater("%s %d", MOIS[n - 1], an)
+                char *lisible = (graphe & 8) && n >= 1 && n <= 12 ? grym_formater("%s %d", langue_mois(LANGUE_FRANCAIS, n), an)
                               : (graphe & 16) ? grym_formater("semaine %d, %d", n, an) : grym_formater("%d", an);
                 free(cles[g]);
                 cles[g] = lisible;
@@ -9292,12 +9290,9 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
                     ok = echouer(diag, b, debut, mp);
                     break;
                 }
-                static const char *const MOIS[] = { "janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août",
-                                                    "septembre", "octobre", "novembre", "décembre" };
                 int a, mo, j;
                 date_civile(vd.jours, &a, &mo, &j);
-                char *t = j == 1 ? grym_formater("%s 1er %s %d", JOURS_SEMAINE[jour_semaine(vd.jours)], MOIS[mo - 1], a)
-                                 : grym_formater("%s %d %s %d", JOURS_SEMAINE[jour_semaine(vd.jours)], j, MOIS[mo - 1], a);
+                char *t = langue_date_en_lettres(LANGUE_FRANCAIS, jour_semaine(vd.jours), j, mo, a);   /* la tâche 3 y mettra la langue de session */
                 valeur_liberer(&vd);
                 empiler(&pile, vi_texte(t));
                 free(t);
@@ -11534,7 +11529,7 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
                 valeur_liberer(vo);
                 if (an) *vo = valeur_annee(annee);
                 else if (mo || jo) *vo = valeur_nombre(dec_depuis_long(mo ? mois : jour));
-                else *vo = vi_texte(JOURS_SEMAINE[jour_semaine(dd)]);
+                else *vo = vi_texte(langue_jour(LANGUE_FRANCAIS, jour_semaine(dd)));
                 break;
             }
             if (vo->type == V_ABSENT && m->absent_permis && code == I_LIRE_CHAMP) break;   /* reste absent (§ 22.8) */

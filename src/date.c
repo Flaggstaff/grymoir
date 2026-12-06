@@ -6,6 +6,7 @@
  * (https://howardhinnant.github.io/date_algorithms.html), calendrier grégorien proleptique.
  */
 #include "date.h"
+#include "langues.h"
 #include "texte.h"
 
 #include <stdio.h>
@@ -46,9 +47,6 @@ static int jours_du_mois(int a, int m) {
     return m == 2 && bissextile(a) ? 29 : J[m - 1];
 }
 
-static const char *const MOIS[] = { "janvier", "février", "mars", "avril", "mai", "juin", "juillet",
-                                    "août", "septembre", "octobre", "novembre", "décembre" };
-
 int date_verifier(int annee, int mois, int jour, char **message) {
     if (annee < 1 || annee > 9999) {
         *message = grym_formater("Année %d hors du calendrier : de 1 à 9999.", annee);
@@ -60,7 +58,7 @@ int date_verifier(int annee, int mois, int jour, char **message) {
     }
     if (jour < 1 || jour > jours_du_mois(annee, mois)) {
         *message = jour < 1 ? grym_formater("Jour %d impossible.", jour)
-                            : grym_formater("Le %d %s %d n'existe pas.", jour, MOIS[mois - 1], annee);
+                            : grym_formater("Le %d %s %d n'existe pas.", jour, langue_mois(LANGUE_FRANCAIS, mois), annee);
         return 0;
     }
     return 1;
