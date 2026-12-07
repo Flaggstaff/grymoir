@@ -375,8 +375,14 @@ void Apercu::brancher() {
     g_object_set(m_->puits, "caps", bgrx, "max-buffers", 1, "drop", TRUE, "sync", TRUE, nullptr);
     gst_caps_unref(bgrx);
     ges_pipeline_preview_set_video_sink(m_->tuyau, m_->puits);
-    if (!qEnvironmentVariableIsEmpty("GRYMOIR_ESSAIS"))   // les essais n'ont pas de carte son
-        ges_pipeline_preview_set_audio_sink(m_->tuyau, gst_element_factory_make("fakesink", nullptr));
+    // atelier 1.151 : le son passe par « level », qui relève la crête de chaque voie pour les vumètres, puis par la sortie
+    // du système ; les essais n'ont pas de carte son : un puits muet, qui suit l'horloge comme elle
+    const bool essais = !qEnvironmentVariableIsEmpty("GRYMOIR_ESSAIS");
+    GstElement *son = gst_parse_bin_from_description(essais
+        ? "audioconvert ! audio/x-raw,channels=2 ! level interval=50000000 post-messages=true ! fakesink sync=true"
+        : "audioconvert ! audio/x-raw,channels=2 ! level interval=50000000 post-messages=true ! autoaudiosink", TRUE, nullptr);
+    if (son) ges_pipeline_preview_set_audio_sink(m_->tuyau, son);
+    else if (essais) ges_pipeline_preview_set_audio_sink(m_->tuyau, gst_element_factory_make("fakesink", nullptr));
     ges_pipeline_set_mode(m_->tuyau, GES_PIPELINE_MODE_PREVIEW);
     gst_element_set_state(GST_ELEMENT(m_->tuyau), GST_STATE_PAUSED);
     if (muet_) muet(true);   // un montage relu pendant une prise de voix reste sans son
@@ -531,6 +537,8 @@ void Apercu::arreter() {
     if (gst_element_query_position(GST_ELEMENT(m_->tuyau), GST_FORMAT_TIME, &pos))
         tete_ = (long)std::llround((double)pos * num_ / ((double)GST_SECOND * den_));
     horloge_->stop();
+    niveaux_.clear();   // atelier 1.151 : à l'arrêt, les vumètres s'éteignent
+    update();
     ecrire_temps();
     emit tete_changee(tete_);
 #endif
@@ -562,6 +570,7 @@ void Apercu::tic() {
         update();
         if (!lecture_) { horloge_->stop(); return; }
     }
+    if (lecture_) lire_niveaux();
     if (lecture_) {
         gint64 pos = 0;
         if (gst_element_query_position(GST_ELEMENT(m_->tuyau), GST_FORMAT_TIME, &pos)) {
@@ -576,17 +585,63 @@ void Apercu::tic() {
 #endif
 }
 
+// Les messages « level » arrivés depuis le dernier tour : le dernier donne la crête de chaque voie (atelier 1.151).
+void Apercu::lire_niveaux() {
+#ifdef GRYMOIR_GES
+    if (!m_->tuyau) return;
+    GstBus *bus = gst_element_get_bus(GST_ELEMENT(m_->tuyau));
+    bool vu = false;
+    while (GstMessage *m = gst_bus_pop_filtered(bus, GST_MESSAGE_ELEMENT)) {
+        const GstStructure *st = gst_message_get_structure(m);
+        const GValue *pic = st && gst_structure_has_name(st, "level") ? gst_structure_get_value(st, "peak") : nullptr;
+        if (pic) {
+            QVector<double> n;
+            if (GST_VALUE_HOLDS_ARRAY(pic))
+                for (guint k = 0; k < gst_value_array_get_size(pic); k++) n << g_value_get_double(gst_value_array_get_value(pic, k));
+            else {   // « level » range ses crêtes dans un GValueArray, que GLib dit dépassé
+                G_GNUC_BEGIN_IGNORE_DEPRECATIONS
+                if (G_VALUE_HOLDS(pic, g_value_array_get_type())) {
+                    const GValueArray *t = static_cast<const GValueArray *>(g_value_get_boxed(pic));
+                    for (guint k = 0; t && k < t->n_values; k++) n << g_value_get_double(g_value_array_get_nth(const_cast<GValueArray *>(t), k));
+                }
+                G_GNUC_END_IGNORE_DEPRECATIONS
+            }
+            if (!n.isEmpty()) { niveaux_ = n; vu = true; }
+        }
+        gst_message_unref(m);
+    }
+    gst_object_unref(bus);
+    if (vu) update();
+#endif
+}
+
 void Apercu::paintEvent(QPaintEvent *) {
     if (plein_) plein_->update();   // la même image, au plus grand
     QPainter p(this);
     const QRect cadre = rect().adjusted(0, 0, 0, -(bouton_->sizeHint().height() + 14));
     p.fillRect(rect(), Banc::barre());
     p.fillRect(cadre, Banc::ecran());
+    // atelier 1.151 : les vumètres, deux barres au bord droit, de − 60 à 0 dB : vertes, jaunes au-delà de − 12, rouges
+    // au-delà de − 3
+    auto vumetres = [&]() {
+        if (niveaux_.isEmpty()) return;
+        const int h = cadre.height() - 16, l = 5;
+        for (int k = 0; k < niveaux_.size() && k < 2; k++) {
+            const QRect fond(cadre.right() - 8 - (2 - k) * (l + 3) + 3, cadre.top() + 8, l, h);
+            p.fillRect(fond, QColor(0, 0, 0, 150));
+            const double part = qBound(0.0, (niveaux_[k] + 60) / 60.0, 1.0);
+            const int haut = (int)std::lround(h * part);
+            const QColor c = niveaux_[k] > -3 ? QColor(0xE5, 0x48, 0x48) : niveaux_[k] > -12 ? QColor(0xE5, 0xB1, 0x2E) : QColor(0x3C, 0xC8, 0x6E);
+            p.fillRect(QRect(fond.left(), fond.bottom() + 1 - haut, l, haut), c);
+        }
+    };
     if (!image_.isNull()) {
         const QSize t = image_.size().scaled(cadre.size(), Qt::KeepAspectRatio);
         p.drawImage(QRect(cadre.center().x() - t.width() / 2, cadre.center().y() - t.height() / 2, t.width(), t.height()), image_);
+        vumetres();
         return;
     }
+    vumetres();
     p.setPen(Banc::pale());
     p.drawText(cadre.adjusted(12, 12, -12, -12), Qt::AlignCenter | Qt::TextWordWrap,
                moteur() ? (introuvables_ ? QString::fromUtf8("Aperçu : %1 fichier(s) introuvable(s).").arg(introuvables_)

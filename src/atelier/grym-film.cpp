@@ -15,6 +15,7 @@
 // la commande a trente secondes, un film en demande davantage, d'où la fenêtre à part. Les chemins relatifs partent du
 // dossier de travail : celui du programme, que l'atelier donne à la commande. Code de sortie : 0 tout va, 1 un refus
 // (sa phrase en première ligne des erreurs), 2 un appel mal écrit.
+#include <cmath>
 #include "moteur_film.h"
 #include "palette_montage.h"
 
@@ -48,7 +49,7 @@ static void dire(FILE *ou, const QString &t) {
 
 static int usage() {
     dire(stderr, QString::fromUtf8("Usage : grym-film mesurer fichier [cadence] | sorties | verifier montage.clap | "
-                                   "figer film.mp4 image cadence | son fichier entrée sortie cadence | dessiner fichier dossier | image montage.clap image lignes sortie.png | rendre montage.clap sortie « réglages » [--attendre]"));
+                                   "figer film.mp4 image cadence | son fichier entrée sortie cadence | dessiner fichier dossier | image montage.clap image lignes sortie.png | sonie fichier | rendre montage.clap sortie « réglages » [--attendre]"));
     return 2;
 }
 
@@ -56,6 +57,31 @@ static bool lire_fichier(const QString &chemin, QByteArray *octets, QString *err
     QFile f(chemin);
     if (!f.open(QIODevice::ReadOnly)) { *erreur = QString::fromUtf8("Le montage « %1 » ne se lit pas.").arg(chemin); return false; }
     *octets = f.readAll();
+    return true;
+}
+
+// Un nombre de décibels ou de LUFS, à la française : « −20,0 », « + 6,0 » avec `signe`
+static QString decibels(double v, bool signe = false) {
+    QString t = QString::number(std::fabs(v), 'f', 1).replace('.', ',');
+    if (v < -0.05) return QString::fromUtf8("−") + t;
+    return signe ? QString::fromUtf8("+ ") + t : t;
+}
+
+// film 0.16 : la sonie visée. Le montage se mesure d'abord (son son rendu en WAV), puis le gain qui l'amène à la sonie
+// visée, sans que sa crête dépasse −1 dBFS, s'inscrit dans les réglages ; `compte` dit ce qui a été mesuré et fait.
+static bool regler_sonie(const QByteArray &clap, Film::Reglages *r, QString *compte, QString *mal) {
+    if (std::isnan(r->sonie)) return true;
+    Film::Sonie s;
+    if (!Film::sonie_du_montage(clap, QDir::currentPath(), &s, mal)) return false;
+    if (s.silence) {
+        *compte = QString::fromUtf8("Sonie : le montage est silencieux, il garde son son tel quel.");
+        return true;
+    }
+    r->gain_db = Film::gain_vise(s, r->sonie);
+    *compte = QString::fromUtf8("Sonie mesurée : %1 LUFS, crête %2 dBFS ; gain de %3 dB, vers %4 LUFS.")
+                  .arg(decibels(s.lufs), decibels(s.crete), decibels(r->gain_db, true), decibels(s.lufs + r->gain_db));
+    if (r->gain_db < r->sonie - s.lufs - 0.05)
+        *compte += QString::fromUtf8(" La crête l'arrête avant %1 LUFS : il y faudrait un limiteur.").arg(decibels(r->sonie));
     return true;
 }
 
@@ -103,7 +129,7 @@ static int fenetre(const QString &montage, const QString &sortie, const QString 
     v->setSpacing(10);
     enum { ATTENTE, RENDU, FIN } etape = ATTENTE;
     int code = 0;
-    QString quoi;
+    QString quoi, sonie_dite;
     QElapsedTimer depuis;
     depuis.start();
     QTimer horloge;
@@ -130,7 +156,12 @@ static int fenetre(const QString &montage, const QString &sortie, const QString 
             QString mal;
             const bool lu = lire_fichier(montage, &clap, &mal);
             if (lu && feuille) QFile::remove(montage);
-            if (!lu || !Film::lire_reglages(reglages, &r, &mal) || !rendu.lire(clap, QDir::currentPath(), &mal)
+            const bool regle = lu && Film::lire_reglages(reglages, &r, &mal);
+            if (regle && !std::isnan(r.sonie)) {   // film 0.16 : la mesure d'abord ; la fenêtre le dit, le temps qu'elle dure
+                detail->setText(QString::fromUtf8("Mesure de la sonie du montage…"));
+                QApplication::processEvents();
+            }
+            if (!regle || !regler_sonie(clap, &r, &sonie_dite, &mal) || !rendu.lire(clap, QDir::currentPath(), &mal)
                 || !rendu.preparer(sortie, r, &mal) || !rendu.demarrer(&mal)) {
                 finir(1, mal);
                 return;
@@ -159,6 +190,7 @@ static int fenetre(const QString &montage, const QString &sortie, const QString 
         QString t = QString::fromUtf8("Film prêt en %1 : %2").arg(duree_lisible(depuis.elapsed() / 1000), QDir::toNativeSeparators(b.fichier));
         if (!b.pas_rendus.isEmpty()) t += QString::fromUtf8("\n\nPas encore rendu par le moteur : %1.").arg(b.pas_rendus.join(" ; "));
         if (!b.refuses.isEmpty()) t += QString::fromUtf8("\n\nPlans refusés : %1.").arg(b.refuses.join(", "));
+        if (!sonie_dite.isEmpty()) t += "\n\n" + sonie_dite;
         finir(0, t);
     });
     QObject::connect(fermer, &QPushButton::clicked, &w, [&] { w.close(); });
@@ -275,8 +307,24 @@ int main(int argc, char **argv) {
         }
         return 0;
     }
+    if (commande == "sonie" && a.size() == 1) {   // film 0.16 : la sonie d'un son, d'une vidéo, ou d'un montage entier
+        Film::Sonie s;
+        bool fait = false;
+        if (a[0].endsWith(".clap", Qt::CaseInsensitive)) {
+            QByteArray clap;
+            fait = lire_fichier(a[0], &clap, &mal) && Film::sonie_du_montage(clap, QFileInfo(a[0]).absolutePath(), &s, &mal);
+        } else
+            fait = Film::mesurer_sonie(a[0], &s, &mal);
+        if (!fait) { dire(stderr, mal); return 1; }
+        QJsonObject o;
+        o["lufs"] = s.silence ? QJsonValue() : QJsonValue(std::round(s.lufs * 100) / 100);
+        o["crete"] = std::round(s.crete * 100) / 100;
+        dire(stdout, QString::fromUtf8(QJsonDocument(o).toJson(QJsonDocument::Compact)));
+        return 0;
+    }
     if (commande == "rendre" && a.size() == 3) {
         if (avec_fenetre) return fenetre(a[0], a[1], a[2], feuille);
+        QString sonie_dite;
         QByteArray clap;
         Film::Reglages r;
         Film::Rendu rendu;
@@ -290,7 +338,8 @@ int main(int argc, char **argv) {
                 return 1;
             }
             QFile::remove(a[0]);
-        } else if (!lire_fichier(a[0], &clap, &mal) || !rendu.lire(clap, QDir::currentPath(), &mal) || !rendu.preparer(a[1], r, &mal)) {
+        } else if (!lire_fichier(a[0], &clap, &mal) || (attendre && !regler_sonie(clap, &r, &sonie_dite, &mal))
+                   || !rendu.lire(clap, QDir::currentPath(), &mal) || !rendu.preparer(a[1], r, &mal)) {
             dire(stderr, mal);
             return 1;
         }
@@ -330,6 +379,7 @@ int main(int argc, char **argv) {
         dire(stdout, QString::fromUtf8("Film prêt : %1").arg(QDir::toNativeSeparators(b.fichier)));
         if (!b.encodeur.isEmpty()) dire(stdout, QString::fromUtf8("Encodeur : %1, %2 × %3.").arg(b.encodeur).arg(b.largeur).arg(b.hauteur));
         dire(stdout, QString::fromUtf8("Plans rendus : %1 sur %2.").arg(b.rendus).arg(b.plans));
+        if (!sonie_dite.isEmpty()) dire(stdout, sonie_dite);
         for (const QString &x : b.refuses) dire(stdout, QString::fromUtf8("Plan refusé : %1.").arg(x));
         for (const QString &x : b.pas_rendus) dire(stdout, QString::fromUtf8("Pas encore rendu : %1.").arg(x));
         return 0;

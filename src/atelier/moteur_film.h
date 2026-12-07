@@ -8,6 +8,8 @@
 #include <QByteArray>
 #include <QImage>
 #include <QString>
+#include <QVector>
+#include <limits>
 #include <QStringList>
 
 namespace Film {
@@ -62,7 +64,36 @@ struct Reglages {
     int hauteur = 1080;                             // le petit côté du film, en lignes
     QString qualite = QStringLiteral("standard");   // légère, standard, haute, maître
     bool logiciel = false;                          // sans l'encodeur de la carte graphique
+    // film 0.16 : la sonie visée (« sonie -14 »), en LUFS, de −40 à 0 ; NAN : le son tel quel. Le gain qui l'atteint, en
+    // décibels, se calcule avant le rendu (gain_vise) et s'applique à tout le son du film
+    double sonie = std::numeric_limits<double>::quiet_NaN();
+    double gain_db = 0;
 };
+// La sonie d'un son (film 0.16) : intégrée, en LUFS (UIT-R BS.1770-4 : pondération K à 48 kHz, blocs de 400 ms qui se
+// recouvrent aux trois quarts, porte absolue à −70 LUFS, porte relative à −10 LU) ; sa crête, la plus grande valeur d'un
+// échantillon, en dBFS (pas la crête vraie, entre les échantillons). `silence` : aucun bloc ne passe la porte absolue.
+struct Sonie { double lufs = -70; double crete = -120; bool silence = true; };
+// Le compteur, à qui l'on donne des échantillons stéréo entrelacés, à 48 kHz, en nombres à virgule de −1 à 1.
+class CompteurSonie {
+public:
+    void ajouter(const float *echantillons, qint64 paires);
+    Sonie resultat() const;
+private:
+    struct Biquad { double b0, b1, b2, a1, a2, x1 = 0, x2 = 0, y1 = 0, y2 = 0; double passer(double x); };
+    Biquad k1[2] = { { 1.53512485958697, -2.69169618940638, 1.19839281085285, -1.69065929318241, 0.73248077421585 },
+                     { 1.53512485958697, -2.69169618940638, 1.19839281085285, -1.69065929318241, 0.73248077421585 } };
+    Biquad k2[2] = { { 1.0, -2.0, 1.0, -1.99004745483398, 0.99007225036621 }, { 1.0, -2.0, 1.0, -1.99004745483398, 0.99007225036621 } };
+    double somme = 0;          // l'énergie du quart de bloc en cours, les deux voies
+    qint64 dans_quart = 0;     // ses échantillons
+    QVector<double> quarts;    // l'énergie de chaque quart de bloc (100 ms) révolu
+    double crete = 0;
+};
+// La sonie d'un fichier : un son ou une vidéo, décodé, mis à 48 kHz en stéréo. Faux s'il n'a pas de son, ou ne se lit pas.
+bool mesurer_sonie(const QString &fichier, Sonie *s, QString *erreur);
+// La sonie d'un montage (le texte d'un « .clap » version 2) : son son rendu en WAV dans un fichier provisoire, puis mesuré.
+bool sonie_du_montage(const QByteArray &clap, const QString &dossier, Sonie *s, QString *erreur);
+// Le gain, en décibels, qui amène une sonie mesurée à la sonie visée, borné pour que la crête ne dépasse pas −1 dBFS
+double gain_vise(const Sonie &s, double cible);
 QStringList formats();             // tous les formats connus
 QStringList formats_possibles();   // ceux dont les encodeurs sont sur cette machine
 QString encodeur_de(const QString &format, bool logiciel);   // l'encodeur d'images qui servirait ; vide : aucun, ou son seul

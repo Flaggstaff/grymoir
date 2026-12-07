@@ -90,6 +90,17 @@ grym-film rendre montage.clap sortie « réglages » [--attendre] [--feuille]
 `grym-film verifier montage.clap` lit et place le montage sans rien rendre : chaque plan, sa piste, son début et sa
 durée en images.
 
+**La sonie** *(0.16)*. `grym-film sonie fichier` mesure la sonie intégrée d'un son, d'une vidéo, ou d'un montage entier
+(`.clap` : son son est d'abord rendu en WAV, dans un dossier provisoire), et écrit `{"crete":-20.01,"lufs":-20.02}` :
+la sonie en LUFS selon UIT-R BS.1770-4 (le son mis à 48 kHz en stéréo, pondération K, blocs de 400 ms qui se recouvrent
+aux trois quarts, porte absolue à −70 LUFS, porte relative à −10 LU), `null` pour un silence ; la crête, la plus grande
+valeur d'un échantillon, en dBFS (pas la crête vraie, entre les échantillons). Dans les réglages d'un rendu,
+`sonie -14` (de −40 à 0 LUFS ; refus : « La sonie visée va de −40 à 0 LUFS : « sonie -60 » n'y est pas. ») mesure
+d'abord le montage, puis le rend avec le gain qui l'amène à cette sonie, sur tout son son ; le gain s'arrête là où la
+crête atteindrait −1 dBFS (il n'y a pas de limiteur), et le compte rendu le dit : « Sonie mesurée : −20,0 LUFS, crête
+−20,0 dBFS ; gain de + 6,0 dB, vers −14,0 LUFS. ». La fenêtre du rendu dit « Mesure de la sonie du montage… » le temps
+de la mesure (elle ne répond pas pendant ce temps-là), puis la même phrase à la fin.
+
 ## 3 bis. Dessiner
 
 ```
@@ -220,6 +231,9 @@ jamais écrasé, le WAV, puis chaque autre format offert par la machine, la feui
 
 `tests/film-son` (15 essais) : le gain, l'effet radio et l'écho, sur le niveau du son rendu ; `grym-film son`, le son d'un passage en WAV.
 
+`tests/film-sonie` (13 essais) : la sonie d'un sinus de 1 kHz à −20 et à −6 dBFS, d'un montage, avec le volume d'un plan ;
+un rendu à −14 LUFS mesuré après coup ; la crête qui borne le gain ; les refus.
+
 `tests/film-dessin` (40 essais, dans `make test` aux mêmes conditions) : les vignettes et les crêtes d'une vidéo rouge puis
 bleue dont le son est un silence puis un la, d'une vidéo muette, d'un son et d'une image ; les refus.
 
@@ -258,3 +272,4 @@ points du film rendu, à partir d'images unies.
 | 0.13 | 2026-12-06 | Les animations d'un titre, calculées comme `etatAnim` et `dessinerTitre` de Le Clap (§ 4). `dessiner_titre` écrit une partie des lettres et rend le centre du bandeau ; `etat_anim` ; le titre animé reçoit ses images clés (alpha, posx, posy, width, height), ou une image par nombre de lettres. Le `.clap` version 2 gagne `duree_animation` (`docs/clap-2.md`). Essai : `tests/film-titres-animes` (23). Non vu : le rendu sous macOS et Windows. |
 | 0.14 | 2026-12-06 | Le reste de la retouche (sépia et voile des filtres, température, mosaïque, vignette) par l'élément `grymvoile`, enregistré par le moteur ; le zoom lent d'une image et le zoom sur un point, par images clés ; les cartons dessinés par Qt, motifs compris (opaques : un PNG RGBA arrêtait le rendu en ProRes) ; des tailles paires dans les images clés. `grym-film son fichier entrée sortie cadence` (le son d'un passage pour les sous-titres) ; `grym-film image` prend le dossier des chemins relatifs en cinquième argument (la capture de l'atelier passe par lui). `image_du_montage` attend la fin du saut avant d'arrêter son tuyau. Essais : `tests/film-effets` (18), `tests/film-son` (15). Non vu : le rendu sous macOS et Windows. |
 | 0.15 | 2026-12-07 | Les images clés d'un plan (`images_cles`, `docs/clap-2.md` 0.6) : la place de l'incrustation (`px`, `py`), son échelle, l'opacité et le volume. `Anime` garde les clés par réglage ; `valeur_cle` interpole, en ligne droite ou adoucie (3q² − 2q³, 12 pas par pente : GES relie les points en ligne droite) ; une place animée se recalcule comme une incrustation, sur toute piste d'images, aux valeurs de l'instant ; l'opacité multiplie le noir et les transitions ; le volume remplace celui du plan, multiplié par celui de la piste et par les fondus du son. Une clé d'un réglage inconnu est comptée. Essai : `tests/film-images-cles` (20). Non vu : le rendu sous macOS et Windows |
+| 0.16 | 2026-12-07 | La sonie (§ 3) : `grym-film sonie fichier` (un son, une vidéo, un montage), en LUFS selon BS.1770-4 (`CompteurSonie`), et sa crête ; `sonie -14` dans les réglages d'un rendu, qui mesure le montage puis applique à tout son son le gain qui l'y amène, borné pour que la crête ne dépasse pas −1 dBFS (`Reglages::sonie`, `gain_db`, `gain_vise`). Essai : `tests/film-sonie` (13). Non vu : sous macOS et Windows ; la crête vraie n'est pas mesurée |

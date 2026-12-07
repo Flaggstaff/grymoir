@@ -1600,6 +1600,10 @@ Scénario « relier un média importé : son chemin part dans l'export » :
 Scénario « le réglage du film s'écrit en mots, pour grym-film » :
     Vérifier que le réglage de « MP4 H.264 » et de « 1080p » et de « haute » et de faux = « MP4 H.264,1080p,haute ».
     Vérifier que le réglage de « MOV ProRes » et de « 2160p » et de « maître » et de vrai = « MOV ProRes,2160p,maître, logiciel ».
+    Vérifier que la sonie écrite de « telle quelle » = « ».
+    Vérifier que la sonie écrite de « −14 LUFS : YouTube, Spotify » = « , sonie -14 ».
+    Vérifier que la sonie écrite de « −16 LUFS : podcasts » = « , sonie -16 ».
+    Vérifier que la sonie écrite de « −23 LUFS : télévision (EBU R128) » = « , sonie -23 ».
 
 Scénario « le nom du film : celui du montage, sans ce qu'un système refuse » :
     Créer le projet de « Bobine : "stream" » et « 30 », qui donne le p.
@@ -1947,3 +1951,59 @@ Scénario « une piste verrouillée refuse les clés » :
     En cas d'échec :
         Vérifier que le motif de l'échec contient « est verrouillée ».
     Vérifier que le relevé des clés du c = « 10 ».
+
+Remarque : Baisser la musique sous la voix (le « ducking », 7 décembre 2026) : des clés de volume sur chaque plan de musique, autour de chaque passage de voix ; deux voix plus proches que deux montées n'en font qu'un.
+
+Scénario « baisser la musique sous la voix : des clés de volume autour de chaque passage » :
+    Préparer le banc, qui donne le p.
+    Poser la source de « musique.wav » et 4 et 0 et 0 et 600, qui donne le m.
+    Poser la source de « musique.wav » et 5 et 100 et 0 et 60.
+    Poser la source de « musique.wav » et 5 et 170 et 0 et 30.
+    Poser la source de « musique.wav » et 5 et 400 et 0 et 30.
+    Baisser la musique du p et 0,25 et 9, qui donne le compte.
+    Vérifier que le compte = 2.
+    Vérifier que le relevé des clés du m = « 91;100;200;209;391;400;430;439 ».
+    Vérifier que la valeur de l'image clé conservée dont le plan est le m et l'image est 91 = 1.
+    Vérifier que la valeur de l'image clé conservée dont le plan est le m et l'image est 100 = 0,25.
+    Vérifier que la valeur de l'image clé conservée dont le plan est le m et l'image est 200 = 0,25.
+    Vérifier que la valeur de l'image clé conservée dont le plan est le m et l'image est 209 = 1.
+    Vérifier que la grandeur de l'image clé conservée dont le plan est le m et l'image est 91 = « Volume ».
+    Baisser la musique du p et 0,5 et 9.
+    Vérifier que le nombre d'images clés conservées dont le plan est le m = 8.
+    Vérifier que la valeur de l'image clé conservée dont le plan est le m et l'image est 100 = 0,5.
+
+Scénario « baisser la musique : son volume compte, les bords du plan bornent les clés, et remonter la musique les ôte » :
+    Préparer le banc, qui donne le p.
+    Poser la source de « musique.wav » et 4 et 50 et 0 et 300, qui donne le m.
+    Le volume du m devient 0,6.
+    Poser la source de « musique.wav » et 5 et 40 et 0 et 30.
+    Baisser la musique du p et 0,25 et 9.
+    Vérifier que le relevé des clés du m = « 0;20;29 ».
+    Vérifier que la valeur de l'image clé conservée dont le plan est le m et l'image est 0 = 0,15.
+    Vérifier que la valeur de l'image clé conservée dont le plan est le m et l'image est 20 = 0,15.
+    Vérifier que la valeur de l'image clé conservée dont le plan est le m et l'image est 29 = 0,6.
+    Fixer la clé du m et « Opacité » et 100 et 0,5 et « Linéaire ».
+    Remonter la musique du p.
+    Vérifier que le relevé des clés du m = « 100 ».
+
+Scénario « baisser la musique : sans musique, ou sans voix, rien à faire » :
+    Préparer le banc, qui donne le p.
+    Essayer :
+        Baisser la musique du p et 0,25 et 9.
+    En cas d'échec :
+        Vérifier que le motif de l'échec = « Pas de musique sur la piste A1 Musique : rien à baisser. ».
+    Poser la source de « musique.wav » et 4 et 0 et 0 et 300.
+    Baisser la musique du p et 0,25 et 9, qui donne le compte.
+    Vérifier que le compte = 0.
+
+Scénario « l'écran de la musique sous la voix : l'atténuation choisie, la montée en secondes » :
+    Préparer le banc, qui donne le p.
+    Poser la source de « musique.wav » et 4 et 0 et 0 et 600, qui donne le m.
+    Poser la source de « musique.wav » et 5 et 100 et 0 et 60.
+    On clique sur « Musique sous la voix » dans l'écran du montage.
+    On choisit « −6 dB » dans l'atténuation de l'écran de la musique.
+    On clique sur « Baisser la musique » dans l'écran de la musique.
+    On clique sur « Fermer » dans l'écran de la musique.
+    Ouvrir l'écran du montage pour le p.
+    Vérifier que le relevé des clés du m = « 91;100;160;169 ».
+    Vérifier que la valeur de l'image clé conservée dont le plan est le m et l'image est 100 = 0,5.

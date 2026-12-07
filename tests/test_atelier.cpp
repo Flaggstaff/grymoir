@@ -1330,6 +1330,57 @@ static void essai_du_film() {
 // l'entrée et la vitesse ». La ligne de temps seule, sans programme : cinq objets, une image, une vidéo qui a du son
 // (tests/videos/a25.mp4), un son (un la à 0,5, écrit ici), un objet sans fichier (un carton), un fichier absent. grym-film
 // calcule les vignettes et les crêtes en arrière-plan ; la ligne de temps dessine ce qui est prêt.
+// Les vumètres de l'aperçu (atelier 1.151, 7 décembre 2026) : pendant la lecture, la crête du son de chaque voie, en
+// décibels, mesurée par l'élément « level » de GStreamer dans la sortie du son de l'aperçu ; à l'arrêt, ils s'éteignent.
+static void essai_des_vumetres() {
+    QTemporaryDir dossier;
+    {   // trois secondes d'un la (440 Hz) à 0,5 (− 6 dBFS), en 16 bits, mono, 48 000 Hz
+        QByteArray pcm;
+        for (int i = 0; i < 3 * 48000; i++) {
+            const qint16 v = (qint16)std::lround(0.5 * 32767 * std::sin(2 * M_PI * 440 * i / 48000.0));
+            pcm.append((char)(v & 0xFF)).append((char)((v >> 8) & 0xFF));
+        }
+        auto mot = [](QByteArray &b, quint32 v, int n) { for (int k = 0; k < n; k++) b.append((char)((v >> (8 * k)) & 0xFF)); };
+        QByteArray w("RIFF");
+        mot(w, 36 + (quint32)pcm.size(), 4);
+        w.append("WAVEfmt ");
+        mot(w, 16, 4); mot(w, 1, 2); mot(w, 1, 2); mot(w, 48000, 4); mot(w, 96000, 4); mot(w, 2, 2); mot(w, 16, 2);
+        w.append("data");
+        mot(w, (quint32)pcm.size(), 4);
+        w.append(pcm);
+        QFile f(dossier.filePath("la.wav"));
+        VERIFIER(f.open(QIODevice::WriteOnly) && f.write(w) == w.size());
+    }
+    const QString chemin = dossier.filePath("la.wav");
+    const QString clap = QString("{\"app\":\"le-clap\",\"version\":2,\"projet\":{\"nom\":\"essai\",\"format\":\"16:9\",\"cadence\":\"30\","
+                                 "\"medias\":[{\"id\":\"m1\",\"nom\":\"la.wav\",\"genre\":\"son\",\"chemin\":\"%1\"}],"
+                                 "\"pistes\":[{\"id\":\"v\",\"genre\":\"principale\",\"plans\":[]},"
+                                 "{\"id\":\"m\",\"genre\":\"sons\",\"plans\":[{\"id\":\"s1\",\"media\":\"m1\",\"debut\":0,\"entree\":0,\"sortie\":90}]}]}}").arg(chemin);
+    auto attendre = [](const std::function<bool()> &cond, int ms) {
+        QElapsedTimer z;
+        z.start();
+        while (z.elapsed() < ms && !cond()) QApplication::processEvents(QEventLoop::AllEvents, 20);
+        return cond();
+    };
+    Apercu ap;
+    ap.resize(480, 320);
+    ap.show();
+    ap.donner_film(clap);
+    if (!ap.moteur()) return;   // construit sans GES : pas de son, pas de vumètres
+    VERIFIER(attendre([&] { return ap.du_film() && ap.fin() == 90; }, 20000));
+    VERIFIER(ap.niveaux().isEmpty());   // à l'arrêt, rien
+    ap.lire();
+    const bool vus = attendre([&] { const QVector<double> n = ap.niveaux(); return n.size() == 2 && n[0] > -12 && n[1] > -12; }, 20000);
+    VERIFIER(vus);
+    if (vus) {   // un la à − 6 dBFS : la crête à − 6 dB, à 1 dB près
+        const QVector<double> n = ap.niveaux();
+        VERIFIER(n[0] < -5 && n[0] > -7);
+        if (!(n[0] < -5 && n[0] > -7)) fprintf(stderr, "vumètres : %g %g\n", n[0], n[1]);
+    }
+    ap.arreter();
+    VERIFIER(attendre([&] { return ap.niveaux().isEmpty(); }, 5000));   // l'arrêt les éteint
+}
+
 static void essai_du_dessin() {
     QTemporaryDir dossier;
     QImage rouge(320, 180, QImage::Format_RGB32);
@@ -1801,6 +1852,11 @@ int main(int argc, char **argv) {
     QApplication::setApplicationName("test_atelier");
     if (qgetenv("GRYM_ESSAI_SEUL") == "boutons") {   // GRYM_ESSAI_SEUL=boutons : le mode « Arranger »
         essai_des_boutons_mobiles();
+        std::printf("%d/%d tests réussis\n", total - echecs, total);
+        return echecs ? 1 : 0;
+    }
+    if (qgetenv("GRYM_ESSAI_SEUL") == "vumetres") {   // GRYM_ESSAI_SEUL=vumetres : les vumètres de l'aperçu
+        essai_des_vumetres();
         std::printf("%d/%d tests réussis\n", total - echecs, total);
         return echecs ? 1 : 0;
     }
@@ -3267,6 +3323,7 @@ int main(int argc, char **argv) {
 
     essai_des_fondus();   // les poignées de fondu de la ligne de temps (3.124, atelier 1.118)
     essai_du_dessin();    // les plans dessinés de la ligne de temps (3.136, atelier 1.131)
+    essai_des_vumetres();   // les vumètres de l'aperçu (atelier 1.151)
 
     // Les pistes nommées (3.91) : la dernière colonne écrit le nom en tête de sa piste, et pas sur le plan ; une piste sans
     // objet garde son numéro ; la colonne des pistes s'élargit pour les noms

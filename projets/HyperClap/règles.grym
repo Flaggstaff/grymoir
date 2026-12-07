@@ -1317,3 +1317,50 @@ Pour retirer un média ôté :
     Supprimer le média ôté.
     Disposer le montage.
     Rendre le compte.
+
+Remarque : Baisser la musique sous la voix (le « ducking » des logiciels pro, 7 décembre 2026) : sur chaque plan de musique (A1), des clés de volume le font descendre au niveau voulu pendant chaque passage de voix (A2), avec une montée avant et après ; deux voix plus proches que deux montées font un seul passage. Les clés de volume d'avant s'effacent ; le volume du plan est le niveau haut. Rend le nombre de passages.
+
+Pour remonter la musique d'un montage :
+    Pour chaque plan conservé dont le projet de la piste est le montage et la nature est « musique » :
+        Le porteur vaut le plan.
+        Pour chaque image clé conservée dont le plan est le porteur et la grandeur est « Volume » :
+            Supprimer l'image clé.
+        Relever les clés du porteur.
+
+Pour baisser la musique d'un montage et un niveau et une montée :
+    Disposer le montage.
+    S'il n'existe aucun plan conservé dont le projet de la piste est le montage et la nature est « musique » :
+        Refuser « Pas de musique sur la piste A1 Musique : rien à baisser. ».
+    Remonter la musique du montage.
+    Les débuts valent une liste vide.
+    Les fins valent une liste vide.
+    Le début courant vaut −1.
+    La fin courante vaut −1.
+    Pour chaque plan conservé dont le projet de la piste est le montage et la nature est « voix », par début :
+        Si le début courant < 0 :
+            Le début courant devient le début du plan.
+            La fin courante devient le début du plan + la durée du plan.
+        Sinon si le début du plan − montée ≤ la fin courante + montée :
+            La fin courante devient le plus grand de (la fin courante) et de (le début du plan + la durée du plan).
+        Sinon :
+            Les débuts gagnent le début courant.
+            Les fins gagnent la fin courante.
+            Le début courant devient le début du plan.
+            La fin courante devient le début du plan + la durée du plan.
+    Si le début courant ≥ 0 :
+        Les débuts gagnent le début courant.
+        Les fins gagnent la fin courante.
+    Pour chaque plan conservé dont le projet de la piste est le montage et la nature est « musique » :
+        Le haut vaut 1.
+        Si le volume du plan est présent, le haut devient le volume du plan.
+        Le rang vaut 0.
+        Tant que le rang < le nombre de débuts :
+            Le rang devient le rang + 1.
+            L'entrée vaut l'élément de rang rang des débuts − le début du plan.
+            La sortie vaut l'élément de rang rang des fins − le début du plan.
+            Si la sortie + montée ≥ 0 et l'entrée − montée ≤ la durée du plan :
+                Fixer la clé du plan et « Volume » et (le cadrage de (l'entrée − montée) et de 0 et de (la durée du plan)) et le haut et « Linéaire ».
+                Fixer la clé du plan et « Volume » et (le cadrage de (la sortie + montée) et de 0 et de (la durée du plan)) et le haut et « Linéaire ».
+                Fixer la clé du plan et « Volume » et (le cadrage de l'entrée et de 0 et de (la durée du plan)) et (le haut × niveau) et « Linéaire ».
+                Fixer la clé du plan et « Volume » et (le cadrage de la sortie et de 0 et de (la durée du plan)) et (le haut × niveau) et « Linéaire ».
+    Rendre le nombre de débuts.

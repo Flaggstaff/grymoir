@@ -543,6 +543,128 @@ bool image_du_montage(const QByteArray &clap, const QString &dossier, qint64 ima
     return true;
 }
 
+// ---------- la sonie (film 0.16) ----------
+
+double CompteurSonie::Biquad::passer(double x) {
+    const double y = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
+    x2 = x1; x1 = x; y2 = y1; y1 = y;
+    return y;
+}
+
+void CompteurSonie::ajouter(const float *e, qint64 paires) {
+    for (qint64 i = 0; i < paires; i++) {
+        for (int v = 0; v < 2; v++) {
+            const double x = e[2 * i + v];
+            crete = qMax(crete, std::fabs(x));
+            const double k = k2[v].passer(k1[v].passer(x));
+            somme += k * k;
+        }
+        if (++dans_quart == 4800) {   // 100 ms à 48 kHz
+            quarts << somme;
+            somme = 0;
+            dans_quart = 0;
+        }
+    }
+}
+
+// La sonie d'un bloc de 400 ms : −0,691 + 10 log10 de la somme, sur les deux voies, des moyennes des carrés pondérés.
+Sonie CompteurSonie::resultat() const {
+    Sonie s;
+    s.crete = crete > 0 ? 20 * std::log10(crete) : -120;
+    QVector<double> blocs;   // la somme des moyennes des deux voies, par bloc
+    for (int j = 0; j + 3 < quarts.size(); j++) blocs << (quarts[j] + quarts[j + 1] + quarts[j + 2] + quarts[j + 3]) / 19200.0;
+    auto sonie = [](double z) { return z > 0 ? -0.691 + 10 * std::log10(z) : -1000.0; };
+    double total = 0;
+    int n = 0;
+    for (double z : blocs) if (sonie(z) > -70) { total += z; n++; }
+    if (!n) return s;
+    const double relative = sonie(total / n) - 10;
+    total = 0;
+    n = 0;
+    for (double z : blocs) if (sonie(z) > -70 && sonie(z) > relative) { total += z; n++; }
+    if (!n) return s;
+    s.lufs = sonie(total / n);
+    s.silence = false;
+    return s;
+}
+
+bool mesurer_sonie(const QString &fichier, Sonie *s, QString *erreur) {
+    initialiser();
+    const QFileInfo i(fichier);
+    if (!i.isFile()) { *erreur = QString::fromUtf8("« %1 » n'existe pas.").arg(fichier); return false; }
+    GstElement *lecteur = gst_element_factory_make("playbin", nullptr);
+    GstElement *bac = gst_parse_bin_from_description(
+        "audioconvert ! audioresample ! audio/x-raw,format=F32LE,rate=48000,channels=2,layout=interleaved ! appsink name=puits sync=false",
+        TRUE, nullptr);
+    GstElement *muet = gst_element_factory_make("fakesink", nullptr);
+    if (!lecteur || !bac || !muet) {
+        if (lecteur) gst_object_unref(lecteur);
+        if (bac) gst_object_unref(bac);
+        if (muet) gst_object_unref(muet);
+        *erreur = QString::fromUtf8("GStreamer ne peut pas lire de son sur cet ordinateur.");
+        return false;
+    }
+    GstElement *puits = gst_bin_get_by_name(GST_BIN(bac), "puits");
+    const QByteArray uri = QUrl::fromLocalFile(i.absoluteFilePath()).toEncoded();
+    g_object_set(lecteur, "uri", uri.constData(), "audio-sink", bac, "video-sink", muet, nullptr);
+    gst_element_set_state(lecteur, GST_STATE_PLAYING);
+    CompteurSonie compte;
+    bool lu = false, erreur_vue = false;
+    GstBus *bus = gst_element_get_bus(lecteur);
+    for (;;) {
+        GstSample *e = nullptr;
+        g_signal_emit_by_name(puits, "try-pull-sample", (guint64)(2 * GST_SECOND), &e);
+        if (e) {
+            GstBuffer *b = gst_sample_get_buffer(e);
+            GstMapInfo carte;
+            if (b && gst_buffer_map(b, &carte, GST_MAP_READ)) {
+                compte.ajouter(reinterpret_cast<const float *>(carte.data), (qint64)(carte.size / (2 * sizeof(float))));
+                lu = true;
+                gst_buffer_unmap(b, &carte);
+            }
+            gst_sample_unref(e);
+            continue;
+        }
+        gboolean fini = FALSE;
+        g_object_get(puits, "eos", &fini, nullptr);
+        if (fini) break;
+        if (GstMessage *m = gst_bus_pop_filtered(bus, GST_MESSAGE_ERROR)) { erreur_vue = true; gst_message_unref(m); break; }
+        GstState etat = GST_STATE_NULL;
+        gst_element_get_state(lecteur, &etat, nullptr, 0);
+        if (etat != GST_STATE_PLAYING && !lu) { erreur_vue = true; break; }   // rien ne vient, et rien ne joue
+    }
+    gst_object_unref(bus);
+    gst_element_set_state(lecteur, GST_STATE_NULL);
+    gst_object_unref(puits);
+    gst_object_unref(lecteur);
+    if (!lu || erreur_vue) {
+        *erreur = QString::fromUtf8("« %1 » n'a pas de son qui se lise.").arg(i.fileName());
+        return false;
+    }
+    *s = compte.resultat();
+    return true;
+}
+
+bool sonie_du_montage(const QByteArray &clap, const QString &dossier, Sonie *s, QString *erreur) {
+    QTemporaryDir provisoire;
+    if (!provisoire.isValid()) { *erreur = QString::fromUtf8("Le dossier provisoire de la mesure ne se crée pas."); return false; }
+    Rendu son;
+    Reglages r;
+    r.format = QStringLiteral("WAV");
+    if (!son.lire(clap, dossier, erreur) || !son.preparer(provisoire.filePath("sonie.wav"), r, erreur) || !son.demarrer(erreur)) return false;
+    for (;;) {
+        const Rendu::Etat e = son.avancer(200);
+        if (e == Rendu::ERREUR) { *erreur = son.erreur(); return false; }
+        if (e == Rendu::FINI) break;
+    }
+    return mesurer_sonie(son.bilan().fichier, s, erreur);
+}
+
+double gain_vise(const Sonie &s, double cible) {
+    if (s.silence) return 0;
+    return qMin(cible - s.lufs, -1.0 - s.crete);
+}
+
 qint64 en_images(qint64 millisecondes, const QString &cadence) {
     int num, den;
     lire_cadence(cadence, &num, &den);
@@ -714,6 +836,18 @@ bool lire_reglages(const QString &texte, Reglages *r, QString *erreur) {
         } else if (bas == "4k") r->hauteur = 2160;
         else if (bas == QString::fromUtf8("légère") || bas == "standard" || bas == "haute" || bas == QString::fromUtf8("maître")) r->qualite = bas;
         else if (bas == "logiciel") r->logiciel = true;
+        else if (bas.startsWith("sonie")) {   // film 0.16 : « sonie -14 », la sonie visée, en LUFS
+            QString n = bas.mid(5).trimmed();
+            n.replace(QChar(0x2212), QChar('-')).replace(QChar(','), QChar('.'));
+            if (n.endsWith("lufs")) n = n.left(n.size() - 4).trimmed();
+            bool ok = false;
+            const double v = n.toDouble(&ok);
+            if (!ok || v < -40 || v > 0) {
+                *erreur = QString::fromUtf8("La sonie visée va de −40 à 0 LUFS : « %1 » n'y est pas.").arg(mot);
+                return false;
+            }
+            r->sonie = v;
+        }
         else if (const Format *f = format_nomme(mot)) { r->format = QString::fromUtf8(f->nom); format_dit = true; }
         else {
             *erreur = QString::fromUtf8("Format de sortie inconnu : « %1 ». Les formats : %2 ; puis, au choix, les lignes (« 1080p »), "
@@ -784,6 +918,7 @@ struct Rendu::Prive {
     GstClockTime duree = 0;
     QString erreur, partiel, fichier;
     bool son_seul = false;
+    double gain = 1;   // film 0.16 : le gain de la sonie visée, sur tout le son
     QMap<QString, int> manques;
 
     GstClockTime temps(qint64 images) const {
@@ -1462,7 +1597,7 @@ static GESTimeline *monter_ligne(Rendu::Prive &p, int lignes) {
                 if (afx.value("sat").toDouble() > 0) p.noter("distorsion du son (saturation)");
             }
             const bool muet = j.value("muet").toBool() || pi.muet;
-            const double vol = muet ? 0 : (j.value("volume").isDouble() ? j.value("volume").toDouble() : 1) * pi.volume;
+            const double vol = muet ? 0 : (j.value("volume").isDouble() ? j.value("volume").toDouble() : 1) * pi.volume * p.gain;
             ges_timeline_element_set_child_properties(GES_TIMELINE_ELEMENT(clip), "volume", vol, nullptr);   // sans son : ignoré
             // les fondus du son : le volume monte de zéro, puis y redescend
             const qint64 fe = entier(j, "fondu_son_entree"), fs = entier(j, "fondu_son_sortie");
@@ -1482,7 +1617,7 @@ static GESTimeline *monter_ligne(Rendu::Prive &p, int lignes) {
                     double f = 1;
                     if (fe > 0 && de > 0 && x < de) f *= (double)x / de;
                     if (fs > 0 && ds > 0 && x > duree - ds) f *= (double)(duree - x) / ds;
-                    pv << qMakePair(entree + (GstClockTime)(x * v), qMax(0.0, valeur_cle(cv, x, 1)) * pi.volume * f);
+                    pv << qMakePair(entree + (GstClockTime)(x * v), qMax(0.0, valeur_cle(cv, x, 1)) * pi.volume * p.gain * f);
                 }
                 rampe(clip, GES_TYPE_AUDIO_SOURCE, "volume", "direct-absolute", pv);
             } else if (!image && vol > 0 && (fe > 0 || fs > 0)) {
@@ -1885,6 +2020,7 @@ bool Rendu::preparer(const QString &sortie, const Reglages &r, QString *erreur) 
         return false;
     }
     p.bilan.encodeur = enc ? QString::fromUtf8(enc) : QString();
+    p.gain = std::pow(10.0, r.gain_db / 20.0);   // film 0.16
     GESTimeline *tl = monter_ligne(p, r.hauteur);
 
     p.tuyau = ges_pipeline_new();

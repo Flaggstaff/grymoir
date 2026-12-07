@@ -12,6 +12,7 @@
 
 #include <QImage>
 #include <QStringList>
+#include <QVector>
 #include <QWidget>
 
 class QLabel;
@@ -40,6 +41,9 @@ public:
     int plans_rendus() const { return rendus_; }
     int fichiers_introuvables() const { return introuvables_; }
     QImage image() const { return image_; }   // la dernière image reçue (pour les essais)
+    // atelier 1.151 : les vumètres. Pendant la lecture, la crête du son de chaque voie (gauche, droite), en décibels sous
+    // le plein niveau (0 dBFS), relevée toutes les 50 ms ; vide à l'arrêt. Ils se dessinent au bord droit de l'image.
+    QVector<double> niveaux() const { return niveaux_; }
     // atelier 1.100 : l'aperçu en plein écran, la touche F de Le Clap : l'image remplit l'écran, sur fond noir ; F, Échap ou
     // un double clic en sortent. Les touches de l'aperçu (espace, flèches) y marchent.
     void plein_ecran(bool oui);
@@ -83,6 +87,8 @@ private:
     QPushButton *tout_voir_ = nullptr;   // caché tant qu'aucune ligne de temps n'est reliée
     QPushButton *voix_ = nullptr;   // le micro de la voix off, caché tant que l'écran ne le demande pas
     bool muet_ = false;
+    QVector<double> niveaux_;   // atelier 1.151
+    void lire_niveaux();        // les messages « level » du tuyau
     QLabel *temps_ = nullptr;
     QTimer *horloge_ = nullptr;
     QString signature_;

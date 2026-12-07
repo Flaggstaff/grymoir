@@ -160,6 +160,7 @@ test: grym grym-arbre test_lexeur test_analyseur test_machine test_imprimeur tes
 	sh tests/film-titres-animes
 	sh tests/film-effets
 	sh tests/film-images-cles
+	sh tests/film-sonie
 	sh tests/film-son
 	sh tests/film-arret
 	sh tests/ecrans-sombres

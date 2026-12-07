@@ -125,6 +125,14 @@ Le réglage d'un format et d'une définition et d'une qualité et d'un choix :
     Si le choix est vrai, rendre format suivi de « , » suivi de définition suivi de « , » suivi de qualité suivi de « , logiciel ».
     Rendre format suivi de « , » suivi de définition suivi de « , » suivi de qualité.
 
+Remarque : La sonie visée (7 décembre 2026) : grym-film mesure d'abord le son du montage, puis le rend avec le gain qui l'y amène, sans que sa crête dépasse −1 dBFS. −14 LUFS pour YouTube et Spotify, −16 pour un podcast, −23 pour la télévision (EBU R128) ; telle quelle, le son garde ses niveaux.
+
+La sonie écrite d'une sonie choisie :
+    Si sonie choisie commence par « −14 », rendre « , sonie -14 ».
+    Si sonie choisie commence par « −16 », rendre « , sonie -16 ».
+    Si sonie choisie commence par « −23 », rendre « , sonie -23 ».
+    Rendre « ».
+
 Remarque : Le nom du film : celui du montage, sans ce qu'un système refuse ; grym-film y met l'extension du format, et n'écrase jamais.
 
 Le nom du film d'un montage vaut (le nom d'export du montage) avant « .clap ».
