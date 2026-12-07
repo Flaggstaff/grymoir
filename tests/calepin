@@ -114,11 +114,15 @@ class H(http.server.BaseHTTPRequestHandler):
         self.send_header('Content-Length', str(len(r))); self.end_headers(); self.wfile.write(r)
     def log_message(self, *a): pass
 s = http.server.HTTPServer(('127.0.0.1', 0), H)
-open(sys.argv[1], 'w').write(str(s.server_address[1]))
+import os
+with open(sys.argv[1] + '.tmp', 'w') as f: f.write(str(s.server_address[1]))
+os.rename(sys.argv[1] + '.tmp', sys.argv[1])
 s.serve_forever()
 FIN
     python3 "$d/deepl.py" "$d/port" "$d/demandes" & serveur=$!
-    sleep 1
+    # le faux DeepL écrit son port quand il écoute : on l'attend, vingt secondes au plus (un Mac chargé met plus d'une seconde)
+    n=0
+    while [ ! -s "$d/port" ] && [ "$n" -lt 200 ]; do sleep 0.1; n=$((n + 1)); done
     port=$(cat "$d/port")
     cp "$d/Calepin.grym" "$d/Calepin.vrai"
     sed "s|https://api.deepl.com/v2/translate|http://127.0.0.1:$port/v2/translate|" "$d/Calepin.vrai" > "$d/Calepin.grym"
