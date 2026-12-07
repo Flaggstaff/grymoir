@@ -123,9 +123,13 @@ Scénario « voix en un geste » :
 FIN
     # la voix off (5 décembre 2026) : la prise gardée dans le dossier de l'utilisateur, « ~/ », que grym-film sait lire
     mkdir "$d/Voix" && borne gst-launch-1.0 -q audiotestsrc num-buffers=86 samplesperbuffer=1024 ! audio/x-raw,rate=44100 ! audioconvert ! wavenc ! filesink location="$d/Voix/prise.wav" > /dev/null 2>&1
-    r=$(cd "$d/m" && HOME="$d" PATH="$d/outils:$PATH" borne "$grym" scenarios essai.grym 2>&1)
+    cache="${XDG_CACHE_HOME:-$HOME/.cache}"   # le registre de GStreamer (GLib : XDG_CACHE_HOME, sinon ~/.cache)
+    r=$(cd "$d/m" && HOME="$d" XDG_CACHE_HOME="$cache" PATH="$d/outils:$PATH" borne "$grym" scenarios essai.grym 2>&1)
     refus_dit 1 "$r" "4 scénarios, 4 réussis"; verifie $? "« Figer l'image » et la voix off de bout en bout ($(printf '%s\n' "$r" | grep -A3 '^✗' | head -n 12; printf '%s' "$r" | tail -n 1))"
     ls "$d"/HyperClap/Voix/voix-off-*-1.WAV > /dev/null 2>&1; verifie $? "la prise gardée est écrite dans le dossier de l'utilisateur ($(ls "$d/HyperClap/Voix" 2>&1 | head -n 3))"
+    # 7 décembre 2026 : HOME change, mais GStreamer garde son registre là où il est. Refait dans un dossier vide, son
+    # inventaire des greffons coûtait plus de 30 secondes sur un Mac (Homebrew), au premier grym-film du premier scénario
+    [ ! -e "$d/.cache/gstreamer-1.0" ]; verifie $? "GStreamer ne refait pas son registre dans le dossier d'essai"
 fi
 
 echo "$ok/$total tests réussis"
