@@ -1,0 +1,198 @@
+#!/bin/sh
+# Les images clés d'une ligne de temps (grammaire 3.151, § 22.31 ; décision du 7 décembre 2026) :
+# « …, en ligne de temps, les images clés par le relevé des clés ». Un champ texte par objet : les images où il a une clé,
+# comptées depuis son début, séparées par « ; » (« 0;45;90 »). La ligne de temps les montre en losanges ; en tirer un est
+# un événement dont le programme écrit la règle : « Quand on déplace une image clé d'un plan dans l'écran du montage : »,
+# avec « l'image clé de départ de l'écran » et « l'image clé d'arrivée de l'écran ». Il se joue dans un scénario :
+# « On déplace le plan de l'image clé 12 à l'image clé 40 dans l'écran du montage. »
+racine=$(cd "$(dirname "$0")/.." && pwd)
+grym="$racine/grym"
+d=$(cd "$(mktemp -d)" && pwd -P)
+trap 'rm -rf "$d"' EXIT
+cd "$d" || exit 1
+total=0; echecs=0
+verifier() { total=$((total + 1)); if [ "$1" != "$2" ]; then echecs=$((echecs + 1)); echo "ÉCHEC : $3 (attendu « $2 », obtenu « $1 »)"; fi; }
+contient() { total=$((total + 1)); case "$1" in *"$2"*) ;; *) echecs=$((echecs + 1)); echo "ÉCHEC : $3 (« $2 » attendu dans « $1 »)";; esac; }
+cat > base.grym <<'FIN'
+Un plan, conservé, a :
+    un nom (texte), unique,
+    une piste (nombre entier),
+    un début (nombre entier),
+    une durée (nombre entier),
+    un relevé des clés (texte), facultatif,
+    un départ (nombre entier), facultatif,
+    une arrivée (nombre entier), facultative.
+
+L'écran du montage montre :
+    la liste des plans conservés, par début, avec la piste, le début, la durée et le nom, en ligne de temps, les images clés par le relevé des clés.
+
+L'écran du montage permet d'annuler.
+
+Quand on déplace une image clé d'un plan dans l'écran du montage :
+    Si l'image clé d'arrivée de l'écran > la durée du plan, refuser « Une clé reste dans son plan. ».
+    Le départ du plan devient l'image clé de départ de l'écran.
+    L'arrivée du plan devient l'image clé d'arrivée de l'écran.
+
+L'écran sans clés montre :
+    la liste des plans conservés, par début, avec la piste, le début, la durée et le nom, en ligne de temps.
+
+L'écran sans piste montre :
+    la liste des plans conservés, par début, avec le nom.
+
+Pour poser un nom et une durée et un relevé :
+    Le p vaut un nouveau plan :
+        Le nom vaut le nom.
+        La piste vaut 1.
+        Le début vaut 0.
+        La durée vaut la durée.
+        Le relevé des clés vaut le relevé.
+    Conserver le p.
+
+FIN
+scenarios() { cat base.grym ajout.txt > s.grym; rm -f s.grymd; "$grym" scenarios s.grym 2>&1; }
+
+# 1. le programme s'analyse ; une clé se déplace : la règle du programme reçoit l'image de départ et celle d'arrivée
+verifier "$("$grym" verifier base.grym 2>&1)" "« base.grym » : rien à signaler." "le programme s'analyse"
+cat > ajout.txt <<'FIN'
+
+Scénario « une clé se déplace » :
+    Poser « Ouverture » et 90 et « 0;12;60 ».
+    On déplace le plan conservé dont le nom est « Ouverture » de l'image clé 12 à l'image clé 40 dans l'écran du montage.
+    Ouvrir l'écran du montage.
+    Vérifier que le départ du plan conservé dont le nom est « Ouverture » = 12.
+    Vérifier que l'arrivée du plan conservé dont le nom est « Ouverture » = 40.
+
+Scénario « les images sont des expressions » :
+    Poser « Ouverture » et 90 et « 0;12;60 ».
+    On déplace le plan conservé dont le nom est « Ouverture » de l'image clé (6 + 6) à l'image clé 2 × 20 dans l'écran du montage.
+    Ouvrir l'écran du montage.
+    Vérifier que l'arrivée du plan conservé dont le nom est « Ouverture » = 40.
+
+Scénario « la règle refuse, et tout reste en place » :
+    Poser « Ouverture » et 90 et « 0;12;60 ».
+    On déplace le plan conservé dont le nom est « Ouverture » de l'image clé 12 à l'image clé 40 dans l'écran du montage.
+    On déplace le plan conservé dont le nom est « Ouverture » de l'image clé 40 à l'image clé 200 dans l'écran du montage.
+    On voit l'erreur « Une clé reste dans son plan. » dans l'écran du montage.
+    Ouvrir l'écran du montage.
+    Vérifier que l'arrivée du plan conservé dont le nom est « Ouverture » = 40.
+
+Scénario « un déplacement de clé s'annule » :
+    Poser « Ouverture » et 90 et « 0;12;60 ».
+    On déplace le plan conservé dont le nom est « Ouverture » de l'image clé 12 à l'image clé 40 dans l'écran du montage.
+    On déplace le plan conservé dont le nom est « Ouverture » de l'image clé 40 à l'image clé 50 dans l'écran du montage.
+    On annule dans l'écran du montage.
+    Ouvrir l'écran du montage.
+    Vérifier que l'arrivée du plan conservé dont le nom est « Ouverture » = 40.
+FIN
+r=$(scenarios)
+contient "$r" "4 scénarios, 4 réussis" "déplacer, des expressions, refuser, annuler"
+
+# 2. ce qui arrête un scénario : un écran sans ligne de temps, une ligne de temps sans images clés, un objet qu'elle ne
+#    montre pas, une image qui n'est pas entière
+cat > ajout.txt <<'FIN'
+
+Scénario « sans ligne de temps » :
+    Poser « Ouverture » et 90 et « 0;12 ».
+    On déplace le plan conservé dont le nom est « Ouverture » de l'image clé 12 à l'image clé 40 dans l'écran sans piste.
+    Ouvrir l'écran sans piste.
+FIN
+contient "$(scenarios)" "L'écran sans piste n'a pas de ligne de temps." "un écran sans ligne de temps"
+cat > ajout.txt <<'FIN'
+
+Scénario « sans images clés » :
+    Poser « Ouverture » et 90 et « 0;12 ».
+    On déplace le plan conservé dont le nom est « Ouverture » de l'image clé 12 à l'image clé 40 dans l'écran sans clés.
+    Ouvrir l'écran sans clés.
+FIN
+contient "$(scenarios)" "La ligne de temps de l'écran sans clés n'a pas d'images clés : « …, en ligne de temps, les images clés par … »." "une ligne de temps sans images clés"
+cat > ajout.txt <<'FIN'
+
+Scénario « un objet qui n'y est pas » :
+    Le p vaut un nouveau plan :
+        Le nom vaut « Ailleurs ».
+        La piste vaut 1.
+        Le début vaut 0.
+        La durée vaut 10.
+    On déplace le p de l'image clé 0 à l'image clé 5 dans l'écran du montage.
+    Ouvrir l'écran du montage.
+FIN
+contient "$(scenarios)" "On déplace une image clé d'un objet conservé que la ligne de temps montre." "un objet qui n'est pas conservé"
+cat > ajout.txt <<'FIN'
+
+Scénario « une demi-image » :
+    Poser « Ouverture » et 90 et « 0;12 ».
+    On déplace le plan conservé dont le nom est « Ouverture » de l'image clé 12 à l'image clé 1,5 dans l'écran du montage.
+    Ouvrir l'écran du montage.
+FIN
+contient "$(scenarios)" "Une image clé se compte en images, des nombres entiers : « de l'image clé 12 à l'image clé 40 »." "une demi-image"
+
+# 3. l'analyse : la clause et ses refus, l'événement et ses refus, les valeurs d'arrivée sont des nombres entiers
+tete='Un plan, conservé, a : un nom (texte), une piste (nombre entier), un début (nombre entier), une durée (nombre entier), une ouverture au noir (nombre entier), facultative, une fermeture au noir (nombre entier), facultative, un chemin (texte), une entrée (nombre entier), une vitesse (nombre), un relevé des clés (texte), facultatif.'
+fin='    un bouton « Couper ».
+Quand on clique sur « Couper » dans l'"'"'écran du montage :
+    Fermer l'"'"'écran.'
+essai() {
+    printf '%s\nL'"'"'écran du montage montre :\n    la liste des plans conservés, par début, avec la piste, le début, la durée et le nom, en ligne de temps%s,\n%s\n%s\n' \
+        "$tete" "$1" "$fin" "$2" > a.grym
+    "$grym" verifier a.grym 2>&1
+}
+cles=", les images clés par le relevé des clés"
+fondus=", les fondus par l'ouverture au noir et la fermeture au noir"
+dessin=", les plans dessinés d'après le chemin, l'entrée et la vitesse"
+verifier "$(essai "$cles" '')" "« a.grym » : rien à signaler." "la clause"
+verifier "$(essai "$fondus$dessin$cles, la coupe par « Couper »" '')" "« a.grym » : rien à signaler." "après les plans dessinés, avant la coupe"
+contient "$(essai ", les images clés le relevé des clés" '')" "Forme attendue : « , les images clés par le relevé des clés »." "sans « par »"
+contient "$(essai ", les images clés par" '')" "Forme attendue : « , les images clés par le relevé des clés »." "sans champ"
+contient "$(essai ", les images clés par la teinte" '')" "Colonne « la teinte » : un champ de « plan », ou le champ d'un objet qu'il désigne" "un champ inconnu"
+contient "$(essai ", les images clés par la durée" '')" "Les images clés se lisent dans un texte, des images séparées par « ; » : « la durée » n'en est pas un." "un champ qui n'est pas un texte"
+contient "$(essai "$cles$cles" '')" "Les images clés se disent une seule fois." "deux fois"
+contient "$(essai "$cles$fondus" '')" "Les images clés se disent après les plans dessinés et avant la coupe : « …, en ligne de temps, les plans dessinés d'après le chemin du média, l'entrée et la vitesse, les images clés par le relevé des clés, la coupe par « Couper » »." "avant les fondus"
+contient "$(essai "$cles$dessin" '')" "Les images clés se disent après les plans dessinés et avant la coupe" "avant les plans dessinés"
+contient "$(essai ", la coupe par « Couper »$cles" '')" "Les images clés se disent après les plans dessinés et avant la coupe" "après la coupe"
+printf '%s\nL'"'"'écran du montage montre :\n    la liste des plans conservés, avec la piste, le début, la durée et le nom%s,\n%s\n' "$tete" "$cles" "$fin" > a.grym
+contient "$("$grym" verifier a.grym 2>&1)" "Les images clés se disent sur une ligne de temps : « …, avec la piste, le début, la durée et le nom, en ligne de temps, les images clés par le relevé des clés »." "sans ligne de temps"
+quand='Quand on déplace une image clé d'"'"'un plan dans l'"'"'écran du montage :
+    Afficher l'"'"'image clé de départ de l'"'"'écran + l'"'"'image clé d'"'"'arrivée de l'"'"'écran.'
+verifier "$(essai "$cles" "$quand")" "« a.grym » : rien à signaler." "l'événement, et ses deux valeurs"
+contient "$(essai '' "$quand")" "L'écran « du montage » n'a pas d'images clés sur sa ligne de temps de « plan » : « …, en ligne de temps, les images clés par le relevé des clés »." "l'événement sans la clause"
+quand='Quand on déplace une image clé d'"'"'un plan dans l'"'"'écran du montage :
+    Le nom du plan devient l'"'"'image clé d'"'"'arrivée de l'"'"'écran.'
+contient "$(essai "$cles" "$quand")" "avertissement" "l'image clé d'arrivée est un nombre entier"
+quand='Quand on déplace un plan dans l'"'"'écran du montage :
+    Afficher l'"'"'image clé de départ de l'"'"'écran.'
+contient "$(essai '' "$quand")" "erreur" "sans la clause, l'écran n'a pas d'image clé de départ"
+quand='Quand on déplace un plan dans l'"'"'écran du montage :
+    Afficher le début d'"'"'arrivée de l'"'"'écran.'
+verifier "$(essai "$cles" "$quand")" "« a.grym » : rien à signaler." "le déplacement d'un plan reste ce qu'il était"
+
+# 4. la forme canonique, la forme compacte, l'aller-retour
+"$grym" formater base.grym > p2.grym 2>&1
+"$grym" formater p2.grym > p3.grym 2>&1
+verifier "$(cat p3.grym)" "$(cat p2.grym)" "forme canonique stable"
+contient "$(cat p2.grym)" "en ligne de temps, les images clés par le relevé des clés." "la clause se réimprime"
+contient "$(cat p2.grym)" "Quand on déplace une image clé d'un plan dans l'écran du montage :" "l'événement se réimprime"
+rm -f p2.grymc; "$grym" traduire p2.grym > /dev/null 2>&1
+contient "$(cat p2.grymc 2>/dev/null)" "_ligne_de_temps _clés relevé_des_clés" "la forme compacte de la clause"
+contient "$(cat p2.grymc 2>/dev/null)" "_quand _déplace_clé _un plan _dans du_montage" "la forme compacte de l'événement"
+mkdir retour && cp p2.grymc retour/p.grymc
+(cd retour && "$grym" traduire p.grymc > /dev/null 2>&1)
+verifier "$(cat retour/p.grym 2>/dev/null)" "$(cat p2.grym)" "aller-retour par la forme compacte"
+cp base.grym g.grym
+cat >> g.grym <<'FIN'
+
+Scénario « le geste » :
+    Poser « Ouverture » et 90 et « 0;12 ».
+    On déplace le plan conservé dont le nom est « Ouverture » de l'image clé 12 à l'image clé 40 dans l'écran du montage.
+FIN
+"$grym" formater g.grym > g2.grym 2>&1
+"$grym" formater g2.grym > g3.grym 2>&1
+verifier "$(cat g3.grym)" "$(cat g2.grym)" "le geste : forme canonique stable"
+contient "$(cat g2.grym)" "de l'image clé 12 à l'image clé 40 dans l'écran du montage." "le geste se réimprime"
+rm -f g2.grymc; "$grym" traduire g2.grym > /dev/null 2>&1
+contient "$(cat g2.grymc 2>/dev/null)" " ; 12 ; 40 _écran du_montage" "la forme compacte du geste"
+mkdir retour2 && cp g2.grymc retour2/g.grymc
+(cd retour2 && "$grym" traduire g.grymc > /dev/null 2>&1)
+verifier "$(cat retour2/g.grym 2>/dev/null)" "$(cat g2.grym)" "le geste : aller-retour par la forme compacte"
+
+echo "$((total - echecs))/$total tests réussis"
+[ "$echecs" = 0 ]

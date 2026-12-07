@@ -149,6 +149,8 @@ typedef struct EcranConnu {
     size_t nb_temps;
     char **fondus;     /* parmi elles, celles dont la ligne de temps dit « , les fondus par … » (3.124) */
     size_t nb_fondus;
+    char **cles;       /* et celles dont elle dit « , les images clés par … » (3.151) */
+    size_t nb_cles;
 } EcranConnu;
 
 static void ecran_liberer(EcranConnu *e) {
@@ -161,6 +163,8 @@ static void ecran_liberer(EcranConnu *e) {
     for (size_t k = 0; k < e->nb_temps; k++) free(e->temps[k]);
     for (size_t k = 0; k < e->nb_fondus; k++) free(e->fondus[k]);
     free(e->fondus);
+    for (size_t k = 0; k < e->nb_cles; k++) free(e->cles[k]);
+    free(e->cles);
     free(e->temps);
     free(e->postes);
     free(e->objet);
@@ -372,7 +376,8 @@ static void portee_copier(Portee *dst, const Portee *src) {
                                        copier_noms(e->postes, e->nb_postes), e->nb_postes,
                                        e->objet ? grym_dupliquer(e->objet) : NULL, e->annulable,
                                        copier_noms(e->temps, e->nb_temps), e->nb_temps,
-                                       copier_noms(e->fondus, e->nb_fondus), e->nb_fondus };
+                                       copier_noms(e->fondus, e->nb_fondus), e->nb_fondus,
+                                       copier_noms(e->cles, e->nb_cles), e->nb_cles };
     }
     dst->nb_types = src->nb_types;   /* § 16.16 */
     dst->types = src->nb_types ? grym_allouer(src->nb_types * sizeof *dst->types) : NULL;
@@ -8848,10 +8853,26 @@ static Noeud *definition_classe(Analyse *a) {
     size_t fin_nom = k;
     /* « Un cheval (chevaux), conservé, a : » : pluriel irrégulier, puis entité (§ 16.1) */
     const Jeton *tpluriel = NULL, *tconserve = NULL;
-    if (a->j[k].type == J_PAR_OUV && (a->j[k + 1].type == J_MOT || a->j[k + 1].type == J_CROCHETS)
-        && a->j[k + 2].type == J_PAR_FERM) {
-        tpluriel = &a->j[k + 1];
-        k += 3;
+    /* 3.151 : un pluriel de plusieurs mots, « Une image clé (images clés), conservée, a : », tel que la forme canonique
+       l'écrit (elle l'écrivait déjà ainsi, et ne se relisait pas) ; quatre mots au plus */
+    char pluriel_lu[256] = "";
+    if (a->j[k].type == J_PAR_OUV && (a->j[k + 1].type == J_MOT || a->j[k + 1].type == J_CROCHETS)) {
+        size_t q = k + 1;
+        if (a->j[q].type == J_CROCHETS) q++;
+        else while (q < a->n && a->j[q].type == J_MOT && q - k <= 4) q++;
+        if (q < a->n && a->j[q].type == J_PAR_FERM) {
+            size_t lu = 0;
+            for (size_t m = k + 1; m < q; m++) {
+                const size_t l = strlen(a->j[m].valeur);
+                if (lu + l + 2 > sizeof pluriel_lu) break;
+                if (lu) pluriel_lu[lu++] = ' ';
+                memcpy(pluriel_lu + lu, a->j[m].valeur, l);
+                lu += l;
+                pluriel_lu[lu] = '\0';
+            }
+            tpluriel = &a->j[k + 1];
+            k = q + 1;
+        }
     }
     if (a->j[k].type == J_VIRGULE && (est_mot(&a->j[k + 1], "conservé") || est_mot(&a->j[k + 1], "conservée"))
         && a->j[k + 2].type == J_VIRGULE) {
@@ -8959,7 +8980,7 @@ static Noeud *definition_classe(Analyse *a) {
         return NULL;
     }
     if (herite) {
-        Noeud *h = heritage(a, tun, g, nom, k, tconserve != NULL, tpluriel ? tpluriel->valeur : NULL);
+        Noeud *h = heritage(a, tun, g, nom, k, tconserve != NULL, tpluriel ? pluriel_lu : NULL);
         if (h) h->ancien = ancien;
         else free(ancien);
         if (h && thors) {
@@ -8983,7 +9004,7 @@ static Noeud *definition_classe(Analyse *a) {
     int hors = complement ? existante->hors_fiches : thors != NULL;
     n->forme = (g == GENRE_FEMININ ? 2 : 1) | (complement ? 4 : 0) | (conserve ? 32 : 0) | (hors ? 64 : 0)
                | (tjournal ? 128 : 0);
-    if (tpluriel) n->texte3 = grym_dupliquer(tpluriel->valeur);
+    if (tpluriel) n->texte3 = grym_dupliquer(pluriel_lu);
     n->ancien = ancien;
 
     if (!lire_champs(a, n, complement ? existante : NULL, conserve, nom)) { noeud_liberer(n); return NULL; }
@@ -9010,7 +9031,7 @@ static Noeud *definition_classe(Analyse *a) {
     if (!complement) c->ligne = n->ligne;
     c->conserve = conserve;
     c->hors_fiches = hors;
-    if (tpluriel) c->pluriel = grym_dupliquer(tpluriel->valeur);
+    if (tpluriel) c->pluriel = grym_dupliquer(pluriel_lu);
     classe_remplir(c, n);
     return n;
 }
@@ -9888,6 +9909,14 @@ static char *lire_nom_ecran(Analyse *a, size_t d, size_t *f) {
                              "l'ouverture au noir et la fermeture au noir, les plans dessinés d'après le chemin du média, l'entrée " \
                              "et la vitesse, la coupe par « Couper » »."
 
+/* Les images clés d'une ligne de temps (3.151, § 22.31) : les messages. */
+#define IMAGES_CLES_FORME "Forme attendue : « , les images clés par le relevé des clés »."
+#define IMAGES_CLES_HORS "Les images clés se disent sur une ligne de temps : « …, avec la piste, le début, la durée et le nom, " \
+                         "en ligne de temps, les images clés par le relevé des clés »."
+#define IMAGES_CLES_PLACE "Les images clés se disent après les plans dessinés et avant la coupe : « …, en ligne de temps, les " \
+                          "plans dessinés d'après le chemin du média, l'entrée et la vitesse, les images clés par le relevé des " \
+                          "clés, la coupe par « Couper » »."
+
 /* Le type du dernier champ d'un chemin de colonne (« média␟chemin » : le type de « chemin » dans « média »), ou NULL. */
 static const char *type_au_bout(Analyse *a, const Classe *c, const char *chemin) {
     const Classe *cl = c;
@@ -9902,6 +9931,43 @@ static const char *type_au_bout(Analyse *a, const Classe *c, const char *chemin)
         if (p && !cl) return NULL;
     }
     return type;
+}
+
+static const char *type_au_bout(Analyse *a, const Classe *c, const char *chemin);
+
+/* « , les images clés par <champ> » (3.151), à partir de la virgule (a->i) : un champ texte, écrit comme une colonne
+ * (chemin_colonne), les images clés de chaque objet depuis son début, séparées par « ; » ; ajouté en toute dernière
+ * colonne de la liste (texte3). Rend 1 et place *fin après le champ, ou 0, l'erreur dite. */
+static int images_cles(Analyse *a, Noeud *el, const Classe *c, size_t *fin) {
+    const size_t i = a->i;   /* , les images clés par */
+    const Jeton *ou = voir(a, 3);
+    const size_t d = i + 5;
+    size_t k = d;
+    while (k < a->n && a->j[k].type != J_VIRGULE && a->j[k].type != J_POINT && a->j[k].type != J_FIN) k++;
+    if (!est_mot(voir(a, 4), "par") || k == d) {
+        erreur(a, ou, grym_dupliquer(IMAGES_CLES_FORME));
+        return 0;
+    }
+    char *chemin = chemin_colonne(a, d, k, c);
+    char *x = nom_ecran(a, d, k);
+    const char *type = chemin ? type_au_bout(a, c, chemin) : NULL;
+    int ok = 0;
+    if (!chemin)
+        erreur(a, &a->j[d], grym_formater("Colonne « %s » : un champ de « %s », ou le champ d'un objet qu'il désigne "
+                                          "(« le nom de la piste »).", x, c->nom));
+    else if (!type || strcmp(type, "texte") != 0)
+        erreur(a, &a->j[d], grym_formater("Les images clés se lisent dans un texte, des images séparées par « ; » : « %s » "
+                                          "n'en est pas un.", x));
+    else {
+        char *t3 = grym_formater("%s\x1e%s\x1d%s", el->texte3, x, chemin);
+        free(el->texte3);
+        el->texte3 = t3;
+        ok = 1;
+    }
+    free(x);
+    free(chemin);
+    *fin = k;
+    return ok;
 }
 
 /* « , les plans dessinés d'après <chemin>, <entrée> et <vitesse> », à partir de la virgule (a->i) : le chemin du fichier
@@ -10905,6 +10971,7 @@ static Noeud *apercu_lire(Analyse *a, const Jeton *u, const Noeud *temps) {
     el->apercu = 1;
     el->fondus = 0;   /* 3.124 : l'aperçu n'a pas de poignées */
     el->dessin = 0;   /* 3.136 */
+    el->cles = 0;   /* 3.151 */
     free(el->texte3);
     el->texte3 = grym_formater("%s%s", trois, champs);
     free(trois);
@@ -10977,6 +11044,7 @@ static Noeud *apercu_film_lire(Analyse *a, const Jeton *u, const Noeud *temps) {
     el->couleurs_selon = 0;
     el->fondus = 0;   /* 3.124 */
     el->dessin = 0;   /* 3.136 */
+    el->cles = 0;   /* 3.151 */
     free(el->texte3);
     el->texte3 = trois;
     free(el->indication);
@@ -11106,7 +11174,7 @@ static Noeud *declaration_ecran(Analyse *a, const Jeton *t) {
     n->op = document ? 'D' : partie ? 'P' : 0;
     a->document = document || partie;   /* une partie se vérifie là où elle sert ; seule, elle a les libertés d'un document */
     n->taille_titre = taille_titre;
-    EcranConnu e = { grym_dupliquer(nom), NULL, 0, NULL, 0, t->ligne, NULL, 0, NULL, 0, NULL, 0, NULL, 0, NULL, 0, NULL, 0 };
+    EcranConnu e = { grym_dupliquer(nom), NULL, 0, NULL, 0, t->ligne, NULL, 0, NULL, 0, NULL, 0, NULL, 0, NULL, 0, NULL, 0, NULL, 0 };
     /* Un écran est un objet : sa classe porte ses zones de saisie et la ligne choisie de chaque liste (§ 22.1) */
     char *classe = grym_formater("écran %s", nom);
     ajouter_classe(a->portee, classe, GENRE_MASCULIN, NULL);
@@ -11490,6 +11558,11 @@ static Noeud *declaration_ecran(Analyse *a, const Jeton *t) {
                         erreur(a, &a->j[d], grym_dupliquer(PLANS_DESSINES_HORS));
                         break;
                     }
+                    if (est_mot(&a->j[d], "les") && d + 2 < a->n && est_mot(&a->j[d + 1], "images")
+                        && est_mot(&a->j[d + 2], "clés")) {   /* 3.151 */
+                        erreur(a, &a->j[d], grym_dupliquer(IMAGES_CLES_HORS));
+                        break;
+                    }
                     if (est_mot(&a->j[d], "les") && est_mot(voir(a, 1), "fondus") && est_mot(voir(a, 2), "par")) {   /* 3.124 */
                         erreur(a, &a->j[d], grym_dupliquer("Les fondus se disent sur une ligne de temps : « …, avec la piste, le "
                                                             "début, la durée et le nom, en ligne de temps, les fondus par "
@@ -11642,6 +11715,12 @@ static Noeud *declaration_ecran(Analyse *a, const Jeton *t) {
                 erreur(a, voir(a, 1), grym_dupliquer(PLANS_DESSINES_HORS));
                 break;
             }
+            if (!graph && !ecoutes && cour(a)->type == J_VIRGULE && est_mot(voir(a, 1), "les") && est_mot(voir(a, 2), "images")
+                && est_mot(voir(a, 3), "clés")) {   /* 3.151 */
+                noeud_liberer(el);
+                erreur(a, voir(a, 1), grym_dupliquer(IMAGES_CLES_HORS));
+                break;
+            }
             if (!graph && !ecoutes && cour(a)->type == J_VIRGULE && est_mot(voir(a, 1), "les") && est_mot(voir(a, 2), "fondus")
                 && est_mot(voir(a, 3), "par")) {   /* 3.124 */
                 noeud_liberer(el);
@@ -11742,7 +11821,28 @@ static Noeud *declaration_ecran(Analyse *a, const Jeton *t) {
                        2026) : trois colonnes de fin, les toutes dernières, après celles des fondus ; la ligne de temps dessine
                        sur chaque objet les vignettes et la forme d'onde de son fichier, comme Le Clap */
                     const int dessin = est_mot(voir(a, 2), "plans") && est_mot(voir(a, 3), "dessinés");
-                    if (!pistes && !couleurs && !fondus && !dessin) break;
+                    /* « , les images clés par le relevé des clés » (3.151, décision du 7 décembre 2026) : un champ texte, la
+                       toute dernière colonne, après celles du dessin ; la ligne de temps montre chaque clé en losange */
+                    const int cles = est_mot(voir(a, 2), "images") && est_mot(voir(a, 3), "clés");
+                    if (!pistes && !couleurs && !fondus && !dessin && !cles) break;
+                    if (cles && el->cles) {
+                        erreur(a, voir(a, 1), grym_dupliquer("Les images clés se disent une seule fois."));
+                        nommees_ko = 1;
+                        break;
+                    }
+                    if (!cles && el->cles) {
+                        erreur(a, voir(a, 1), grym_dupliquer(IMAGES_CLES_PLACE));
+                        nommees_ko = 1;
+                        break;
+                    }
+                    if (cles) {
+                        size_t k = 0;
+                        if (!images_cles(a, el, c, &k)) { nommees_ko = 1; break; }
+                        a->i = k;
+                        el->cles = 1;
+                        el->fin = fin_jeton(&a->j[a->i - 1]);
+                        continue;
+                    }
                     if (dessin && el->dessin) {
                         erreur(a, voir(a, 1), grym_dupliquer("Les plans se dessinent une seule fois."));
                         nommees_ko = 1;
@@ -11863,6 +11963,10 @@ static Noeud *declaration_ecran(Analyse *a, const Jeton *t) {
                                    && est_mot(voir(a, 3), "dessinés")) {
                             erreur(a, voir(a, 1), grym_dupliquer(PLANS_DESSINES_PLACE));   /* 3.136 */
                             nommees_ko = 1;
+                        } else if (cour(a)->type == J_VIRGULE && est_mot(voir(a, 1), "les") && est_mot(voir(a, 2), "images")
+                                   && est_mot(voir(a, 3), "clés")) {
+                            erreur(a, voir(a, 1), grym_dupliquer(IMAGES_CLES_PLACE));   /* 3.151 */
+                            nommees_ko = 1;
                         } else if (cour(a)->type == J_VIRGULE && est_mot(voir(a, 1), "les") && est_mot(voir(a, 2), "fondus")) {
                             erreur(a, voir(a, 1), grym_dupliquer("Les fondus se disent après les couleurs et avant la coupe : « …, en "   /* 3.124 */
                                                                  "ligne de temps, les couleurs selon la nature, les fondus par "
@@ -11919,6 +12023,10 @@ static Noeud *declaration_ecran(Analyse *a, const Jeton *t) {
                     classe_ajouter_zone(&a->portee->classes[ic], "fondu d'entrée d'arrivée", GENRE_MASCULIN, "nombre entier", 1, NULL);
                     classe_ajouter_zone(&a->portee->classes[ic], "fondu de sortie d'arrivée", GENRE_MASCULIN, "nombre entier", 1, NULL);
                 }
+                if (el->cles) {   /* 3.151 : la clé tirée et là où on la lâche, lues dans « Quand on déplace une image clé » */
+                    classe_ajouter_zone(&a->portee->classes[ic], "image clé de départ", GENRE_FEMININ, "nombre entier", 1, NULL);
+                    classe_ajouter_zone(&a->portee->classes[ic], "image clé d'arrivée", GENRE_FEMININ, "nombre entier", 1, NULL);
+                }
                 if ((cour(a)->type == J_VIRGULE && est_mot(voir(a, 1), "en") && (est_mot(voir(a, 2), "cartes") || est_mot(voir(a, 2), "agenda")))) {
                     noeud_liberer(el);
                     erreur(a, voir(a, 2), grym_dupliquer("Une liste n'a qu'une présentation : en cartes, en agenda ou en ligne de temps."));
@@ -11939,6 +12047,7 @@ static Noeud *declaration_ecran(Analyse *a, const Jeton *t) {
                 ajouter_nom(&e.entites, &e.nb_entites, c->nom);
                 if (el->agenda == 2) ajouter_nom(&e.temps, &e.nb_temps, c->nom);   /* 3.69 */
                 if (el->agenda == 2 && el->fondus) ajouter_nom(&e.fondus, &e.nb_fondus, c->nom);   /* 3.124 */
+                if (el->agenda == 2 && el->cles) ajouter_nom(&e.cles, &e.nb_cles, c->nom);   /* 3.151 */
                 char *choisi = grym_formater("%s %s", c->nom, c->genre == GENRE_FEMININ ? "choisie" : "choisi");
                 classe_ajouter_zone(&a->portee->classes[ic], choisi, c->genre, c->nom, 1, NULL);   /* « le compositeur choisi de l'écran » */
                 free(choisi);
@@ -12882,17 +12991,24 @@ static Noeud *quand(Analyse *a, int colonne) {
            temps ; « Quand on retaille un plan dans l'écran X : » (3.69) : un bord tiré, sur une ligne de temps ;
            « Quand on fond un plan dans l'écran X : » (3.124) : une poignée de fondu tirée, sur une ligne de temps */
         forme = est_mot(&a->j[k], "fond") ? 12 : est_mot(&a->j[k], "retaille") ? 11 : 8;   /* 10 est la minuterie */
-        dans = k + 1;
+        /* « Quand on déplace une image clé d'un plan dans l'écran X : » (3.151) : une clé tirée, sur une ligne de temps ;
+           l'objet suit « d' » */
+        const int cle = forme == 8 && k + 5 < a->n && est_mot(&a->j[k + 1], "une") && est_mot(&a->j[k + 2], "image")
+                        && est_mot(&a->j[k + 3], "clé") && a->j[k + 4].type == J_ELISION && strcmp(a->j[k + 4].valeur, "d") == 0;
+        if (cle) forme = 13;
+        const size_t d0 = cle ? k + 5 : k + 1;
+        dans = d0;
         while (dans < a->n && !est_mot(&a->j[dans], "dans") && a->j[dans].type != J_DEUX_POINTS && a->j[dans].type != J_FIN) dans++;
-        params = parametres(a, k + 1, dans, 0);
+        params = parametres(a, d0, dans, 0);
         if (!params) return NULL;
         if (params->nb_enfants != 1) {
             noeud_liberer(params);
-            return erreur(a, &a->j[k + 1], grym_dupliquer(forme == 12 ? "Un seul objet : « Quand on fond un plan dans … »."
-                                                          : forme == 11 ? "Un seul objet : « Quand on retaille un plan dans … »."
-                                                                        : "Un seul objet : « Quand on déplace une séance dans … »."));
+            return erreur(a, &a->j[d0], grym_dupliquer(forme == 13 ? "Un seul objet : « Quand on déplace une image clé d'un plan dans … »."
+                                                       : forme == 12 ? "Un seul objet : « Quand on fond un plan dans … »."
+                                                       : forme == 11 ? "Un seul objet : « Quand on retaille un plan dans … »."
+                                                                     : "Un seul objet : « Quand on déplace une séance dans … »."));
         }
-        tl = &a->j[k + 1];
+        tl = &a->j[d0];
     } else if (est_mot(&a->j[k], "choisit") && est_mot(&a->j[k + 1], "un")
                && (est_mot(&a->j[k + 2], "créneau")   /* de la forme compacte, un nom : « _un créneau » (2.75) */
                    || (a->j[k + 2].type == J_CROCHETS && strcmp(a->j[k + 2].valeur, "créneau") == 0))
@@ -12982,7 +13098,7 @@ static Noeud *quand(Analyse *a, int colonne) {
         objet = grym_dupliquer(l_ecoute ? tl->valeur : "");
     } else if (forme == 9) {
         objet = grym_dupliquer("créneau");
-    } else if (forme >= 4 && forme != 8 && forme != 11 && forme != 12) {
+    } else if (forme >= 4 && forme != 8 && forme != 11 && forme != 12 && forme != 13) {
         objet = grym_dupliquer(forme == 4 ? "ouverture" : "fermeture");
     } else if (forme == 3) {
         int trouve = 0;
@@ -13027,7 +13143,7 @@ static Noeud *quand(Analyse *a, int colonne) {
             noeud_liberer(params);
             return NULL;
         }
-        if (forme == 11 || forme == 12) {   /* 3.69 : retailler ne se fait que sur une ligne de temps ; fondre non plus (3.124) */
+        if (forme == 11 || forme == 12 || forme == 13) {   /* 3.69 : retailler ne se fait que sur une ligne de temps ; fondre non plus (3.124), ni déplacer une clé (3.151) */
             int en_temps = 0;
             for (size_t q = 0; q < e->nb_temps; q++) en_temps |= strcmp(e->temps[q], c->nom) == 0;
             if (!en_temps) {
@@ -13048,10 +13164,21 @@ static Noeud *quand(Analyse *a, int colonne) {
                 return NULL;
             }
         }
+        if (forme == 13) {   /* 3.151 : déplacer une clé demande que la ligne de temps dise ses images clés */
+            int a_cles = 0;
+            for (size_t q = 0; q < e->nb_cles; q++) a_cles |= strcmp(e->cles[q], c->nom) == 0;
+            if (!a_cles) {
+                erreur(a, tl, grym_formater("L'écran « %s » n'a pas d'images clés sur sa ligne de temps de « %s » : « …, en ligne "
+                                            "de temps, les images clés par le relevé des clés ».", nom, prm->texte));
+                free(nom);
+                noeud_liberer(params);
+                return NULL;
+            }
+        }
         objet = grym_dupliquer(c->nom);
     }
     static const char *const sortes[] = { "", "clic", "choix", "changement", "ouverture", "fermeture", "capture", "capture par",
-                                          "déplacement", "créneau", "minuterie", "retaille", "fondu" };
+                                          "déplacement", "créneau", "minuterie", "retaille", "fondu", "clé" };
     char *interne = grym_formater("quand %s « %s » dans l'écran %s", sortes[forme], objet, nom);
     for (size_t q = 0; q < a->portee->n; q++)
         if (strcmp(a->portee->s[q].nom, interne) == 0) {
@@ -14547,7 +14674,13 @@ static Noeud *geste(Analyse *a, const Jeton *t) {
     const Jeton *verbe = voir(a, 1);
     const int creneau = est_mot(verbe, "choisit") && est_mot(voir(a, 2), "le") && est_mot(voir(a, 3), "créneau");
     const int echec = est_mot(verbe, "voit") && est_mot(voir(a, 3), "échec");
-    const int forme = creneau ? 7 : est_mot(verbe, "est") ? 10 : est_mot(verbe, "déplace") ? 8 : est_mot(verbe, "retaille") ? 19 : est_mot(verbe, "fond") ? 20 : echec ? 13 : est_mot(verbe, "voit") ? 9
+    /* « On déplace X de l'image clé 12 à l'image clé 40 dans l'écran E. » (3.151) : « de l'image clé » avant la fin */
+    int de_cle = 0;
+    if (est_mot(verbe, "déplace"))
+        for (size_t q = a->i + 2; q + 3 < a->n && a->j[q].type != J_POINT && a->j[q].type != J_FIN && !de_cle; q++)
+            de_cle = est_mot(&a->j[q], "de") && a->j[q + 1].type == J_ELISION && strcmp(a->j[q + 1].valeur, "l") == 0
+                  && est_mot(&a->j[q + 2], "image") && est_mot(&a->j[q + 3], "clé");
+    const int forme = creneau ? 7 : est_mot(verbe, "est") ? 10 : de_cle ? 21 : est_mot(verbe, "déplace") ? 8 : est_mot(verbe, "retaille") ? 19 : est_mot(verbe, "fond") ? 20 : echec ? 13 : est_mot(verbe, "voit") ? 9
                     : est_mot(verbe, "attend") ? 11 : est_mot(verbe, "rallume") ? 12 : est_mot(verbe, "dépose") ? 14
                     : est_mot(verbe, "annule") ? 16 : est_mot(verbe, "refait") ? 17   /* 3.67 ; 15 est pris par la machine */
                     : est_mot(verbe, "écrit") ? 1
@@ -14666,6 +14799,36 @@ static Noeud *geste(Analyse *a, const Jeton *t) {
                                                                 : "« en sortie » attendu : « de 30 images en entrée et de 0 en sortie »."));
             }
             a->i += 2;
+        }
+        if (!est_mot(cour(a), "dans")) { noeud_liberer(n); return erreur(a, cour(a), grym_dupliquer("« dans l'écran … » attendu.")); }
+        avancer(a);
+        size_t ff;
+        char *nomf = NULL;
+        EcranConnu *ef = ecran_nomme(a, a->i, &ff, &nomf);
+        if (!ef) { free(nomf); noeud_liberer(n); return NULL; }
+        n->texte3 = nomf;
+        a->i = ff;
+        if (!fin_phrase(a, 0)) { noeud_liberer(n); return NULL; }
+        n->fin = fin_jeton(&a->j[a->i - 1]);
+        return n;
+    }
+    if (forme == 21) {
+        /* une image clé (3.151, § 22.31) : « On déplace X de l'image clé 12 à l'image clé 40 dans l'écran E. » ; les deux
+           images sont des expressions */
+        static const char *const attendu = "« de l'image clé 12 à l'image clé 40 » attendu : la clé tirée, et là où on la lâche.";
+        Noeud *x = expression_avant(a, "de", "dans");
+        if (!x) { noeud_liberer(n); return NULL; }
+        noeud_ajouter(n, x);
+        for (int r = 0; r < 2; r++) {
+            if (!est_mot(cour(a), r == 0 ? "de" : "à") || voir(a, 1)->type != J_ELISION || strcmp(voir(a, 1)->valeur, "l") != 0
+                || !est_mot(voir(a, 2), "image") || !est_mot(voir(a, 3), "clé")) {
+                noeud_liberer(n);
+                return erreur(a, cour(a), grym_dupliquer(attendu));
+            }
+            a->i += 4;
+            Noeud *v = expression_avant(a, r == 0 ? "à" : "dans", NULL);
+            if (!v) { noeud_liberer(n); return NULL; }
+            noeud_ajouter(n, v);
         }
         if (!est_mot(cour(a), "dans")) { noeud_liberer(n); return erreur(a, cour(a), grym_dupliquer("« dans l'écran … » attendu.")); }
         avancer(a);

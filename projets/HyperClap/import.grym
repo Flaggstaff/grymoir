@@ -93,7 +93,6 @@ Pour régler un plan importé et un morceau :
     Si le champ « zoom_point » du morceau n'est pas absent, le zoom ciblé du plan importé devient le champ « zoom_point » du morceau.
     Si le champ « incrustation » du morceau n'est pas absent, l'incrustation du plan importé devient le champ « incrustation » du morceau.
     Si le champ « effets_son » du morceau n'est pas absent, le réglage du son du plan importé devient le champ « effets_son » du morceau.
-    Si le champ « images_cles » du morceau n'est pas absent, la suite d'images clés du plan importé devient le champ « images_cles » du morceau.
 
 Remarque : Un plan du « .clap » sur sa piste : un média, un carton (« type » : « carton ») ou, sur une piste de titres, un titre. Sur la piste principale, son ordre est sa place dans la liste.
 
@@ -144,6 +143,29 @@ Pour recréer le plan d'un morceau et une ligne et un ordre donné :
     Sinon :
         Le surplus du nouveau devient le surplus lu du morceau et de « plan ».
     Conserver le nouveau.
+    Remarque : les images clés du plan (7 décembre 2026) : des objets si toutes sont connues ; sinon la liste reste telle quelle, et l'export la rend
+    Le tout connu vaut vrai.
+    Si le champ « images_cles » du morceau n'est pas absent :
+        Pour chaque élément du champ « images_cles » du morceau :
+            Si la grandeur importée du champ « propriete » de l'élément est absent, le tout connu devient faux.
+            Si le champ « courbe » de l'élément n'est pas absent :
+                Si le champ « courbe » de l'élément ≠ « lineaire » et le champ « courbe » de l'élément ≠ « adoucie », le tout connu devient faux.
+        Si le tout connu est faux :
+            La suite d'images clés du nouveau devient le champ « images_cles » du morceau.
+    Si le champ « images_cles » du morceau n'est pas absent et le tout connu est vrai :
+        Pour chaque élément du champ « images_cles » du morceau :
+            La sorte animée vaut la grandeur importée du champ « propriete » de l'élément.
+            Si la sorte animée est présente et le champ « image » de l'élément n'est pas absent et le champ « valeur » de l'élément n'est pas absent :
+                La clé lue vaut une nouvelle image clé :
+                    Le plan vaut le nouveau.
+                    La grandeur vaut la sorte animée.
+                    L'image vaut l'entier lu du champ « image » de l'élément.
+                    La valeur vaut le nombre lu du champ « valeur » de l'élément.
+                    La courbe vaut « Linéaire ».
+                Si le champ « courbe » de l'élément n'est pas absent :
+                    Si le champ « courbe » de l'élément = « adoucie », la courbe de la clé lue devient « Adoucie ».
+                Conserver la clé lue.
+        Relever les clés du nouveau.
 
 Remarque : Les pistes d'un genre, dans l'ordre de la liste, rangées à la suite du rang donné ; rend le dernier rang posé.
 

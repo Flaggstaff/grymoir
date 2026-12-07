@@ -546,7 +546,7 @@ int bloc_verifier(const Bloc *b, char **erreur) {
                                (11 attendre, 12 rallumer, 14 la date et l'heure du scénario, 3.52), deux ; un déplacement (8), trois */
                 const char *dg = op < b->nb_constantes && b->constantes[op].type == C_TEXTE ? b->constantes[op].texte : "";
                 const long fg = strtol(dg, NULL, 10);
-                besoin = fg == 1 || fg == 2 || fg == 10 ? 1 : fg == 7 || fg == 11 || fg == 12 || fg == 14 ? 2 : fg == 8 || fg == 18 || fg == 19 || fg == 20 ? 3 : 0;   /* 18, 19 : la ligne de temps (3.69) ; 20 : « On fond » (3.124) */
+                besoin = fg == 1 || fg == 2 || fg == 10 ? 1 : fg == 7 || fg == 11 || fg == 12 || fg == 14 ? 2 : fg == 8 || fg == 18 || fg == 19 || fg == 20 || fg == 21 ? 3 : 0;   /* 18, 19 : la ligne de temps (3.69) ; 20 : « On fond » (3.124) */
                 effet = -besoin;
                 break;
             }

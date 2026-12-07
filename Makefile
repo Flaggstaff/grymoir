@@ -150,6 +150,7 @@ test: grym grym-arbre test_lexeur test_analyseur test_machine test_imprimeur tes
 	sh tests/pistes-nommees
 	sh tests/couleurs-ligne-de-temps
 	sh tests/fondus-ligne-de-temps
+	sh tests/cles-ligne-de-temps
 	sh tests/apercu
 	sh tests/ecran-rate
 	sh tests/film
@@ -158,6 +159,7 @@ test: grym grym-arbre test_lexeur test_analyseur test_machine test_imprimeur tes
 	sh tests/film-transitions
 	sh tests/film-titres-animes
 	sh tests/film-effets
+	sh tests/film-images-cles
 	sh tests/film-son
 	sh tests/film-arret
 	sh tests/ecrans-sombres

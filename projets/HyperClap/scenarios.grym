@@ -1827,3 +1827,123 @@ Scénario « un fichier rangé dans la médiathèque reçoit sa clé, et l'écra
     Ranger le fichier du p et « /tmp/d.mkv » et le relevé, qui donne le rangé.
     Vérifier que la clé du rangé est présente.
     Vérifier que le montage source du rangé contient « "media" ».
+
+Remarque : Les images clés (7 décembre 2026) : une clé par réglage animé et par image du plan, comptée depuis son début ; le relevé des clés, leurs images, montre les losanges de la ligne de temps.
+
+Scénario « poser une clé : une par réglage et par image ; reposée, elle change de valeur » :
+    Préparer le banc, qui donne le p.
+    Le c vaut la pièce de « c.mkv ».
+    Fixer la clé du c et « Position X » et 0 et 0,25 et « Linéaire ».
+    Fixer la clé du c et « Position X » et 60 et 0,75 et « Adoucie ».
+    Fixer la clé du c et « Opacité » et 60 et 0,5 et « Linéaire ».
+    Fixer la clé du c et « Position X » et 60 et 0,6 et « Linéaire ».
+    Vérifier que le nombre d'images clés conservées dont le plan est le c = 3.
+    Vérifier que la valeur de l'image clé conservée dont le plan est le c et la grandeur est « Position X » et l'image est 60 = 0,6.
+    Vérifier que la courbe de l'image clé conservée dont le plan est le c et la grandeur est « Position X » et l'image est 60 = « Linéaire ».
+    Vérifier que le relevé des clés du c = « 0;60 ».
+
+Scénario « une clé reste dans son plan, et dans les bornes de son réglage » :
+    Préparer le banc, qui donne le p.
+    Le c vaut la pièce de « c.mkv ».
+    Essayer :
+        Fixer la clé du c et « Position X » et 121 et 0,5 et « Linéaire ».
+    En cas d'échec :
+        Vérifier que le motif de l'échec = « Une clé se pose dans son plan : de l'image 0 à l'image 120. ».
+    Essayer :
+        Fixer la clé du c et « Opacité » et 10 et 1,5 et « Linéaire ».
+    En cas d'échec :
+        Vérifier que le motif de l'échec = « L'opacité va de 0 à 1. ».
+    Essayer :
+        Fixer la clé du c et « Volume » et 10 et 3 et « Linéaire ».
+    En cas d'échec :
+        Vérifier que le motif de l'échec = « Le volume va de 0 à 2. ».
+    Vérifier que le nombre d'images clés conservées dont le plan est le c = 0.
+
+Scénario « reporter une clé : toutes celles de l'image partent ensemble, et remplacent celles qu'elles rejoignent » :
+    Préparer le banc, qui donne le p.
+    Le c vaut la pièce de « c.mkv ».
+    Fixer la clé du c et « Position X » et 0 et 0,25 et « Linéaire ».
+    Fixer la clé du c et « Position X » et 30 et 0,5 et « Linéaire ».
+    Fixer la clé du c et « Opacité » et 30 et 0,5 et « Linéaire ».
+    Fixer la clé du c et « Position X » et 60 et 0,75 et « Linéaire ».
+    Reporter les clés du c et 30 et 60.
+    Vérifier que le relevé des clés du c = « 0;60 ».
+    Vérifier que la valeur de l'image clé conservée dont le plan est le c et la grandeur est « Position X » et l'image est 60 = 0,5.
+    Vérifier que le nombre d'images clés conservées dont le plan est le c et l'image est 60 = 2.
+    Reporter les clés du c et 60 et 500.
+    Vérifier que le relevé des clés du c = « 0;120 ».
+
+Scénario « gommer une clé » :
+    Préparer le banc, qui donne le p.
+    Le c vaut la pièce de « c.mkv ».
+    Fixer la clé du c et « Position X » et 30 et 0,5 et « Linéaire ».
+    Fixer la clé du c et « Opacité » et 30 et 0,5 et « Linéaire ».
+    Gommer la clé du c et « Opacité » et 30.
+    Vérifier que le nombre d'images clés conservées dont le plan est le c = 1.
+    Vérifier que le relevé des clés du c = « 30 ».
+    Essayer :
+        Gommer la clé du c et « Opacité » et 30.
+    En cas d'échec :
+        Vérifier que le motif de l'échec = « Ce réglage n'a pas de clé à cette image. ».
+
+Scénario « couper un plan : les clés après la coupe passent à la seconde moitié ; dupliquer copie les clés ; enlever les emporte » :
+    Préparer le banc, qui donne le p.
+    Le c vaut la pièce de « c.mkv ».
+    Fixer la clé du c et « Position X » et 10 et 0,25 et « Linéaire ».
+    Fixer la clé du c et « Position X » et 80 et 0,75 et « Linéaire ».
+    Couper le c et (le début du c + 50), qui donne le second.
+    Vérifier que le relevé des clés du c = « 10 ».
+    Vérifier que le relevé des clés du second = « 30 ».
+    Dupliquer le second.
+    Vérifier que le nombre d'images clés conservées dont l'image est 30 = 2.
+    Enlever le second.
+    Vérifier que le nombre d'images clés conservées dont l'image est 30 = 1.
+
+Scénario « l'export écrit les images clés, et l'import les relit » :
+    Préparer le banc, qui donne le p.
+    Le c vaut la pièce de « c.mkv ».
+    Fixer la clé du c et « Position X » et 0 et 0,25 et « Adoucie ».
+    Fixer la clé du c et « Volume » et 60 et 0,5 et « Linéaire ».
+    Le texte vaut le montage écrit du p et d'aujourd'hui.
+    Vérifier que le texte contient « "images_cles": [{"propriete": "px", "image": 0, "valeur": 0.25, "courbe": "adoucie"}, {"propriete": "volume", "image": 60, "valeur": 0.5, "courbe": "lineaire"}] ».
+    Le nom du p devient « Essai d'avant ».
+    Recréer le montage du texte, qui donne le q.
+    Le relu vaut le plan conservé dont le projet de la piste est le q et le nom est « c.mkv ».
+    Vérifier que le relevé des clés du relu = « 0;60 ».
+    Vérifier que la courbe de l'image clé conservée dont le plan est le relu et l'image est 0 = « Adoucie ».
+    Vérifier que la grandeur de l'image clé conservée dont le plan est le relu et l'image est 60 = « Volume ».
+
+Scénario « les images clés se posent dans les réglages, et se tirent sur la ligne de temps » :
+    Préparer le banc, qui donne le p.
+    Le c vaut la pièce de « c.mkv ».
+    Vérifier que le début du c = 150.
+    On choisit le c dans l'écran du montage.
+    On clique sur « Réglages » dans l'écran du montage.
+    On écrit « 0,3 » dans l'abscisse de l'écran des réglages.
+    On écrit « 190 » dans la tête de lecture de l'écran des réglages.
+    On clique sur « Poser une clé » dans l'écran des réglages.
+    On choisit « Opacité » dans la grandeur animée de l'écran des réglages.
+    On écrit « 0,5 » dans l'opacité de l'écran des réglages.
+    On choisit « Adoucie » dans la courbe choisie de l'écran des réglages.
+    On clique sur « Poser une clé » dans l'écran des réglages.
+    On écrit « 200 » dans la tête de lecture de l'écran des réglages.
+    On clique sur « Enlever la clé » dans l'écran des réglages.
+    On voit l'erreur « Ce réglage n'a pas de clé à cette image. » dans l'écran des réglages.
+    On clique sur « Fermer » dans l'écran des réglages.
+    On déplace le c de l'image clé 40 à l'image clé 70 dans l'écran du montage.
+    Ouvrir l'écran du montage pour le p.
+    Vérifier que le relevé des clés du c = « 70 ».
+    Vérifier que la valeur de l'image clé conservée dont le plan est le c et la grandeur est « Position X » = 0,3.
+    Vérifier que la valeur de l'image clé conservée dont le plan est le c et la grandeur est « Opacité » = 0,5.
+    Vérifier que la courbe de l'image clé conservée dont le plan est le c et la grandeur est « Opacité » = « Adoucie ».
+
+Scénario « une piste verrouillée refuse les clés » :
+    Préparer le banc, qui donne le p.
+    Le c vaut la pièce de « c.mkv ».
+    Fixer la clé du c et « Opacité » et 10 et 0,5 et « Linéaire ».
+    Le verrou de la piste du c devient vrai.
+    Essayer :
+        Reporter les clés du c et 10 et 20.
+    En cas d'échec :
+        Vérifier que le motif de l'échec contient « est verrouillée ».
+    Vérifier que le relevé des clés du c = « 10 ».

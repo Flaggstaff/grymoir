@@ -36,6 +36,7 @@
 #include <climits>
 #include <cmath>
 #include <cstring>
+#include <functional>
 
 namespace Film {
 
@@ -1152,7 +1153,37 @@ struct Anime {
     bool zp = false, zp_retour = false;
     double zp_z = 2, zp_x = 0.5, zp_y = 0.5;
     GstClockTime zp_debut = 0, zp_monte = 0, zp_tient = 0;
+    // film 0.15 : les images clés du plan (docs/clap-2.md, § 6), par réglage : px, py, echelle, opacite, volume ; le temps
+    // depuis le début du plan. Une place animée garde de quoi se recalculer : l'image ajustée au film, zoomée par le
+    // placement (lb × hb), le décalage du placement (tx, ty), et les valeurs fixes du plan, que les clés remplacent
+    struct Cle { GstClockTime t = 0; double v = 0; bool adoucie = false; };
+    QMap<QString, QList<Cle>> cles;
+    bool place_cles = false;
+    double lb = 0, hb = 0, tx = 0, ty = 0, k0 = 1, px0 = 0.5, py0 = 0.5;
 };
+
+// La valeur d'un réglage animé au temps x du plan : celle de la première clé avant elle, de la dernière après ; entre
+// deux clés, en ligne droite, ou adoucie (3q² − 2q³) si la clé d'où l'on part le dit
+static double valeur_cle(const QList<Anime::Cle> &c, GstClockTime x, double defaut) {
+    if (c.isEmpty()) return defaut;
+    if (x <= c.first().t) return c.first().v;
+    for (int i = 0; i + 1 < c.size(); i++)
+        if (x < c[i + 1].t) {
+            double q = (double)(x - c[i].t) / (double)(c[i + 1].t - c[i].t);
+            if (c[i].adoucie) q = q * q * (3 - 2 * q);
+            return c[i].v + (c[i + 1].v - c[i].v) * q;
+        }
+    return c.last().v;
+}
+
+// Les instants où suivre des clés : chacune, et 12 pas sur une pente adoucie (GES relie les points en ligne droite)
+static void instants_cles(const QList<Anime::Cle> &c, const std::function<void(GstClockTime)> &ajouter) {
+    for (int i = 0; i < c.size(); i++) {
+        ajouter(c[i].t);
+        if (c[i].adoucie && i + 1 < c.size())
+            for (int n = 1; n < 12; n++) ajouter(c[i].t + (c[i + 1].t - c[i].t) * n / 12);
+    }
+}
 
 // progresZoomPoint de Le Clap, au temps x du plan : −1 hors du zoom, sinon la part, en douceur (3p² − 2p³)
 static double progres_zoom_point(const Anime &a, GstClockTime x) {
@@ -1189,10 +1220,12 @@ static void animer(const Anime &a, int largeur, int hauteur, GESEffect *flou) {
             ajouter(a.zp_debut + a.zp_monte * i / 12);
             if (a.zp_retour) ajouter(a.zp_debut + a.zp_monte + a.zp_tient + a.zp_monte * i / 12);
         }
+    for (auto it = a.cles.begin(); it != a.cles.end(); ++it)
+        if (it.key() != "volume") instants_cles(it.value(), ajouter);   // film 0.15
     std::sort(t.begin(), t.end());
-    const bool place = a.w > 0 && (a.kb || a.zp || a.entrant == "glisser" || a.entrant == "pousser" || a.entrant == "zoom" || a.sortant == "pousser");
+    const bool place = a.place_cles || (a.w > 0 && (a.kb || a.zp || a.entrant == "glisser" || a.entrant == "pousser" || a.entrant == "zoom" || a.sortant == "pousser"));
     const bool flous = flou && (a.entrant == "flou" || a.sortant == "flou");
-    const bool alpha = a.noir_entree > 0 || a.noir_sortie > 0 || a.entrant == "noir" || a.sortant == "noir";
+    const bool alpha = a.noir_entree > 0 || a.noir_sortie > 0 || a.entrant == "noir" || a.sortant == "noir" || a.cles.contains("opacite");
     QList<QPair<GstClockTime, double>> pa, px, py, pw, ph, pf;
     for (GstClockTime x : t) {
         const double k = a.t_entrant ? qBound(0.0, (double)x / a.t_entrant, 1.0) : 1.0;
@@ -1204,9 +1237,16 @@ static void animer(const Anime &a, int largeur, int hauteur, GESEffect *flou) {
         if (a.noir_sortie > 0 && a.ds > 0 && x > a.duree - a.ds) v *= (double)(a.duree - x) / a.ds;
         if (a.entrant == "noir") v *= k < 0.5 ? 0.0 : (2 * k - 1) / k;   // GES multiplie par k : (2k − 1) en tout
         if (a.sortant == "noir") v *= ks < 0.5 ? 1 - 2 * ks : 0.0;
+        v *= valeur_cle(a.cles.value("opacite"), x, 1);   // film 0.15
         pa << qMakePair(m, qBound(0.0, v, 1.0));
         if (place) {
             double cx = a.x, cy = a.y, cw = a.w, ch = a.h;
+            if (a.place_cles) {   // film 0.15 : le cadre de l'incrustation, aux valeurs des clés à cet instant
+                const double ke = qMax(0.0, valeur_cle(a.cles.value("echelle"), x, a.k0));
+                cw = a.lb * ke; ch = a.hb * ke;
+                cx = largeur * valeur_cle(a.cles.value("px"), x, a.px0) + a.tx * largeur * ke - cw / 2;
+                cy = hauteur * valeur_cle(a.cles.value("py"), x, a.py0) + a.ty * hauteur * ke - ch / 2;
+            }
             if (a.kb) {   // autour du centre de l'image, qui se décale
                 const double q = a.duree ? (double)x / a.duree : 0, kk = 1 + 0.12 * q;
                 cx += cw * (1 - kk) / 2 + a.kb_dx * q;
@@ -1330,6 +1370,20 @@ static GESTimeline *monter_ligne(Rendu::Prive &p, int lignes) {
         const GstClockTime debut = p.temps(pl.debut), duree = p.temps(pl.debut + pl.duree) - debut;
         GESClip *clip = nullptr;
         const QJsonObject &j = pl.j;
+        // film 0.15 : les images clés, par réglage, rangées dans le temps ; un réglage inconnu se compte
+        for (const QJsonValue &v : j.value("images_cles").toArray()) {
+            const QJsonObject o = v.toObject();
+            const QString pr = o.value("propriete").toString();
+            static const QStringList connues = { "px", "py", "echelle", "opacite", "volume" };
+            if (!connues.contains(pr) || !o.value("valeur").isDouble()) { p.noter("image clé d'un réglage inconnu"); continue; }
+            Anime::Cle c;
+            c.t = p.temps(entier(o, "image"));
+            c.v = o.value("valeur").toDouble();
+            c.adoucie = o.value("courbe").toString() == "adoucie";
+            animes[ip].cles[pr] << c;
+        }
+        for (auto it = animes[ip].cles.begin(); it != animes[ip].cles.end(); ++it)
+            std::stable_sort(it.value().begin(), it.value().end(), [](const Anime::Cle &x, const Anime::Cle &y) { return x.t < y.t; });
         if (pl.type == "media") {
             if (pl.media < 0) { p.bilan.refuses << pl.cle; continue; }
             const Media &m = p.medias[pl.media];
@@ -1412,7 +1466,26 @@ static GESTimeline *monter_ligne(Rendu::Prive &p, int lignes) {
             ges_timeline_element_set_child_properties(GES_TIMELINE_ELEMENT(clip), "volume", vol, nullptr);   // sans son : ignoré
             // les fondus du son : le volume monte de zéro, puis y redescend
             const qint64 fe = entier(j, "fondu_son_entree"), fs = entier(j, "fondu_son_sortie");
-            if (!image && vol > 0 && (fe > 0 || fs > 0)) {
+            if (!image && !muet && animes[ip].cles.contains("volume")) {
+                // film 0.15 : le volume suit ses clés (elles remplacent celui du plan), multiplié par celui de la piste et
+                // par les fondus du son ; des points aux clés, aux bornes des fondus, et 12 pas sur une pente adoucie
+                const QList<Anime::Cle> &cv = animes[ip].cles["volume"];
+                const double v = pl.vitesse;
+                const GstClockTime de = qMin<GstClockTime>(p.temps(fe), duree / 2), ds = qMin<GstClockTime>(p.temps(fs), duree / 2);
+                QList<GstClockTime> t;
+                auto ajouter = [&](GstClockTime x) { if (x <= duree && !t.contains(x)) t << x; };
+                ajouter(0); ajouter(duree); ajouter(de); ajouter(duree - ds);
+                instants_cles(cv, ajouter);
+                std::sort(t.begin(), t.end());
+                QList<QPair<GstClockTime, double>> pv;
+                for (GstClockTime x : t) {
+                    double f = 1;
+                    if (fe > 0 && de > 0 && x < de) f *= (double)x / de;
+                    if (fs > 0 && ds > 0 && x > duree - ds) f *= (double)(duree - x) / ds;
+                    pv << qMakePair(entree + (GstClockTime)(x * v), qMax(0.0, valeur_cle(cv, x, 1)) * pi.volume * f);
+                }
+                rampe(clip, GES_TYPE_AUDIO_SOURCE, "volume", "direct-absolute", pv);
+            } else if (!image && vol > 0 && (fe > 0 || fs > 0)) {
                 const double v = pl.vitesse;
                 const GstClockTime t0 = entree, t1 = entree + (GstClockTime)(duree * v);
                 const GstClockTime de = qMin<GstClockTime>((GstClockTime)(p.temps(fe) * v), (t1 - t0) / 2);
@@ -1426,7 +1499,9 @@ static GESTimeline *monter_ligne(Rendu::Prive &p, int lignes) {
                 // parts du film) ; puis, sur une piste d'images en incrustation, le tout réduit de « echelle » dans un
                 // cadre centré en (px, py).
                 const double k = j.value("echelle").isDouble() ? j.value("echelle").toDouble() : 1;
-                const bool incruste = pi.genre == "images" && k > 0 && k < 0.999;
+                // film 0.15 : une place animée par clés se calcule comme une incrustation, sur toute piste d'images
+                const bool cles_place = animes[ip].cles.contains("px") || animes[ip].cles.contains("py") || animes[ip].cles.contains("echelle");
+                const bool incruste = (pi.genre == "images" && k > 0 && k < 0.999) || cles_place;
                 const bool remplir = j.value("cadre").toString() == "remplir";
                 const QJsonObject tf = j.value("placement").toObject();
                 const double zoom = tf.value("zoom").isDouble() && tf.value("zoom").toDouble() > 0 ? tf.value("zoom").toDouble() : 1;
@@ -1443,7 +1518,16 @@ static GESTimeline *monter_ligne(Rendu::Prive &p, int lignes) {
                                                               "posy", (int)std::lround(cy - hi / 2.0), "width", wi, "height", hi, nullptr);
                     animes[ip].x = std::lround(cx - wi / 2.0); animes[ip].y = std::lround(cy - hi / 2.0);
                     animes[ip].w = wi; animes[ip].h = hi;
-                } else if (incruste) {   // un média dont la taille est inconnue : le cadre de l'incrustation, sans plus
+                    if (cles_place) {
+                        Anime &an = animes[ip];
+                        an.place_cles = true;
+                        an.lb = lm * e2 * zoom; an.hb = hm * e2 * zoom;
+                        an.tx = tx; an.ty = ty; an.k0 = ech;
+                        an.px0 = j.value("px").isDouble() ? j.value("px").toDouble() : 0.5;
+                        an.py0 = j.value("py").isDouble() ? j.value("py").toDouble() : 0.5;
+                    }
+                } else if (incruste) {
+                    if (cles_place) p.noter("images clés de la place d'un média de taille inconnue");   // un média dont la taille est inconnue : le cadre de l'incrustation, sans plus
                     const int w = (int)std::lround(largeur * k), h = (int)std::lround(hauteur * k);
                     ges_timeline_element_set_child_properties(GES_TIMELINE_ELEMENT(clip),
                         "posx", (int)std::lround(largeur * (j.value("px").isDouble() ? j.value("px").toDouble() : 0.5) - w / 2.0),
@@ -1724,10 +1808,10 @@ static GESTimeline *monter_ligne(Rendu::Prive &p, int lignes) {
                 const GstClockTime t0 = an.entree, t1 = t0 + (GstClockTime)(duree * v);
                 const GstClockTime de = qMin<GstClockTime>((GstClockTime)(p.temps(ne) * v), (t1 - t0) / 2);
                 const GstClockTime ds = qMin<GstClockTime>((GstClockTime)(p.temps(ns) * v), (t1 - t0) / 2);
-                if (an.entrant.isEmpty() && an.sortant.isEmpty())
+                if (an.entrant.isEmpty() && an.sortant.isEmpty() && !an.cles.contains("opacite"))
                     rampe(clip, GES_TYPE_VIDEO_SOURCE, "alpha", "direct",
                           { { t0, ne > 0 ? 0.0 : 1.0 }, { t0 + de, 1.0 }, { t1 - ds, 1.0 }, { t1, ns > 0 ? 0.0 : 1.0 } });
-                else {   // une transition le touche : le noir se mêle aux images clés de la transition (animer)
+                else {   // une transition ou l'opacité animée le touche : le noir se mêle à leurs images clés (animer)
                     an.noir_entree = ne; an.noir_sortie = ns;
                     an.de = (GstClockTime)(de / v); an.ds = (GstClockTime)(ds / v);
                 }
@@ -1736,7 +1820,6 @@ static GESTimeline *monter_ligne(Rendu::Prive &p, int lignes) {
         // ce que le moteur ne rend pas encore se compte, pour le dire
         auto actif = [&](const char *groupe) { return j.value(QLatin1String(groupe)).toObject().value("actif").toBool(); };
         if (actif("zoom_point") && !animes[ip].zp) p.noter("zoom sur un point d'un média de taille inconnue");
-        if (j.contains("images_cles")) p.noter("images clés");
         if (pl.transition > 0 && !genre_connu(pl.genre_transition))
             p.noter(QString::fromUtf8("transition « %1 » (rendue en fondu enchaîné)").arg(pl.genre_transition).toUtf8().constData());
     }
@@ -1768,7 +1851,9 @@ static GESTimeline *monter_ligne(Rendu::Prive &p, int lignes) {
             p.noter(QString::fromUtf8("transition « %1 » sur un média de taille inconnue").arg(g).toUtf8().constData());
     }
     for (int i = 0; i < p.plans.size(); i++)
-        if (!animes[i].entrant.isEmpty() || !animes[i].sortant.isEmpty() || animes[i].kb || animes[i].zp) animer(animes[i], largeur, hauteur, flous[i]);
+        if (!animes[i].entrant.isEmpty() || !animes[i].sortant.isEmpty() || animes[i].kb || animes[i].zp || animes[i].place_cles
+            || animes[i].cles.contains("opacite"))
+            animer(animes[i], largeur, hauteur, flous[i]);
     ges_timeline_commit_sync(tl);
     p.duree = ges_timeline_get_duration(tl);
     p.bilan.pas_rendus.clear();

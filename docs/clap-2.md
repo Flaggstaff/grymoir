@@ -1,6 +1,6 @@
 # Le fichier « .clap », version 2
 
-Version 0.5, rédigée le 1er décembre 2026, révisée le 3. Chantier 9, étape H2 (`docs/conceptions/9-hyperclap.md`).
+Version 0.6, rédigée le 1er décembre 2026, révisée le 7. Chantier 9, étape H2 (`docs/conceptions/9-hyperclap.md`).
 Toute modification passe par une révision numérotée.
 
 Un `.clap` garde un montage de Le Clap : le montage seul, jamais les vidéos. C'est un JSON en UTF-8. La version 1 est
@@ -116,7 +116,9 @@ plan de la principale (`lien`), qu'ils suivent.
 | `px` | `px` | nombre |
 | `py` | `py` | nombre |
 | `piste_son` | (rien) | nombre entier : la piste son du média jouée par ce plan. **Pas encore écrit.** |
-| `images_cles` | (rien) | liste : `propriete`, `image`, `valeur`. **Pas encore écrit.** |
+| `images_cles` | (rien) | liste : `propriete`, `image`, `valeur`, `courbe` (voir plus bas) |
+
+**`images_cles`** (0.6) : une clé par réglage et par image. `propriete` : `"px"` et `"py"` (le centre d'une incrustation, en parts du film), `"echelle"` (sa taille), `"opacite"` (de 0 à 1), `"volume"` (il remplace celui du plan). `image` : un nombre entier d'images, depuis le début du plan. `valeur` : un nombre. `courbe` : `"lineaire"` ou `"adoucie"`, la façon d'aller de cette clé à la suivante du même réglage (absente : en ligne droite). Avant la première clé, la valeur est celle de la première ; après la dernière, celle de la dernière. Un lecteur garde telle quelle une liste qu'il ne comprend pas.
 
 `entree` et `sortie` sont des images du média, comptées à la cadence du projet. `type` vaut `"media"` ou `"carton"`.
 `vitesse` reste un nombre (1,5 : une fois et demie plus vite) : la durée du plan dans le montage est
@@ -268,3 +270,4 @@ nomme. Comparé au fichier d'origine, un export importé puis réécrit diffère
 | 0.3 | 2026-12-02 | § 9 : l'export de l'application et ses écarts avec le fichier lu. Le format ne change pas |
 | 0.4 | 2026-12-02 | § 8, § 9 : l'import d'une version 2 garde les propriétés que ce document ne nomme pas, et l'export les réécrit ; les groupes du rendu repartent tels qu'ils sont entrés (grammaire 3.70). Le format ne change pas |
 | 0.5 | 2026-12-03 | § 4 : `chemin` est écrit pour un média entré depuis le disque ou relié ; `grym-film` le lit. Le format ne change pas |
+| 0.6 | 2026-12-07 | § 6 : `images_cles` est écrit par L'HyperClap et rendu par `grym-film` : `propriete` (`px`, `py`, `echelle`, `opacite`, `volume`), `image`, `valeur`, et `courbe` (`lineaire` ou `adoucie`), nouvelle. Le format ne change pas de version : la liste était annoncée |

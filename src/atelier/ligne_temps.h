@@ -6,6 +6,9 @@
 // Les poignées de fondu (grammaire 3.124, atelier 1.118, 6 décembre 2026) : si la liste dit « , les fondus par … », chaque
 // objet assez large porte deux poignées rondes, l'entrée à gauche et la sortie à droite ; en tirer une règle son fondu,
 // la fenêtre envoie « Quand on fond … » au lâcher ; un double clic le remet à zéro.
+// Les images clés (grammaire 3.151, atelier 1.146, 7 décembre 2026) : si la liste dit « , les images clés par … », chaque
+// clé d'un objet se dessine en losange au bas de l'objet ; en tirer un le déplace dans l'objet, et la fenêtre envoie
+// « Quand on déplace une image clé … » au lâcher.
 // Les trois premières colonnes de la liste sont la piste (1 pour la première), le début et la durée ; les suivantes
 // s'écrivent dans l'objet.
 #ifndef GRYM_ATELIER_LIGNE_TEMPS_H
@@ -61,6 +64,12 @@ public:
     // pour les essais : ce qui se dessine sur un objet : « image », « vidéo », « vidéo+son », « son » ; « attente » pendant
     // le calcul, « illisible » si rien ne s'en tire, vide s'il n'y a rien à dessiner
     QString dessin(int rang) const;
+    // les images clés (grammaire 3.151) : la toute dernière colonne, après le dessin, un texte « 0;45;90 » : les images
+    // de chaque clé, depuis le début de l'objet ; chacune un losange qu'on tire dans l'objet
+    void donner_cles(bool oui) { cles_ = oui; update(); }
+    // pour les essais : les clés d'un objet, rangées, et la place du losange de la k-ième (vide s'il n'y en a pas)
+    QList<int> cles_de(int rang) const;
+    QRect losange(int rang, int k) const;
     // 3.106 : l'onglet de la tête de lecture devient un bouton, marqué de ciseaux ; cliqué sans glisser, il demande la coupe
     void permettre_coupe(bool oui) { coupe_ = oui; update(); }
     // 3.109 : toutes les pistes, « rang, nom » par ligne ; la ligne de temps les dessine même vides, sans rangée de plus
@@ -77,6 +86,7 @@ signals:
     void deplacer(int rang, const QString &arrivee);   // « piste|début »
     void retailler(int rang, const QString &arrivee);  // « début|durée »
     void fondre(int rang, const QString &arrivee);     // « entrée|sortie », en images (3.124)
+    void deplacer_cle(int rang, const QString &arrivee);   // « départ|arrivée », des images depuis le début de l'objet (3.151)
     void coupe_voulue();                               // l'onglet de la tête cliqué (3.106)
     void tete_voulue(long image);                      // la règle cliquée ou parcourue
 
@@ -92,8 +102,9 @@ protected:
 private:
     struct Bloc { int piste = 1; int debut = 0; int duree = 1; QStringList textes; int rang = -1; QChar teinte;
                   int fondu_entree = 0; int fondu_sortie = 0;
-                  QString fichier; int entree = 0; double vitesse = 1; };   // 3.136 : le dessin
-    enum Geste { AUCUN, DEPLACER, BORD_GAUCHE, BORD_DROIT, FONDU_ENTREE, FONDU_SORTIE };
+                  QString fichier; int entree = 0; double vitesse = 1;   // 3.136 : le dessin
+                  QList<int> cles; };                                    // 3.151 : les images clés, rangées
+    enum Geste { AUCUN, DEPLACER, BORD_GAUCHE, BORD_DROIT, FONDU_ENTREE, FONDU_SORTIE, CLE };
     QVector<Bloc> blocs_;
     int pistes_ = 1;
     int fin_ = 0;              // la dernière image occupée
@@ -110,7 +121,12 @@ private:
     bool nommees_ = false;     // 3.91 : la dernière colonne nomme les pistes
     bool colorees_ = false;    // 3.97 : la colonne de fin qui suit colore les objets
     int fondus_ = 0;           // 3.124 : 0, 2 ou 4 colonnes de fin, après la couleur, pour les fondus
-    bool dessin_ = false;      // 3.136 : les 3 toutes dernières colonnes, le dessin des plans
+    bool dessin_ = false;      // 3.136 : les 3 dernières colonnes avant celle des clés, le dessin des plans
+    bool cles_ = false;        // 3.151 : la toute dernière colonne, les images clés
+    mutable int cle_sous_ = -1;   // la clé (son rang parmi celles de l'objet) que geste_sous a trouvée
+    int cle_saisie_ = -1;      // celle qu'on tire
+    QRect place_losange(const Bloc &b, int image) const;
+    int cle_proposee() const;  // où la clé tirée arriverait
     QString dossier_;          // d'où part un chemin relatif
     QString chemin_de(const Bloc &b) const;
     const struct DessinPlan *dessin_de(const Bloc &b) const;   // nullptr : rien à dessiner, ou pas encore

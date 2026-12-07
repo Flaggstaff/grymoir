@@ -93,7 +93,21 @@ Le morceau écrit d'un plan :
     Si le zoom ciblé du plan est présent, dans les données, « zoom_point » vaut le zoom ciblé du plan en table.
     Si l'incrustation du plan est présente, dans les données, « incrustation » vaut l'incrustation du plan en table.
     Si le réglage du son du plan est présent, dans les données, « effets_son » vaut le réglage du son du plan en table.
-    Si la suite d'images clés du plan est présente, dans les données, « images_cles » vaut la suite d'images clés du plan en liste.
+    Remarque : les images clés (7 décembre 2026), rangées par image ; un plan importé avant elles garde sa suite telle quelle
+    Le porteur vaut le plan.
+    Les clés écrites valent une liste vide.
+    Pour chaque image clé conservée dont le plan est le porteur, par image :
+        Les détails valent une table vide.
+        Dans les détails, « propriete » vaut la propriété exportée de la grandeur de l'image clé.
+        Dans les détails, « image » vaut l'image de l'image clé.
+        Dans les détails, « valeur » vaut la valeur de l'image clé.
+        Si la courbe de l'image clé = « Adoucie », dans les détails, « courbe » vaut « adoucie ».
+        Sinon, dans les détails, « courbe » vaut « lineaire ».
+        Les clés écrites gagnent les détails.
+    Si le nombre de clés écrites > 0 :
+        Dans les données, « images_cles » vaut les clés écrites.
+    Sinon si la suite d'images clés du plan est présente :
+        Dans les données, « images_cles » vaut la suite d'images clés du plan en liste.
     Si la sorte du plan = « carton », dans les données, « carton » vaut le carton écrit du titre du plan.
     Si le lien du plan est présent, dans les données, « lien » vaut le lien écrit du plan.
     Si le surplus du plan est présent :

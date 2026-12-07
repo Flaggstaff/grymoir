@@ -3,7 +3,7 @@ Remarque : Le temps se compte en images, des nombres entiers, à la cadence du p
 Remarque : Les pistes ont un rang, 1 en haut : les titres, V2, V1 (la piste principale), A1 Musique, A2 Voix, comme Le Clap les montre.
 
 Remarque : La clé d'un média, d'une piste, d'un plan, d'un marqueur ou d'une fonte est son « id » dans le « .clap » : un plan lié désigne son plan de V1 par elle. Un objet créé dans l'application n'en a pas encore.
-Remarque : Les réglages facultatifs absents valent ceux de Le Clap par défaut ; les groupes de réglages du rendu (retouche, placement, zoom ciblé, incrustation, réglage du son, images clés) gardent leur JSON tel que le « .clap » l'écrit (docs/clap-2.md, § 6).
+Remarque : Les réglages facultatifs absents valent ceux de Le Clap par défaut ; les groupes de réglages du rendu (retouche, placement, zoom ciblé, incrustation, réglage du son) gardent leur JSON tel que le « .clap » l'écrit (docs/clap-2.md, § 6) ; les images clés sont des objets (une image clé), que l'export écrit et que l'import relit.
 Remarque : Le surplus d'un objet : ses propriétés du « .clap » que docs/clap-2.md ne nomme pas, gardées en JSON pour repartir à l'export (une version plus récente de Le Clap, une propriété oubliée). Le surplus du fichier : celles du fichier lui-même, hors du projet.
 
 Un projet, conservé, a :
@@ -112,8 +112,18 @@ Un plan, conservé, a :
     une incrustation (texte), facultative,
     un réglage du son (texte), facultatif,
     une suite d'images clés (texte), facultative,
+    un relevé des clés (texte), facultatif,
     une nature (« vidéo » en bleu, « image » en turquoise, « carton » en violet, « titre » en orange, « musique » en vert ou « voix » en rouge), facultative,
     un surplus (texte), facultatif.
+
+Remarque : Une image clé (7 décembre 2026) : la valeur d'une grandeur animée (la place ou l'échelle de l'incrustation, l'opacité, le volume) à une image du plan, comptée depuis son début ; entre deux clés, la valeur va en ligne droite, ou démarre et s'arrête en douceur si la clé d'où l'on part est adoucie. Les clés suivent le début de leur plan : le déplacer, le retailler ou le rogner ne les bouge pas.
+
+Une image clé (images clés), conservée, a :
+    un plan (plan),
+    une grandeur (« Position X », « Position Y », « Échelle », « Opacité » ou « Volume »),
+    une image (nombre entier),
+    une valeur (nombre),
+    une courbe (« Linéaire » ou « Adoucie »).
 
 Un marqueur, conservé, a :
     un projet (projet),
@@ -787,6 +797,88 @@ Pour recopier un titre modèle :
     Conserver l'écrit.
     Rendre l'écrit.
 
+Remarque : Les images clés d'un plan (7 décembre 2026) : poser une clé, la reporter à une autre image, la gommer. Chacune garde à jour le relevé des clés du plan, que la ligne de temps montre en losanges.
+
+La propriété exportée d'une grandeur :
+    Si grandeur = « Position X », rendre « px ».
+    Si grandeur = « Position Y », rendre « py ».
+    Si grandeur = « Échelle », rendre « echelle ».
+    Si grandeur = « Opacité », rendre « opacite ».
+    Rendre « volume ».
+
+La grandeur importée d'un code exporté :
+    Si code exporté = « px », rendre « Position X ».
+    Si code exporté = « py », rendre « Position Y ».
+    Si code exporté = « echelle », rendre « Échelle ».
+    Si code exporté = « opacite », rendre « Opacité ».
+    Si code exporté = « volume », rendre « Volume ».
+    Rendre absent.
+
+Pour relever les clés d'un plan relevé :
+    Le porteur vaut le plan relevé.
+    Le relevé vaut « ».
+    La dernière vaut −1.
+    Pour chaque image clé conservée dont le plan est le porteur, par image :
+        Si l'image de l'image clé ≠ la dernière :
+            Si le relevé ≠ « », le relevé devient le relevé suivi de « ; ».
+            Le relevé devient le relevé suivi de l'image de l'image clé.
+            La dernière devient l'image de l'image clé.
+    Si le relevé = « » :
+        Le relevé des clés du plan relevé devient absent.
+    Sinon :
+        Le relevé des clés du plan relevé devient le relevé.
+
+Pour fixer la clé d'un plan réglé et une propriété et un instant et une valeur et une courbe :
+    Le porteur vaut le plan réglé.
+    Si le verrou de la piste du plan réglé est vrai :
+        Refuser « La piste » puis le nom de la piste du plan réglé puis « est verrouillée. ».
+    Si instant < 0 ou instant > la durée du plan réglé :
+        Refuser « Une clé se pose dans son plan : de l'image 0 à l'image » puis (la durée du plan réglé suivi de « . »).
+    Si propriété = « Opacité » et (valeur < 0 ou valeur > 1), refuser « L'opacité va de 0 à 1. ».
+    Si propriété = « Volume » et (valeur < 0 ou valeur > 2), refuser « Le volume va de 0 à 2. ».
+    Si propriété = « Échelle » et (valeur < 0,1 ou valeur > 1), refuser « L'échelle va de 0,1 à 1. ».
+    Si (propriété = « Position X » ou propriété = « Position Y ») et (valeur < 0 ou valeur > 1), refuser « Une position va de 0 à 1. ».
+    S'il existe une image clé conservée dont le plan est le porteur et la grandeur est propriété et l'image est instant :
+        La clé vaut l'image clé conservée dont le plan est le porteur et la grandeur est propriété et l'image est instant.
+        La valeur de la clé devient valeur.
+        La courbe de la clé devient courbe.
+    Sinon :
+        La clé vaut une nouvelle image clé :
+            Le plan vaut le plan réglé.
+            La grandeur vaut propriété.
+            L'image vaut instant.
+            La valeur vaut valeur.
+            La courbe vaut courbe.
+        Conserver la clé.
+    Relever les clés du plan réglé.
+
+Pour gommer la clé d'un plan réglé et une propriété et un instant :
+    Le porteur vaut le plan réglé.
+    Si le verrou de la piste du plan réglé est vrai :
+        Refuser « La piste » puis le nom de la piste du plan réglé puis « est verrouillée. ».
+    S'il n'existe aucune image clé conservée dont le plan est le porteur et la grandeur est propriété et l'image est instant :
+        Refuser « Ce réglage n'a pas de clé à cette image. ».
+    Supprimer l'image clé conservée dont le plan est le porteur et la grandeur est propriété et l'image est instant.
+    Relever les clés du plan réglé.
+
+Remarque : Reporter : toutes les clés d'une image (un losange de la ligne de temps) vont à une autre, dans le plan ; celles qu'elles y rejoignent, du même réglage, s'effacent.
+
+Pour reporter les clés d'un plan réglé et un départ et une arrivée :
+    Le porteur vaut le plan réglé.
+    Si le verrou de la piste du plan réglé est vrai :
+        Refuser « La piste » puis le nom de la piste du plan réglé puis « est verrouillée. ».
+    La cible vaut le cadrage d'arrivée et de 0 et de (la durée du plan réglé).
+    S'il n'existe aucune image clé conservée dont le plan est le porteur et l'image est départ :
+        Refuser « Aucune clé à l'image » puis départ puis « de ce plan. ».
+    Si la cible ≠ départ :
+        Pour chaque image clé conservée dont le plan est le porteur et l'image est la cible :
+            La sorte vue vaut la grandeur de l'image clé.
+            S'il existe une image clé conservée dont le plan est le porteur et l'image est départ et la grandeur est la sorte vue :
+                Supprimer l'image clé.
+        Pour chaque image clé conservée dont le plan est le porteur et l'image est départ :
+            L'image de l'image clé devient la cible.
+    Relever les clés du plan réglé.
+
 Pour copier un plan modèle :
     Le nouveau vaut un nouveau plan :
         La piste vaut la piste du plan modèle.
@@ -827,6 +919,16 @@ Pour copier un plan modèle :
     La suite d'images clés du nouveau devient la suite d'images clés du plan modèle.
     Le surplus du nouveau devient le surplus du plan modèle.
     Conserver le nouveau.
+    Le modèle vaut le plan modèle.
+    Pour chaque image clé conservée dont le plan est le modèle :
+        La copie vaut une nouvelle image clé :
+            Le plan vaut le nouveau.
+            La grandeur vaut la grandeur de l'image clé.
+            L'image vaut l'image de l'image clé.
+            La valeur vaut la valeur de l'image clé.
+            La courbe vaut la courbe de l'image clé.
+        Conserver la copie.
+    Relever les clés du nouveau.
     Rendre le nouveau.
 
 Remarque : Le plan qui suit un plan de V1 dans l'ordre, ou absent : une copie se range devant lui.
@@ -847,6 +949,9 @@ Pour enlever un plan ôté :
     Pour chaque plan conservé dont le lien est le plan ôté :
         Délier le plan.
     L'écrit vaut le titre du plan ôté.
+    L'ôté vaut le plan ôté.
+    Pour chaque image clé conservée dont le plan est l'ôté :
+        Supprimer l'image clé.
     Supprimer le plan ôté.
     Si l'écrit est présent, supprimer l'écrit.
     Disposer le montage.
@@ -907,6 +1012,16 @@ Pour couper un plan coupé et un instant :
             Le fondu entrant du nouveau devient 0.
         Si le lien du nouveau est présent :
             L'écart du nouveau devient le début du nouveau − le début du lien du nouveau.
+    Le premier vaut le plan coupé.
+    Pour chaque image clé conservée dont le plan est le premier :
+        Si l'image de l'image clé ≥ part, supprimer l'image clé.
+    Pour chaque image clé conservée dont le plan est le nouveau :
+        Si l'image de l'image clé < part :
+            Supprimer l'image clé.
+        Sinon :
+            L'image de l'image clé devient l'image de l'image clé − part.
+    Relever les clés du plan coupé.
+    Relever les clés du nouveau.
     Disposer le montage.
     Rendre le nouveau.
 

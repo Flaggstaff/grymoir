@@ -1385,6 +1385,9 @@ int main(void) {
       "(afficher (nombre-conservés [client] (dont (ou (> (champ-dont [solde]) 0) (non (> (champ-dont [solde]) [plafond]))))))");
     V("Un cheval (chevaux), conservé, a : un nom (texte).\nAfficher le nombre de chevaux conservés.",
       "(entité [cheval] (pluriel chevaux) [nom : texte])\n(afficher (nombre-conservés [cheval]))");
+    /* 3.151 : un pluriel de plusieurs mots, tel que la forme canonique l'écrit */
+    V("Une image clé (images clés), conservée, a : une valeur (nombre).\nAfficher le nombre d'images clés conservées.",
+      "(entité [image clé] (pluriel images clés) [valeur : nombre])\n(afficher (nombre-conservés [image clé]))");
     VE(CL "Afficher le client conservée.", 2, 20, "Accord : « conservé ».");
     VE(CL "Afficher le nombre de clients conservé.", 2, 31, "Accord : « conservés ».");
     VE(CL "Afficher la client conservé.", 2, 10, "« client » est masculin : « le client conservé ».");

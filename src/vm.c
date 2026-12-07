@@ -851,7 +851,7 @@ static Issue sim_attendre(void *c, Chaine *sortie, Evenement *e) {
         e->element = k;
         return ISSUE_REPONDU;
     }
-    if (g->sorte == 18 || g->sorte == 19 || g->sorte == 20) {   /* la ligne de temps (3.69) : un objet déplacé, ou retaillé ; fondu (3.124) */
+    if (g->sorte == 18 || g->sorte == 19 || g->sorte == 20 || g->sorte == 21) {   /* la ligne de temps (3.69) : un objet déplacé, ou retaillé ; fondu (3.124) ; une image clé (3.151) */
         for (k = 0; k < ec->n; k++) {
             if (ec->elements[k].sorte != ELEMENT_LISTE || !ec->elements[k].ligne_de_temps) continue;
             if (ec->etats[k] & 3)
@@ -862,13 +862,18 @@ static Issue sim_attendre(void *c, Chaine *sortie, Evenement *e) {
             if (g->sorte == 20 && !(ec->elements[k].ligne_de_temps & 8))
                 return sim_refuser_l(m, g->ligne, grym_formater("La ligne de temps de l'écran %s n'a pas de fondus : « …, en ligne de "
                                                                  "temps, les fondus par … et … ».", ec->nom));
+            if (g->sorte == 21 && !(ec->elements[k].ligne_de_temps & 64))
+                return sim_refuser_l(m, g->ligne, grym_formater("La ligne de temps de l'écran %s n'a pas d'images clés : « …, en ligne "
+                                                                 "de temps, les images clés par … ».", ec->nom));
             if (g->v.type != V_OBJET || !g->v.objet->id || ec->listes[k].type != V_LISTE)
                 return sim_refuser_l(m, g->ligne, grym_dupliquer(g->sorte == 20 ? "On fond un objet conservé que la ligne de temps montre."
+                                                               : g->sorte == 21 ? "On déplace une image clé d'un objet conservé que la ligne de temps montre."
                                                                                : "On déplace ou on retaille un objet conservé que la ligne de temps montre."));
             const Liste *l = ec->listes[k].liste;
             for (size_t r = 0; r < l->n; r++)
                 if (l->ids[r] == g->v.objet->id && strcmp(l->classes[r], g->v.objet->classe->nom) == 0) {
-                    e->sorte = g->sorte == 18 ? EVENEMENT_DEPLACEMENT : g->sorte == 19 ? EVENEMENT_RETAILLE : EVENEMENT_FONDU;
+                    e->sorte = g->sorte == 18 ? EVENEMENT_DEPLACEMENT : g->sorte == 19 ? EVENEMENT_RETAILLE
+                             : g->sorte == 20 ? EVENEMENT_FONDU : EVENEMENT_CLE;
                     e->ligne = r;
                     return ISSUE_REPONDU;
                 }
@@ -4691,7 +4696,7 @@ static EcranVM *ecran_lire(const Machine *m, const char *desc, char **erreur) {
         /* « ␕ tncff ␖ Couper » : après « t », « n », « c », puis « f » (8 : deux colonnes de fondus, 3.124) ou « ff »
            (8 + 16 : quatre, deux paires), dans cet ordre, jusqu'au bouton de la coupe ou à la fin */
         for (const char *q = en_temps ? nak + 2 : NULL; q && *q && *q != '\x16'; q++)
-            en_temps |= *q == 'n' ? 2 : *q == 'c' ? 4 : *q == 'f' ? ((en_temps & 8) ? 16 : 8) : *q == 'd' ? 32 : 0;   /* « d » : 3.136 */
+            en_temps |= *q == 'n' ? 2 : *q == 'c' ? 4 : *q == 'f' ? ((en_temps & 8) ? 16 : 8) : *q == 'd' ? 32 : *q == 'k' ? 64 : 0;   /* « d » : 3.136 ; « k » : 3.151 */
         const int apercu = nak && nak[1] == 'p';                  /* « ␕ p tête » : l'aperçu, et sa zone (3.76) */
         e->elements[k].tete = -1;
         /* « ␕ tnc ␖ Couper » (3.106) : le bouton que clique l'onglet de la tête d'une ligne de temps, relié plus bas */
@@ -9039,6 +9044,31 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
             }
             if (!probleme && code_ev == 0 && ev.sorte == EVENEMENT_CLIC && ev.element < m->ecran->n) {
                 code_ev = (long)ev.element + 1;
+            } else if (!probleme && ev.sorte == EVENEMENT_CLE && ev.element < m->ecran->n
+                       && (m->ecran->elements[ev.element].ligne_de_temps & 64) && m->ecran->listes[ev.element].type == V_LISTE
+                       && ev.ligne < m->ecran->listes[ev.element].liste->n && ev.texte && m->ecran->objet) {
+                /* une image clé tirée (3.151, § 22.31) : l'objet, et deux entiers lus dans « départ|arrivée », des images depuis
+                 * son début, rangés dans « l'image clé de départ » et « l'image clé d'arrivée » de l'écran. Le programme décide,
+                 * dans « Quand on déplace une image clé d'un plan » */
+                const Liste *l = m->ecran->listes[ev.element].liste;
+                Objet *o = machine_objet_en_base(m, l->ids[ev.ligne], l->classes[ev.ligne], &probleme);
+                char *fin1 = NULL, *fin2 = NULL;
+                const long depart = strtol(ev.texte, &fin1, 10);
+                const long arrivee = fin1 && *fin1 == '|' && fin1 != ev.texte ? strtol(fin1 + 1, &fin2, 10) : 0;
+                const int lu = fin1 && *fin1 == '|' && fin1 != ev.texte && fin2 && fin2 != fin1 + 1 && !*fin2;
+                const ClasseVM *ce = m->ecran->objet->classe;
+                long kd = -1, ka = -1;
+                for (size_t q = 0; q < ce->nb_champs; q++) {
+                    if (strcmp(ce->champs[q], "image clé de départ") == 0) kd = (long)q;
+                    if (strcmp(ce->champs[q], "image clé d'arrivée") == 0) ka = (long)q;
+                }
+                if (o && lu && kd >= 0 && ka >= 0) {
+                    ecrire_champ(m, m->ecran->objet, (size_t)kd, valeur_nombre(dec_depuis_long(depart)));
+                    ecrire_champ(m, m->ecran->objet, (size_t)ka, valeur_nombre(dec_depuis_long(arrivee)));
+                    valeur_liberer(&objet);
+                    objet = vi_objet(o);
+                    code_ev = (long)ev.element + 60001;
+                } else if (!probleme) code_ev = -1;
             } else if (!probleme && ev.sorte == EVENEMENT_FONDU && ev.element < m->ecran->n
                        && (m->ecran->elements[ev.element].ligne_de_temps & 8) && m->ecran->listes[ev.element].type == V_LISTE
                        && ev.ligne < m->ecran->listes[ev.element].liste->n && ev.texte && m->ecran->objet) {
@@ -9994,7 +10024,7 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
             }
             const char *s1 = strchr(d, '\x1f'), *s2 = s1 ? strchr(s1 + 1, '\x1f') : NULL, *s3 = s2 ? strchr(s2 + 1, '\x1f') : NULL;
             /* un créneau (7) : la date, l'heure ; un déplacement (8) : l'objet, la date, l'heure (3.12) */
-            const int en_temps = forme == 18 || forme == 19 || forme == 20;   /* la ligne de temps (3.69) : l'objet, puis deux entiers ; 20 : « On fond » (3.124) */
+            const int en_temps = forme == 18 || forme == 19 || forme == 20 || forme == 21;   /* la ligne de temps (3.69) : l'objet, puis deux entiers ; 20 : « On fond » (3.124) ; 21 : une image clé (3.151) */
             Valeur vh = forme == 7 || forme == 8 || en_temps ? depiler(&pile) : vi_absent(NULL);
             Valeur vd = forme == 7 || forme == 8 || en_temps ? depiler(&pile) : vi_absent(NULL);
             Valeur val = forme == 1 || forme == 2 || forme == 8 || en_temps ? depiler(&pile) : vi_absent(NULL);
@@ -10004,7 +10034,9 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
                 if (vd.type != V_NOMBRE || vh.type != V_NOMBRE || !dec_en_long_borne(&vd.nombre, -2000000000L, 2000000000L, &premier)
                     || !dec_en_long_borne(&vh.nombre, -2000000000L, 2000000000L, &second)) {
                     valeur_liberer(&vh); valeur_liberer(&vd); valeur_liberer(&val);
-                    ok = echouer(diag, b, debut, grym_dupliquer(forme == 20
+                    ok = echouer(diag, b, debut, grym_dupliquer(forme == 21
+                        ? "Une image clé se compte en images, des nombres entiers : « de l'image clé 12 à l'image clé 40 »."
+                        : forme == 20
                         ? "Un fondu se compte en images, des nombres entiers : « de 30 images en entrée et de 0 en sortie »."
                         : "Sur une ligne de temps, une image et une piste sont des nombres entiers : « à l'image 120 de la piste 2 »."));
                     break;

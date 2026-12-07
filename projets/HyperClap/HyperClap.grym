@@ -125,7 +125,7 @@ Remarque : Le banc de montage, à la façon de Le Clap : l'aperçu en haut, la l
 
 L'écran du montage, « HyperClap », pour un projet, montre :
     l'aperçu du film, d'après le montage écrit du projet de l'écran et d'aujourd'hui, à la tête de lecture, qui enregistre la voix dans la prise de voix,
-    la liste des plans conservés dont le projet de la piste est le projet de l'écran, par début, avec le rang de la piste, le début, la durée et le nom, en ligne de temps sur les pistes conservées dont le projet est le projet de l'écran, par rang, les pistes nommées par le nom de la piste, les couleurs selon la nature, les fondus par l'ouverture au noir et la fermeture au noir, ou par le fondu entrant et le fondu sortant, les plans dessinés d'après le chemin du média, l'entrée et la vitesse, la coupe par « Couper »,
+    la liste des plans conservés dont le projet de la piste est le projet de l'écran, par début, avec le rang de la piste, le début, la durée et le nom, en ligne de temps sur les pistes conservées dont le projet est le projet de l'écran, par rang, les pistes nommées par le nom de la piste, les couleurs selon la nature, les fondus par l'ouverture au noir et la fermeture au noir, ou par le fondu entrant et le fondu sortant, les plans dessinés d'après le chemin du média, l'entrée et la vitesse, les images clés par le relevé des clés, la coupe par « Couper »,
     côte à côte :
         le groupe « Le plan choisi » :
             un bouton « Couper », au clavier « K », à la touche « S »,
@@ -206,6 +206,11 @@ Remarque : Les poignées de fondu, les deux ronds en haut de chaque plan de la l
 
 Quand on fond un plan dans l'écran du montage :
     Fondre le plan et le fondu d'entrée d'arrivée de l'écran et le fondu de sortie d'arrivée de l'écran.
+
+Remarque : Un losange tiré (7 décembre 2026) : toutes les clés de cette image du plan vont à l'image où on le lâche, dans le plan. Les clés se posent et s'enlèvent dans les réglages du plan.
+
+Quand on déplace une image clé d'un plan dans l'écran du montage :
+    Reporter les clés du plan et (l'image clé de départ de l'écran) et (l'image clé d'arrivée de l'écran).
 
 Remarque : Les commandes de Le Clap sur le plan choisi dans la ligne de temps ; Couper coupe à la tête de lecture, une image du montage. Le bouton, la touche S et l'onglet de la tête coupent le plan choisi s'il passe sous la tête, sinon le plan de V1 qui y passe.
 
@@ -359,6 +364,14 @@ L'écran des réglages, « Réglages du plan », pour un plan, montre :
         une couleur de clé (texte), « #00b140 » au départ,
         une tolérance (nombre), 0,35 au départ, de 0 à 1, en curseur, par 0,01, avec l'indication « De 0 à 1 : plus elle est grande, plus il part de vert. »,
         une douceur (nombre), 0,3 au départ, de 0 à 1, en curseur, par 0,01, avec l'indication « De 0 à 1 : la largeur du bord adouci. »,
+    le groupe « Les images clés » :
+        une grandeur animée (« Position X », « Position Y », « Échelle », « Opacité » ou « Volume »), « Position X » au départ, avec l'indication « La clé prend la valeur du curseur de cette grandeur, à la tête de lecture. »,
+        une opacité (nombre), 1 au départ, de 0 à 1, en curseur, par 0,01, avec l'indication « De 0 (invisible) à 1 ; elle ne vaut que par ses clés. »,
+        une courbe choisie (« Linéaire » ou « Adoucie »), « Linéaire » au départ, avec l'indication « Jusqu'à la clé suivante : en ligne droite, ou en douceur. »,
+        côte à côte :
+            un bouton « Poser une clé »,
+            un bouton « Enlever la clé »,
+        la liste des images clés conservées dont le plan est le plan de l'écran, par image, avec l'image, la grandeur, la valeur et la courbe,
     une tête de lecture (nombre entier), 0 au départ, avec l'indication « L'image de l'aperçu, depuis le début du film. »,
     un bouton « Essayer », au clavier « E »,
     un bouton « Appliquer », au clavier « S »,
@@ -385,6 +398,34 @@ Quand on ouvre l'écran des réglages :
     La couleur de clé de l'écran devient la couleur de clé réglée du réglé.
     La tolérance de l'écran devient la tolérance réglée du réglé.
     La douceur de l'écran devient la douceur réglée du réglé.
+
+Remarque : Les images clés (7 décembre 2026) : « Poser une clé » fixe la grandeur animée à la valeur de son curseur, à l'image du plan sous la tête de lecture ; « Enlever la clé » l'ôte. Une clé choisie dans la liste y amène la tête. La position et l'échelle valent pour une incrustation (piste V2) ; l'opacité, pour toute image ; le volume, pour le son.
+
+Quand on clique sur « Poser une clé » dans l'écran des réglages :
+    Le réglé vaut le plan de l'écran.
+    La grandeur voulue vaut la grandeur animée de l'écran.
+    La valeur posée vaut 1.
+    Si la grandeur voulue = « Position X » :
+        La valeur posée devient 0,5.
+        Si l'abscisse de l'écran est présente, la valeur posée devient l'abscisse de l'écran.
+    Si la grandeur voulue = « Position Y » :
+        La valeur posée devient 0,5.
+        Si l'ordonnée de l'écran est présente, la valeur posée devient l'ordonnée de l'écran.
+    Si la grandeur voulue = « Échelle » et l'échelle de l'écran est présente, la valeur posée devient l'échelle de l'écran.
+    Si la grandeur voulue = « Opacité », la valeur posée devient l'opacité de l'écran.
+    Si la grandeur voulue = « Volume » et le volume de l'écran est présent, la valeur posée devient le volume de l'écran.
+    Fixer la clé du réglé et la grandeur voulue et (la tête de lecture de l'écran − le début du réglé) et la valeur posée et (la courbe choisie de l'écran).
+    Signaler « Clé posée : » puis la grandeur voulue puis « à » puis (la valeur posée suivi de « . »).
+
+Quand on clique sur « Enlever la clé » dans l'écran des réglages :
+    Le réglé vaut le plan de l'écran.
+    Gommer la clé du réglé et (la grandeur animée de l'écran) et (la tête de lecture de l'écran − le début du réglé).
+
+Quand on choisit une image clé dans l'écran des réglages :
+    La tête de lecture de l'écran devient le début du plan de l'écran + l'image de l'image clé.
+    La grandeur animée de l'écran devient la grandeur de l'image clé.
+    La courbe choisie de l'écran devient la courbe de l'image clé.
+    Si la grandeur de l'image clé = « Opacité », l'opacité de l'écran devient la valeur de l'image clé.
 
 Remarque : Essayer : les réglages s'appliquent, l'écran reste ouvert, et l'aperçu montre le plan tel qu'il sera ; Appliquer fait de même, puis ferme.
 

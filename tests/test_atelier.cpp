@@ -793,7 +793,7 @@ static void essai_du_film() {
             VERIFIER(ouvert);
             if (ouvert) {
                 const QStringList t = textes();
-                VERIFIER(t.size() == 21);   // 3.141 : la tête de lecture de l'aperçu, la dernière
+                VERIFIER(t.size() == 22);   // 3.141 : la tête de lecture de l'aperçu, la dernière ; 3.151 : l'opacité des clés avant elle
                 // film 0.12 : la transition avec le plan d'avant, son menu (les noms de Le Clap) et sa durée en secondes
                 auto menu_genre = [&]() -> QComboBox * {   // à chercher chaque fois : l'écran se redessine après un refus
                     for (QComboBox *c : dessus()->findChildren<QComboBox *>())
@@ -802,7 +802,7 @@ static void essai_du_film() {
                 };
                 QComboBox *genre = menu_genre();
                 VERIFIER(genre != nullptr && genre->findText(QString::fromUtf8("Flou")) >= 0 && genre->currentText() == "Aucune");
-                if (t.size() == 21) {
+                if (t.size() == 22) {
                     VERIFIER(t[0] == "1");        // la vitesse du plan, zone liée
                     VERIFIER(t[5] == "1");        // la durée d'une transition : une seconde, comme Le Clap au premier choix
                     VERIFIER(t[6] == "0");        // la lumière : rien de réglé
@@ -829,9 +829,9 @@ static void essai_du_film() {
                 }
                 {
                     const auto z = zones();
-                    VERIFIER(z.size() == 21);
-                    if (z.size() != 21) fprintf(stderr, "réglages après le refus : %d zones\n", (int)z.size());
-                    if (z.size() == 21) {
+                    VERIFIER(z.size() == 22);
+                    if (z.size() != 22) fprintf(stderr, "réglages après le refus : %d zones\n", (int)z.size());
+                    if (z.size() == 22) {
                         z[6]->setFocus();
                         z[6]->setText("0,3");
                         z[6]->setModified(true);
@@ -841,14 +841,14 @@ static void essai_du_film() {
                 if (QPushButton *b = bouton("Appliquer")) { b->setFocus(); b->click(); }
                 VERIFIER(attendre([&] { return bouton("Film") != nullptr; }));   // l'écran du montage revient
                 VERIFIER(cliquer(QString::fromUtf8("Réglages")));
-                VERIFIER(attendre([&] { return bouton("Appliquer") != nullptr && textes().size() == 21 && textes()[6] == "0,3"; }));
+                VERIFIER(attendre([&] { return bouton("Appliquer") != nullptr && textes().size() == 22 && textes()[6] == "0,3"; }));
                 // 3.141 : les réglages sont des curseurs, aux bornes et aux pas de Le Clap ; celui de la lumière, tiré à 0,4
                 {
                     QSlider *lum = nullptr;
                     int curseurs = 0;
                     for (QSlider *g : dessus()->findChildren<QSlider *>("curseur"))
                         if (g->isVisible()) { curseurs++; if (g->accessibleName() == QString::fromUtf8("Lumière")) lum = g; }
-                    VERIFIER(curseurs == 19 && lum && lum->maximum() == 120 && lum->value() == 90);
+                    VERIFIER(curseurs == 20 && lum && lum->maximum() == 120 && lum->value() == 90);
                     if (lum) {
                         lum->setSliderDown(true);
                         lum->setValue(100);
@@ -858,9 +858,9 @@ static void essai_du_film() {
                         if (QPushButton *b = bouton("Appliquer")) { b->setFocus(); b->click(); }
                         VERIFIER(attendre([&] { return bouton("Film") != nullptr; }));
                         VERIFIER(cliquer(QString::fromUtf8("Réglages")));
-                        VERIFIER(attendre([&] { return bouton("Appliquer") != nullptr && textes().size() == 21 && textes()[6] == "0,4"; }));
+                        VERIFIER(attendre([&] { return bouton("Appliquer") != nullptr && textes().size() == 22 && textes()[6] == "0,4"; }));
                         // 3.141 : « Essayer » applique sans fermer ; l'aperçu de l'écran montre le plan, à son début
-                        VERIFIER(textes().value(20) == "0");   // le premier plan commence à 0
+                        VERIFIER(textes().value(21) == "0");   // le premier plan commence à 0
                         if (Apercu *ar = dessus()->findChild<Apercu *>(); ar && ar->moteur())   // l'aperçu seul, sans ligne de temps
                             VERIFIER(attendre([&] { return ar->du_film() && ar->plans_rendus() >= 1; }));
                         VERIFIER(dessus()->findChild<Apercu *>() != nullptr);
@@ -874,14 +874,33 @@ static void essai_du_film() {
                             VERIFIER(cliquer("Fermer"));
                             VERIFIER(attendre([&] { return bouton("Film") != nullptr; }));
                             VERIFIER(cliquer(QString::fromUtf8("Réglages")));
-                            VERIFIER(attendre([&] { return bouton("Appliquer") != nullptr && textes().size() == 21 && textes()[6] == "0,5"; }));
+                            VERIFIER(attendre([&] { return bouton("Appliquer") != nullptr && textes().size() == 22 && textes()[6] == "0,5"; }));
                         }
                     }
                 }
+                // 3.151 : une image clé, posée à la tête de lecture (le début du plan) ; la ligne de temps en montre le losange
+                VERIFIER(cliquer(QString::fromUtf8("Poser une clé")));
+                VERIFIER(attendre([&] {
+                    for (QLabel *l : dessus()->findChildren<QLabel *>()) if (l->isVisible() && l->text() == QString::fromUtf8("Clé posée : Position X à 0,5.")) return true;
+                    return false;
+                }));
                 VERIFIER(cliquer("Fermer"));
-                VERIFIER(attendre([&] { return bouton("Appliquer") == nullptr && bouton("Film") != nullptr; }));
+                // l'écran des réglages parti pour de bon : grisé pendant que la machine le ferme, son bouton « Appliquer » se
+                // voit encore (bouton() ne prend qu'un bouton actif), et ses zones avec lui
+                VERIFIER(attendre([&] {
+                    for (QPushButton *b : e.findChildren<QPushButton *>()) if (b->text() == "Appliquer" && b->isVisible()) return false;
+                    return bouton("Film") != nullptr;
+                }));
+                VERIFIER(attendre([&] { lt = e.findChild<LigneDeTemps *>(); return lt && lt->cles_de(0) == QList<int>({0}) && !lt->losange(0, 0).isNull(); }));
             }
-            // Écrire : le texte, puis « Titre » ; un second plan paraît, sur la première piste des titres
+            // Écrire : le texte, puis « Titre » ; un second plan paraît, sur la première piste des titres. La zone se cherche
+            // quand la machine écoute : l'écran redessiné après un geste remplace ses zones (7 décembre 2026)
+            VERIFIER(attendre([&] {
+                QPushButton *b = bouton("Titre");
+                if (!b || !b->isEnabled()) return false;
+                for (QLabel *l : e.findChildren<QLabel *>()) if (l->text() == QString::fromUtf8("L'écran attend.")) return true;
+                return false;
+            }));
             QLineEdit *ecrit = nullptr;
             for (QLineEdit *l : zones()) if (l->text().isEmpty() && !ecrit) ecrit = l;
             VERIFIER(ecrit != nullptr);
@@ -3130,11 +3149,14 @@ int main(int argc, char **argv) {
         {
             QFile f(prog);
             VERIFIER(f.open(QIODevice::WriteOnly));
-            f.write("Un plan, conservé, a : un nom (texte), une piste (nombre entier), un début (nombre entier), une durée (nombre entier).\n"
+            f.write("Un plan, conservé, a : un nom (texte), une piste (nombre entier), un début (nombre entier), une durée (nombre entier), "
+                    "un relevé des clés (texte), facultatif.\n"
                     "Le p vaut un nouveau plan :\n    Le nom vaut « A ».\n    La piste vaut 1.\n    Le début vaut 10.\n    La durée vaut 50.\n"
+                    "    Le relevé des clés vaut « 0;20 ».\n"
                     "Conserver le p.\n"
                     "L'écran du montage montre :\n"
-                    "    la liste des plans conservés, par début, avec la piste, le début, la durée et le nom, en ligne de temps,\n"
+                    "    la liste des plans conservés, par début, avec la piste, le début, la durée et le nom, en ligne de temps, "
+                    "les images clés par le relevé des clés,\n"
                     "    un bouton « Fermer ».\n"
                     "Quand on choisit un plan dans l'écran du montage :\n    Signaler « choisi : » puis le nom du plan.\n"
                     "Quand on déplace un plan dans l'écran du montage :\n"
@@ -3145,6 +3167,9 @@ int main(int argc, char **argv) {
                     "    Le début du plan devient le début d'arrivée de l'écran.\n"
                     "    La durée du plan devient la durée d'arrivée de l'écran.\n"
                     "    Signaler « retaillé : » puis le début du plan puis la durée du plan puis (« [ » suivi de la touche d'arrivée de l'écran suivi de « ] »).\n"
+                    "Quand on déplace une image clé d'un plan dans l'écran du montage :\n"
+                    "    Le relevé des clés du plan devient « 0; » suivi de l'image clé d'arrivée de l'écran.\n"
+                    "    Signaler « clé : » puis l'image clé de départ de l'écran puis l'image clé d'arrivée de l'écran.\n"
                     "Quand on clique sur « Fermer » dans l'écran du montage :\n    Fermer l'écran.\n"
                     "Ouvrir l'écran du montage.\n");
         }
@@ -3182,6 +3207,10 @@ int main(int argc, char **argv) {
             VERIFIER(r.left() == lt->point_de(1, 10).x() && r.width() == (int)(50 * lt->pixels_par_image()));
             VERIFIER(lt->pistes() == 1);
             VERIFIER(lt->poignee(0, false).isNull() && lt->poignee(0, true).isNull() && lt->fondu(0, false) == 0);   // 3.124 : sans la clause, rien
+            // 3.151 : deux images clés, 0 et 20 : des losanges au bas du plan, sur les images 10 et 30 du montage
+            VERIFIER(lt->cles_de(0) == QList<int>({0, 20}));
+            VERIFIER(lt->losange(0, 1).center().x() == lt->point_de(1, 30).x() && lt->losange(0, 1).bottom() < r.bottom());
+            VERIFIER(lt->textes_de(0) == QStringList{"A"});   // le relevé n'est pas un texte du plan
             glisser(lt, r.center(), r.center());   // un clic sans geste : choisir
             VERIFIER(attendre([&] { return signal() == QString::fromUtf8("choisi : A"); }));
             // glisser son milieu vers la piste 2, à l'image 100 (saisi en son milieu : on décale d'autant)
@@ -3212,6 +3241,17 @@ int main(int argc, char **argv) {
                 glisser(lt, bord, bord - QPoint((int)(10 * lt->pixels_par_image()), 0), Qt::AltModifier | Qt::ShiftModifier | Qt::ControlModifier);
             }
             VERIFIER(attendre([&] { return signal() == QString::fromUtf8("retaillé : 100 70 [Ctrl+Maj+Alt]"); }));
+            // 3.151 : tirer le losange de la clé 20 de 15 images vers la droite ; le programme reçoit 20 et 35, et la ligne de
+            // temps relit le relevé qu'il écrit
+            VERIFIER(attendre([&] { lt = e.findChild<LigneDeTemps *>(); return lt && lt->isEnabled() && !lt->losange(0, 1).isNull(); }));
+            if (lt) {
+                const QPoint c = lt->losange(0, 1).center();
+                VERIFIER(c.x() == lt->point_de(2, 120).x());   // début 100 + 20
+                glisser(lt, c, c + QPoint((int)std::lround(15 * lt->pixels_par_image()), 0));
+            }
+            VERIFIER(attendre([&] { return signal() == QString::fromUtf8("clé : 20 35"); }));
+            VERIFIER(attendre([&] { lt = e.findChild<LigneDeTemps *>(); return lt && lt->cles_de(0) == QList<int>({0, 35}); }));
+            VERIFIER(lt && lt->place(0).left() == lt->point_de(2, 100).x() && lt->place(0).width() == (int)(70 * lt->pixels_par_image()));   // le plan n'a pas bougé
             // l'aperçu de l'onglet Écrans : la ligne de temps, sans données, se dessine aussi
             OngletEcrans o;
             o.montrer(dossier.path());

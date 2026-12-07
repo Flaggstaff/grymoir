@@ -1134,6 +1134,7 @@ static long description_ecran(Compilation *c, const Noeud *e, const Noeud *ph) {
                dernières, deux paires (3.124) */
             if (el->fondus) chaine_ajouter(&d, el->fondus == 4 ? "ff" : "f");
             if (el->dessin) chaine_ajouter(&d, "d");   /* « ␕ tfd » : les trois toutes dernières, le dessin des plans (3.136) */
+            if (el->cles) chaine_ajouter(&d, "k");   /* « ␕ tdk » : la toute dernière, les images clés de chaque objet (3.151) */
             if (el->coupe) { chaine_ajouter(&d, "\x16"); chaine_ajouter(&d, el->coupe); }   /* « ␖ Couper » : le bouton de la coupe (3.106) */
         }
         if (el->type == N_CHERCHER && el->apercu) {   /* l'aperçu (3.76) : « ␕ p », puis le nom de la zone de la tête, sans article */
@@ -2242,6 +2243,14 @@ static void phrase(Compilation *c, const Noeud *ph) {
                     classe_ajouter_champ(cm, "touche d'arrivée");   /* 3.146 */
                     classe_typer_dernier_champ(cm, "texte", 0);
                     classe_facultatif_dernier_champ(cm);
+                    if (el->cles) {   /* 3.151 : écrits par la machine avant « Quand on déplace une image clé » */
+                        static const char *const CLES[] = { "image clé de départ", "image clé d'arrivée" };
+                        for (size_t r = 0; r < 2; r++) {
+                            classe_ajouter_champ(cm, CLES[r]);
+                            classe_typer_dernier_champ(cm, "nombre entier", 0);
+                            classe_facultatif_dernier_champ(cm);
+                        }
+                    }
                     if (el->fondus) {   /* 3.124 : écrits par la machine avant « Quand on fond » */
                         static const char *const FONDUS[] = { "fondu d'entrée d'arrivée", "fondu de sortie d'arrivée" };
                         for (size_t r = 0; r < 2; r++) {
@@ -2371,7 +2380,7 @@ static void phrase(Compilation *c, const Noeud *ph) {
         size_t vers_sortie = bloc_emettre_saut(c->b, I_SAUTER, ph->ligne, ph->colonne);
         bloc_corriger_saut(c->b, vers_suite, c->b->taille_code);
         size_t vers_rate = bloc_emettre_saut(c->b, I_ESSAYER, ph->ligne, ph->colonne);
-        size_t *vers_apres = grym_allouer((3 * e->nb_enfants + 1) * sizeof *vers_apres);
+        size_t *vers_apres = grym_allouer((6 * e->nb_enfants + 1) * sizeof *vers_apres);
         size_t nb_apres = 0;
         if (qm) {   /* l'échéance de la minuterie : code 30001, sans paramètre (3.03) */
             emettre(c, I_LIRE_LOCAL, ev, ph->ligne, ph->colonne);
@@ -2426,6 +2435,24 @@ static void phrase(Compilation *c, const Noeud *ph) {
                 long nomr = bloc_nom(c->b, qr->texte);
                 if (nomr < 0) { free(vers_apres); trop_grand(c, ph); return; }
                 bloc_emettre_appel(c->b, (uint16_t)nomr, 1, 0, ph->ligne, ph->colonne);
+                vers_apres[nb_apres++] = bloc_emettre_saut(c->b, I_SAUTER, ph->ligne, ph->colonne);
+                bloc_corriger_saut(c->b, autre, c->b->taille_code);
+            }
+            /* une ligne de temps à images clés (3.151) : « Quand on déplace une image clé d'un plan », code 60001 + k ;
+               l'objet, seul paramètre */
+            const Noeud *qk = el->type == N_CHERCHER && el->agenda == 2 && el->cles
+                            ? trouver_quand(c->programme->phrases, c->programme->nb, e->texte, 13, el->texte) : NULL;
+            if (qk) {
+                char numk[24];
+                snprintf(numk, sizeof numk, "%lu", (unsigned long)(k + 60001));
+                emettre(c, I_LIRE_LOCAL, ev, ph->ligne, ph->colonne);
+                emettre(c, I_CONSTANTE, bloc_constante(c->b, C_NOMBRE, numk), ph->ligne, ph->colonne);
+                emettre(c, I_EGAL, 0, ph->ligne, ph->colonne);
+                size_t autre = bloc_emettre_saut(c->b, I_SAUTER_SI_FAUX, ph->ligne, ph->colonne);
+                emettre(c, I_LIRE_LOCAL, objet, ph->ligne, ph->colonne);
+                long nomk = bloc_nom(c->b, qk->texte);
+                if (nomk < 0) { free(vers_apres); trop_grand(c, ph); return; }
+                bloc_emettre_appel(c->b, (uint16_t)nomk, 1, 0, ph->ligne, ph->colonne);
                 vers_apres[nb_apres++] = bloc_emettre_saut(c->b, I_SAUTER, ph->ligne, ph->colonne);
                 bloc_corriger_saut(c->b, autre, c->b->taille_code);
             }

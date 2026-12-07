@@ -291,7 +291,7 @@ QVector<EcranLu> lire_ecrans(const QString &dossier, QStringList *problemes) {
                         // 3.69 : dessinée depuis le 2 décembre 2026 (H6) ; 3.124 : les fondus, une paire (8) ou deux (8 + 16)
                         x.ligne_de_temps = el->agenda == 2 ? 1 + (el->pistes_nommees ? 2 : 0) + (el->couleurs_selon ? 4 : 0)
                                                              + (el->fondus ? 8 : 0) + (el->fondus == 4 ? 16 : 0)
-                                                             + (el->dessin ? 32 : 0) : 0;   // 3.136
+                                                             + (el->dessin ? 32 : 0) + (el->cles ? 64 : 0) : 0;   // 3.136 ; 3.151
                         x.apercu = el->apercu;   // 3.76 (H5) : sans données, son cadre noir
                         x.texte = QString::fromUtf8(el->texte);
                         x.tri = el->texte2 ? QString::fromUtf8(el->texte2) : QString();

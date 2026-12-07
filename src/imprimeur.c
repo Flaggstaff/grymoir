@@ -2016,7 +2016,7 @@ static void etats_ecran(Impression *im, const Noeud *el, int feminin) {
 /* Le nombre de colonnes de fin d'une ligne de temps : celle des pistes nommées (3.91), celle des couleurs (3.97), puis
  * les deux ou quatre des fondus (3.124). */
 static int nombre_de_colonnes_de_fin(const Noeud *el) {
-    return el->agenda == 2 ? (el->pistes_nommees ? 1 : 0) + (el->couleurs_selon ? 1 : 0) + el->fondus + el->dessin : 0;   /* 3.136 : et les trois du dessin */
+    return el->agenda == 2 ? (el->pistes_nommees ? 1 : 0) + (el->couleurs_selon ? 1 : 0) + el->fondus + el->dessin + el->cles : 0;   /* 3.136 : et les trois du dessin ; 3.151 : et celle des clés */
 }
 
 /* Les colonnes de fin d'une ligne de temps (3.91, 3.97, 3.124) : celle des pistes nommées, celle des couleurs, puis
@@ -2548,9 +2548,10 @@ static void phrase(Impression *im, const Noeud *n, int niveau) {
                     const int pistes = el->pistes_nommees && rang_fin == 0;
                     const int fondu = rang_fin - (el->pistes_nommees ? 1 : 0) - (el->couleurs_selon ? 1 : 0);   /* 0 à 3 ; négatif : pas un fondu */
                     const int dessin = fondu - el->fondus;   /* 3.136 : 0 à 2 après les fondus, « _dessin média.chemin ; entrée ; vitesse » */
+                    const int cle = dessin - el->dessin;   /* 3.151 : 0, la dernière, « _clés relevé_des_clés » */
                     const char *chemin = memchr(q, '\x1d', (size_t)(fin - q));
                     chemin = chemin ? chemin + 1 : q;
-                    aj(im, dessin == 0 ? " _dessin " : dessin > 0 ? " ; " : fondu == 0 ? " _fondus " : fondu == 2 ? " _ou " : fondu > 0 ? " ; "
+                    aj(im, cle == 0 ? " _clés " : dessin == 0 ? " _dessin " : dessin > 0 ? " ; " : fondu == 0 ? " _fondus " : fondu == 2 ? " _ou " : fondu > 0 ? " ; "
                            : pistes ? " _pistes " : " _couleurs ");
                     for (const char *p = chemin; p < fin;) {
                         const char *f2 = memchr(p, '\x1f', (size_t)(fin - p));
@@ -2593,6 +2594,10 @@ static void phrase(Impression *im, const Noeud *n, int niveau) {
                     if (el->fondus) {   /* 3.124 */
                         retenir(im, "fondu d'entrée d'arrivée", G_MASCULIN);
                         retenir(im, "fondu de sortie d'arrivée", G_MASCULIN);
+                    }
+                    if (el->cles) {   /* 3.151 */
+                        retenir(im, "image clé de départ", G_FEMININ);
+                        retenir(im, "image clé d'arrivée", G_FEMININ);
                     }
                 }
                 const char *pl = NULL;
@@ -2688,7 +2693,8 @@ static void phrase(Impression *im, const Noeud *n, int niveau) {
                     char *refait = sep ? colonne_avec_articles(im, ecrit, sep + 1, fin) : NULL;
                     char *sigles = texte_avec_sigles(refait ? refait : ecrit);
                     const int dessin = fondu - el->fondus;   /* 3.136 : 0 à 2 après les fondus */
-                    aj(im, dessin == 0 ? ", les plans dessinés d'après " : dessin == 1 ? ", " : dessin == 2 ? " et "
+                    const int cle = dessin - el->dessin;   /* 3.151 : la dernière */
+                    aj(im, cle == 0 ? ", les images clés par " : dessin == 0 ? ", les plans dessinés d'après " : dessin == 1 ? ", " : dessin == 2 ? " et "
                            : fondu == 0 ? ", les fondus par " : fondu == 2 ? ", ou par " : fondu > 0 ? " et "
                            : pistes ? ", les pistes nommées par " : ", les couleurs selon ");
                     aj(im, sigles);
@@ -2762,12 +2768,12 @@ static void phrase(Impression *im, const Noeud *n, int niveau) {
         } else if (n->forme == 9) {   /* « Quand on choisit un créneau dans l'écran X : » (2.75) */
             if (c) { aj(im, "_quand _choisit _un créneau _dans "); ecrire_nom(im, n->texte3, 0); aj(im, "\n"); }
             else { aj(im, "Quand on choisit un créneau dans l'écran "); aj_sigles(im, n->texte3); aj(im, " :\n"); }
-        } else if (n->forme >= 4 && n->forme != 8 && n->forme != 11 && n->forme != 12) {   /* « Quand on ouvre l'écran X : », « Quand on ferme … » */
+        } else if (n->forme >= 4 && n->forme != 8 && n->forme != 11 && n->forme != 12 && n->forme != 13) {   /* « Quand on ouvre l'écran X : », « Quand on ferme … » */
             if (c) { aj(im, n->forme == 4 ? "_quand _ouvre " : "_quand _ferme "); ecrire_nom(im, n->texte3, 0); aj(im, "\n"); }
             else { aj(im, n->forme == 4 ? "Quand on ouvre l'écran " : "Quand on ferme l'écran "); aj_sigles(im, n->texte3); aj(im, " :\n"); }
         } else if (c) {
             aj(im, n->forme == 1 ? "_quand _clique " : n->forme == 3 ? "_quand _change " : n->forme == 8 ? "_quand _déplace " : n->forme == 11 ? "_quand _retaille "
-                   : n->forme == 12 ? "_quand _fond " : "_quand _choisit ");   /* 12 : 3.124 */
+                   : n->forme == 12 ? "_quand _fond " : n->forme == 13 ? "_quand _déplace_clé " : "_quand _choisit ");   /* 12 : 3.124 ; 13 : 3.151 */
             if (n->forme == 1) ecrire_texte(im, n->enfants[2]->texte);
             else if (n->forme == 3) ecrire_nom(im, n->enfants[2]->texte, 0);
             else parametres(im, n->enfants[0], 0);
@@ -2776,14 +2782,14 @@ static void phrase(Impression *im, const Noeud *n, int niveau) {
             aj(im, "\n");
         } else {
             aj(im, n->forme == 1 ? "Quand on clique sur " : n->forme == 3 ? "Quand on change " : n->forme == 8 ? "Quand on déplace" : n->forme == 11 ? "Quand on retaille"
-                   : n->forme == 12 ? "Quand on fond" : "Quand on choisit");
+                   : n->forme == 12 ? "Quand on fond" : n->forme == 13 ? "Quand on déplace une image clé" : "Quand on choisit");
             if (n->forme == 1) ecrire_texte(im, n->enfants[2]->texte);
             else if (n->forme == 3) {   /* « le pays », « la ville » : l'article selon le genre retenu */
                 const char *z = n->enfants[2]->texte;
                 aj(im, voyelle(z) ? "l'" : genre_de_nom(im, z) == G_FEMININ ? "la " : "le ");
                 aj(im, z);
             }
-            else parametres(im, n->enfants[0], 0);
+            else parametres(im, n->enfants[0], n->forme == 13 ? 1 : 0);   /* 3.151 : « une image clé d'un plan » */
             aj(im, " dans l'écran ");
             aj_sigles(im, n->texte3);
             aj(im, " :\n");
@@ -2937,6 +2943,32 @@ static void phrase(Impression *im, const Noeud *n, int niveau) {
     case P_GESTE: {   /* « On clique sur « OK » dans l'écran de saisie. » ; « _on_clique « OK » _écran de_saisie » (3.08) */
         static const char *const LIT[] = { "", "On écrit ", "On choisit ", "On clique sur ", "On ferme ", "On confirme", "On renonce" };
         static const char *const COMP[] = { "", "_on_écrit ", "_on_choisit ", "_on_clique ", "_on_ferme ", "_on_confirme", "_on_renonce" };
+        if (n->forme == 21) {
+            /* une image clé (3.151) : « On déplace X de l'image clé D à l'image clé A dans l'écran E. », « _on_déplace_clé X ;
+             * D ; A _écran E » */
+            if (c) {
+                aj(im, "_on_déplace_clé ");
+                expression(im, n->enfants[0]);
+                aj(im, " ; ");
+                expression(im, n->enfants[1]);
+                aj(im, " ; ");
+                expression(im, n->enfants[2]);
+                aj(im, " _écran ");
+                ecrire_nom(im, n->texte3, 0);
+                aj(im, "\n");
+                return;
+            }
+            aj(im, "On déplace ");
+            expression(im, n->enfants[0]);
+            aj(im, " de l'image clé ");
+            expression(im, n->enfants[1]);
+            aj(im, " à l'image clé ");
+            expression(im, n->enfants[2]);
+            aj(im, " dans l'écran ");
+            aj_sigles(im, n->texte3);
+            aj(im, ".\n");
+            return;
+        }
         if (n->forme == 20) {
             /* la ligne de temps (3.124) : « On fond X de N images en entrée et de M en sortie dans l'écran E. »,
              * « _on_fond X ; N ; M _écran E » */

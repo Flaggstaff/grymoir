@@ -257,7 +257,8 @@ static void iface_ecran_ouvrir(void *contexte, Chaine *sortie, const char *titre
         t->places << (el[k].place ? QVector<int>{el[k].gauche, el[k].haut, el[k].largeur, el[k].hauteur} : QVector<int>());
         // un graphique : sa forme ; l'aperçu (3.76) : −(sa tête + 2), un nombre négatif que nul graphique ne prend
         // 3.91, 3.97, 3.124 : les drapeaux d'une ligne de temps (2 : les pistes nommées, 4 : les couleurs, 8 et 16 : les
-        // fondus, une paire ou deux ; 32 : le dessin des plans, 3.136) ; au-dessus, la touche
+        // fondus, une paire ou deux ; 32 : le dessin des plans, 3.136 ; 64 : les images clés, 3.151, que 0x40 d'une liste
+        // des pistes ne gêne pas : celle-ci n'est jamais une ligne de temps) ; au-dessus, la touche
         // seule d'un bouton (3.103), qui n'est jamais une ligne de temps
         // plus haut encore, pour une ligne de temps : le rang + 1 du bouton que clique l'onglet de sa tête (3.106)
         t->pistes_nommees << (el[k].ligne_de_temps | ((el[k].touche & 0x7F) << 8)
@@ -2059,7 +2060,7 @@ void Execution::montrer_ecran(const QString &titre, const QVector<int> &sortes, 
         elements[k].ligne_de_temps = ((unsigned)o & 0x80000000u) != 0 ? qMax(1, travail.pistes_nommees.value(k) & 0xFF) : 0;   // 3.69 (H6), 3.91
         elements[k].touche = (char)((travail.pistes_nommees.value(k) >> 8) & 0x7F);   // 3.103
         elements[k].coupe = travail.pistes_nommees.value(k) >> 16;   // 3.106 ; un bouton (3.112) : le rang + 1 de la zone de ses fichiers
-        elements[k].support = (travail.pistes_nommees.value(k) & 0x40) != 0;   // 3.109
+        elements[k].support = !elements[k].ligne_de_temps && (travail.pistes_nommees.value(k) & 0x40) != 0;   // 3.109 ; 0x40 d'une ligne de temps : ses images clés (3.151)
         elements[k].mobile = !elements[k].ligne_de_temps && (travail.pistes_nommees.value(k) & 0x80) != 0;   // 3.118
         elements[k].graphique = qMax(0, travail.graphiques.value(k));   // § 22.11
         elements[k].apercu = travail.graphiques.value(k) < 0;           // 3.76
@@ -2168,6 +2169,12 @@ void Execution::montrer_ecran(const QString &titre, const QVector<int> &sortes, 
                     choisir_ligne(rang);
                     texte_envoye = arrivee.toUtf8();
                     envoyer_evenement(EVENEMENT_FONDU, k, rang);
+                });
+                // 3.151 : une image clé lâchée ailleurs ; « départ|arrivée », et le programme décide
+                connect(lt, &LigneDeTemps::deplacer_cle, this, [this, k, choisir_ligne](int rang, const QString &arrivee) {
+                    choisir_ligne(rang);
+                    texte_envoye = arrivee.toUtf8();
+                    envoyer_evenement(EVENEMENT_CLE, k, rang);
                 });
             }
         }
@@ -2685,6 +2692,7 @@ void Execution::envoyer_evenement(SorteEvenement sorte, int element, int ligne) 
     travail.evenement = {sorte, (size_t)element, (size_t)ligne,
                          sorte == EVENEMENT_CHANGEMENT || sorte == EVENEMENT_CAPTURE || sorte == EVENEMENT_DEPLACEMENT
                                  || sorte == EVENEMENT_CRENEAU || sorte == EVENEMENT_RETAILLE || sorte == EVENEMENT_FONDU
+                                 || sorte == EVENEMENT_CLE
                              ? texte_envoye.constData() : nullptr,
                          lignes_choisies.constData(), (size_t)lignes_choisies.size(),
                          avec_fichier ? reinterpret_cast<const unsigned char *>(octets_envoyes.constData()) : nullptr,

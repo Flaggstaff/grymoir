@@ -104,7 +104,9 @@ typedef struct {
                                        deux paires, la seconde pour les objets qui n'ont rien dans la première. Les colonnes
                                        de fin se suivent dans cet ordre : le nom de la piste, la couleur, les fondus, puis le
                                        dessin ; 32 (3.136), les trois toutes dernières sont le chemin du fichier, l'entrée (des
-                                       images) et la vitesse de chaque objet, que la ligne de temps dessine comme Le Clap */
+                                       images) et la vitesse de chaque objet, que la ligne de temps dessine comme Le Clap ;
+                                       64 (3.151), la toute dernière, après le dessin, est un texte : les images clés de
+                                       chaque objet, depuis son début, séparées par « ; » */
     int apercu;                     /* une liste qui est l'aperçu (3.76, § 22.32) : l'image du montage à la tête, et sa
                                        lecture. Ses colonnes : la piste, le début, la durée (en images, comme la ligne de
                                        temps), le fichier, l'entrée (en images du fichier), puis la vitesse et la cadence
@@ -142,7 +144,9 @@ static inline const char *element_nom(const ElementEcran *e) { return e->source 
  * texte : « JJ.MM.AAAA|HH:MM », là où elle arrive. Sur une ligne de temps (3.69) : texte « piste|début », deux entiers.
  * EVENEMENT_RETAILLE (3.69) : un bord d'une ligne d'une ligne de temps tiré ; texte : « début|durée », deux entiers.
  * EVENEMENT_FONDU (3.124) : une poignée de fondu d'une ligne d'une ligne de temps tirée ; element : la ligne de temps,
- * ligne : son rang dans la liste, texte : « entrée|sortie », deux entiers, des images. */
+ * ligne : son rang dans la liste, texte : « entrée|sortie », deux entiers, des images.
+ * EVENEMENT_CLE (3.151) : une image clé d'une ligne d'une ligne de temps tirée ; element : la ligne de temps, ligne : son
+ * rang dans la liste, texte : « départ|arrivée », deux entiers, des images depuis le début de l'objet. */
 typedef enum { EVENEMENT_FERMETURE, EVENEMENT_CLIC, EVENEMENT_CHOIX, EVENEMENT_CHANGEMENT, EVENEMENT_CAPTURE,
                EVENEMENT_DEPLACEMENT,
                EVENEMENT_CRENEAU,
@@ -150,7 +154,8 @@ typedef enum { EVENEMENT_FERMETURE, EVENEMENT_CLIC, EVENEMENT_CHOIX, EVENEMENT_C
                EVENEMENT_ANNULER,     /* 3.67, § 22.30 : défaire le dernier geste de l'écran ; rien d'autre ne compte */
                EVENEMENT_REFAIRE,
                EVENEMENT_RETAILLE,
-               EVENEMENT_FONDU } SorteEvenement;   /* 3.03 : l'échéance d'une minuterie (§ 22.2) ; rien d'autre ne compte */   /* 2.75 : un clic dans un agenda, hors des objets ; element : l'agenda ;
+               EVENEMENT_FONDU,
+               EVENEMENT_CLE } SorteEvenement;   /* 3.03 : l'échéance d'une minuterie (§ 22.2) ; rien d'autre ne compte */   /* 2.75 : un clic dans un agenda, hors des objets ; element : l'agenda ;
                                                         texte : « JJ.MM.AAAA|HH:MM », au quart d'heure */
 typedef struct {
     SorteEvenement sorte;
