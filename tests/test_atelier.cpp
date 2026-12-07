@@ -616,10 +616,25 @@ static void essai_du_film() {
                 if (t->isVisible() && t->rowCount() == 1 && t->item(0, 0) && t->item(0, 0)->text() == "rouge.png") medias = t;
             return medias != nullptr;
         }));
-        if (medias) {
-            medias->selectRow(0);
-            emit medias->cellActivated(0, 0);
-        }
+        // choisir le média, jusqu'à ce que « Source » s'allume : sur une machine chargée, un choix fait pendant que la machine
+        // relit l'écran se perdait (une fois sur un clone neuf, 7 décembre 2026) ; on le refait, une fois par seconde au plus,
+        // quand l'écran attend
+        QElapsedTimer depuis;
+        depuis.start();
+        qint64 dernier = -1000;
+        VERIFIER(attendre([&] {
+            if (QPushButton *b = bouton("Source"); b && b->isEnabled()) return true;
+            bool ecoute = false;
+            for (QLabel *l : e.findChildren<QLabel *>()) if (l->text() == QString::fromUtf8("L'écran attend.")) ecoute = true;
+            if (!ecoute || depuis.elapsed() - dernier < 1000) return false;
+            dernier = depuis.elapsed();
+            for (QTableWidget *t : dessus()->findChildren<QTableWidget *>())
+                if (t->isVisible() && t->rowCount() == 1 && t->item(0, 0) && t->item(0, 0)->text() == "rouge.png") {
+                    t->selectRow(0);
+                    emit t->cellActivated(0, 0);
+                }
+            return false;
+        }));
         // 7 décembre 2026 : l'écran de la source (le moniteur source) ; l'aperçu du film y montre le média seul. La touche
         // « I » marque l'entrée à la tête de lecture (0), qui s'écrit dans sa zone ; « Tout » l'efface ; « Ajouter au
         // montage » pose l'extrait au bout de V1, comme celui de la médiathèque
