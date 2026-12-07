@@ -38,6 +38,7 @@ Pour ranger le fichier d'un montage et un endroit et un relevé :
     Si le compte de pistes son du fichier > 0, le son du fichier devient vrai.
     La taille du fichier devient l'entier lu du champ « taille » du relevé.
     Conserver le fichier.
+    Numéroter le montage.
     Rendre le fichier.
 
 Remarque : Monter des fichiers d'un coup : chacun est mesuré, rangé dans la médiathèque, puis posé entier à la fin du montage, dans l'ordre des lignes. Un fichier qui n'est pas un média arrête tout, et rien n'est gardé.

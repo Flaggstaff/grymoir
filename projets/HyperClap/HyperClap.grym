@@ -14,6 +14,7 @@ Les écrans sont sombres.
 
 L'écran de la médiathèque, « Médiathèque », pour un projet, montre :
     la liste des médias conservés dont le projet est le projet de l'écran, par nom, avec le nom, le genre et la durée,
+    un bouton « Source », actif si le média choisi de l'écran est présent,
     un bouton « Ajouter au montage »,
     un bouton « Incruster »,
     un lot de fichiers (texte), facultatif, sur plusieurs lignes, avec l'indication « Glisse ici tes vidéos, tes images et tes sons, ou écris leur chemin, un par ligne. »,
@@ -24,18 +25,71 @@ L'écran de la médiathèque, « Médiathèque », pour un projet, montre :
     un bouton « Retirer », à confirmer par « Retirer ce média ? Il sera retiré de la médiathèque et de chaque endroit du montage où il sert. Ton fichier d'origine n'est pas touché. »,
     un bouton « Fermer », qui ferme l'écran.
 
-Remarque : Ajouter au montage pose le média entier, comme le double-clic de Le Clap sans extrait choisi.
+Remarque : L'écran de la source, le moniteur source des logiciels pro et la prévisualisation de la médiathèque de Le Clap : on lit le média, I et O marquent son extrait (« Tout » l'efface) ; ses deux zones, liées au média, se chargent à l'ouverture, et chaque marque les recopie. Insérer et Écraser le posent à la tête de lecture du montage, qui avance d'autant ; Ajouter au montage le pose au bout de V1.
+
+L'écran de la source, « Source », pour un média, montre :
+    l'aperçu du film, d'après le montage source du média de l'écran, à la tête de lecture,
+    une tête de lecture (nombre entier), 0 au départ,
+    côte à côte :
+        une entrée choisie (nombre entier), facultative, en lecture seule, avec l'indication « En images du média. »,
+        une sortie choisie (nombre entier), facultative, en lecture seule,
+    côte à côte :
+        un bouton « [ Entrée (I) », à la touche « I »,
+        un bouton « Sortie (O) ] », à la touche « O »,
+        un bouton « Tout »,
+    côte à côte :
+        un bouton « Insérer »,
+        un bouton « Écraser »,
+        un bouton « Ajouter au montage »,
+    un bouton « Fermer », qui ferme l'écran.
+
+Quand on clique sur « [ Entrée (I) » dans l'écran de la source :
+    Marquer l'entrée du média de l'écran et la tête de lecture de l'écran.
+    L'entrée choisie de l'écran devient l'entrée choisie du média de l'écran.
+    La sortie choisie de l'écran devient la sortie choisie du média de l'écran.
+
+Quand on clique sur « Sortie (O) ] » dans l'écran de la source :
+    Marquer la sortie du média de l'écran et la tête de lecture de l'écran.
+    L'entrée choisie de l'écran devient l'entrée choisie du média de l'écran.
+    La sortie choisie de l'écran devient la sortie choisie du média de l'écran.
+
+Quand on clique sur « Tout » dans l'écran de la source :
+    Oublier l'extrait du média de l'écran.
+    L'entrée choisie de l'écran devient l'entrée choisie du média de l'écran.
+    La sortie choisie de l'écran devient la sortie choisie du média de l'écran.
+
+Quand on clique sur « Insérer » dans l'écran de la source :
+    Le montage vaut le projet du média de l'écran.
+    Insérer le média de l'écran et (la tête retenue du montage), qui donne le posé.
+    La position de lecture du montage devient le début du posé + la durée du posé.
+    Signaler « Inséré à la tête de lecture ; elle passe après lui. ».
+
+Quand on clique sur « Écraser » dans l'écran de la source :
+    Le montage vaut le projet du média de l'écran.
+    Recouvrir avec le média de l'écran et (la tête retenue du montage), qui donne le posé.
+    La position de lecture du montage devient le début du posé + la durée du posé.
+    Signaler « Posé par-dessus, à la tête de lecture ; elle passe après lui. ».
+
+Quand on clique sur « Ajouter au montage » dans l'écran de la source :
+    Ajouter au montage le média de l'écran et (l'entrée de l'extrait du média de l'écran) et (la sortie de l'extrait du média de l'écran).
+    Signaler « Ajouté au bout de V1. ».
+
+Remarque : Ajouter au montage pose l'extrait choisi (I et O, dans l'écran de la source), sinon le média entier, comme Le Clap ; Incruster le pose à la tête de lecture du montage.
+
+Quand on clique sur « Source » dans l'écran de la médiathèque :
+    Si le média choisi de l'écran est absent, refuser « Choisis d'abord un média. ».
+    Ouvrir l'écran de la source pour le média choisi de l'écran.
 
 Quand on clique sur « Ajouter au montage » dans l'écran de la médiathèque :
     Si le média choisi de l'écran est absent, refuser « Choisis d'abord un média. ».
-    Ajouter au montage le média choisi de l'écran et 0 et la durée du média choisi de l'écran.
+    Ajouter au montage le média choisi de l'écran et (l'entrée de l'extrait du média choisi de l'écran) et (la sortie de l'extrait du média choisi de l'écran).
 
 Remarque : Incruster pose le média sur la première piste d'images, au début du film ; dans le banc, il se glisse à sa place, et ses réglages le réduisent.
 
 Quand on clique sur « Incruster » dans l'écran de la médiathèque :
     Si le média choisi de l'écran est absent, refuser « Choisis d'abord un média. ».
     Si le genre du média choisi de l'écran = « son », refuser « Un son se pose par le bouton Ajouter au montage. ».
-    Incruster le média choisi de l'écran et 0.
+    Incruster le média choisi de l'écran et (la tête retenue du projet de l'écran).
 
 Remarque : Ajouter les fichiers : chaque ligne du lot est un chemin ; grym-film le mesure, puis il entre dans la médiathèque. Un fichier absent, ou qui n'est pas un média, arrête tout, par sa phrase : rien n'est ajouté.
 
@@ -101,6 +155,13 @@ L'écran du montage, « HyperClap », pour un projet, montre :
             un bouton « Repère », au clavier « B », à la touche « B »,
             un bouton « Repère précédent », au clavier « , »,
             un bouton « Repère suivant », au clavier « ; »,
+    le groupe « L'outil de la ligne de temps » :
+        un outil (« Sélection », « Roll », « Slip » ou « Slide »), « Sélection » au départ, avec l'indication « Touches V, N, Y, U. Ou une touche tenue pendant le geste : Alt sur un bord, roll ; Alt en glissant, slip ; Maj en glissant, slide. »,
+        côte à côte :
+            un bouton « V », à la touche « V »,
+            un bouton « N », à la touche « N »,
+            un bouton « Y », à la touche « Y »,
+            un bouton « U », à la touche « U »,
     le groupe « Voix off » :
         une prise de voix (son), facultative, avec l'indication « Le micro de la barre de lecture enregistre ta voix pendant que le film défile ; elle se pose sur A2 Voix, là où la tête était. »,
     un bouton « Fondu au noir »,
@@ -111,11 +172,35 @@ L'écran du montage, « HyperClap », pour un projet, montre :
 
 L'écran du montage permet d'annuler.
 
+Remarque : Les rognages (règles.grym) : l'outil choisi, ou la touche tenue pendant le geste, change ce que fait un plan glissé ou un bord tiré. Sans eux, le geste de Le Clap.
+
+Quand on clique sur « V » dans l'écran du montage :
+    L'outil de l'écran devient « Sélection ».
+
+Quand on clique sur « N » dans l'écran du montage :
+    L'outil de l'écran devient « Roll ».
+
+Quand on clique sur « Y » dans l'écran du montage :
+    L'outil de l'écran devient « Slip ».
+
+Quand on clique sur « U » dans l'écran du montage :
+    L'outil de l'écran devient « Slide ».
+
 Quand on déplace un plan dans l'écran du montage :
-    Déplacer le plan et la piste d'arrivée de l'écran et le début d'arrivée de l'écran.
+    Le rognage voulu vaut le rognage de (l'outil de l'écran) et de (la touche d'arrivée de l'écran) et de « déplace ».
+    L'écart vaut le début d'arrivée de l'écran − le début du plan.
+    Si le rognage voulu = « slip » :
+        Glisser le contenu du plan et l'écart.
+    Sinon si le rognage voulu = « slide » et le genre de la piste du plan = « principale » :
+        Coulisser le plan et l'écart.
+    Sinon :
+        Déplacer le plan et la piste d'arrivée de l'écran et le début d'arrivée de l'écran.
 
 Quand on retaille un plan dans l'écran du montage :
-    Retailler le plan et le début d'arrivée de l'écran et la durée d'arrivée de l'écran.
+    Si le rognage de (l'outil de l'écran) et de (la touche d'arrivée de l'écran) et de « retaille » = « roll » :
+        Rouler le plan et le début d'arrivée de l'écran et la durée d'arrivée de l'écran.
+    Sinon :
+        Retailler le plan et le début d'arrivée de l'écran et la durée d'arrivée de l'écran.
 
 Remarque : Les poignées de fondu, les deux ronds en haut de chaque plan de la ligne de temps : tirer celui de gauche règle le fondu d'entrée, celui de droite le fondu de sortie ; un double clic le remet à zéro. La règle est dans « Fondre ».
 
@@ -221,7 +306,11 @@ Quand on clique sur « Arrêt sur image » dans l'écran du montage :
     Signaler « Arrêt sur image de 2 s inséré (sa durée se règle en tirant son bord). ».
 
 Quand on clique sur « Médiathèque » dans l'écran du montage :
+    La position de lecture du projet de l'écran devient la tête de lecture de l'écran.
     Ouvrir l'écran de la médiathèque pour le projet de l'écran.
+
+Quand on ouvre l'écran du montage :
+    La tête de lecture de l'écran devient la tête retenue du projet de l'écran.
 
 Quand on clique sur « Fondu enchaîné » dans l'écran du montage :
     Si le plan choisi de l'écran est absent, refuser « Choisis d'abord un plan dans la ligne de temps. ».

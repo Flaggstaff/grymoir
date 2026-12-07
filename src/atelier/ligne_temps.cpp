@@ -678,8 +678,14 @@ void LigneDeTemps::mouseReleaseEvent(QMouseEvent *e) {
         return;
     }
     if (piste == b->piste && debut == b->debut && duree == b->duree) return;   // reposé à sa place : rien
-    if (g == DEPLACER) emit deplacer(rang, QString("%1|%2").arg(piste).arg(debut));
-    else emit retailler(rang, QString("%1|%2").arg(debut).arg(duree));
+    // 3.146 : les touches tenues au lâcher, « |Ctrl+Maj+Alt » (Cmd et Option sur un Mac), lues par le programme
+    QStringList t;
+    if (e->modifiers() & Qt::ControlModifier) t << "Ctrl";
+    if (e->modifiers() & Qt::ShiftModifier) t << "Maj";
+    if (e->modifiers() & Qt::AltModifier) t << "Alt";
+    const QString touches = t.isEmpty() ? QString() : "|" + t.join('+');
+    if (g == DEPLACER) emit deplacer(rang, QString("%1|%2").arg(piste).arg(debut) + touches);
+    else emit retailler(rang, QString("%1|%2").arg(debut).arg(duree) + touches);
 }
 
 // Un double clic sur une poignée de fondu remet ce fondu à zéro, l'autre inchangé (3.124) ; déjà à zéro, rien. Ailleurs,

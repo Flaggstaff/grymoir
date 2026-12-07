@@ -395,6 +395,13 @@ int main(void) {
                  "Un plan, conservé, a :\n    une piste (nombre entier),\n    un début (nombre entier),\n    une durée (nombre entier).\n"
                  "L'écran du montage montre :\n    la liste des plans conservés, avec la piste, le début et la durée, en ligne de temps.\n"
                  "Quand on retaille un plan dans l'écran du montage :\n    Afficher la durée d'arrivée de l'écran.\n");
+    /* la touche tenue pendant le geste (3.146) : une valeur d'arrivée de plus, un texte */
+    ALLER_RETOUR("_classe _un plan _conservé\n    _une piste (nombre_entier)\n    _un début (nombre_entier)\n    _une durée (nombre_entier)\n_fin\n"
+                 "_écran du_montage\n    _liste plan _conservé _avec piste ; début ; durée _ligne_de_temps\n_fin\n"
+                 "_quand _retaille _un plan _dans du_montage\n    _afficher _écran.touche_d'arrivée\n_fin\n",
+                 "Un plan, conservé, a :\n    une piste (nombre entier),\n    un début (nombre entier),\n    une durée (nombre entier).\n"
+                 "L'écran du montage montre :\n    la liste des plans conservés, avec la piste, le début et la durée, en ligne de temps.\n"
+                 "Quand on retaille un plan dans l'écran du montage :\n    Afficher la touche d'arrivée de l'écran.\n");
     ERR("_on_place plan ; 2 _écran du_montage\n", 1, 1, "Forme attendue : « _on_place plan ; 120 ; 2 _écran du_montage »");
     ERR("_on_retaille plan _écran du_montage\n", 1, 1, "Forme attendue : « _on_retaille plan ; 10 ; 50 _écran du_montage »");
     /* les plans dessinés (3.136, § 22.31) : « _dessin chemin ; entrée ; vitesse », après les fondus, avant la coupe */

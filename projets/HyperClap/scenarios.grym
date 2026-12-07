@@ -328,6 +328,165 @@ Scénario « la transition efface le décalage, et un genre inconnu reste tant q
     Vérifier que la transition du b = 15.
     Vérifier que le genre de transition du b = « tourbillon ».
 
+Scénario « le rognage voulu : la touche tenue, ou l'outil choisi » :
+    Vérifier que le rognage de « Sélection » et de « » et de « retaille » = « ».
+    Vérifier que le rognage de « Sélection » et de « Alt » et de « retaille » = « roll ».
+    Vérifier que le rognage de « Roll » et de « » et de « retaille » = « roll ».
+    Vérifier que le rognage de « Sélection » et de « Ctrl+Alt » et de « déplace » = « slip ».
+    Vérifier que le rognage de « Slip » et de « » et de « déplace » = « slip ».
+    Vérifier que le rognage de « Sélection » et de « Maj » et de « déplace » = « slide ».
+    Vérifier que le rognage de « Slide » et de « » et de « déplace » = « slide ».
+    Vérifier que le rognage de « Roll » et de « » et de « déplace » = « ».
+    Vérifier que le rognage de « Slip » et de « » et de « retaille » = « ».
+
+Scénario « le roll : la coupe entre deux plans de V1 se déplace, le reste ne bouge pas » :
+    Préparer le banc, qui donne le p.
+    Le a vaut la pièce de « a.mkv ».
+    Le b vaut la pièce de « b.png ».
+    Le c vaut la pièce de « c.mkv ».
+    Rouler le a et 0 et 105.
+    Vérifier que la sortie du a = 105.
+    Vérifier que la durée du a = 105.
+    Vérifier que la durée du b = 45.
+    Vérifier que le début du c = 150.
+    Rouler le c et 120 et 150.
+    Vérifier que la durée du b = 15.
+    Vérifier que l'entrée du c = 0.
+    Vérifier que le début du c = 120.
+    Vérifier que la durée du c = 150.
+    Rouler le c et 110 et 160.
+    Vérifier que la durée du b = 15.
+    Vérifier que l'entrée du c = 0.
+    Rouler le a et 0 et 205.
+    Vérifier que la durée du b = 6.
+    Vérifier que la sortie du a = 114.
+    Vérifier que le début du c = 120.
+    Le refus vaut « ».
+    Essayer :
+        Rouler le a et 10 et 104.
+    En cas d'échec :
+        Le refus devient le motif de l'échec.
+    Vérifier que le refus = « Le roll déplace la coupe entre deux plans de V1 : ce plan est le premier. ».
+
+Scénario « le slip : le contenu glisse dans le plan, qui ne bouge pas » :
+    Préparer le banc, qui donne le p.
+    Le b vaut la pièce de « b.png ».
+    Le c vaut la pièce de « c.mkv ».
+    Glisser le contenu du c et −20.
+    Vérifier que l'entrée du c = 50.
+    Vérifier que la sortie du c = 170.
+    Vérifier que le début du c = 150.
+    Vérifier que la durée du c = 120.
+    Glisser le contenu du c et −1000.
+    Vérifier que l'entrée du c = 180.
+    Vérifier que la sortie du c = 300.
+    Glisser le contenu du c et 1000.
+    Vérifier que l'entrée du c = 0.
+    Vérifier que la sortie du c = 120.
+    Le refus vaut « ».
+    Essayer :
+        Glisser le contenu du b et 10.
+    En cas d'échec :
+        Le refus devient le motif de l'échec.
+    Vérifier que le refus = « Seule une vidéo ou un son a un contenu à faire glisser. ».
+
+Scénario « le slide : le plan glisse entre ses voisins de V1, qui s'ajustent » :
+    Préparer le banc, qui donne le p.
+    Le a vaut la pièce de « a.mkv ».
+    Le b vaut la pièce de « b.png ».
+    Le c vaut la pièce de « c.mkv ».
+    Coulisser le b et 20.
+    Vérifier que la durée du a = 110.
+    Vérifier que le début du b = 110.
+    Vérifier que la durée du b = 60.
+    Vérifier que l'entrée du c = 50.
+    Vérifier que le début du c = 170.
+    Vérifier que la durée du c = 100.
+    Coulisser le b et −1000.
+    Vérifier que l'entrée du c = 0.
+    Vérifier que la sortie du a = 60.
+    Vérifier que le début du b = 60.
+    Le refus vaut « ».
+    Essayer :
+        Coulisser le a et 10.
+    En cas d'échec :
+        Le refus devient le motif de l'échec.
+    Vérifier que le refus = « Le slide fait glisser un plan entre ses deux voisins de V1 : il lui en faut un de chaque côté. ».
+
+Scénario « l'extrait d'un média : I et O, comme la médiathèque de Le Clap » :
+    Préparer le banc, qui donne le p.
+    Le mc vaut la source de « c.mkv ».
+    Vérifier que l'entrée de l'extrait du mc = 0.
+    Vérifier que la sortie de l'extrait du mc = 300.
+    Marquer l'entrée du mc et 30.
+    Marquer la sortie du mc et 90.
+    Vérifier que l'entrée de l'extrait du mc = 30.
+    Vérifier que la sortie de l'extrait du mc = 90.
+    Le refus vaut « ».
+    Essayer :
+        Marquer la sortie du mc et 32.
+    En cas d'échec :
+        Le refus devient le motif de l'échec.
+    Vérifier que le refus = « La sortie doit venir après l'entrée. ».
+    Marquer l'entrée du mc et 88.
+    Vérifier que la sortie choisie du mc est absente.
+    Vérifier que la sortie de l'extrait du mc = 300.
+    Oublier l'extrait du mc.
+    Vérifier que l'entrée de l'extrait du mc = 0.
+    Vérifier que la sortie de l'extrait du mc = 300.
+
+Scénario « insérer l'extrait à la tête : V1 s'ouvre, la suite recule » :
+    Préparer le banc, qui donne le p.
+    Le mc vaut la source de « c.mkv ».
+    Marquer l'entrée du mc et 10.
+    Marquer la sortie du mc et 40.
+    Insérer le mc et 45, qui donne le n.
+    Vérifier que le début du n = 45.
+    Vérifier que la durée du n = 30.
+    Vérifier que l'entrée du n = 10.
+    Vérifier que la sortie du n = 40.
+    Vérifier que la durée de la pièce de « b.png » = 60.
+    Vérifier que le début de la pièce de « b.png » = 120.
+    Vérifier que le nombre de plans conservés dont le nom est « a.mkv » = 2.
+    Vérifier que le début de la pièce de « Fin » = 300.
+    Insérer le mc et 120, qui donne le m.
+    Vérifier que le début du m = 120.
+    Vérifier que le début de la pièce de « b.png » = 150.
+    Insérer le mc et 10000, qui donne le dernier.
+    Vérifier que le début du dernier = 420.
+
+Scénario « insérer une image, ou un son » :
+    Préparer le banc, qui donne le p.
+    Le mb vaut la source de « b.png ».
+    Insérer le mb et 0, qui donne le n.
+    Vérifier que le début du n = 0.
+    Vérifier que la durée du n = 120.
+    Vérifier que le début de la pièce de « a.mkv » = 120.
+    Le ms vaut la source de « musique.wav ».
+    Marquer l'entrée du ms et 60.
+    Insérer le ms et 45, qui donne le son posé.
+    Vérifier que le genre de la piste du son posé = « sons ».
+    Vérifier que le début du son posé = 45.
+    Vérifier que l'entrée du son posé = 60.
+    Vérifier que le début de la pièce de « a.mkv » = 120.
+
+Scénario « écraser à la tête : l'extrait recouvre, la suite ne bouge pas » :
+    Préparer le banc, qui donne le p.
+    Le mc vaut la source de « c.mkv ».
+    Le c vaut la pièce de « c.mkv ».
+    Marquer la sortie du mc et 30.
+    Recouvrir avec le mc et 100, qui donne le n.
+    Vérifier que le début du n = 100.
+    Vérifier que la durée du n = 30.
+    Vérifier que le nombre de plans conservés dont le nom est « b.png » = 2.
+    Vérifier que le début du c = 150.
+    Vérifier que le début de la pièce de « Fin » = 270.
+    Recouvrir avec le mc et 140, qui donne le m.
+    Vérifier que le début du m = 140.
+    Vérifier que le début du plan conservé dont le nom est « c.mkv » et le début > 140 et l'entrée > 0 = 170.
+    Vérifier que l'entrée du plan conservé dont le nom est « c.mkv » et le début > 140 et l'entrée > 0 = 50.
+    Vérifier que le début de la pièce de « Fin » = 270.
+
 Scénario « sous-titrer : un titre par phrase, sur sa propre piste, au-dessus des autres » :
     Préparer le banc, qui donne le p.
     Le c vaut la pièce de « c.mkv ».
@@ -1661,3 +1820,10 @@ Scénario « les poignées de fondu : annuler défait le geste, le son compris, 
     Vérifier que l'ouverture au noir du a = 10.
     Vérifier que la fermeture au noir du a = 20.
     Vérifier que le fondu entrant du a = 10.
+
+Scénario « un fichier rangé dans la médiathèque reçoit sa clé, et l'écran de la source peut le lire » :
+    Créer le projet de « Essai » et « 30 », qui donne le p.
+    Le relevé vaut « {"genre":"vidéo","nom":"d.mkv","images":"90","largeur":"1920","hauteur":"1080","pistes_son":"0","taille":"1000"} ».
+    Ranger le fichier du p et « /tmp/d.mkv » et le relevé, qui donne le rangé.
+    Vérifier que la clé du rangé est présente.
+    Vérifier que le montage source du rangé contient « "media" ».

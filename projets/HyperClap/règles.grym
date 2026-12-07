@@ -13,7 +13,8 @@ Un projet, conservé, a :
     un surplus (texte), facultatif,
     un surplus du fichier (texte), facultatif,
     une voix gardée (texte), facultative,
-    un compte de prises (nombre entier), facultatif.
+    un compte de prises (nombre entier), facultatif,
+    une position de lecture (nombre entier), facultative.
 
 Une fonte, conservée, a :
     un projet (projet),
@@ -658,6 +659,110 @@ Pour retailler un plan tiré et un début visé et une durée visée :
     Si le lien du plan tiré est présent :
         L'écart du plan tiré devient le début du plan tiré − le début du lien du plan tiré.
     Disposer le montage.
+
+Remarque : Les rognages des logiciels pro (Le Clap ne les a pas ; 7 décembre 2026). Le ripple est déjà celui de « Retailler » : V1 est aimantée. Le roll déplace la coupe entre deux plans de V1 (l'un s'allonge de ce que l'autre perd) ; le slip fait glisser le contenu d'une vidéo ou d'un son dans son plan, qui ne bouge pas ; le slide fait glisser un plan de V1 entre ses voisins, qui s'ajustent. Chacun s'arrête aux bords des fichiers, et ne descend pas sous la durée minimale d'un plan (un dixième de seconde pour une vidéo, un cinquième pour une image). On le choisit par une touche tenue pendant le geste (Alt sur un bord : roll ; Alt en glissant : slip ; Maj en glissant : slide) ou par l'outil du banc (V, N, Y, U, comme Premiere).
+
+Le rognage d'un outil et d'une touche et d'un geste :
+    Si le geste = « retaille » :
+        Si la touche contient « Alt » ou l'outil = « Roll », rendre « roll ».
+        Rendre « ».
+    Si la touche contient « Alt » ou l'outil = « Slip », rendre « slip ».
+    Si la touche contient « Maj » ou l'outil = « Slide », rendre « slide ».
+    Rendre « ».
+
+Remarque : Un rush est un plan qui lit un fichier qui dure : une vidéo, un son. Ses marges sont ce que son fichier a encore avant son entrée et après sa sortie ; une image, un carton, un titre s'allongent librement, jusqu'à la pose maximale.
+
+Le rush d'un plan :
+    Si la sorte du plan ≠ « média », rendre faux.
+    Si le média du plan est absent, rendre faux.
+    Si le genre du média du plan = « image », rendre faux.
+    Rendre vrai.
+
+La marge de queue d'un plan :
+    Si le rush du plan est vrai, rendre la partie entière de ((la durée du média du plan − la sortie du plan) ÷ la vitesse du plan).
+    Rendre la pose maximale du projet de la piste du plan − la durée du plan.
+
+La marge de tête d'un plan :
+    Si le rush du plan est vrai, rendre la partie entière de (l'entrée du plan ÷ la vitesse du plan).
+    Rendre la pose maximale du projet de la piste du plan − la durée du plan.
+
+Le retrait d'un plan :
+    Si le rush du plan est vrai, rendre le plus grand de 0 et de (la partie entière de ((la sortie du plan − l'entrée du plan − le dixième du projet de la piste du plan) ÷ la vitesse du plan)).
+    Rendre le plus grand de 0 et de (la durée du plan − le cinquième du projet de la piste du plan).
+
+Pour allonger la queue d'un plan et un ajout :
+    Si le rush du plan est vrai :
+        La sortie du plan devient la sortie du plan + l'arrondi d'ajout × la vitesse du plan à 1.
+    Sinon :
+        La durée du plan devient la durée du plan + ajout.
+
+Pour allonger la tête d'un plan et un ajout :
+    Si le rush du plan est vrai :
+        L'entrée du plan devient l'entrée du plan − l'arrondi d'ajout × la vitesse du plan à 1.
+    Sinon :
+        La durée du plan devient la durée du plan + ajout.
+
+Pour rouler un plan tiré et un début visé et une durée visée :
+    Si le verrou de la piste du plan tiré est vrai :
+        Refuser « La piste » puis le nom de la piste du plan tiré puis « est verrouillée. ».
+    Si le genre de la piste du plan tiré ≠ « principale » :
+        Retailler le plan tiré et début visé et durée visée.
+    Sinon :
+        La ligne vaut la piste du plan tiré.
+        Le rang tiré vaut l'ordre du plan tiré.
+        La gauche vaut début visé − le début du plan tiré.
+        Le glissement vaut 0.
+        Le premier vaut le plan tiré.
+        Le second vaut le plan tiré.
+        La droite vaut début visé + durée visée − le début du plan tiré − la durée du plan tiré.
+        Si la gauche ≠ 0 :
+            S'il n'existe aucun plan conservé dont la piste est la ligne et l'ordre < rang tiré :
+                Refuser « Le roll déplace la coupe entre deux plans de V1 : ce plan est le premier. ».
+            Le premier devient le plan conservé au plus grand ordre dont la piste est la ligne et l'ordre < rang tiré.
+            Le glissement devient la gauche.
+        Sinon :
+            S'il n'existe aucun plan conservé dont la piste est la ligne et l'ordre > rang tiré :
+                Refuser « Le roll déplace la coupe entre deux plans de V1 : ce plan est le dernier. ».
+            Le second devient le plan conservé au plus petit ordre dont la piste est la ligne et l'ordre > rang tiré.
+            Le glissement devient la droite.
+        Si le glissement > 0 :
+            Le glissement devient le plus petit du glissement, de (la marge de queue du premier) et de (le retrait du second).
+        Sinon :
+            Le glissement devient le plus grand du glissement, de (0 − le retrait du premier) et de (0 − la marge de tête du second).
+        Allonger la queue du premier et le glissement.
+        Allonger la tête du second et (0 − le glissement).
+        Disposer le projet de la ligne.
+
+Pour glisser le contenu d'un plan tiré et un écart voulu :
+    Si le verrou de la piste du plan tiré est vrai :
+        Refuser « La piste » puis le nom de la piste du plan tiré puis « est verrouillée. ».
+    Si le rush du plan tiré est faux, refuser « Seule une vidéo ou un son a un contenu à faire glisser. ».
+    Le pas vaut 0 − l'arrondi d'écart voulu × la vitesse du plan tiré à 1.
+    Le pas devient le cadrage de pas et de (0 − l'entrée du plan tiré) et de (la durée du média du plan tiré − la sortie du plan tiré).
+    L'entrée du plan tiré devient l'entrée du plan tiré + pas.
+    La sortie du plan tiré devient la sortie du plan tiré + pas.
+    Disposer le projet de la piste du plan tiré.
+
+Pour coulisser un plan tiré et un écart voulu :
+    Si le verrou de la piste du plan tiré est vrai :
+        Refuser « La piste » puis le nom de la piste du plan tiré puis « est verrouillée. ».
+    La ligne vaut la piste du plan tiré.
+    Le rang tiré vaut l'ordre du plan tiré.
+    Si le genre de la ligne ≠ « principale », refuser « Le slide se fait sur V1 : ailleurs, un plan se déplace librement. ».
+    S'il n'existe aucun plan conservé dont la piste est la ligne et l'ordre < rang tiré :
+        Refuser « Le slide fait glisser un plan entre ses deux voisins de V1 : il lui en faut un de chaque côté. ».
+    S'il n'existe aucun plan conservé dont la piste est la ligne et l'ordre > rang tiré :
+        Refuser « Le slide fait glisser un plan entre ses deux voisins de V1 : il lui en faut un de chaque côté. ».
+    Le précédent vaut le plan conservé au plus grand ordre dont la piste est la ligne et l'ordre < rang tiré.
+    Le suivant vaut le plan conservé au plus petit ordre dont la piste est la ligne et l'ordre > rang tiré.
+    Le glissement vaut écart voulu.
+    Si le glissement > 0 :
+        Le glissement devient le plus petit du glissement, de (la marge de queue du précédent) et de (le retrait du suivant).
+    Sinon :
+        Le glissement devient le plus grand du glissement, de (0 − le retrait du précédent) et de (0 − la marge de tête du suivant).
+    Allonger la queue du précédent et le glissement.
+    Allonger la tête du suivant et (0 − le glissement).
+    Disposer le projet de la ligne.
 
 Remarque : Couper, dupliquer, enlever un plan, détacher le son d'une vidéo : les commandes de Le Clap 1.0 (couper(), dupliquer(), supprimer(), detacherSon()), en images.
 Remarque : Une copie n'a pas de clé : Le Clap lui donne un nouvel identifiant, l'export lui en donnera une. Le texte d'un carton ou d'un titre se copie avec lui.

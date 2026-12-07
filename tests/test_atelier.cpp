@@ -620,7 +620,32 @@ static void essai_du_film() {
             medias->selectRow(0);
             emit medias->cellActivated(0, 0);
         }
+        // 7 décembre 2026 : l'écran de la source (le moniteur source) ; l'aperçu du film y montre le média seul. La touche
+        // « I » marque l'entrée à la tête de lecture (0), qui s'écrit dans sa zone ; « Tout » l'efface ; « Ajouter au
+        // montage » pose l'extrait au bout de V1, comme celui de la médiathèque
+        VERIFIER(cliquer("Source"));
+        VERIFIER(attendre([&] { return bouton("Insérer") != nullptr && bouton(QString::fromUtf8("Écraser")) != nullptr; }));
+        VERIFIER(dessus()->findChild<Apercu *>() != nullptr);
+        auto zone_entree = [&]() -> QString {   // la première zone en lecture seule : l'entrée choisie
+            for (QLineEdit *l : dessus()->findChildren<QLineEdit *>()) if (l->isVisible() && l->isReadOnly()) return l->text();
+            return QString("?");
+        };
+        VERIFIER(zone_entree().isEmpty());
+        {
+            QKeyEvent i(QEvent::KeyPress, Qt::Key_I, Qt::NoModifier, "i");
+            QApplication::sendEvent(&e, &i);
+        }
+        VERIFIER(attendre([&] { return zone_entree() == "0"; }));
+        VERIFIER(cliquer("Tout"));
+        VERIFIER(attendre([&] { return zone_entree().isEmpty(); }));
         VERIFIER(cliquer("Ajouter au montage"));
+        VERIFIER(attendre([&] {
+            for (QLabel *l : e.findChildren<QLabel *>())
+                if (l->property("message").toString() == "signal" && l->isVisible() && l->text() == QString::fromUtf8("Ajouté au bout de V1.")) return true;
+            return false;
+        }));
+        VERIFIER(cliquer("Fermer"));   // la source fermée, la médiathèque revient
+        VERIFIER(attendre([&] { return bouton("Ajouter les fichiers") != nullptr; }));
         VERIFIER(cliquer("Fermer"));   // la médiathèque fermée, l'écran du montage revient
         {   // 3.91 : l'image posée sur V1, la ligne de temps écrit le nom de sa piste, pas son rang
             LigneDeTemps *lt = nullptr;
@@ -915,6 +940,43 @@ static void essai_du_film() {
                     VERIFIER(attendre([&] {
                         for (QLabel *l : dessus()->findChildren<QLabel *>())
                             if (l->isVisible() && l->text().contains(QString::fromUtf8("Une image n'a pas de parole à sous-titrer."))) return true;
+                        return false;
+                    }, 10000));
+                    lt = e.findChild<LigneDeTemps *>();
+                }
+                // 3.146 (7 décembre 2026) : les rognages. La touche « U » choisit l'outil Slide ; « V » revient à la
+                // sélection. Alt tenue en glissant l'image demande un slip, que la règle refuse : la touche arrive bien
+                if (lt) {
+                    auto outil = [&]() -> QString {   // quatre valeurs : des boutons radio (§ 22.7)
+                        for (QRadioButton *b : dessus()->findChildren<QRadioButton *>())
+                            if (b->isVisible() && b->isChecked() && QStringList{QString::fromUtf8("Sélection"), "Roll", "Slip", "Slide"}.contains(b->text())) return b->text();
+                        return QString();
+                    };
+                    VERIFIER(outil() == QString::fromUtf8("Sélection"));
+                    {
+                        QKeyEvent u(QEvent::KeyPress, Qt::Key_U, Qt::NoModifier, "u");
+                        QApplication::sendEvent(&e, &u);
+                    }
+                    VERIFIER(attendre([&] { return outil() == "Slide"; }));
+                    {
+                        QKeyEvent v(QEvent::KeyPress, Qt::Key_V, Qt::NoModifier, "v");
+                        QApplication::sendEvent(&e, &v);
+                    }
+                    VERIFIER(attendre([&] { return outil() == QString::fromUtf8("Sélection"); }));
+                    VERIFIER(attendre([&] { lt = e.findChild<LigneDeTemps *>(); return lt && lt->isEnabled() && !lt->place(1 - rang_titre).isNull(); }));
+                    if (lt) {
+                        const QRect r = lt->place(1 - rang_titre);
+                        const QPoint de = r.center(), a = r.center() + QPoint(30, 0);
+                        for (auto [sorte, ou] : { std::pair{QEvent::MouseButtonPress, de}, std::pair{QEvent::MouseMove, (de + a) / 2},
+                                                   std::pair{QEvent::MouseMove, a}, std::pair{QEvent::MouseButtonRelease, a} }) {
+                            QMouseEvent m(sorte, QPointF(ou), lt->mapToGlobal(QPointF(ou)), sorte == QEvent::MouseMove ? Qt::NoButton : Qt::LeftButton,
+                                          sorte == QEvent::MouseButtonRelease ? Qt::NoButton : Qt::LeftButton, Qt::AltModifier);
+                            QApplication::sendEvent(lt, &m);
+                        }
+                    }
+                    VERIFIER(attendre([&] {
+                        for (QLabel *l : dessus()->findChildren<QLabel *>())
+                            if (l->isVisible() && l->text().contains(QString::fromUtf8("Seule une vidéo ou un son a un contenu à faire glisser."))) return true;
                         return false;
                     }, 10000));
                     lt = e.findChild<LigneDeTemps *>();
@@ -3067,7 +3129,7 @@ int main(int argc, char **argv) {
                     "Quand on retaille un plan dans l'écran du montage :\n"
                     "    Le début du plan devient le début d'arrivée de l'écran.\n"
                     "    La durée du plan devient la durée d'arrivée de l'écran.\n"
-                    "    Signaler « retaillé : » puis le début du plan puis la durée du plan.\n"
+                    "    Signaler « retaillé : » puis le début du plan puis la durée du plan puis (« [ » suivi de la touche d'arrivée de l'écran suivi de « ] »).\n"
                     "Quand on clique sur « Fermer » dans l'écran du montage :\n    Fermer l'écran.\n"
                     "Ouvrir l'écran du montage.\n");
         }
@@ -3086,15 +3148,15 @@ int main(int argc, char **argv) {
                 if (l->property("message").toString() == "signal" && l->isVisible()) return l->text();
             return QString();
         };
-        auto glisser = [](LigneDeTemps *lt, QPoint de, QPoint a) {
-            QMouseEvent p(QEvent::MouseButtonPress, QPointF(de), lt->mapToGlobal(QPointF(de)), Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+        auto glisser = [](LigneDeTemps *lt, QPoint de, QPoint a, Qt::KeyboardModifiers m = Qt::NoModifier) {
+            QMouseEvent p(QEvent::MouseButtonPress, QPointF(de), lt->mapToGlobal(QPointF(de)), Qt::LeftButton, Qt::LeftButton, m);
             QApplication::sendEvent(lt, &p);
             const QPoint milieu = (de + a) / 2;
-            QMouseEvent m1(QEvent::MouseMove, QPointF(milieu), lt->mapToGlobal(QPointF(milieu)), Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+            QMouseEvent m1(QEvent::MouseMove, QPointF(milieu), lt->mapToGlobal(QPointF(milieu)), Qt::NoButton, Qt::LeftButton, m);
             QApplication::sendEvent(lt, &m1);
-            QMouseEvent m2(QEvent::MouseMove, QPointF(a), lt->mapToGlobal(QPointF(a)), Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+            QMouseEvent m2(QEvent::MouseMove, QPointF(a), lt->mapToGlobal(QPointF(a)), Qt::NoButton, Qt::LeftButton, m);
             QApplication::sendEvent(lt, &m2);
-            QMouseEvent r(QEvent::MouseButtonRelease, QPointF(a), lt->mapToGlobal(QPointF(a)), Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+            QMouseEvent r(QEvent::MouseButtonRelease, QPointF(a), lt->mapToGlobal(QPointF(a)), Qt::LeftButton, Qt::NoButton, m);
             QApplication::sendEvent(lt, &r);
         };
         LigneDeTemps *lt = nullptr;
@@ -3119,7 +3181,22 @@ int main(int argc, char **argv) {
                 const QPoint bord(r3.right() - 1, r3.center().y());
                 glisser(lt, bord, bord + QPoint((int)(20 * lt->pixels_par_image()), 0));
             }
-            VERIFIER(attendre([&] { return signal() == QString::fromUtf8("retaillé : 100 70"); }));
+            VERIFIER(attendre([&] { return signal() == QString::fromUtf8("retaillé : 100 70 []"); }));   // sans touche : « »
+            // 3.146 : la touche tenue pendant le geste, lue au lâcher ; plusieurs, dans l'ordre Ctrl, Maj, Alt
+            VERIFIER(attendre([&] { lt = e.findChild<LigneDeTemps *>(); return lt && lt->isEnabled() && lt->place(0).width() > 0; }));
+            if (lt) {
+                const QRect r4 = lt->place(0);
+                const QPoint bord(r4.right() - 1, r4.center().y());
+                glisser(lt, bord, bord + QPoint((int)(10 * lt->pixels_par_image()), 0), Qt::AltModifier);
+            }
+            VERIFIER(attendre([&] { return signal() == QString::fromUtf8("retaillé : 100 80 [Alt]"); }));
+            VERIFIER(attendre([&] { lt = e.findChild<LigneDeTemps *>(); return lt && lt->isEnabled() && lt->place(0).width() > 0; }));
+            if (lt) {
+                const QRect r5 = lt->place(0);
+                const QPoint bord(r5.right() - 1, r5.center().y());
+                glisser(lt, bord, bord - QPoint((int)(10 * lt->pixels_par_image()), 0), Qt::AltModifier | Qt::ShiftModifier | Qt::ControlModifier);
+            }
+            VERIFIER(attendre([&] { return signal() == QString::fromUtf8("retaillé : 100 70 [Ctrl+Maj+Alt]"); }));
             // l'aperçu de l'onglet Écrans : la ligne de temps, sans données, se dessine aussi
             OngletEcrans o;
             o.montrer(dossier.path());

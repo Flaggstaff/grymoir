@@ -269,6 +269,19 @@ Pour renommer un écrit :
     Pour chaque plan conservé dont le titre est l'écrit :
         Le nom du plan devient le texte de l'écrit.
 
+La tête retenue d'un montage :
+    Si la position de lecture du montage est absente, rendre 0.
+    Rendre la position de lecture du montage.
+
+L'entrée de l'extrait d'un média :
+    Si l'entrée choisie du média est présente et l'entrée choisie du média > 0, rendre l'entrée choisie du média.
+    Rendre 0.
+
+La sortie de l'extrait d'un média :
+    Le départ vaut l'entrée de l'extrait du média.
+    Si la sortie choisie du média est présente et la sortie choisie du média > le départ, rendre le plus petit de (la sortie choisie du média) et de (la durée du média).
+    Rendre la durée du média.
+
 Remarque : Incruster : un média par-dessus l'image, sur la première piste d'images, à l'instant donné ; il y entre en plein écran, et ses réglages (échelle, place) le réduisent.
 
 Pour incruster un média et un instant :
@@ -276,7 +289,7 @@ Pour incruster un média et un instant :
     S'il n'existe aucune piste conservée dont le projet est le montage et le genre est « images » :
         Refuser « Ce montage n'a pas de piste d'images. ».
     La ligne vaut la piste conservée au plus petit rang dont le projet est le montage et le genre est « images ».
-    Poser le média et le rang de la ligne et l'instant et 0 et la durée du média, qui donne le posé.
+    Poser le média et le rang de la ligne et l'instant et (l'entrée de l'extrait du média) et (la sortie de l'extrait du média), qui donne le posé.
     Rendre le posé.
 
 Remarque : Les sous-titres (6 décembre 2026 ; Le Clap ne les a pas) : le relevé des phrases d'un plan (en JSON, « {"phrases": […]} », comme les segments d'une transcription), la parole, transcrite sur l'ordinateur (§ 15.8 de la grammaire), devient des titres, un par phrase, en bas, sur bandeau, à 70 % de la taille d'un titre, sur la piste « ST Sous-titres », posée au besoin au-dessus de toutes les autres (rang 0). Les phrases sont comptées dans le son du plan, depuis son entrée : leur temps se divise par la vitesse du plan. Une phrase qui déborde du plan s'arrête à sa fin. Chaque titre se corrige comme un autre ; un plan déjà sous-titré se refuse, pour ne pas doubler les phrases.
@@ -349,3 +362,74 @@ Pour sous titrer un plan parlé :
     Le relevé vaut « {"phrases": [ » suivi de (les phrases lues jointes par « , ») suivi de « ]} ».
     Poser les sous titres du plan parlé et le relevé, qui donne le compte.
     Rendre le compte.
+
+Remarque : L'extrait d'un média, comme la médiathèque de Le Clap (extrait(), marquerExtrait()) : I marque l'entrée à la tête du lecteur, O la sortie ; une sortie à moins d'un dixième de seconde après l'entrée est refusée, une entrée qui la rattrape l'efface ; « Tout » efface l'extrait. Sans extrait, tout le média. Ajouter au montage, Incruster, Insérer et Écraser posent l'extrait.
+
+Pour marquer l'entrée d'un média visé et un instant :
+    L'entrée choisie du média visé devient le plus grand de 0 et d'instant.
+    Si la sortie choisie du média visé est présente :
+        Si la sortie choisie du média visé ≤ instant + le dixième du projet du média visé, la sortie choisie du média visé devient absente.
+
+Pour marquer la sortie d'un média visé et un instant :
+    Le départ vaut l'entrée de l'extrait du média visé.
+    Si instant ≤ le départ + le dixième du projet du média visé, refuser « La sortie doit venir après l'entrée. ».
+    La sortie choisie du média visé devient instant.
+
+Pour oublier l'extrait d'un média visé :
+    L'entrée choisie du média visé devient absente.
+    La sortie choisie du média visé devient absente.
+
+Remarque : Le montage à trois points (7 décembre 2026 ; Le Clap ne l'a pas) : l'extrait (deux points) se pose à la tête de lecture du montage (le troisième). Insérer ouvre V1 à cet instant (un plan qui y passe est coupé) et la suite recule ; Écraser recouvre la durée de l'extrait, et la suite ne bouge pas. Une image dure 4 secondes, comme à l'ajout ; un son se pose sur la première piste son, à l'instant, sans rien pousser.
+
+Pour faire place dans un montage et un instant :
+    Disposer le montage.
+    La principale vaut la piste conservée dont le projet est le montage et le genre est « principale ».
+    Le coupé vaut absent.
+    Pour chaque plan de la principale, par ordre :
+        Si le coupé est absent et le début du plan < instant et le début du plan + la durée du plan > instant, le coupé devient le plan.
+    Si le coupé est présent :
+        Couper le coupé et instant, qui donne le second.
+        Rendre le second.
+    Le trouvé vaut absent.
+    Pour chaque plan de la principale, par ordre :
+        Si le trouvé est absent et le début du plan ≥ instant, le trouvé devient le plan.
+    Rendre le trouvé.
+
+Pour caser un son source et un instant :
+    Le montage vaut le projet du son source.
+    S'il n'existe aucune piste conservée dont le projet est le montage et le genre est « sons » :
+        Refuser « Ce montage n'a pas de piste son. ».
+    La musique vaut la piste conservée au plus petit rang dont le projet est le montage et le genre est « sons ».
+    Poser le son source et le rang de la musique et instant et (l'entrée de l'extrait du son source) et (la sortie de l'extrait du son source), qui donne le posé.
+    Rendre le posé.
+
+Pour insérer un média source et un instant :
+    Si le genre du média source = « son » :
+        Caser le média source et instant, qui donne le posé.
+        Rendre le posé.
+    Le montage vaut le projet du média source.
+    Faire place dans le montage et instant, qui donne le voisin.
+    Ajouter au montage le média source et (l'entrée de l'extrait du média source) et (la sortie de l'extrait du média source), qui donne le nouveau.
+    Si le voisin est présent :
+        Ranger le nouveau et le voisin.
+        Disposer le montage.
+    Rendre le nouveau.
+
+Pour recouvrir avec un média source et un instant :
+    Si le genre du média source = « son » :
+        Caser le média source et instant, qui donne le posé.
+        Rendre le posé.
+    Le montage vaut le projet du média source.
+    La longueur vaut la sortie de l'extrait du média source − l'entrée de l'extrait du média source.
+    Si le genre du média source = « image », la longueur devient le compte d'images de la cadence du montage et de 40.
+    La borne vaut instant + la longueur.
+    Faire place dans le montage et instant.
+    Faire place dans le montage et la borne.
+    La principale vaut la piste conservée dont le projet est le montage et le genre est « principale ».
+    Les couverts valent une liste vide.
+    Pour chaque plan de la principale, par ordre :
+        Si le début du plan ≥ instant et le début du plan < la borne, les couverts gagnent le plan.
+    Pour chaque plan parmi les couverts :
+        Enlever le plan.
+    Insérer le média source et instant, qui donne le nouveau.
+    Rendre le nouveau.

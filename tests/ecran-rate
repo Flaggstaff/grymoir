@@ -1,0 +1,49 @@
+#!/bin/sh
+# Un écran qui échoue à s'ouvrir (machine 2.86, 7 décembre 2026) : une valeur de l'écran ne se lit pas, l'événement qui
+# l'ouvrait échoue, et l'écran se referme avec lui. Celui d'où l'on vient reprend la main, sur son propre objet.
+# Avant : l'écran raté restait au sommet, et l'écran du dessous relisait ses valeurs sur l'objet de l'autre.
+racine=$(cd "$(dirname "$0")/.." && pwd)
+grym="$racine/grym"
+d=$(cd "$(mktemp -d)" && pwd -P)
+trap 'rm -rf "$d"' EXIT
+cd "$d" || exit 1
+total=0; echecs=0
+contient() { total=$((total + 1)); case "$1" in *"$2"*) ;; *) echecs=$((echecs + 1)); echo "ÉCHEC : $3 (« $2 » attendu dans « $1 »)";; esac; }
+cat > a.grym <<'FIN2'
+Une pièce, conservée, a : un nom (texte), unique, un code (texte), facultatif.
+
+Le code lu d'une pièce :
+    Rendre le code de la pièce suivi de « ! ».
+
+L'écran de B, « B », pour une pièce, montre :
+    le texte le code lu de la pièce de l'écran,
+    un bouton « Fermer », qui ferme l'écran.
+
+L'écran de A, « A », montre :
+    un mot (texte), « a » au départ,
+    un bouton « Ouvrir B »,
+    un bouton « Lire »,
+    un bouton « Fermer », qui ferme l'écran.
+
+Quand on clique sur « Ouvrir B » dans l'écran de A :
+    Ouvrir l'écran de B pour la pièce conservée dont le nom est « x ».
+
+Quand on clique sur « Lire » dans l'écran de A :
+    La y vaut une nouvelle pièce :
+        Le nom vaut le mot de l'écran.
+    Conserver la y.
+
+Scénario « un écran qui échoue à s'ouvrir se referme, et celui d'où l'on vient reprend » :
+    La x vaut une nouvelle pièce :
+        Le nom vaut « x ».
+    Conserver la x.
+    On clique sur « Ouvrir B » dans l'écran de A.
+    On clique sur « Lire » dans l'écran de A.
+    On clique sur « Fermer » dans l'écran de A.
+    Ouvrir l'écran de A.
+    Vérifier que le nombre de pièces conservées dont le nom est « a » = 1.
+FIN2
+contient "$("$grym" scenarios a.grym 2>&1)" "L'écran de a a montré une erreur : Le champ « code » est absent" "l'écran raté se referme : l'erreur se montre sur A, d'où l'on venait"
+
+echo "$((total - echecs))/$total tests réussis"
+[ "$echecs" -eq 0 ]

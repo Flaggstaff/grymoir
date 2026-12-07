@@ -11913,6 +11913,8 @@ static Noeud *declaration_ecran(Analyse *a, const Jeton *t) {
                 classe_ajouter_zone(&a->portee->classes[ic], "piste d'arrivée", GENRE_FEMININ, "nombre entier", 1, NULL);
                 classe_ajouter_zone(&a->portee->classes[ic], "début d'arrivée", GENRE_MASCULIN, "nombre entier", 1, NULL);
                 classe_ajouter_zone(&a->portee->classes[ic], "durée d'arrivée", GENRE_FEMININ, "nombre entier", 1, NULL);
+                /* 3.146 : les touches tenues pendant le geste, « Alt », « Ctrl+Maj »… ; « » sans touche */
+                classe_ajouter_zone(&a->portee->classes[ic], "touche d'arrivée", GENRE_FEMININ, "texte", 1, NULL);
                 if (el->fondus) {   /* 3.124 : ce qu'une poignée de fondu propose, lu dans « Quand on fond un plan » */
                     classe_ajouter_zone(&a->portee->classes[ic], "fondu d'entrée d'arrivée", GENRE_MASCULIN, "nombre entier", 1, NULL);
                     classe_ajouter_zone(&a->portee->classes[ic], "fondu de sortie d'arrivée", GENRE_MASCULIN, "nombre entier", 1, NULL);

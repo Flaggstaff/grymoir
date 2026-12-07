@@ -2589,6 +2589,7 @@ static void phrase(Impression *im, const Noeud *n, int niveau) {
                     retenir(im, "piste d'arrivée", G_FEMININ);
                     retenir(im, "début d'arrivée", G_MASCULIN);
                     retenir(im, "durée d'arrivée", G_FEMININ);
+                    retenir(im, "touche d'arrivée", G_FEMININ);   /* 3.146 */
                     if (el->fondus) {   /* 3.124 */
                         retenir(im, "fondu d'entrée d'arrivée", G_MASCULIN);
                         retenir(im, "fondu de sortie d'arrivée", G_MASCULIN);

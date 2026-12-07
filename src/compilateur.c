@@ -2239,6 +2239,9 @@ static void phrase(Compilation *c, const Noeud *ph) {
                         classe_typer_dernier_champ(cm, "nombre entier", 0);
                         classe_facultatif_dernier_champ(cm);
                     }
+                    classe_ajouter_champ(cm, "touche d'arrivée");   /* 3.146 */
+                    classe_typer_dernier_champ(cm, "texte", 0);
+                    classe_facultatif_dernier_champ(cm);
                     if (el->fondus) {   /* 3.124 : écrits par la machine avant « Quand on fond » */
                         static const char *const FONDUS[] = { "fondu d'entrée d'arrivée", "fondu de sortie d'arrivée" };
                         for (size_t r = 0; r < 2; r++) {

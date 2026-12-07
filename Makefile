@@ -151,6 +151,7 @@ test: grym grym-arbre test_lexeur test_analyseur test_machine test_imprimeur tes
 	sh tests/couleurs-ligne-de-temps
 	sh tests/fondus-ligne-de-temps
 	sh tests/apercu
+	sh tests/ecran-rate
 	sh tests/film
 	sh tests/film-image
 	sh tests/film-dessin

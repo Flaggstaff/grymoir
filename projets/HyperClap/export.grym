@@ -209,6 +209,47 @@ Remarque : Le montage tel que l'aperçu du film le lit (grammaire 3.100) : le m�
 
 Le montage écrit d'un montage et d'un jour vaut le JSON de (le contenu clap du montage et du jour).
 
+Remarque : Le montage source d'un média : un montage d'un seul plan, le média entier, que l'aperçu du film de l'écran de la source lit ; sa tête de lecture y est celle du média. Un son se pose sur une piste son, sur du noir.
+
+Le montage source d'un média :
+    Le montage vaut le projet du média.
+    Les détails valent une table vide.
+    Dans les détails, « id » vaut « s1 ».
+    Dans les détails, « type » vaut « media ».
+    Dans les détails, « media » vaut la clé du média.
+    Dans les détails, « debut » vaut 0.
+    Dans les détails, « cadre » vaut « ajuster ».
+    Si le genre du média = « image » :
+        Dans les détails, « duree » vaut le compte d'images de la cadence du montage et de 40.
+        Dans les détails, « entree » vaut 0.
+        Dans les détails, « sortie » vaut 0.
+    Sinon :
+        Dans les détails, « duree » vaut la durée du média.
+        Dans les détails, « entree » vaut 0.
+        Dans les détails, « sortie » vaut la durée du média.
+    Les morceaux valent une liste vide.
+    Les morceaux gagnent les détails.
+    Les traits valent une table vide.
+    Dans les traits, « id » vaut « s ».
+    Si le genre du média = « son », dans les traits, « genre » vaut « sons ».
+    Sinon, dans les traits, « genre » vaut « principale ».
+    Dans les traits, « plans » vaut les morceaux.
+    Les lignes valent une liste vide.
+    Les lignes gagnent les traits.
+    Les fichiers valent une liste vide.
+    Les fichiers gagnent le média écrit du média.
+    Les données valent une table vide.
+    Dans les données, « nom » vaut le nom du média.
+    Dans les données, « format » vaut le format du montage.
+    Dans les données, « cadence » vaut la cadence du montage.
+    Dans les données, « medias » vaut les fichiers.
+    Dans les données, « pistes » vaut les lignes.
+    Les sorties valent une table vide.
+    Dans les sorties, « app » vaut « le-clap ».
+    Dans les sorties, « version » vaut 2.
+    Dans les sorties, « projet » vaut les données.
+    Rendre le JSON des sorties.
+
 Remarque : Le nom du fichier exporté : le nom du montage, sans les caractères qu'un système refuse dans un nom de fichier.
 
 Le nom d'export d'un montage :

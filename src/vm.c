@@ -211,6 +211,7 @@ typedef struct {
     size_t journal;        /* marque dans le journal */
     size_t a_ecrire;       /* écritures sur le disque déjà prévues */
     size_t cible;          /* début du bloc « En cas d'échec » */
+    long ecran;            /* 2.86 : le numéro de l'écran du dessus ; ceux ouverts depuis se ferment avec l'échec */
     Valeur *locaux;        /* photographie des cases locales du cadre */
     unsigned char *definis;
     int nb_locaux;
@@ -7344,6 +7345,7 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
             e->journal = m->nb_journal;
             e->a_ecrire = m->nb_a_ecrire;
             e->cible = cible;
+            e->ecran = m->ecran ? m->ecran->numero : 0;
             photographier(e, cadre);
             char *probleme = NULL;
             if (m->base && !base_point(m->base, m->nb_essais + 1, &probleme)) {
@@ -9073,15 +9075,19 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
                 char *fin1 = NULL, *fin2 = NULL;
                 const long premier = strtol(ev.texte, &fin1, 10);
                 const long second = fin1 && *fin1 == '|' && fin1 != ev.texte ? strtol(fin1 + 1, &fin2, 10) : 0;
-                const int lu = fin1 && *fin1 == '|' && fin1 != ev.texte && fin2 && fin2 != fin1 + 1 && !*fin2;
+                /* 3.146 : « |Alt » de plus, les touches tenues ; sans elles, « » */
+                const int lu = fin1 && *fin1 == '|' && fin1 != ev.texte && fin2 && fin2 != fin1 + 1 && (!*fin2 || *fin2 == '|');
+                const char *touches = lu && *fin2 == '|' ? fin2 + 1 : "";
                 const ClasseVM *ce = m->ecran->objet->classe;
-                long kp = -1, kd = -1, ku = -1;
+                long kp = -1, kd = -1, ku = -1, kt = -1;
                 for (size_t q = 0; q < ce->nb_champs; q++) {
                     if (strcmp(ce->champs[q], "piste d'arrivée") == 0) kp = (long)q;
                     if (strcmp(ce->champs[q], "début d'arrivée") == 0) kd = (long)q;
                     if (strcmp(ce->champs[q], "durée d'arrivée") == 0) ku = (long)q;
+                    if (strcmp(ce->champs[q], "touche d'arrivée") == 0) kt = (long)q;
                 }
                 if (o && lu && kp >= 0 && kd >= 0 && ku >= 0) {
+                    if (kt >= 0) ecrire_champ(m, m->ecran->objet, (size_t)kt, vi_texte(touches));
                     if (retaille) {
                         ecrire_champ(m, m->ecran->objet, (size_t)kd, valeur_nombre(dec_depuis_long(premier)));
                         ecrire_champ(m, m->ecran->objet, (size_t)ku, valeur_nombre(dec_depuis_long(second)));
@@ -11948,6 +11954,12 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
             Essai e = m->essais[--m->nb_essais];
             while (nb_cadres - 1 > e.cadre) liberer_cadre(&cadres[--nb_cadres]);
             while (pile.n > e.pile) valeur_liberer(&pile.v[--pile.n]);
+            while (m->ecran && m->ecran->numero > e.ecran) {   /* 2.86 : un écran ouvert dans l'essai se ferme avec lui */
+                EcranVM *dessous = m->ecran->dessous;
+                if (!m->ecran->document && m->iface.ecran_fermer) m->iface.ecran_fermer(m->iface.contexte, sortie);
+                ecran_detruire(m->ecran);
+                m->ecran = dessous;
+            }
             annuler_jusqu_a(m, e.journal);
             retirer_ecritures(m, e.a_ecrire);
             char *probleme = NULL;
