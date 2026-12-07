@@ -376,10 +376,12 @@ void Apercu::brancher() {
     gst_caps_unref(bgrx);
     ges_pipeline_preview_set_video_sink(m_->tuyau, m_->puits);
     // atelier 1.151 : le son passe par « level », qui relève la crête de chaque voie pour les vumètres, puis par la sortie
-    // du système ; les essais n'ont pas de carte son : un puits muet, qui suit l'horloge comme elle
+    // du système ; les essais n'ont pas de carte son : un puits muet, qui ne suit pas l'horloge, comme le « fakesink »
+    // d'avant (7 décembre 2026 : réglé sur l'horloge, l'essai de l'atelier s'est bloqué une fois sur un Mac, à la
+    // fermeture d'un aperçu)
     const bool essais = !qEnvironmentVariableIsEmpty("GRYMOIR_ESSAIS");
     GstElement *son = gst_parse_bin_from_description(essais
-        ? "audioconvert ! audio/x-raw,channels=2 ! level interval=50000000 post-messages=true ! fakesink sync=true"
+        ? "audioconvert ! audio/x-raw,channels=2 ! level interval=50000000 post-messages=true ! fakesink sync=false"
         : "audioconvert ! audio/x-raw,channels=2 ! level interval=50000000 post-messages=true ! autoaudiosink", TRUE, nullptr);
     if (son) ges_pipeline_preview_set_audio_sink(m_->tuyau, son);
     else if (essais) ges_pipeline_preview_set_audio_sink(m_->tuyau, gst_element_factory_make("fakesink", nullptr));
