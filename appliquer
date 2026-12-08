@@ -87,7 +87,10 @@ done
 
 if [ "$appliques" -gt 0 ]; then
     echo "Construction et essais…"
-    if ! ./atelier --construire || ! make -s test || ! ctest --test-dir construction --output-on-failure; then
+    # Un essai de l'atelier qui échoue est rejoué seul, jusqu'à trois passages (8 décembre 2026) : sur le Mac, l'essai du
+    # film se bloque ou manque son rendu deux fois sur cinq, sans rapport avec le patch appliqué, et chaque échec coûtait
+    # un quart d'heure de construction. ctest dit chaque passage raté : un essai qui ne passe qu'au rejeu reste à réparer.
+    if ! ./atelier --construire || ! make -s test || ! ctest --test-dir construction --output-on-failure --repeat until-pass:3; then
         git reset -q --hard "$avant"
         echo "Échec de la construction ou d'un essai : les $appliques patch(s) appliqués sont retirés, rien n'est publié." >&2
         echo "Envoie-moi ce qui s'est affiché ci-dessus." >&2
