@@ -1,0 +1,49 @@
+#!/bin/sh
+# La quittance de Praxis dans la langue du patient (étape 7 du chantier 7, grammaire 3.158, atelier 1.143) : une copie d'essai
+# de projets/Praxis/Praxis reçoit « L'application parle français et allemand. », un champ « langue » au patient et
+# « , dans la langue du patient de la q » à la quittance ; le projet livré à Nicolas n'en sait rien et ne change pas. Le
+# scénario règle une séance d'un patient germanophone, puis d'un francophone ; l'exemplaire de chaque quittance (sa page, dans
+# un scénario) dit sa langue, sa date et ses nombres.
+racine=$(cd "$(dirname "$0")/.." && pwd)
+grym="$racine/grym"
+d=$(mktemp -d)
+trap 'rm -rf "$d"' EXIT
+cp -R "$racine/projets/Praxis/Praxis/." "$d/" || exit 1
+cp "$racine/tests/praxis/langue.grym" "$d/" || exit 1
+cd "$d" || exit 1
+total=0; echecs=0
+verifier() { total=$((total + 1)); if [ "$1" != "$2" ]; then echecs=$((echecs + 1)); echo "ÉCHEC : $3 (attendu « $2 », obtenu « $1 »)"; fi; }
+contient() { total=$((total + 1)); case "$1" in *"$2"*) ;; *) echecs=$((echecs + 1)); echo "ÉCHEC : $3 (« $2 » attendu dans « $1 »)";; esac; }
+absent() { total=$((total + 1)); case "$1" in *"$2"*) echecs=$((echecs + 1)); echo "ÉCHEC : $3 (« $2 » inattendu)";; esac; }
+# la copie d'essai : chaque changement doit trouver sa ligne, sinon l'essai le dit
+change() {   # fichier, ligne exacte, remplacement
+    total=$((total + 1))
+    if [ "$(grep -cxF "$2" "$1")" != 1 ]; then echecs=$((echecs + 1)); echo "ÉCHEC : ligne absente ou pas seule dans $1 : $2"; return; fi
+    # par l'environnement : l'awk de macOS refuse un saut de ligne dans « -v »
+    GRYM_A="$2" GRYM_B="$3" awk '$0 == ENVIRON["GRYM_A"] { print ENVIRON["GRYM_B"]; next } { print }' "$1" > "$1.n" && mv "$1.n" "$1"
+}
+change Praxis.grym "Utiliser « départ »." "Utiliser « départ ».
+L'application parle français et allemand."
+change données.grym "Un patient, conservé, journalisé, anciennement « client », a :" "Un patient, conservé, journalisé, anciennement « client », a :
+    une langue (« français » ou « allemand »), « français » au départ,"
+change Praxis.grym "        L'exemplaire de la q devient le document de quittance." \
+    "        L'exemplaire de la q devient le document de quittance, dans la langue du patient de la q."
+change Praxis.grym "        Ouvrir le document de quittance." "        Ouvrir le document de quittance, dans la langue du patient de la q."
+sortie="$("$grym" scenarios langue.grym 2>&1 < /dev/null)"
+contient "$sortie" "2 scénarios" "les deux scénarios passent"
+absent "$sortie" "✗" "aucun scénario en échec"
+de="$(cat de.html 2>/dev/null)"
+fr="$(cat fr.html 2>/dev/null)"
+contient "$de" '<html lang="de">' "la quittance allemande dit sa langue (le PDF en lit le pied de page)"
+contient "$de" "Anna Keller" "la quittance allemande : le patient"
+contient "$de" "Freitag, 16. Oktober 2026" "la quittance allemande : la date en toutes lettres"
+contient "$de" "CHF 1'234.50" "la quittance allemande : le montant au style allemand"
+absent "$de" "16 octobre" "la quittance allemande : pas de date française"
+contient "$fr" '<html lang="fr">' "la quittance française"
+contient "$fr" "vendredi 16 octobre 2026" "la quittance française : la date"
+contient "$fr" "CHF 1'234,50" "la quittance française : le montant"
+# le projet livré n'a reçu ni la déclaration ni le champ
+verifier "$(grep -c "L'application parle" "$racine/projets/Praxis/Praxis/Praxis.grym")" "0" "le Praxis livré ne parle qu'une langue"
+verifier "$(grep -c "une langue (" "$racine/projets/Praxis/Praxis/données.grym")" "0" "le patient livré n'a pas de langue"
+echo "$((total - echecs))/$total tests réussis"
+[ "$echecs" -eq 0 ]

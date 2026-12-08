@@ -9,6 +9,7 @@
 #define GRYM_INTERFACE_H
 
 #include "texte.h"
+#include "langues.h"
 
 #include <stddef.h>
 
@@ -23,13 +24,18 @@ typedef enum { ELEMENT_LISTE, ELEMENT_BOUTON, ELEMENT_TEXTE, ELEMENT_ZONE,
                ELEMENT_ONGLETS, ELEMENT_ONGLET,
                ELEMENT_GRAPHIQUE,
                ELEMENT_MENU,      /* « le menu « T » : » (texte : le titre), fermé par une fin de bloc : § 22.12 */
-               ELEMENT_ECOUTE,
-               ELEMENT_ECOUTES } SorteElement;   /* « les écoutes des postes conservés » : une écoute par ligne, nommée par sa
-                                                   cellule (une colonne, la clé) ; silence comme ELEMENT_ECOUTE (2.70) */
-                                                /* ELEMENT_ECOUTE : « une écoute « Stryker » » (texte : son nom ; silence) : 2.69 */   /* blocs : § 22.1 ; groupe titré (texte : le titre) : § 22.7 ;
-                                                  image (texte : son nom ; octets, taille, format) : § 22.8 ;
-                                                  bloc en position libre, fermé par ELEMENT_FIN_DE_BLOC : § 22.9 ;
-                                                  les onglets, un onglet (texte : son titre), fermés de même : § 22.10 */
+               ELEMENT_ECOUTE,    /* « une écoute « Stryker » » (texte : son nom ; silence) : 2.69 */
+               ELEMENT_ECOUTES,   /* « les écoutes des postes conservés » : une écoute par ligne, nommée par sa cellule (une
+                                     colonne, la clé) ; silence comme ELEMENT_ECOUTE (2.70) */
+               ELEMENT_LANGUE     /* « un choix de langue » (3.143) ; choix : les codes des langues de l'application (« fr »,
+                                     « de »), dans l'ordre déclaré, que l'interface montre chacune dans sa langue
+                                     (langue_autonyme) ; texte : le code de la langue de session. Choisir rend
+                                     EVENEMENT_CHANGEMENT, texte : le code choisi. Une interface qui ne le connaît pas ne
+                                     montre rien à sa place. */
+             } SorteElement;   /* blocs : § 22.1 ; groupe titré (texte : le titre) : § 22.7 ;
+                                  image (texte : son nom ; octets, taille, format) : § 22.8 ;
+                                  bloc en position libre, fermé par ELEMENT_FIN_DE_BLOC : § 22.9 ;
+                                  les onglets, un onglet (texte : son titre), fermés de même : § 22.10 */
 /* Au-delà de ce nombre d'objets, une zone qui en désigne un devient un champ de recherche, sans qu'on l'écrive (§ 22.6). */
 #define RECHERCHE_AU_DELA 20
 
@@ -363,8 +369,16 @@ typedef struct {
     long (*duree_son)(void *contexte, const unsigned char *octets, size_t taille);
     /* La langue de session de l'application (grammaire 3.128, § 26) : son code (« fr », « de », « it », « en »), dit quand
      * « L'application parle … » s'exécute et à chaque « Passer l'application en … » ; l'interface en fait l'attribut lang de
-     * ses pages. NULL : l'interface n'en fait rien (console, atelier) ; « fr » tant que rien n'a été dit. */
+     * ses pages. NULL : l'interface n'en fait rien (l'atelier la garde pour son chrome, la console pour ses mots fixes) ; « fr » tant que rien n'a été dit. */
     void (*langue)(void *contexte, const char *code);
+    /* La bascule de langue (3.143) : l'écran ouvert à la profondeur donnée (0 : celui du dessus, 1 : celui qu'il recouvre…),
+     * redessiné dans la nouvelle langue : son titre et ses éléments, de même rang et de même sorte qu'à l'ouverture, avec
+     * leurs textes traduits (libellés, indications, unités, confirmations, titres de colonnes, choix des menus). L'interface
+     * garde ce qui y est tapé, la ligne choisie de chaque liste (par son rang : ses cellules vont changer de langue),
+     * l'onglet ouvert, les états ; les lignes de l'écran du dessus arrivent ensuite par ecran_lignes, celles d'un écran du
+     * dessous quand il reprend. Les éléments ne sont prêtés que pendant l'appel. NULL : l'écran garde ses textes jusqu'à sa
+     * fermeture ; ceux qu'on ouvre ensuite sont dans la nouvelle langue. */
+    void (*ecran_redessiner)(void *contexte, size_t profondeur, const char *titre, const ElementEcran *elements, size_t n);
 } Interface;
 
 /* Forme console d'un champ : « Titre [L'Offrande musicale] (- pour vider) ? », ou la question telle quelle.
@@ -379,6 +393,7 @@ typedef struct {
     void *contexte;
     int terminal;    /* la sortie est un terminal : « Effacer l'écran. » écrit sa séquence */
     int annonce;     /* « Tapez « . » seul pour annuler. » déjà dit */
+    Langue langue;   /* 3.143 : la langue de session (LANGUE_FRANCAIS, 0, tant que la machine n'en a rien dit) : les mots fixes */
 } Console;
 
 /* Interface console sur c (qui doit vivre aussi longtemps qu'elle). */

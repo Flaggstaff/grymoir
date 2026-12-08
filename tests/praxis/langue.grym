@@ -1,0 +1,56 @@
+Remarque : la quittance d'un patient germanophone (étape 7 du chantier 7, atelier 1.143), jouée par tests/praxis-langue sur une
+Remarque : copie d'essai de Praxis à laquelle le script ajoute « L'application parle français et allemand. », la langue du
+Remarque : patient et « , dans la langue du patient de la q » à la quittance. Le projet livré à Nicolas ne change pas.
+Ces scénarios éprouvent « Praxis ».
+
+Pour installer :
+    Le cab vaut un nouveau cabinet :
+        Le nom vaut « Cabinet d'essai ».
+        Le pays vaut « Suisse ».
+        La facturation des absences vaut faux.
+        Le choix d'agenda vaut faux.
+        L'agenda vaut « Praxis ».
+        La facturation aux assurances vaut faux.
+        Le multiposte vaut faux.
+        La quittance différée vaut faux.
+    Conserver le cab.
+    Le s vaut un nouveau soin :
+        Le nom vaut « Massage ».
+        Le tarif vaut 1234,5.
+        L'ordonnance exigée vaut faux.
+        La facturation vaut « patient ».
+    Conserver le s.
+    Rendre le s.
+
+Pour poser un soin et un nom et une langue :
+    Le p vaut un nouveau patient :
+        Le nom vaut nom.
+        Le pays vaut « Suisse ».
+        La langue vaut langue.
+    Conserver le p.
+    La séance vaut une nouvelle séance :
+        Le patient vaut p.
+        Le soin vaut soin.
+        La date vaut aujourd'hui.
+        Le prix vaut 1234,5.
+        Le statut vaut « faite ».
+        Le paiement vaut « à payer ».
+    Conserver la séance.
+    Rendre la séance.
+
+Scénario « la quittance d'un patient germanophone sort en allemand » :
+    On est le 16.10.2026.
+    Installer, qui donne le s.
+    Poser le s et « Anna Keller » et « allemand », qui donne la séance.
+    Régler la séance et « espèces ».
+    Vérifier que la quittance de la séance est présente.
+    Vérifier que « Quittance » est parmi les documents sortis.
+    Enregistrer l'exemplaire de la quittance de la séance dans « de.html ».
+
+Scénario « la quittance d'un patient francophone reste en français » :
+    On est le 16.10.2026.
+    Installer, qui donne le s.
+    Poser le s et « Ana Roth » et « français », qui donne la séance.
+    Régler la séance et « espèces ».
+    Vérifier que la quittance de la séance est présente.
+    Enregistrer l'exemplaire de la quittance de la séance dans « fr.html ».

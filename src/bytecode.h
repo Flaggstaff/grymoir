@@ -222,11 +222,32 @@ typedef enum {
     I_CATALOGUE,        /* opérande : constante texte, le catalogue des traductions : une ligne par texte français, lignes séparées
                            par ␞ (U+001E), champs par ␟ (U+001F) : « clé␟fr␟de␟it␟en », les traductions dans l'ordre de Langue,
                            vides si absentes ; émise juste après LANGUES, seulement s'il y a une traduction (3.133, docs/vm.md) */
-    I_TRADUIRE          /* dépile un texte, empile sa traduction dans la langue de session (le texte lui-même sans entrée) ;
+    I_TRADUIRE,         /* dépile un texte, empile sa traduction dans la langue de rendu (le texte lui-même sans entrée) ;
                            émise après une constante littérale affichée, seulement si le programme a un catalogue (3.133) */
+    I_TRADUIRE_VALEUR,  /* opérande : nom du champ. Comme LIRE_CHAMP (dépile l'objet, empile la valeur de son champ), puis, si
+                           la valeur est l'une des valeurs permises de ce champ dans la classe de l'objet, sa traduction dans
+                           la langue de rendu ; émise pour le champ qu'« Afficher » ou un texte calculé d'écran montre seul,
+                           seulement avec « L'application parle … » (3.138, docs/vm.md 2.78) */
+    I_LANGUE_RENDU,     /* opérande : constante texte, ce que « La langue … est absente. » nomme (« du patient de la séance »).
+                           Dépile un texte qui nomme une langue, ou un objet dont le champ « langue » la nomme ; échec de sorte
+                           langue si elle est absente, inconnue ou non parlée ; sinon garde la langue de rendu sur sa pile et
+                           pose celle-ci : tout ce qui traduit la lit, et les nombres en prennent le style (3.158, docs/vm.md 2.98) */
+    I_LANGUE_FIN,       /* rend la langue de rendu d'avant le LANGUE_RENDU qui précède (3.158, docs/vm.md 2.98) */
+    I_TEXTE_RENDU,      /* opérande 1 : la conversion qui suit est rendue (« en toutes lettres » d'un morceau, ÉCRAN_TEXTE,
+                           les cellules d'un document) ; 0 : la fin ; 2 : le sommet, un morceau du premier niveau d'un texte
+                           rendu, devient son texte au style rendu s'il est un nombre ; 3 et 4 : comme 1 et 0, autour de la
+                           conversion « en toutes lettres » de l'objet ou du texte d'un courriel, comptés seulement si une
+                           portée est ouverte. Émise à chaque texte rendu (Afficher, écran, document, courriel) d'un
+                           programme qui dit « L'application parle … », dans une portée écrite ou non ; la machine décide à
+                           l'exécution : le style des nombres seulement si la pile des langues n'est pas vide (3.158, 3.163
+                           ruling 19, docs/vm.md 2.98 et 2.103) */
+    I_GABARIT           /* opérande : le nombre de trous n. Dépile n valeurs, puis la clé (un texte) ; empile la traduction de la
+                           clé dans la langue de rendu (la clé elle-même sans traduction), où chaque « {k} » devient le texte de
+                           la k-ième valeur, comme COLLER l'écrit (absente : échec) ; ce qui est inséré n'est jamais relu
+                           (3.163, docs/vm.md 2.103) */
 } CodeInstruction;
 
-#define I_DERNIER I_TRADUIRE
+#define I_DERNIER I_GABARIT
 
 /* Paramètres d'un descripteur de recherche (le plus grand « ?n »), ou −1 s'il est mal formé. */
 long requete_parametres(const char *descripteur);

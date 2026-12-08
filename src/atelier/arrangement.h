@@ -8,6 +8,7 @@
 // Atelier 1.115 : le mode s'annonce. Un écran qui a des boutons mobiles porte un bouton « Arranger » sur la ligne de son
 // titre, à droite ; tant que le mode est ouvert, ni la touche ni le raccourci d'un bouton ne le jouent (la fenêtre
 // d'exécution lit la propriété « arranger » du bouton), et Échap termine le mode au lieu de fermer l'écran.
+#include <QLabel>
 #include <QObject>
 #include <QPointer>
 #include <QPushButton>
@@ -38,6 +39,7 @@ public:
     bool en_cours() const { return en_cours_; }
     void commencer();
     void terminer();
+    void retraduire();   // le chrome (bouton, bandeau) dans la langue de session
     void origine();   // la version du programme, et l'oubli du rangement gardé
     // Le bouton b se place avant la cible, ou après ; rend faux si rien ne change
     bool deplacer(QPushButton *b, QPushButton *cible, bool apres);
@@ -58,6 +60,8 @@ private:
     QLayout *conteneur_sous(const QPoint &global) const;
     QWidget *fenetre_;
     QFrame *bandeau_ = nullptr;
+    QPointer<QLabel> mot_;
+    QPointer<QPushButton> bouton_origine_, bouton_terminer_;
     QString cle_;
     QVector<QPointer<QPushButton>> mobiles_;
     QVector<QPointer<QLayout>> conteneurs_;   // les rangées qui portent des boutons mobiles, dans l'ordre de l'écran

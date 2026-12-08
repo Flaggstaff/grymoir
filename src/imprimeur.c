@@ -55,6 +55,7 @@ typedef struct {
     char **variables;      /* les variables créées avec un article (« L'effectif vaut 12. ») et leur genre (§ 11.4) */
     Genre *genres_var;
     size_t nb_var;
+    const Noeud *portee;   /* 3.158 : la portée de langue d'un courriel à texte suivant, écrite avant « , et le texte suivant : » */
 } Impression;
 
 /* Le genre d'une variable créée avec un article, ou G_LIBRE : un paramètre, un nom écrit nu, reste nu. */
@@ -295,6 +296,7 @@ static const char *adjectif_compact(char op) {
 /* ---------------------------------------------------------------- */
 
 static void expression(Impression *im, const Noeud *n);
+static void portee_ecrire(Impression *im, const Noeud *p);
 
 /* Un argument de calcul se lie plus fort que les opérateurs (§ 9.1) : parenthèses si besoin. */
 /* Un calcul fait de nombres, de noms et d'opérations : il se lit jusqu'au mot qui le suit (« de », « à », « premiers »)
@@ -802,6 +804,10 @@ static void expression(Impression *im, const Noeud *n) {
         expression(im, n->enfants[1]);
         return;
     case N_GROUPE:
+        if (im->compact && n->enfants[0]->type == N_TRADUCTION_DE && n->enfants[0]->nb_enfants) {
+            expression(im, n->enfants[0]);   /* 3.163 : « (_traduction … _avec …) » porte déjà ses parenthèses */
+            return;
+        }
         aj(im, "(");
         expression(im, n->enfants[0]);
         aj(im, ")");
@@ -1005,6 +1011,27 @@ static void expression(Impression *im, const Noeud *n) {
     case N_PRESSE_PAPIERS:   /* « le presse-papiers » ; « _presse_papiers » (3.75) */
         aj(im, im->compact ? "_presse_papiers" : "le presse-papiers");
         return;
+    case N_TRADUCTION_DE: {   /* « la traduction de « … » avec a, b et c » ; « (_traduction « … » _avec a ; b ; c) » (3.163) */
+        /* en forme compacte, la liste entre parenthèses (que la lecture rend synthétiques) : sinon « ; » serait celui de
+         * « _afficher a ; b », et la dernière valeur prendrait ce qui suit */
+        const int entre = im->compact && n->nb_enfants;
+        if (entre) aj(im, "(");
+        aj(im, im->compact ? "_traduction " : "la traduction de ");
+        ecrire_texte(im, n->texte);
+        for (size_t k = 0; k < n->nb_enfants; k++) {
+            if (k == 0) aj(im, im->compact ? " _avec " : " avec ");
+            else aj(im, im->compact ? " ; " : k + 1 == n->nb_enfants ? " et " : ", ");
+            /* un gabarit à valeurs qui n'est pas la dernière valeur : entre parenthèses, sinon sa liste prendrait les
+             * valeurs suivantes (la forme compacte l'a déjà mis entre parenthèses, synthétiques à la lecture) */
+            const Noeud *v = n->enfants[k];
+            const int garde = !im->compact && k + 1 < n->nb_enfants && v->type == N_TRADUCTION_DE && v->nb_enfants;
+            if (garde) aj(im, "(");
+            expression(im, v);
+            if (garde) aj(im, ")");
+        }
+        if (entre) aj(im, ")");
+        return;
+    }
     case N_LANGUE_APPLICATION:   /* « la langue de l'application » ; « _langue_de_application » (3.128) */
         aj(im, im->compact ? "_langue_de_application" : "la langue de l'application");
         return;
@@ -1391,6 +1418,10 @@ static void expression(Impression *im, const Noeud *n) {
         else { aj(im, "le document "); aj(im, nd); }
         return;
     }
+    case N_PORTEE_LANGUE:   /* « le document de quittance, en allemand » ; « _document de_quittance _en allemand » (3.158) */
+        expression(im, n->enfants[0]);
+        portee_ecrire(im, n);
+        return;
     case N_ECRAN:   /* « l'écran » ; « _écran » (§ 22.2) */
         aj(im, im->compact ? "_écran" : "l'écran");
         return;
@@ -2032,7 +2063,56 @@ static const char *colonnes_de_fin(const Noeud *el) {
     return NULL;
 }
 
+/* « , en allemand », « , dans la langue du patient » ; « _en allemand », « _dans_langue patient » (3.158) : toujours ainsi. */
+static void portee_ecrire(Impression *im, const Noeud *p) {
+    if (p->forme == 0) {
+        aj(im, im->compact ? " _en " : ", en ");
+        aj(im, langue_nom(p->langues[0]));
+    } else if (im->compact) {
+        aj(im, " _dans_langue ");
+        expression(im, p->enfants[1]);
+    } else {
+        aj(im, ", dans la langue ");
+        preposition(im, "de", p->enfants[1]);
+    }
+}
+
 static void phrase(Impression *im, const Noeud *n, int niveau) {
+    if (n->type == N_PORTEE_LANGUE && n->enfants[0]->type == N_BLOC) {
+        /* « Dans la langue du patient : » … ; « _langue_de patient » … « _fin » (3.163) : toujours ainsi */
+        im->niveau = niveau;
+        retrait(im, niveau);
+        if (im->compact) {
+            aj(im, "_langue_de ");
+            expression(im, n->enfants[1]);
+        } else {
+            aj(im, "Dans la langue ");
+            preposition(im, "de", n->enfants[1]);
+        }
+        branche(im, n->enfants[0], 0, niveau);
+        fin_compacte(im, niveau);
+        return;
+    }
+    if (n->type == N_PORTEE_LANGUE) {   /* 3.158 : la phrase, puis sa langue avant le point ; un courriel la place lui-même */
+        const Noeud *dedans = n->enfants[0];
+        if (dedans->type == P_COURRIEL && dedans->nb_enfants > 3 && dedans->enfants[3]->type == N_GABARIT) {
+            const Noeud *avant = im->portee;
+            im->portee = n;
+            phrase(im, dedans, niveau);
+            im->portee = avant;
+            return;
+        }
+        phrase(im, dedans, niveau);
+        const char *finale = im->compact ? "\n" : ".\n";
+        const size_t l = strlen(finale);
+        if (im->c.n >= l && memcmp(im->c.d + im->c.n - l, finale, l) == 0) {
+            im->c.n -= l;
+            im->c.d[im->c.n] = '\0';
+        }
+        portee_ecrire(im, n);
+        aj(im, finale);
+        return;
+    }
     im->niveau = niveau;
     int c = im->compact;
     retrait(im, niveau);
@@ -2307,6 +2387,9 @@ static void phrase(Impression *im, const Noeud *n, int niveau) {
             if (el->type == N_BOUTON) {
                 aj(im, c ? "_bouton " : "un bouton ");
                 ecrire_texte(im, el->texte);
+                etats_ecran(im, el, 0);
+            } else if (el->type == N_CHOIX_LANGUE) {   /* « un choix de langue » ; « _choix_langue » (3.143) */
+                aj(im, c ? "_choix_langue" : "un choix de langue");
                 etats_ecran(im, el, 0);
             } else if (el->type == N_ECOUTE) {   /* « une écoute « Stryker », coupée après 3 secondes de silence » (2.69) */
                 aj(im, c ? "_écoute " : "une écoute ");
@@ -3083,6 +3166,19 @@ static void phrase(Impression *im, const Noeud *n, int niveau) {
             else { aj(im, " dans l'écran "); aj_sigles(im, n->texte3); aj(im, ".\n"); }
             return;
         }
+        if (n->forme == 22) {   /* « On choisit l'allemand dans le choix de langue de l'écran E. » ;
+                                   « _on_choisit_langue allemand _écran E » (3.143) */
+            const char *l = n->texte ? n->texte : "";
+            if (c) { aj(im, "_on_choisit_langue "); aj(im, l); aj(im, " _écran "); ecrire_nom(im, n->texte3, 0); aj(im, "\n"); }
+            else {
+                aj(im, strcmp(l, "français") == 0 ? "On choisit le " : "On choisit l'");
+                aj(im, l);
+                aj(im, " dans le choix de langue de l'écran ");
+                aj_sigles(im, n->texte3);
+                aj(im, ".\n");
+            }
+            return;
+        }
         if (n->forme == 16 || n->forme == 17) {   /* « On annule dans l'écran E. » ; « _on_annule _écran E » (3.67) */
             if (c) { aj(im, n->forme == 16 ? "_on_annule _écran " : "_on_refait _écran "); ecrire_nom(im, n->texte3, 0); aj(im, "\n"); }
             else { aj(im, n->forme == 16 ? "On annule dans l'écran " : "On refait dans l'écran "); aj_sigles(im, n->texte3); aj(im, ".\n"); }
@@ -3165,6 +3261,11 @@ static void phrase(Impression *im, const Noeud *n, int niveau) {
         expression(im, n->enfants[1]);
         aj(im, c ? " _depuis " : ", depuis ");
         expression(im, n->enfants[2]);
+        if (gabarit && im->portee) {   /* 3.158 : « , dans la langue du patient, et le texte suivant : » */
+            const Noeud *p = im->portee;
+            im->portee = NULL;
+            portee_ecrire(im, p);
+        }
         aj(im, gabarit ? (c ? " " : ", et ") : (c ? " _texte " : ", et le texte "));
         expression(im, n->enfants[3]);
         aj(im, c ? "\n" : ".\n");
@@ -4123,6 +4224,24 @@ char *imprimer_complement(const Programme *contexte, const Noeud *n) {
     if (contexte) apprendre(&im, contexte->phrases, contexte->nb, n);
     if (im.c.d) { im.c.n = 0; im.c.d[0] = '\0'; }
     preposition(&im, "de", n);
+    free(im.genres);
+    free(im.variables);
+    free(im.genres_var);
+    free(im.aptitudes);
+    free(im.pluriels);
+    free(im.singuliers);
+    free(im.types);
+    for (size_t k = 0; k < im.nb_a_liberer; k++) free(im.a_liberer[k]);
+    free(im.a_liberer);
+    return sans_marques(chaine_rendre(&im.c));
+}
+
+char *imprimer_expression(const Programme *contexte, const Noeud *n) {
+    Impression im;
+    memset(&im, 0, sizeof im);
+    if (contexte) apprendre(&im, contexte->phrases, contexte->nb, n);
+    if (im.c.d) { im.c.n = 0; im.c.d[0] = '\0'; }
+    expression(&im, n);
     free(im.genres);
     free(im.variables);
     free(im.genres_var);

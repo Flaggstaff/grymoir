@@ -16,6 +16,9 @@
 #include <QUrl>
 #include <QImage>
 #include <QRegularExpression>
+extern "C" {
+#include "chrome.h"
+}
 
 // Les images d'un document, dessinées telles quelles : le dessin par défaut passe par un QPixmap en couleurs, que le
 // PDF range en JPEG ; un code QR y perdrait la netteté de ses bords. Une image d'un bit (Format_Mono) reste un bitmap
@@ -78,8 +81,9 @@ private:
 // ---------------------------------------------------------------------------------------------------------------
 // La section paiement d'une QR-facture (2.28), dessinée en bas de la dernière page d'un document, d'après les lignes de
 // son Swiss QR Code et les règles de mise en page des Swiss Implementation Guidelines for the QR-bill de SIX
-// (version 2.4 du 24.02.2026, chapitres 3.4 à 3.7, intitulés français de l'annexe C). Les cotes fines viennent de ces
-// chapitres, pas du Style Guide de SIX : à vérifier sur papier avant d'en dépendre au guichet.
+// (version 2.4 du 24.02.2026, chapitres 3.4 à 3.7). Les cotes fines viennent de ces chapitres, pas du Style Guide de SIX : à
+// vérifier sur papier avant d'en dépendre au guichet. Les intitulés suivent la langue du document (1.143) : le chrome des
+// documents (chrome.h, ses sources), le français sans attribut lang.
 // ---------------------------------------------------------------------------------------------------------------
 
 static QString par_blocs(const QString &t, int premier, int taille) {   // « CH52 0483 5012 … », « 21 00000 00003 … »
@@ -98,7 +102,31 @@ static QString montant_suisse(const QString &m) {   // « 1590.00 » → « 1 59
     return entier + reste;
 }
 
-static void dessiner_paiement(QPainter &p, double ppm, double y0, const QString &donnees) {
+// Les ciseaux de la découpe (1.143) : en italien, à côté de la consigne « Da staccare prima del versamento » (SIX, IG
+// QR-bill 2.4 du 24.02.2026, annexe C, tableau 23) ; seuls si la consigne était vide (la norme permet le symbole ou la
+// mention). Un tracé, pas un glyphe, que toute police n'a pas. Centrés en c (millimètres), longs de 5 mm, les lames vers
+// angle (en degrés, 0 : vers la droite).
+static void dessiner_ciseaux(QPainter &p, double ppm, double y0, QPointF c, double angle) {
+    p.save();
+    p.translate(c.x() * ppm, y0 + c.y() * ppm);
+    p.rotate(angle);
+    p.scale(ppm, ppm);   // en millimètres
+    p.setRenderHint(QPainter::Antialiasing, true);
+    p.fillRect(QRectF(-2.8, -1.6, 5.6, 3.2), Qt::white);   // la ligne de tirets s'interrompt sous le symbole
+    p.setPen(QPen(Qt::black, 0.25));
+    p.setBrush(Qt::NoBrush);
+    p.drawEllipse(QPointF(-1.9, -0.85), 0.6, 0.6);   // les anneaux
+    p.drawEllipse(QPointF(-1.9, 0.85), 0.6, 0.6);
+    QPainterPath lames;   // chaque lame part de son anneau, passe par le pivot et finit en pointe de l'autre côté
+    lames.moveTo(-1.35, -0.6); lames.lineTo(2.6, 0.75); lames.lineTo(2.6, 0.45); lames.lineTo(-1.25, -0.35);
+    lames.moveTo(-1.35, 0.6); lames.lineTo(2.6, -0.75); lames.lineTo(2.6, -0.45); lames.lineTo(-1.25, 0.35);
+    p.setBrush(Qt::black);
+    p.drawPath(lames);
+    p.restore();
+}
+
+static void dessiner_paiement(QPainter &p, double ppm, double y0, const QString &donnees, Langue langue) {
+    auto mot = [&](ChromeId id) { return QString::fromUtf8(chrome(langue, id)); };
     const QStringList l = donnees.split('\n');
     auto ligne = [&](int k) { return k < l.size() ? l[k].trimmed() : QString(); };
     if (ligne(0) != "SPC" || l.size() < 31) return;
@@ -119,13 +147,20 @@ static void dessiner_paiement(QPainter &p, double ppm, double y0, const QString 
     p.drawLine(mm(0, 0), mm(210, 0));
     p.drawLine(mm(62, 0), mm(62, 105));
     p.setPen(Qt::black);
-    p.setFont(police(7, false));
-    p.drawText(QRectF(mm(0, -4), mm(210, -0.5)), Qt::AlignHCenter | Qt::AlignBottom, QString::fromUtf8("A détacher avant le versement"));
-    p.save();
-    p.translate(mm(62, 52.5));
-    p.rotate(-90);
-    p.drawText(QRectF(-40 * ppm, -4 * ppm, 80 * ppm, 3.5 * ppm), Qt::AlignCenter, QString::fromUtf8("A détacher avant le versement"));
-    p.restore();
+    const QString detacher = mot(CH_QR_A_DETACHER);
+    if (detacher.isEmpty() || langue == LANGUE_ITALIEN) {   // les ciseaux, sur chaque ligne de découpe, loin de la consigne
+        dessiner_ciseaux(p, ppm, y0, QPointF(8, 0), 0);
+        dessiner_ciseaux(p, ppm, y0, QPointF(62, 8), 90);
+    }
+    if (!detacher.isEmpty()) {
+        p.setFont(police(7, false));
+        p.drawText(QRectF(mm(0, -4), mm(210, -0.5)), Qt::AlignHCenter | Qt::AlignBottom, detacher);
+        p.save();
+        p.translate(mm(62, 52.5));
+        p.rotate(-90);
+        p.drawText(QRectF(-40 * ppm, -4 * ppm, 80 * ppm, 3.5 * ppm), Qt::AlignCenter, detacher);
+        p.restore();
+    }
 
     const QString iban = par_blocs(ligne(3), 0, 4);
     QStringList creancier = {ligne(5)};
@@ -176,22 +211,22 @@ static void dessiner_paiement(QPainter &p, double ppm, double y0, const QString 
 
     // le récépissé (§ 3.6) : 62 × 105 mm
     p.setFont(police(11, true));
-    p.drawText(QRectF(mm(5, 5), QSizeF(52 * ppm, 7 * ppm)), Qt::AlignLeft | Qt::AlignTop, QString::fromUtf8("Récépissé"));
+    p.drawText(QRectF(mm(5, 5), QSizeF(52 * ppm, 7 * ppm)), Qt::AlignLeft | Qt::AlignTop, mot(CH_QR_RECEPISSE));
     double y = 12;
-    y = bloc(5, y, 52, 6, 8, QString::fromUtf8("Compte / Payable à"), QStringList{iban} + creancier);
-    if (!reference.isEmpty()) y = bloc(5, y, 52, 6, 8, QString::fromUtf8("Référence"), {reference});
-    if (!debiteur.isEmpty()) y = bloc(5, y, 52, 6, 8, QString::fromUtf8("Payable par"), debiteur);
-    else { y = bloc(5, y, 52, 6, 8, QString::fromUtf8("Payable par (nom/adresse)"), {}); cadre(5, y - 1.5, 52, 20); }
-    bloc(5, 68, 15, 6, 8, QString::fromUtf8("Monnaie"), {monnaie});
-    if (!montant.isEmpty()) bloc(20, 68, 37, 6, 8, QString::fromUtf8("Montant"), {montant});
-    else { bloc(20, 68, 37, 6, 8, QString::fromUtf8("Montant"), {}); cadre(27, 71, 30, 10); }
+    y = bloc(5, y, 52, 6, 8, mot(CH_QR_COMPTE), QStringList{iban} + creancier);
+    if (!reference.isEmpty()) y = bloc(5, y, 52, 6, 8, mot(CH_QR_REFERENCE), {reference});
+    if (!debiteur.isEmpty()) y = bloc(5, y, 52, 6, 8, mot(CH_QR_PAYABLE_PAR), debiteur);
+    else { y = bloc(5, y, 52, 6, 8, mot(CH_QR_PAYABLE_PAR_NOM), {}); cadre(5, y - 1.5, 52, 20); }
+    bloc(5, 68, 15, 6, 8, mot(CH_QR_MONNAIE), {monnaie});
+    if (!montant.isEmpty()) bloc(20, 68, 37, 6, 8, mot(CH_QR_MONTANT), {montant});
+    else { bloc(20, 68, 37, 6, 8, mot(CH_QR_MONTANT), {}); cadre(27, 71, 30, 10); }
     p.setFont(police(6, true));
-    p.drawText(QRectF(mm(5, 82), QSizeF(52 * ppm, 4 * ppm)), Qt::AlignRight | Qt::AlignTop, QString::fromUtf8("Point de dépôt"));
+    p.drawText(QRectF(mm(5, 82), QSizeF(52 * ppm, 4 * ppm)), Qt::AlignRight | Qt::AlignTop, mot(CH_QR_POINT_DE_DEPOT));
 
     // la section paiement (§ 3.5) : 148 × 105 mm, le code QR de 46 mm avec sa croix (§ 6.4)
     const double x0 = 62;
     p.setFont(police(11, true));
-    p.drawText(QRectF(mm(x0 + 5, 5), QSizeF(51 * ppm, 7 * ppm)), Qt::AlignLeft | Qt::AlignTop, QString::fromUtf8("Section paiement"));
+    p.drawText(QRectF(mm(x0 + 5, 5), QSizeF(51 * ppm, 7 * ppm)), Qt::AlignLeft | Qt::AlignTop, mot(CH_QR_SECTION_PAIEMENT));
     {
         const QByteArray octets = donnees.toUtf8();
         uint8_t qr[qrcodegen_BUFFER_LEN_MAX], tmp[qrcodegen_BUFFER_LEN_MAX];
@@ -221,16 +256,16 @@ static void dessiner_paiement(QPainter &p, double ppm, double y0, const QString 
             p.fillRect(QRectF(mm(cx - bras / 2, cy - larg / 2), QSizeF(bras * ppm, larg * ppm)), Qt::white);
         }
     }
-    bloc(x0 + 5, 68, 15, 8, 10, QString::fromUtf8("Monnaie"), {monnaie});
-    if (!montant.isEmpty()) bloc(x0 + 20, 68, 31, 8, 10, QString::fromUtf8("Montant"), {montant});
-    else { bloc(x0 + 20, 68, 31, 8, 10, QString::fromUtf8("Montant"), {}); cadre(x0 + 11, 78, 40, 15); }
+    bloc(x0 + 5, 68, 15, 8, 10, mot(CH_QR_MONNAIE), {monnaie});
+    if (!montant.isEmpty()) bloc(x0 + 20, 68, 31, 8, 10, mot(CH_QR_MONTANT), {montant});
+    else { bloc(x0 + 20, 68, 31, 8, 10, mot(CH_QR_MONTANT), {}); cadre(x0 + 11, 78, 40, 15); }
     y = 5;
     const double xi = x0 + 56, li = 148 - 56 - 5;
-    y = bloc(xi, y, li, 8, 10, QString::fromUtf8("Compte / Payable à"), QStringList{iban} + creancier);
-    if (!reference.isEmpty()) y = bloc(xi, y, li, 8, 10, QString::fromUtf8("Référence"), {reference});
-    if (!message.isEmpty()) y = bloc(xi, y, li, 8, 10, QString::fromUtf8("Informations supplémentaires"), {message});
-    if (!debiteur.isEmpty()) bloc(xi, y, li, 8, 10, QString::fromUtf8("Payable par"), debiteur);
-    else { y = bloc(xi, y, li, 8, 10, QString::fromUtf8("Payable par (nom/adresse)"), {}); cadre(xi, y - 2, 65, 25); }
+    y = bloc(xi, y, li, 8, 10, mot(CH_QR_COMPTE), QStringList{iban} + creancier);
+    if (!reference.isEmpty()) y = bloc(xi, y, li, 8, 10, mot(CH_QR_REFERENCE), {reference});
+    if (!message.isEmpty()) y = bloc(xi, y, li, 8, 10, mot(CH_QR_INFORMATIONS), {message});
+    if (!debiteur.isEmpty()) bloc(xi, y, li, 8, 10, mot(CH_QR_PAYABLE_PAR), debiteur);
+    else { y = bloc(xi, y, li, 8, 10, mot(CH_QR_PAYABLE_PAR_NOM), {}); cadre(xi, y - 2, 65, 25); }
     p.restore();
 }
 
@@ -248,6 +283,14 @@ QByteArray pdf_depuis_html(const QString &html, QString *erreur) {
     QTextDocument doc;
     doc.documentLayout()->setPaintDevice(&pdf);   // les tailles en points, à la résolution du PDF
     QString page_html = html;
+    // la langue du document (1.143) : l'attribut lang de sa page, que la machine écrit dans la langue de rendu ; sans lui,
+    // ou inconnu, le français. Jamais la langue de session : un document allemand ouvert depuis un écran français.
+    Langue langue = LANGUE_FRANCAIS;
+    static const QRegularExpression attribut_lang("<html[^>]*\\slang=\"([A-Za-z]+)\"");
+    if (const QRegularExpressionMatch m = attribut_lang.match(page_html); m.hasMatch()) {
+        const Langue l = langue_par_nom(m.captured(1).toUtf8().constData());
+        if (l != LANGUE_AUCUNE) langue = l;
+    }
     // la section paiement d'une QR-facture (2.28) : retirée de la page, dessinée en bas de la dernière
     QString paiement;
     static const QRegularExpression marque("<p class=\"grym-paiement\" title=\"([A-Za-z0-9+/=]*)\"></p>\\n?");
@@ -301,8 +344,8 @@ QByteArray pdf_depuis_html(const QString &html, QString *erreur) {
         p.setFont(petite);
         p.setPen(QColor("#555555"));
         p.drawText(QRectF(marge_g * ppm, (bas - pied) * ppm, page.width(), pied * ppm), Qt::AlignRight | Qt::AlignBottom,
-                   QString("page %1 / %2").arg(i + 1).arg(pages));
-        if (ici) dessiner_paiement(p, ppm, (hauteur_page - 105) * ppm, paiement);
+                   QString::fromUtf8(chrome(langue, CH_PAGE)) + QString(" %1 / %2").arg(i + 1).arg(pages));
+        if (ici) dessiner_paiement(p, ppm, (hauteur_page - 105) * ppm, paiement, langue);
     }
     p.end();
     if (octets.isEmpty()) *erreur = "Le PDF est vide.";

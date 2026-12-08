@@ -15,6 +15,8 @@
 
 #include <stddef.h>
 
+#include "langues.h"
+
 typedef struct { char *d; size_t n, cap; } Chaine;
 
 void chaine_ajouter(Chaine *c, const char *s);
@@ -31,6 +33,19 @@ char *grym_formater(const char *fmt, ...);
 char *grym_echec(const char *sorte, const char *fmt, ...);
 char *grym_echec_poser(const char *sorte, char *motif);   /* un motif déjà écrit ; le rend tel quel */
 const char *grym_echec_sorte(const char *motif);
+
+/* Un motif traduit se reconnaît comme sa sorte : grym_dire le pose (grym_traduit_poser) quand la table a donné une
+ * traduction ; la couche d'affichage lit grym_est_traduit et n'enveloppe (message_pour_affichage) que le non traduit. Le
+ * motif lui-même ne porte jamais l'enveloppe : « le motif de l'échec » le rend tel quel. Un motif recopié n'est plus connu. */
+char *grym_traduit_poser(char *motif);
+int grym_est_traduit(const char *motif);
+
+/* Les messages de la machine dans la langue de session (conception 7, § 4.4) : en français, exactement grym_formater et
+ * grym_echec ; autrement, la traduction du fmt français exact dans la table de messages.c, remplie avec les arguments
+ * (« {1} », « {2} » dans l'ordre du français), ou le français nu si le fmt n'y est pas (jamais enveloppé ici : voir grym_est_traduit). La sorte se pose comme
+ * grym_echec_poser et ne dépend jamais de la langue. Définies dans messages.c. */
+char *grym_dire(Langue langue, const char *fmt, ...);
+char *grym_echec_dire(Langue langue, const char *sorte, const char *fmt, ...);
 
 /* Les lignes d'un tableau CSV (grammaire, § 15.5), découpées comme la machine lit un tableau et comme le compilateur lit le
  * catalogue des traductions (3.133) : séparateur donné ; guillemets RFC 4180 (« "" » vaut un guillemet ; ce qui suit le

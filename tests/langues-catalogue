@@ -278,5 +278,197 @@ verifier "$(test -f site.site/ecran/compositeurs.html && echo oui)" "oui" "publi
 contient "$(cat site.site/index.html)" 'href="ecran/compositeurs.html">Komponisten</a>' "publier en allemand : le lien du bouton traduit"
 cd ..
 
+# 11. la fiche publiée d'une application qui démarre en allemand : ses libellés déduits et « … : aucun » (3.138)
+mkdir -p fiche && cd fiche
+cat > decl.grym <<'FIN'
+L'application parle allemand et français.
+En allemand, « Nom » se dit « Name ».
+En allemand, « Patients » se dit « Patienten ».
+Un patient, conservé, a : un nom (texte), unique.
+Un cabinet, conservé, a : un nom (texte), unique, des patients (patient).
+FIN
+{ cat decl.grym; printf '%s\n' "Le c vaut un nouveau cabinet :" "    Le nom vaut « Bulle »." "Conserver c."; } > remplir.grym
+"$grym" lancer remplir.grym < /dev/null > /dev/null 2>&1
+mv remplir.grymd site.grymd
+{ cat decl.grym; cat <<'FIN'
+L'écran des cabinets, « Cabinets », montre :
+    la liste des cabinets conservés, par nom.
+Quand on choisit un cabinet dans l'écran des cabinets :
+    Ouvrir la fiche du cabinet.
+Le site montre l'écran des cabinets.
+FIN
+} > site.grym
+contient "$("$grym" publier site.grym 2>&1)" "2 pages" "fiche publiée en allemand : deux pages"
+fiche=$(cat site.site/cabinet/1.html 2>/dev/null)
+contient "$fiche" '<p class="texte">Name : Bulle</p>' "fiche publiée en allemand : le libellé traduit"
+contient "$fiche" '<p class="texte">Patienten: keine</p>' "fiche publiée en allemand : « … : aucun » livré"
+absent "$fiche" "Patients : aucun" "fiche publiée en allemand : plus de français"
+cd ..
+
+# 12. les valeurs permises (3.138, tâche 2) : sans la déclaration, le même bytecode qu'avant (aucun TRADUIRE) ; avec
+#     elle, le champ montré seul se lit par TRADUIRE_VALEUR, même sans catalogue ; la valeur nue se traduit, pas
+#     « suivi de » ; deux valeurs de même traduction sont refusées, sortie 1
+mkdir -p permises && cd permises
+corps='Une facture, conservée, a : un numéro (nombre entier), unique, un paiement (« à payer » ou « payée »), « à payer » au départ.
+Le f vaut une nouvelle facture :
+    Le numéro vaut 1.
+    Le paiement vaut « payée ».
+Afficher le paiement de f.
+Afficher le paiement de f suivi de « ».'
+printf '%s\n' "$corps" > sans.grym
+dsans=$("$grym" desassembler sans.grym 2>&1)
+absent "$dsans" "TRADUIRE" "valeurs permises sans déclaration : aucun TRADUIRE"
+verifier "$("$grym" lancer sans.grym 2>&1)" "payée
+payée" "valeurs permises sans déclaration : le français"
+printf '%s\n' "L'application parle français et allemand." "$corps" > decl.grym
+ddecl=$("$grym" desassembler decl.grym 2>&1)
+verifier "$(printf '%s\n' "$ddecl" | grep -c 'TRADUIRE_VALEUR.*; paiement')" "1" \
+    "valeurs permises déclarées : TRADUIRE_VALEUR pour le seul champ montré seul"
+verifier "$(printf '%s\n' "$ddecl" | grep -c 'LIRE_CHAMP.*; paiement')" "1" "valeurs permises déclarées : « suivi de » lit par LIRE_CHAMP"
+absent "$ddecl" " TRADUIRE
+" "valeurs permises déclarées : plus de TRADUIRE nu après un champ"
+printf '%s\n' "L'application parle français et allemand." "En allemand, « payée » se dit « bezahlt »." \
+    "Passer l'application en allemand." "$corps" > de.grym
+verifier "$("$grym" lancer de.grym 2>&1)" "bezahlt
+payée" "valeurs permises en allemand : la valeur nue traduite, « suivi de » en français"
+printf '%s\n' "L'application parle français et allemand." "En allemand, « espèces » se dit « bar »." \
+    "En allemand, « comptant » se dit « bar »." "Un paiement, conservé, a : un moyen (« espèces », « comptant » ou « carte »)." > amb.grym
+sortie=$("$grym" lancer amb.grym 2>&1); code=$?
+contient "$sortie" "« bar » traduit deux valeurs permises de « moyen » en allemand : « espèces » et « comptant »." \
+    "valeurs permises : deux de même traduction refusées"
+verifier "$code" "1" "valeurs permises ambiguës : sortie 1"
+cd ..
+
+# 13. les outils (3.138, tâche 3) : « grym textes » liste aussi les libellés déduits des champs (« libellé du champ « … » »),
+#     les phrases de la fiche (« titre de liste de « … » », « bouton de création de « … » ») et les valeurs permises
+#     (« valeur permise de « … » »), après les textes écrits ; « grym verifier » les compte, sauf ce que la table livrée
+#     couvre (« Fermer », un bouton : « Schließen » sans catalogue) ; « grym textes » le liste quand même, cellule vide
+mkdir -p outils && cd outils
+printf '%s\n' "L'application parle français et allemand." "En allemand, « Nom » se dit « Name »." \
+    "Un cabinet, conservé, a : un nom (texte), unique." \
+    "Un patient, conservé, a : un nom (texte), unique, un numéro RCC (texte), un genre (« femme » ou « homme »), un cabinet (cabinet)." \
+    "L'écran d'accueil montre :" "    la liste des patients conservés, par nom," "    un bouton « Fermer »." \
+    "Quand on clique sur « Fermer » dans l'écran d'accueil :" "    Fermer l'écran." > g.grym
+verifier "$("$grym" textes g.grym 2>&1)" "Français;Allemand;Où
+Accueil;;g.grym:5
+Fermer;;g.grym:7
+Nom;Name;libellé du champ « nom »
+Numéro RCC;;libellé du champ « numéro RCC »
+Genre;;libellé du champ « genre »
+Cabinet;;libellé du champ « cabinet »
+Patients;;titre de liste de « patient »
+Nouveau patient;;bouton de création de « patient »
+femme;;valeur permise de « genre »
+homme;;valeur permise de « genre »" "grym textes : libellés déduits, phrases de fiche, valeurs permises"
+out=$("$grym" verifier g.grym 2>&1)
+contient "$out" "« g.grym » : 8 textes sans traduction en allemand." "verifier : les trois familles comptées, « Fermer » livré non"
+contient "$out" "« Numéro RCC » (libellé du champ « numéro RCC »)" "verifier : un libellé déduit manquant"
+contient "$out" "« Nouveau patient » (bouton de création de « patient »)" "verifier : une phrase de fiche manquante"
+contient "$out" "« femme » (valeur permise de « genre »)" "verifier : une valeur permise manquante"
+absent "$out" "« Fermer »" "verifier : un bouton que la table livrée traduit ne manque pas"
+absent "$out" "« Nom »" "verifier : un libellé traduit ne manque pas"
+# « Fermer » affiché par « Afficher » ne passe pas par la table livrée : il manque
+printf '%s\n' "L'application parle français et allemand." "Afficher « Fermer »." > h.grym
+contient "$("$grym" verifier h.grym 2>&1)" "« Fermer » (h.grym:2)" "verifier : « Afficher » ne lit pas la table livrée"
+# « Afficher la fiche de p » : le nom de l'entité, titre de la fiche
+printf '%s\n' "L'application parle français et allemand." "Un client, conservé, a : un nom (texte)." "Le c vaut un nouveau client :" \
+    "    Le nom vaut « Ana »." "Afficher la fiche de c." > i.grym
+verifier "$("$grym" textes i.grym 2>&1)" "Français;Allemand;Où
+Nom;;libellé du champ « nom »
+Client;;titre de fiche de « client »" "grym textes : le titre d'une fiche affichée"
+# une classe ordinaire que rien ne montre : ses champs ne sont pas listés ; affichée en fiche, si
+printf '%s\n' "L'application parle français et allemand." "Un point a : un abscisse, une ordonnée." "Afficher « Fin »." > j.grym
+verifier "$("$grym" textes j.grym 2>&1)" "Français;Allemand;Où
+Fin;;j.grym:3" "grym textes : les champs d'une classe ordinaire que rien ne montre"
+printf '%s\n' "L'application parle français et allemand." "Un point a : un abscisse, une ordonnée." "Le p vaut un nouveau point :" \
+    "    L'abscisse vaut 1." "    L'ordonnée vaut 2." "Afficher la fiche de p." > k.grym
+verifier "$("$grym" textes k.grym 2>&1)" "Français;Allemand;Où
+Abscisse;;libellé du champ « abscisse »
+Ordonnée;;libellé du champ « ordonnée »
+Point;;titre de fiche de « point »" "grym textes : une classe ordinaire affichée en fiche"
+# sans écran ni fiche, sans entité : rien de neuf
+verifier "$("$grym" textes h.grym 2>&1)" "Français;Allemand;Où
+Fermer;;h.grym:2" "grym textes : un programme sans entité ne liste que ses textes"
+cd ..
+
+# 14. les gabarits (3.163) : « la traduction de « … » avec … » ; une traduction qui oublie un trou, en invente un, ou en
+#     écrit un trop grand est refusée à la compilation, sortie 1 ; elle peut les déplacer et les répéter ; « grym textes »
+#     liste la clé et la légende de ses trous ; le texte suivant d'un courriel est un gabarit, sa traduction peut tenir sur
+#     plusieurs lignes (dans le tableau seulement : une ligne de programme n'en a qu'une)
+mkdir -p gabarits && cd gabarits
+entete="L'application parle français et allemand."
+appel='Le m vaut « espèces ».
+Afficher la traduction de « , en {1}. » avec m.'
+printf '%s\n' "$entete" "En allemand, « , en {1}. » se dit « , Zahlung. »." "$appel" > oublie.grym
+sortie=$("$grym" lancer oublie.grym 2>&1); code=$?
+contient "$sortie" "« , en {1}. » a 1 trou : la traduction allemande en a 0." "gabarit : un trou oublié"
+verifier "$code" "1" "gabarit : un trou oublié, sortie 1"
+printf '%s\n' "$entete" "En allemand, « , en {1}. » se dit « , {2} Zahlung: {1}. »." "$appel" > invente.grym
+contient "$("$grym" lancer invente.grym 2>&1)" "« , en {1}. » a 1 trou : la traduction allemande en a 2." "gabarit : un trou inventé"
+printf '%s\n' "$entete" "En allemand, « {1} et {2} » se dit « {1} und {3} »." "Afficher la traduction de « {1} et {2} » avec 1 et 2." > grand.grym
+contient "$("$grym" lancer grand.grym 2>&1)" "« {1} et {2} » a 2 trous : la traduction allemande écrit {3}." "gabarit : un trou trop grand"
+printf '%s\n' "$entete" "En allemand, « Bonjour » se dit « Hallo {1} »." "Afficher la traduction de « Bonjour »." > aucun.grym
+contient "$("$grym" lancer aucun.grym 2>&1)" "« Bonjour » n'a aucun trou : la traduction allemande en a 1." "gabarit sans trou : la traduction en invente un"
+printf 'Français;Allemand\n, en {1}.;{1} {1} ?\n' > trous.csv
+printf '%s\n' "$entete" "Les traductions se lisent dans « trous.csv »." "Passer l'application en allemand." "$appel" > deplace.grym
+verifier "$("$grym" lancer deplace.grym 2>&1)" "espèces espèces ?" "gabarit : le trou répété, lu du tableau"
+printf 'Français;Allemand\n, en {1}.;Zahlung\n' > oubli.csv
+printf '%s\n' "$entete" "Les traductions se lisent dans « oubli.csv »." "$appel" > oublitab.grym
+contient "$("$grym" lancer oublitab.grym 2>&1)" "oublitab.grym:4:10 : erreur : « , en {1}. » a 1 trou : la traduction allemande en a 0." \
+    "gabarit : un trou oublié dans le tableau, à l'emplacement du gabarit"
+# « grym textes » : la clé, trous compris, et la légende des trous
+printf '%s\n' "$entete" "En allemand, « , en {1}. » se dit « , Zahlung: {1}. »." "Le m vaut « espèces »." "Le n vaut 3." \
+    "Afficher la traduction de « , en {1}. » avec m." "Afficher la traduction de « {1} sur {2} » avec n et n + 1." \
+    "Afficher la traduction de « Merci »." > liste.grym
+verifier "$("$grym" textes liste.grym 2>&1)" "Français;Allemand;Où
+, en {1}.;, Zahlung: {1}.;liste.grym:5 (1 = m)
+{1} sur {2};;liste.grym:6 (1 = n, 2 = n + 1)
+Merci;;liste.grym:7" "grym textes : les gabarits, leur clé et la légende des trous"
+contient "$("$grym" verifier liste.grym 2>&1)" "« liste.grym » : 2 textes sans traduction en allemand." "grym verifier : les gabarits comptés"
+contient "$("$grym" desassembler liste.grym 2>&1)" "GABARIT           2" "GABARIT : le nombre de trous"
+# le texte suivant d'un courriel : un gabarit, « {prénom du p} » devenu « {1} » ; sur plusieurs lignes, traduit dans le tableau
+courriel='Une messagerie, conservée, a :
+    une adresse de courriel (texte),
+    un serveur de courriel (texte),
+    un compte de courriel (texte),
+    une clé de courriel (secret).
+Un patient, conservé, a : un prénom (texte).
+Le p vaut un nouveau patient.
+La m vaut une nouvelle messagerie.
+Envoyer un courriel à « a@exemple.ch », avec l'"'"'objet « Rappel », depuis m, et le texte suivant :
+    Bonjour {prénom du p},
+    votre solde est de {12,5} francs.'
+printf '%s\n' "$entete" "$courriel" > c.grym
+verifier "$("$grym" textes c.grym 2>&1)" "Français;Allemand;Où
+\"Bonjour {1},
+votre solde est de {2} francs.\";;c.grym:10 (1 = prénom du p, 2 = 12,5)
+Adresse de courriel;;libellé du champ « adresse de courriel »
+Serveur de courriel;;libellé du champ « serveur de courriel »
+Compte de courriel;;libellé du champ « compte de courriel »
+Clé de courriel;;libellé du champ « clé de courriel »
+Prénom;;libellé du champ « prénom »" "grym textes : le texte suivant d'un courriel, un gabarit sur deux lignes"
+contient "$("$grym" desassembler c.grym 2>&1)" "GABARIT           2" "le texte suivant d'un courriel : GABARIT"
+printf '%s\n' "$courriel" > sans.grym
+dsans=$("$grym" desassembler sans.grym 2>&1)
+absent "$dsans" "GABARIT" "sans déclaration : le texte suivant comme avant, sans GABARIT"
+contient "$dsans" "COLLER" "sans déclaration : le texte suivant collé comme avant"
+printf 'Français;Allemand\r\n"Bonjour {1},\r\nvotre solde est de {2} francs.";"Guten Tag {1},\r\nIhr Saldo beträgt {2} Franken."\r\n' > lignes.csv
+printf '%s\n' "$entete" "Les traductions se lisent dans « lignes.csv »." "$courriel" > cl.grym
+dcl=$("$grym" desassembler cl.grym 2>&1)
+contient "$dcl" "Guten Tag {1},
+Ihr Saldo beträgt {2} Franken." "le tableau : une traduction sur deux lignes, CRLF lu LF"
+printf 'Français;Allemand\n, en {1}.;"Zahlung\n{1}"\n' > saut.csv
+printf '%s\n' "$entete" "Les traductions se lisent dans « saut.csv »." "$appel" > saut.grym
+contient "$("$grym" lancer saut.grym 2>&1)" "« saut.csv » ligne 2 : un caractère de commande (U+000A) ne se met pas dans un texte affiché." \
+    "un saut de ligne dans la traduction d'un texte d'une ligne : refusé"
+printf 'Français;Allemand\n"Bonjour {1},\nvotre solde est de {2} francs.";"Guten Tag {1}"\n' > court.csv
+printf '%s\n' "$entete" "Les traductions se lisent dans « court.csv »." "$courriel" > court.grym
+contient "$("$grym" lancer court.grym 2>&1)" "a 2 trous : la traduction allemande en a 1." "le texte suivant traduit : ses trous comptés"
+printf '%s\n' "$entete" "Une messagerie, conservée, a :" "    une adresse de courriel (texte)," "    un serveur de courriel (texte)," \
+    "    un compte de courriel (texte)," "    une clé de courriel (secret)." "La m vaut une nouvelle messagerie." \
+    "Envoyer un courriel à « a@exemple.ch », avec l'objet « R », depuis m, et le texte suivant :" "    Code {{1}}." > acc.grym
+contient "$("$grym" lancer acc.grym 2>&1)" "il ne peut pas écrire lui-même « {{1}} »." "le texte suivant traduit n'écrit pas « {{1}} »"
+cd ..
+
 echo "$((total - echecs))/$total tests réussis"
 [ "$echecs" = 0 ]

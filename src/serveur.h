@@ -47,6 +47,10 @@ const char *serveur_adresse(const Serveur *s);
 
 /* L'interface à donner à la machine (machine_interface). */
 Interface serveur_interface(Serveur *s);
+/* La machine que sert le serveur (3.138) : ses pages cherchent « Affichage » comme elle (catalogue du développeur, table
+ * livrée, français ; machine_libelle_affiche). Elle doit vivre jusqu'à serveur_terminer compris. Sans elle : la table livrée. */
+struct Machine;
+void serveur_machine(Serveur *s, const struct Machine *m);
 
 /* Fin du programme : ce qui reste à afficher, puis l'erreur éventuelle et ce qui a été annulé (NULL si
  * tout s'est bien passé). Sert la page finale une fois, puis rend la main. */

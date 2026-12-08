@@ -170,6 +170,11 @@ const char *instruction_nom(CodeInstruction code) {
     case I_PASSER_LANGUE:  return "PASSER_LANGUE";
     case I_CATALOGUE:      return "CATALOGUE";
     case I_TRADUIRE:       return "TRADUIRE";
+    case I_TRADUIRE_VALEUR: return "TRADUIRE_VALEUR";
+    case I_LANGUE_RENDU:   return "LANGUE_RENDU";
+    case I_LANGUE_FIN:     return "LANGUE_FIN";
+    case I_TEXTE_RENDU:    return "TEXTE_RENDU";
+    case I_GABARIT:        return "GABARIT";
     case I_ENREGISTRER_ICI: return "ENREGISTRER_ICI";
     case I_SUPPRIMER_DEFINITIVEMENT: return "SUPPRIMER_DÉFINITIVEMENT";
     case I_RETABLIR:       return "RÉTABLIR";
@@ -311,7 +316,8 @@ int instruction_a_operande(CodeInstruction code) {
         || code == I_COURRIEL || code == I_MATH || code == I_TRIER || code == I_PERMIS
         || code == I_LIGNES || code == I_JSON || code == I_MINUTERIE || code == I_COMMANDE || code == I_VERIFIER || code == I_GESTE
         || code == I_NATIF || code == I_ECOUTER || code == I_AMORCER_LANGUES || code == I_PREVUE || code == I_ECHEANCE
-        || code == I_COURRIEL_RECU || code == I_LANGUES || code == I_PASSER_LANGUE || code == I_CATALOGUE;
+        || code == I_COURRIEL_RECU || code == I_LANGUES || code == I_PASSER_LANGUE || code == I_CATALOGUE
+        || code == I_TRADUIRE_VALEUR || code == I_LANGUE_RENDU || code == I_TEXTE_RENDU || code == I_GABARIT;
 }
 
 static int est_saut(CodeInstruction code) {
@@ -376,7 +382,7 @@ int bloc_verifier(const Bloc *b, char **erreur) {
             ok = refuser(erreur, grym_formater("EXPORTER : constante %u absente ou pas un texte (octet %lu).", op,
                                                (unsigned long)d));
         else if ((c == I_ECRAN_OUVRIR || c == I_ECRAN_EXIGER || c == I_SIGLES || c == I_PERMIS || c == I_VERIFIER || c == I_GESTE
-                  || c == I_LANGUES || c == I_CATALOGUE)
+                  || c == I_LANGUES || c == I_CATALOGUE || c == I_LANGUE_RENDU)
                  && (op >= b->nb_constantes || b->constantes[op].type != C_TEXTE))
             ok = refuser(erreur, grym_formater("ÉCRAN_OUVRIR : constante %u absente ou pas un texte (octet %lu).", op,
                                                (unsigned long)d));
@@ -386,7 +392,8 @@ int bloc_verifier(const Bloc *b, char **erreur) {
             ok = refuser(erreur, grym_formater("constante %u : une recherche ne s'empile pas (octet %lu).", op,
                                                (unsigned long)d));
         else if ((c == I_LIRE || c == I_ECRIRE || c == I_NOUVEAU || c == I_INITIALISER_CHAMP
-                  || c == I_LIRE_CHAMP || c == I_ECRIRE_CHAMP || c == I_GAGNER || c == I_PERDRE || c == I_DEMANDER) && op >= b->nb_noms)
+                  || c == I_LIRE_CHAMP || c == I_ECRIRE_CHAMP || c == I_GAGNER || c == I_PERDRE || c == I_DEMANDER
+                  || c == I_TRADUIRE_VALEUR) && op >= b->nb_noms)
             ok = refuser(erreur, grym_formater("nom %u inexistant (octet %lu).", op, (unsigned long)d));
         else if ((c == I_DECALER && op > 5) || (c == I_ECART && op > 6))   /* ÉCART 6 : jours ouvrables (§ 14.6) */
             ok = refuser(erreur, grym_formater("%s : unité %u inconnue (octet %lu).", c == I_ECART ? "ÉCART" : "DÉCALER", op,
@@ -402,6 +409,10 @@ int bloc_verifier(const Bloc *b, char **erreur) {
             ok = refuser(erreur, grym_formater("MATH : forme %u inconnue (octet %lu).", op, (unsigned long)d));   /* § 3.7 */
         else if (c == I_EXTRAIRE && op > 10)   /* les onze formes de N_EXTRAIRE (§ 4.6) */
             ok = refuser(erreur, grym_formater("EXTRAIRE : forme %u inconnue (octet %lu).", op, (unsigned long)d));
+        else if (c == I_GABARIT && op > 4000)   /* les trous d'un gabarit (3.163) : autant que le compilateur en émet */
+            ok = refuser(erreur, grym_formater("GABARIT : %u trous, au-delà de 4000 (octet %lu).", op, (unsigned long)d));
+        else if (c == I_TEXTE_RENDU && op > 4)   /* 1 début, 0 fin du texte rendu, 2 un morceau rendu (3.158) ; 3, 4 (3.163) */
+            ok = refuser(erreur, grym_formater("TEXTE_RENDU : forme %u inconnue (octet %lu).", op, (unsigned long)d));
         else if (c == I_PASSER_LANGUE && op > 1)   /* 0 passer, 1 la langue de l'application (3.128) */
             ok = refuser(erreur, grym_formater("PASSER_LANGUE : forme %u inconnue (octet %lu).", op, (unsigned long)d));
         else if (c == I_PREVUE && op > 1)   /* 0 la date, 1 l'heure de l'occurrence (3.50) */
@@ -487,7 +498,7 @@ int bloc_verifier(const Bloc *b, char **erreur) {
             case I_ABSENT: effet = 1; break;
             case I_ELEMENT: besoin = 2; effet = -1; break;
             case I_INITIALISER_CHAMP: besoin = 2; effet = -1; break;
-            case I_LIRE_CHAMP: case I_SAISIR: case I_ELIDER: case I_TRADUIRE: besoin = 1; break;
+            case I_LIRE_CHAMP: case I_SAISIR: case I_ELIDER: case I_TRADUIRE: case I_TRADUIRE_VALEUR: besoin = 1; break;
             case I_COLLER: case I_DECALER: case I_ARRONDIR: case I_CONTIENT: case I_RESTE: case I_COLONNE: case I_AJOUTER: case I_PARMI: case I_JOINDRE:
                 besoin = 2; effet = -1; break;
             case I_TAILLE_ENSEMBLE: besoin = 1; break;
@@ -585,6 +596,10 @@ int bloc_verifier(const Bloc *b, char **erreur) {
             case I_CHANGER_MDP_BASE: besoin = 2; effet = -2; break;
             case I_ECRIRE_CHAMP: case I_GAGNER: case I_PERDRE: case I_EXPORTER: besoin = 2; effet = -2; break;
             case I_DEMANDER: besoin = 1; effet = 0; break;   /* dépile la question, empile la réponse */
+            case I_LANGUE_RENDU: besoin = 1; effet = -1; break;   /* 3.158 */
+            case I_LANGUE_FIN: besoin = 0; effet = 0; break;
+            case I_TEXTE_RENDU: besoin = op == 2 ? 1 : 0; effet = 0; break;   /* 2 : remplace le sommet */
+            case I_GABARIT: besoin = (long)op + 1; effet = -(long)op; break;   /* 3.163 : la clé et ses valeurs, puis le texte */
             case I_ECHOUER: break;
             case I_NEGATION: case I_NON: besoin = 1; break;
             case I_ADDITION: case I_SOUSTRACTION: case I_MULTIPLICATION: case I_DIVISION:
@@ -1242,7 +1257,7 @@ char *bloc_desassembler(const Bloc *b) {
         completer(&c, nombre, 6);
         char *commentaire = NULL;
         if ((code == I_CONSTANTE || code == I_ECHOUER || code == I_CHERCHER || code == I_SAISIR || code == I_SIGLES
-             || code == I_LANGUES) && op < b->nb_constantes) {
+             || code == I_LANGUES || code == I_LANGUE_RENDU) && op < b->nb_constantes) {
             const Constante *k = &b->constantes[op];
             if (k->type == C_NOMBRE) {
                 Decimal d = dec_depuis_canonique(k->texte);
@@ -1273,7 +1288,8 @@ char *bloc_desassembler(const Bloc *b) {
             chaine_ajouter(&k, " »");
             commentaire = chaine_rendre(&k);
         } else if ((code == I_LIRE || code == I_ECRIRE || code == I_NOUVEAU || code == I_INITIALISER_CHAMP
-                    || code == I_LIRE_CHAMP || code == I_ECRIRE_CHAMP || code == I_GAGNER || code == I_PERDRE || code == I_DEMANDER) && op < b->nb_noms) {
+                    || code == I_LIRE_CHAMP || code == I_ECRIRE_CHAMP || code == I_GAGNER || code == I_PERDRE || code == I_DEMANDER
+                    || code == I_TRADUIRE_VALEUR) && op < b->nb_noms) {
             commentaire = grym_dupliquer(b->noms[op]);
         } else if (code == I_APPELER && op < b->nb_noms) {
             unsigned na = b->code[debut + 3];

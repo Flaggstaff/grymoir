@@ -40,12 +40,15 @@ Arrangement::Arrangement(QWidget *fenetre) : QObject(fenetre), fenetre_(fenetre)
     bandeau_->setProperty("message", "occupe");
     auto *l = new QHBoxLayout(bandeau_);
     l->setContentsMargins(14, 8, 14, 8);
-    auto *mot = new QLabel(QString::fromUtf8("Tire un bouton sur un autre pour le placer avant lui, ou dans un groupe."), bandeau_);
+    mot_ = new QLabel(texte_chrome(CH_ARRANGER_BANDEAU), bandeau_);
+    auto *mot = mot_.data();
     mot->setProperty("message", "occupe");
     l->addWidget(mot);
-    auto *o = new QPushButton(QString::fromUtf8("Version d'origine"), bandeau_);
+    auto *o = new QPushButton(texte_chrome(CH_VERSION_ORIGINE), bandeau_);
+    bouton_origine_ = o;
     o->setObjectName("arranger-origine");
-    auto *t = new QPushButton(QString::fromUtf8("Terminer"), bandeau_);
+    auto *t = new QPushButton(texte_chrome(CH_TERMINER), bandeau_);
+    bouton_terminer_ = t;
     t->setObjectName("arranger-terminer");
     t->setProperty("role", "principal");
     l->addWidget(o);
@@ -92,9 +95,9 @@ void Arrangement::donner(const QString &cle, const QVector<QPushButton *> &mobil
     if (entree_) entree_->deleteLater();
     entree_ = nullptr;
     if (!mobiles_.isEmpty() && titre && titre->parentWidget() && titre->isVisibleTo(titre->parentWidget())) {
-        entree_ = new QPushButton(QString::fromUtf8("Arranger"), titre->parentWidget());
+        entree_ = new QPushButton(texte_chrome(CH_ARRANGER), titre->parentWidget());
         entree_->setObjectName("arranger-ouvrir");
-        entree_->setToolTip(QString::fromUtf8("Changer la place des boutons de cet écran (ou clic droit sur un bouton)"));
+        entree_->setToolTip(texte_chrome(CH_ARRANGER_AIDE));
         entree_->setFocusPolicy(Qt::NoFocus);
         connect(entree_, &QPushButton::clicked, this, &Arrangement::commencer);
         poser_pres_du_titre(titre, entree_);
@@ -152,6 +155,18 @@ void Arrangement::garder() {
 void Arrangement::origine() {
     appliquer(origine_);
     QSettings().remove("boutons rangés/" + cle_);
+}
+
+// 3.143 : la langue de session change : le bouton de l'écran et le bandeau suivent (le rangement, lui, se garde sous le français)
+void Arrangement::retraduire() {
+    if (entree_) {
+        entree_->setText(texte_chrome(CH_ARRANGER));
+        entree_->setToolTip(texte_chrome(CH_ARRANGER_AIDE));
+    }
+    if (mot_) mot_->setText(texte_chrome(CH_ARRANGER_BANDEAU));
+    if (bouton_origine_) bouton_origine_->setText(texte_chrome(CH_VERSION_ORIGINE));
+    if (bouton_terminer_) bouton_terminer_->setText(texte_chrome(CH_TERMINER));
+    if (en_cours_) placer_bandeau();
 }
 
 void Arrangement::commencer() {
@@ -215,7 +230,7 @@ bool Arrangement::eventFilter(QObject *o, QEvent *e) {
     if (!b || !mobiles_.contains(b)) return false;
     if (e->type() == QEvent::ContextMenu && !en_cours_) {
         QMenu menu(b);
-        QAction *a = menu.addAction(QString::fromUtf8("Arranger les boutons…"));
+        QAction *a = menu.addAction(texte_chrome(CH_ARRANGER_BOUTONS));
         if (menu.exec(static_cast<QContextMenuEvent *>(e)->globalPos()) == a) commencer();
         return true;
     }

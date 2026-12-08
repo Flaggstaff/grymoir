@@ -59,5 +59,113 @@ verifier "$(GRYM_SESSION=1 "$grym" lancer s.grym 2>&1)" "plusieurs" "le service 
 verifier "$(head -1 p.grymc)" "_connexion" "forme compacte"
 mv p.grym p0.grym; "$grym" traduire p.grymc > /dev/null 2>&1
 verifier "$(cmp -s p.grym p0.grym && echo pareil)" "pareil" "aller-retour"
+# 3.153 (conception 7, § 3.3, 2 ; § 9.3) : la langue de l'utilisateur connecté. Un champ « langue » de l'utilisateur, reconnu
+# par son nom, donne la langue de session après la connexion ; le choix de langue l'écrit, hors de la transaction du
+# programme ; la connexion elle-même parle la langue de départ.
+unset GRYM_LANGUE GRYM_SESSION GRYM_UTILISATEUR GRYM_MOT_DE_PASSE_UTILISATEUR
+mkdir langue && cd langue || exit 1
+entete() {   # $1 : la déclaration des langues ; $2 : le type du champ langue
+    printf '%s\n' "$1" "Les utilisateurs se connectent." "Un utilisateur, conservé, a :" "    un nom (texte), unique," \
+        "    un mot de passe (mot de passe)," "    une langue $2, facultative."
+}
+preparer() {   # $1 : la déclaration ; $2 : le type ; $3, $4 : les langues d'ana et de bob. Base neuve, deux utilisateurs.
+    rm -f p.grymd prep.grymd
+    { entete "$1" "$2"; printf '%s\n' "La langue de l'utilisateur connecté devient « $3 »." \
+        "La u vaut un nouvel utilisateur :" "    Le nom vaut « bob »." "    Le mot de passe vaut « secret456 »." \
+        "    La langue vaut « $4 »." "Conserver la u."; } > prep.grym
+    GRYM_UTILISATEUR=ana GRYM_MOT_DE_PASSE_UTILISATEUR=secret123 "$grym" lancer prep.grym > /dev/null 2>&1
+    mv prep.grymd p.grymd
+}
+ana() { GRYM_UTILISATEUR=ana GRYM_MOT_DE_PASSE_UTILISATEUR=secret123 "$grym" lancer p.grym 2>&1; }
+bob() { GRYM_UTILISATEUR=bob GRYM_MOT_DE_PASSE_UTILISATEUR=secret456 "$grym" lancer p.grym 2>&1; }
+lire() { python3 -c "import sqlite3,sys; b = sqlite3.connect('p.grymd'); print(b.execute(sys.argv[1]).fetchone())" "$1" 2>&1; }
+FR="L'application parle français, allemand et italien."
+{ entete "$FR" "(texte)"; echo "Afficher la langue de l'application."; } > p.grym
+preparer "$FR" "(texte)" allemand italien
+verifier "$(ana)" "allemand" "la langue d'ana"
+verifier "$(bob)" "italien" "la langue de bob"
+verifier "$(ana)" "allemand" "ana de nouveau, après bob : chacun la sienne"
+verifier "$(GRYM_LANGUE=français bob)" "français" "GRYM_LANGUE reste prioritaire"
+# point 4 : la langue se lit après le mot de passe vérifié ; les questions et le refus, dans la langue de départ
+verifier "$(printf 'bob\nfaux\nbob\nsecret456\n' | "$grym" lancer p.grym 2>&1)" "Nom d'utilisateur ? Mot de passe ? Nom ou mot de passe faux.
+Nom d'utilisateur ? Mot de passe ? italien" "le refus en français, la langue de bob après le bon mot de passe"
+DE="L'application parle allemand, français et italien."
+{ entete "$DE" "(texte)"; echo "Afficher la langue de l'application."; } > p.grym
+verifier "$(printf 'bob\nfaux\nbob\nsecret456\n' | "$grym" lancer p.grym 2>&1)" "Benutzername? Passwort? Name oder Passwort falsch.
+Benutzername? Passwort? italien" "départ allemand : la connexion parle allemand, puis la langue de bob"
+contient "$(printf 'a\nb\na\nb\na\nb\na\nb\na\nb\n' | "$grym" lancer p.grym 2>&1)" "Fünf Versuche ohne Anmeldung" "cinq essais, en allemand"
+contient "$(GRYM_UTILISATEUR=ana GRYM_MOT_DE_PASSE_UTILISATEUR=non "$grym" lancer p.grym 2>&1)" "Name oder Passwort falsch." \
+    "l'environnement refusé, en allemand"
+mkdir neuf && (cd neuf && { entete "$DE" "(texte)"; echo "Afficher « fait »."; } > p.grym \
+    && printf 'ana\ncourt\ncourt\n' | "$grym" lancer p.grym 2>&1 | head -1) > neuf.txt
+contient "$(cat neuf.txt)" "Erstes Konto: Ihr Benutzername? Ihr Passwort (mindestens acht Zeichen)? Noch einmal dasselbe? Das Passwort hat mindestens acht Zeichen." \
+    "le premier compte, en allemand"
+# point 2 : une langue que l'application ne parle pas (ou plus) : la langue de départ, connexion acceptée
+preparer "$FR" "(texte)" anglais klingon
+{ entete "$FR" "(texte)"; echo "Afficher la langue de l'application puis le nom de l'utilisateur connecté."; } > p.grym
+verifier "$(ana)" "français ana" "une langue non parlée : le départ, connecté"
+verifier "$(bob)" "français bob" "une langue inconnue : le départ, connecté"
+# le choix écrit le champ de l'utilisateur, hors de la transaction (une exécution qui échoue le garde), pas grym_reglage
+preparer "$FR" "(texte)" allemand italien
+{ entete "$FR" "(texte)"; printf '%s\n' "Afficher la langue de l'application." "Passer l'application en italien." "Afficher 1 / 0."; } > p.grym
+contient "$(ana)" "allemand" "avant le choix"
+verifier "$(lire 'select "c langue" from "e utilisateur" order by id')" "('italien',)" "le champ d'ana écrit, l'exécution échouée"
+verifier "$(lire "select count(*) from sqlite_master where name = 'grym_reglage'")" "(0,)" "grym_reglage n'est pas écrit"
+contient "$(ana)" "italien" "ana retrouve sa langue choisie"
+contient "$(bob)" "italien" "bob garde la sienne"
+# point 1 : deux postes (grym servir --sessions) : chacun écrit son champ, aucun ne change la langue de l'autre
+preparer "$FR" "(texte)" allemand italien
+{ entete "$FR" "(texte)"; printf '%s\n' "Afficher la langue de l'application." "Passer l'application en français."; } > p.grym
+verifier "$(GRYM_SESSION=1 ana)" "allemand" "session : ana en allemand"
+verifier "$(GRYM_SESSION=2 bob)" "italien" "session : bob en italien"
+verifier "$(lire 'select group_concat("c langue", " ") from "e utilisateur"')" "('français français',)" \
+    "session : chacun a écrit son propre champ"
+# (le geste du choix de langue d'un écran écrit le champ de même : tests/test_serveur.c, 3.153)
+# point 3 : des valeurs permises sans « italien » : le choix vaut pour la session, rien d'écrit, l'événement va au bout
+VP="(« français » ou « allemand »)"
+preparer "$FR" "$VP" allemand français
+{ entete "$FR" "$VP"; printf '%s\n' "Passer l'application en italien." "Afficher la langue de l'application." "Afficher « suite »."; } > p.grym
+verifier "$(ana)" "italien
+suite" "valeurs permises sans italien : la session seulement, le programme continue"
+verifier "$(lire 'select "c langue" from "e utilisateur" where "c nom" = '"'ana'"'')" "('allemand',)" "rien d'écrit"
+verifier "$(lire "select count(*) from sqlite_master where name = 'grym_reglage'")" "(0,)" "ni grym_reglage"
+{ entete "$FR" "$VP"; printf '%s\n' "Passer l'application en français." "Afficher la langue de l'application."; } > p.grym
+verifier "$(ana)" "français" "valeurs permises : français"
+verifier "$(lire 'select "c langue" from "e utilisateur" where "c nom" = '"'ana'"'')" "('français',)" "la valeur permise écrite"
+VC="(« fr », « de » ou « it »)"
+preparer "$FR" "$VC" de it
+{ entete "$FR" "$VC"; printf '%s\n' "Afficher la langue de l'application." "Passer l'application en italien."; } > p.grym
+verifier "$(ana)" "allemand" "valeurs permises par code : « de »"
+verifier "$(lire 'select "c langue" from "e utilisateur" where "c nom" = '"'ana'"'')" "('it',)" "la valeur qui nomme la langue par son code"
+# § 16.19 : un utilisateur journalisé inscrit le changement de langue, signé par la personne, hors de la transaction
+# du programme (une exécution qui échoue le garde, comme le champ)
+rm -f p.grymd
+printf '%s\n' "$FR" "Les utilisateurs se connectent." "Un utilisateur, conservé, journalisé, a :" "    un nom (texte), unique," \
+    "    un mot de passe (mot de passe)," "    une langue (texte), facultative." "Afficher l'historique de l'utilisateur connecté." > p.grym
+ana > /dev/null   # le premier compte, conservé
+printf '%s\n' "Passer l'application en italien." "Afficher 1 / 0." >> p.grym
+contient "$(ana)" "Division par zéro" "l'exécution échoue après le choix"
+h=$(ana)
+contient "$h" "(ana) · langue : (vide) → italien" "le journal porte le choix, signé"
+verifier "$(lire "select count(*) from grym_journal where champ = 'langue'")" "(1,)" "une seule ligne, l'exécution échouée"
+# anti-but : sans champ « langue », l'étape 4 (grym_reglage) ; sans « L'application parle … », rien ne change
+rm -f p.grymd
+printf '%s\n' "$FR" "Les utilisateurs se connectent." "Un utilisateur, conservé, a :" "    un nom (texte), unique," \
+    "    un mot de passe (mot de passe)." "Afficher la langue de l'application." "Passer l'application en italien." > p.grym
+verifier "$(ana)" "français" "sans champ : premier lancement"
+verifier "$(lire "select valeur from grym_reglage where cle = 'langue'")" "('italien',)" "sans champ : grym_reglage, comme à l'étape 4"
+verifier "$(ana)" "italien" "sans champ : la langue rangée revient"
+rm -f p.grymd
+verifier "$(GRYM_SESSION=1 ana)" "français" "sans champ, en session : premier lancement"
+verifier "$(lire "select count(*) from sqlite_master where name = 'grym_reglage'")" "(0,)" "sans champ, en session : rien de rangé"
+rm -f p.grymd
+printf '%s\n' "Les utilisateurs se connectent." "Un utilisateur, conservé, a :" "    un nom (texte), unique," \
+    "    un mot de passe (mot de passe)," "    une langue (texte), facultative." "Afficher « Bonjour » puis le nom de l'utilisateur connecté." > p.grym
+verifier "$(printf 'ana\nsecret123\nsecret123\n' | "$grym" lancer p.grym 2>&1)" "Premier compte : ton nom d'utilisateur ? Ton mot de passe (huit caractères au moins) ? Le même, encore ? Bonjour ana" \
+    "sans déclaration : la connexion d'avant"
+verifier "$(printf 'ana\nfaux\nana\nsecret123\n' | "$grym" lancer p.grym 2>&1)" "Nom d'utilisateur ? Mot de passe ? Nom ou mot de passe faux.
+Nom d'utilisateur ? Mot de passe ? Bonjour ana" "sans déclaration : le refus d'avant"
+verifier "$("$grym" desassembler p.grym 2>&1 | grep -c 'LANGUES')" "0" "sans déclaration : pas de LANGUES"
+cd .. || exit 1
 echo "$((total - echecs))/$total tests réussis"
 [ "$echecs" -eq 0 ]

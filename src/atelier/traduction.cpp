@@ -12,12 +12,14 @@
 #include <QSaveFile>
 #include <QVBoxLayout>
 
+#include <cstdlib>
 #include <memory>
 
 extern "C" {
 #include "analyseur.h"
 #include "bytecode.h"
 #include "compilateur.h"
+#include "libelles.h"
 #include "texte.h"
 #include "textes.h"
 }
@@ -119,7 +121,7 @@ QString refus_de_compilation(const QString &programme) {
     return r;
 }
 
-ProgrammeTraduit lire_programme_traduit(const QString &programme) {
+ProgrammeTraduit lire_programme_traduit(const QString &programme, const QStringList &noms) {
     ProgrammeTraduit r;
     r.chemin = QFileInfo(programme).absoluteFilePath();
     QFile f(r.chemin);
@@ -136,6 +138,12 @@ ProgrammeTraduit lire_programme_traduit(const QString &programme) {
     diagnostic_liberer(&d);
     if (!ok) return r;
     r.lu = true;
+    for (const QString &x : noms) {   // juste après l'analyse : les sigles sont ceux de ce programme (§ 2.4)
+        const QByteArray o = x.toUtf8();
+        char *l = libelle_capitale(o.constData());
+        r.libelles.insert(x, QString::fromUtf8(l).normalized(QString::NormalizationForm_C));
+        std::free(l);
+    }
     Langue ls[4];
     const int nl = textes_langues(&p, ls);
     for (int k = 0; k < nl; k++) r.langues << ls[k];

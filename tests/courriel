@@ -1,11 +1,29 @@
 #!/bin/sh
 # Les courriels (§ 22.27, 6 novembre 2026) : le client SMTP de l'atelier, contre un faux serveur local en TLS
 # (tests/faux_smtp.py), avec un certificat fait maison ; un envoi réussi, puis un compte refusé et un destinataire refusé.
-# Sans test_courriel construit, sans python3 ou sans openssl, l'essai se dit sauté.
+# Sans test_courriel construit (lancé sans argument), sans python3 ou sans openssl, l'essai se dit sauté.
+# 3.163 : une échéance jouée par le veilleur de l'application (grym-atelier veiller, second argument) envoie un courriel dans
+# un bloc « Dans la langue du patient : » ; il arrive dans la langue du patient, le suivant, hors du bloc, en français.
 racine=$(cd "$(dirname "$0")/.." && pwd)
-essai="$racine/construction/test_courriel"
-[ -x "$essai" ] || essai="$racine/test_courriel"
-if [ ! -x "$essai" ]; then echo "courriel : sauté (test_courriel absent)"; exit 0; fi
+# ctest passe le binaire construit (CMakeLists.txt, $<TARGET_FILE:test_courriel>) : nommé et absent, l'essai échoue, jamais
+# sauté en silence. Lancé à la main sans argument, il le cherche dans construction/ ou la racine.
+if [ $# -gt 0 ]; then
+    essai=$1
+    [ -x "$essai" ] || { echo "ÉCHEC : courriel : test_courriel introuvable ($essai)"; exit 1; }
+else
+    essai="$racine/construction/test_courriel"
+    [ -x "$essai" ] || essai="$racine/test_courriel"
+    if [ ! -x "$essai" ]; then echo "courriel : sauté (test_courriel absent)"; exit 0; fi
+fi
+# l'atelier, pour son veilleur (3.163) : nommé et absent, l'essai échoue ; lancé à la main, cherché dans construction/
+if [ $# -gt 1 ]; then
+    atelier=$2
+    [ -x "$atelier" ] || { echo "ÉCHEC : courriel : grym-atelier introuvable ($atelier)"; exit 1; }
+else
+    atelier="$racine/construction/grym-atelier"
+    [ -x "$atelier" ] || atelier="$racine/construction/grym-atelier.app/Contents/MacOS/grym-atelier"
+    [ -x "$atelier" ] || atelier=
+fi
 command -v python3 >/dev/null 2>&1 && command -v openssl >/dev/null 2>&1 || { echo "courriel : sauté (python3 ou openssl absent)"; exit 0; }
 d=$(mktemp -d)
 trap 'kill $serveur 2>/dev/null; rm -rf "$d"' EXIT
@@ -26,6 +44,79 @@ servir() {   # mode, connexions
 rm -f "$d/recu.txt"; servir ok 2
 QT_QPA_PLATFORM=offscreen "$essai" "$port" "$d/recu.txt" || echecs=$((echecs + 1))
 wait $serveur 2>/dev/null
+# 3.158 : un programme envoie trois courriels par la machine, l'un « , en allemand », les autres sans ; le faux serveur
+# reçoit le premier en allemand (nombre, date en toutes lettres), les deux autres en français, le troisième envoyé en
+# session allemande (ruling 27 précisé : un courriel sans portée n'est pas un texte montré)
+port=$((port + 1)); rm -f "$d/recu.txt"; servir ok 3
+QT_QPA_PLATFORM=offscreen "$essai" "$port" "$d/recu.txt" langue || echecs=$((echecs + 1))
+wait $serveur 2>/dev/null
+# 3.163 : le texte suivant d'un courriel, un gabarit traduit d'un seul tenant dans la langue du patient, puis en français
+port=$((port + 1)); rm -f "$d/recu.txt"; servir ok 2
+QT_QPA_PLATFORM=offscreen "$essai" "$port" "$d/recu.txt" gabarit || echecs=$((echecs + 1))
+wait $serveur 2>/dev/null
+# 3.163 : l'échéance du veilleur de l'application, un courriel dans « Dans la langue du patient : » (point 4 du plan de
+# l'étape 8) : la langue du patient, pas celle de départ ; le second, après le bloc, en français. Comme
+# tests/veilleur-application : GRYM_HORLOGE place « maintenant », un tour pour la naissance, un pour l'occurrence ; sous
+# Windows, sauté, comme lui.
+case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) atelier_ici=;; *) atelier_ici=$atelier;; esac
+if [ -n "$atelier_ici" ]; then
+    mkdir "$d/veille"
+    cat > "$d/veille/app.grym" <<'FIN'
+L'application parle français et allemand.
+En allemand, « Rappel {1} » se dit « Mahnung {1} ».
+En allemand, « Bonjour {1}, vous devez {2} francs. » se dit « Guten Tag {1}, Sie schulden {2} Franken. ».
+Une messagerie, conservée, a :
+    une adresse de courriel (texte),
+    un serveur de courriel (texte),
+    un compte de courriel (texte),
+    une clé de courriel (secret).
+Un patient a : un prénom, une langue.
+Chaque jour à 7:00 :
+    La m vaut une nouvelle messagerie :
+        L'adresse de courriel vaut « cabinet@exemple.ch ».
+        Le serveur de courriel vaut « mail.exemple.ch ».
+        Le compte de courriel vaut « cabinet@exemple.ch ».
+        La clé de courriel vaut « s3cret ».
+    Le p vaut un nouveau patient :
+        Le prénom vaut « Ana ».
+        La langue vaut « allemand ».
+    Dans la langue du p :
+        Envoyer un courriel à « ana@exemple.ch », avec l'objet la traduction de « Rappel {1} » avec 3, depuis m, et le texte suivant :
+            Bonjour {prénom du p}, vous devez {1234,5} francs.
+    Envoyer un courriel à « ana@exemple.ch », avec l'objet la traduction de « Rappel {1} » avec 3, depuis m, et le texte suivant :
+        Bonjour {prénom du p}, vous devez {1234,5} francs.
+FIN
+    port=$((port + 1)); rm -f "$d/recu.txt"; servir ok 2
+    (cd "$d/veille" && QT_QPA_PLATFORM=offscreen GRYM_ESSAI_SMTP="mail.exemple.ch=127.0.0.1:$port" \
+        GRYM_HORLOGE=2027-03-15T06:59:00 "$atelier_ici" veiller app.grym --un-tour > "$d/veille.txt" 2>&1
+     cd "$d/veille" && QT_QPA_PLATFORM=offscreen GRYM_ESSAI_SMTP="mail.exemple.ch=127.0.0.1:$port" \
+        GRYM_HORLOGE=2027-03-15T07:00:02 "$atelier_ici" veiller app.grym --un-tour >> "$d/veille.txt" 2>&1)
+    wait $serveur 2>/dev/null
+    # les corps reçus, décodés, un par ligne, puis les objets
+    recus=$(python3 - "$d/recu.txt" <<'FIN'
+import base64, sys
+try:
+    brut = open(sys.argv[1], encoding='utf-8').read()
+except OSError:
+    brut = ''
+for m in brut.split('\n=====\n'):
+    if 'DATA:' not in m or '\n\n' not in m:
+        continue
+    tete, corps = m.split('\n\n', 1)
+    objet = [l[9:] for l in tete.split('\n') if l.startswith('Subject: ')]
+    print((objet[0] if objet else '?') + '|' + base64.b64decode(corps.replace('\n', '')).decode('utf-8'))
+FIN
+)
+    attendu="Mahnung 3|Guten Tag Ana, Sie schulden 1'234.5 Franken.
+Rappel 3|Bonjour Ana, vous devez 1'234,5 francs."
+    if [ "$recus" != "$attendu" ]; then
+        echecs=$((echecs + 1))
+        printf 'ÉCHEC : courriel : l'"'"'échéance dans la langue du patient\n  attendu : %s\n  obtenu  : %s\n' "$attendu" "$recus"
+        cat "$d/veille.txt"
+    fi
+else
+    echo "courriel : l'échéance du veilleur de l'application, sautée (grym-atelier absent, ou Windows)"
+fi
 for mode in refuse_auth refuse_rcpt; do
     port=$((port + 1)); rm -f "$d/recu.txt"; servir "$mode" 1
     QT_QPA_PLATFORM=offscreen "$essai" "$port" "$d/recu.txt" "$(echo $mode | sed 's/refuse_/refus_/')" > "$d/sortie.txt" 2>&1 \

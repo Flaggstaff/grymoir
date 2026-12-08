@@ -7,6 +7,8 @@
 
 #include "serveur.h"
 #include "json.h"
+#include "libelles.h"
+#include "chrome.h"
 #include "date.h"
 #include "teinte.h"
 #include "vm.h"
@@ -90,6 +92,8 @@ typedef struct {
     long **ids;                /* la publication (3.56) : liste, l'objet de chaque ligne (identifiant, entité), ou NULL */
     char ***entites;
     size_t *nb_ids;
+    unsigned char *redessine;  /* 3.143 : liste redessinée dans une autre langue ; ses lignes suivantes gardent la ligne choisie
+                                  par son rang, leurs cellules ayant changé de langue ; NULL tant qu'aucune bascule */
 } EcranWeb;
 
 static void erreurs_vider(EcranWeb *e) {
@@ -98,13 +102,14 @@ static void erreurs_vider(EcranWeb *e) {
     e->erreurs_zones = NULL;
 }
 
-static void graphique(Chaine *c, const EcranWeb *e, size_t k);   /* § 22.11 */
+static void graphique(Chaine *c, const EcranWeb *e, size_t k, Langue lg);   /* § 22.11 */
 static char *feuille_des_places(const EcranWeb *e);   /* § 22.9 */
 
 struct Serveur {
     char **echecs;       /* les échecs d'échéances à montrer sur la prochaine page, une fois (3.64, § 23.9) */
     size_t nb_echecs;
     char lang[8];        /* la langue de session de l'application (3.128) : « fr », « de »… ; vide : « fr » */
+    const Machine *machine;   /* 3.138 : pour « Affichage » dans sa langue (serveur_machine) ; NULL : la table livrée */
     long minuterie_ms;   /* la minuterie de l'écran attendu (3.03, § 22.2), 0 sans ; la page la dit à grym.js */
     int annuler, refaire;   /* 3.67, § 22.30 : l'écran attendu permet d'annuler (0 : rien à défaire, 1 : un geste) ; -1 : il
                                ne le permet pas, la page n'en montre rien */
@@ -766,6 +771,13 @@ static void liens_accueil(const Serveur *s, Chaine *c) {
 /* L'attribut lang des pages et du manifeste : la langue de session que la machine a dite (3.128), « fr » sans déclaration. */
 static const char *lang_page(const Serveur *s) { return s->lang[0] ? s->lang : "fr"; }
 
+/* Le chrome de la page (« Envoyer », « Aucune ligne. »…) dans la langue de session (3.143, src/chrome.c) : le français sans
+ * déclaration, octet pour octet. */
+static Langue langue_de(const Serveur *s) {
+    const Langue l = langue_par_nom(lang_page(s));
+    return l == LANGUE_AUCUNE ? LANGUE_FRANCAIS : l;
+}
+
 /* Le manifeste (W3C, « Web Application Manifest ») : le nom de l'application, son départ (l'adresse d'accueil, jeton
  * compris : il n'est servi qu'à qui a déjà le cookie, donc avait déjà le jeton), une fenêtre sans barre d'adresse. */
 static void repondre_manifeste(Serveur *s) {
@@ -1015,7 +1027,9 @@ static void page_question(Serveur *s, const Question *q) {
         if (ch->videable && !q->acceptes[k]) {
             chaine_ajouter(&c, " <label><input type=\"checkbox\" name=\"v");
             chaine_ajouter(&c, id + 1);
-            chaine_ajouter(&c, "\" value=\"1\"> vider</label>");
+            chaine_ajouter(&c, "\" value=\"1\"> ");
+            chaine_ajouter(&c, chrome(langue_de(s), CH_VIDER));
+            chaine_ajouter(&c, "</label>");
         }
         if (q->refus[k]) {
             chaine_ajouter(&c, "<span class=\"refus\">");
@@ -1025,8 +1039,11 @@ static void page_question(Serveur *s, const Question *q) {
         chaine_ajouter(&c, "</p>\n");
         free(id);
     }
-    chaine_ajouter(&c, "<p><button name=\"action\" value=\"envoyer\">Envoyer</button>"
-                       "<button name=\"action\" value=\"annuler\">Annuler</button></p></form>\n</main></body></html>\n");
+    chaine_ajouter(&c, "<p><button name=\"action\" value=\"envoyer\">");
+    chaine_ajouter(&c, chrome(langue_de(s), CH_ENVOYER));
+    chaine_ajouter(&c, "</button><button name=\"action\" value=\"annuler\">");
+    chaine_ajouter(&c, chrome(langue_de(s), CH_ANNULER));
+    chaine_ajouter(&c, "</button></p></form>\n</main></body></html>\n");
     repondre(s, "200 OK", "text/html; charset=utf-8", c.d, NULL);
     free(c.d);
 }
@@ -1045,7 +1062,11 @@ static void page_finale(Serveur *s, const char *erreur, const char *annulation) 
             chaine_ajouter(&c, "</p>\n");
         }
     }
-    chaine_ajouter(&c, "<p><strong>Application terminée.</strong> Tu peux fermer cet onglet.</p>\n</main></body></html>\n");
+    chaine_ajouter(&c, "<p><strong>");
+    chaine_ajouter(&c, chrome(langue_de(s), CH_APPLICATION_TERMINEE));
+    chaine_ajouter(&c, "</strong> ");
+    chaine_ajouter(&c, chrome(langue_de(s), CH_FERMER_ONGLET));
+    chaine_ajouter(&c, "</p>\n</main></body></html>\n");
     repondre(s, "200 OK", "text/html; charset=utf-8", c.d, NULL);
     free(c.d);
 }
@@ -1107,7 +1128,7 @@ static int est_zone_fichier(const ElementEcran *e) {   /* une zone de fichier ou
 }
 
 /* Une zone de saisie : son libellé au-dessus, son contrôle ; une case à cocher porte son libellé. */
-static void zone(Chaine *c, const EcranWeb *e, size_t k) {
+static void zone(Chaine *c, const EcranWeb *e, size_t k, Langue lg) {
     const ElementEcran *el = &e->el[k];
     const char *v = e->valeurs[k] ? e->valeurs[k] : "";
     char *id = grym_formater("z%lu", (unsigned long)k);
@@ -1158,8 +1179,11 @@ static void zone(Chaine *c, const EcranWeb *e, size_t k) {
         chaine_ajouter(c, "\">");
         echapper(c, el->texte);
         /* une zone à remplir avant d'agir : un astérisque, et l'attribut pour les lecteurs d'écran (§ 22.6) */
-        if (!el->facultatif && !el->lecture_seule)
-            chaine_ajouter(c, "<span class=\"requis\" title=\"Obligatoire\"> *</span>");
+        if (!el->facultatif && !el->lecture_seule) {
+            chaine_ajouter(c, "<span class=\"requis\" title=\"");
+            chaine_ajouter(c, chrome(lg, CH_OBLIGATOIRE));
+            chaine_ajouter(c, "\"> *</span>");
+        }
         chaine_ajouter(c, "</label>");
         indication(c, el, id);
         if (faute) {
@@ -1399,11 +1423,15 @@ static char *adresse_de_ligne(const OptionsPage *o, const EcranWeb *e, size_t k,
     return o->adresse_ligne(o->contexte, k, r, e->ids[k][r], e->entites[k][r]);
 }
 
-static void cartes(Chaine *c, const EcranWeb *e, size_t k, const OptionsPage *o) {
+static void cartes(Chaine *c, const EcranWeb *e, size_t k, const OptionsPage *o, Langue lg) {
     const ElementEcran *el = &e->el[k];
     const size_t nc = el->nb_colonnes;
     chaine_ajouter(c, "<div class=\"cartes\">");
-    if (!e->nb_lignes[k]) chaine_ajouter(c, "<p class=\"vide\">Rien pour l'instant.</p>");
+    if (!e->nb_lignes[k]) {
+        chaine_ajouter(c, "<p class=\"vide\">");
+        chaine_ajouter(c, chrome(lg, CH_RIEN_POUR_LINSTANT));
+        chaine_ajouter(c, "</p>");
+    }
     for (size_t r = 0; r < e->nb_lignes[k] && nc; r++) {
         char *const *ligne = &e->cellules[k][r * nc];
         if (ligne[0][0] == '\x1c') continue;
@@ -1451,7 +1479,7 @@ static long lire_jour(const char *t) {   /* « 02.11.2026 » ; −1 si illisible
     return date_jours(a, m, j);
 }
 
-static void agenda(Chaine *c, const EcranWeb *e, size_t k) {
+static void agenda(Chaine *c, const EcranWeb *e, size_t k, Langue lg) {
     const ElementEcran *el = &e->el[k];
     const size_t nc = el->nb_colonnes;
     const char *g = e->grilles[k] ? e->grilles[k] : "";
@@ -1492,20 +1520,20 @@ static void agenda(Chaine *c, const EcranWeb *e, size_t k) {
     if (h1 > 24 * 60) h1 = 24 * 60;
     const int rangs = (h1 - h0) / 15;
     if (e->deplace[k] >= 0 && (size_t)e->deplace[k] < e->nb_lignes[k]) {
-        char *v = grym_formater("<p class=\"deplacement\" role=\"status\">Déplacement : choisis un quart d'heure. "
-                                "<button name=\"annuler_deplacement\" value=\"%lu\">Annuler</button></p>", (unsigned long)k);
+        char *v = grym_formater("<p class=\"deplacement\" role=\"status\">%s"
+                                "<button name=\"annuler_deplacement\" value=\"%lu\">%s</button></p>",
+                                chrome(lg, CH_DEPLACEMENT_INVITE), (unsigned long)k, chrome(lg, CH_ANNULER));
         chaine_ajouter(c, v);
         free(v);
     }
     char *v = grym_formater("<div class=\"agenda agc-%d agr-%d\">", nj, rangs);   /* 3.66 : des classes, pas de style */
     chaine_ajouter(c, v);
     free(v);
-    static const char *const NOMS[] = {"", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam.", "dim."};
     for (int q = 0; q < nj; q++) {
         int a, m, j;
         date_civile(jours[q], &a, &m, &j);
         v = grym_formater("<div class=\"jour gc-%d gr-1\">%s %d.%d.</div>", q + 2,
-                          NOMS[jour_semaine(jours[q])], j, m);
+                          chrome(lg, (ChromeId)(CH_JOUR_LUN + jour_semaine(jours[q]) - 1)), j, m);
         chaine_ajouter(c, v);
         free(v);
     }
@@ -1552,7 +1580,8 @@ static void agenda(Chaine *c, const EcranWeb *e, size_t k) {
             cellule(c, l[x]);
         }
         chaine_ajouter(c, "</span></button>");
-        v = grym_formater("<button class=\"deplacer\" name=\"deplacer\" value=\"%lu.%lu\">Déplacer</button></div>", (unsigned long)k, (unsigned long)r);
+        v = grym_formater("<button class=\"deplacer\" name=\"deplacer\" value=\"%lu.%lu\">%s</button></div>", (unsigned long)k, (unsigned long)r,
+                          chrome(lg, CH_DEPLACER));
         chaine_ajouter(c, v);
         free(v);
     }
@@ -1569,16 +1598,18 @@ static void td_colonne(Chaine *c, const ElementEcran *el, size_t q) {
     chaine_ajouter(c, "\">");
 }
 
-static void liste(Chaine *c, const EcranWeb *e, size_t k, const OptionsPage *o) {
+static void liste(Chaine *c, const EcranWeb *e, size_t k, const OptionsPage *o, Langue lg) {
     const ElementEcran *el = &e->el[k];
     const size_t nc = el->nb_colonnes;
     if (el->support) return;   /* 3.109 : la liste des pistes d'une ligne de temps ne se montre pas */
     if (el->apercu) {   /* l'aperçu (3.76) : la vidéo vit dans l'atelier et les applications fabriquées */
-        chaine_ajouter(c, "<p class=\"apercu\">Aperçu : dans l'atelier seulement.</p>");
+        chaine_ajouter(c, "<p class=\"apercu\">");
+        chaine_ajouter(c, chrome(lg, CH_APERCU_ATELIER));
+        chaine_ajouter(c, "</p>");
         return;
     }
-    if (el->cartes) { cartes(c, e, k, o); return; }
-    if (el->agenda && !o) { agenda(c, e, k); return; }
+    if (el->cartes) { cartes(c, e, k, o, lg); return; }
+    if (el->agenda && !o) { agenda(c, e, k, lg); return; }
     chaine_ajouter(c, o ? "<div class=\"liste\"><table class=\"liste\"><thead><tr>"
                         : "<div class=\"liste\"><table class=\"liste\"><thead><tr><th class=\"selection\"></th>");
     for (size_t q = 0; q < nc; q++) {
@@ -1620,8 +1651,8 @@ static void liste(Chaine *c, const EcranWeb *e, size_t k, const OptionsPage *o) 
         }
         chaine_ajouter(c, e->choisie[k] == (long)r ? "<tr class=\"choisie\">" : "<tr>");
         char *radio = grym_formater("<td class=\"selection\"><input type=\"radio\" name=\"s%lu\" value=\"%lu\" "
-                                    "aria-label=\"Sélectionner la ligne %lu\"%s></td>", (unsigned long)k, (unsigned long)r,
-                                    (unsigned long)r + 1, e->choisie[k] == (long)r ? " checked" : "");
+                                    "aria-label=\"%s %lu\"%s></td>", (unsigned long)k, (unsigned long)r,
+                                    chrome(lg, CH_SELECTIONNER_LIGNE), (unsigned long)r + 1, e->choisie[k] == (long)r ? " checked" : "");
         chaine_ajouter(c, radio);
         free(radio);
         for (size_t q = 0; q < (nc ? nc : 1); q++) {
@@ -1633,7 +1664,7 @@ static void liste(Chaine *c, const EcranWeb *e, size_t k, const OptionsPage *o) 
                 chaine_ajouter(c, v);
                 free(v);
                 if (*t) cellule(c, t);
-                else chaine_ajouter(c, "(choisir)");   /* une première cellule vide doit rester cliquable */
+                else chaine_ajouter(c, chrome(lg, CH_CHOISIR));   /* une première cellule vide doit rester cliquable */
                 chaine_ajouter(c, "</button>");
             } else {
                 cellule(c, t);
@@ -1643,7 +1674,8 @@ static void liste(Chaine *c, const EcranWeb *e, size_t k, const OptionsPage *o) 
         chaine_ajouter(c, "</tr>");
     }
     if (!e->nb_lignes[k]) {
-        char *v = grym_formater("<tr><td class=\"vide\" colspan=\"%lu\">Aucune ligne.</td></tr>", (unsigned long)(nc ? nc : 1) + (o ? 0 : 1));
+        char *v = grym_formater("<tr><td class=\"vide\" colspan=\"%lu\">%s</td></tr>", (unsigned long)(nc ? nc : 1) + (o ? 0 : 1),
+                                chrome(lg, CH_AUCUNE_LIGNE));
         chaine_ajouter(c, v);
         free(v);
     }
@@ -1750,7 +1782,9 @@ static char *page_html(Serveur *s, const OptionsPage *o) {
     free(num);
     /* Entrée dans une zone envoie le premier bouton du formulaire : celui-ci, qui ne fait que valider les zones */
     chaine_ajouter(&c, "\"><button class=\"invisible\" name=\"valider\" value=\"1\" tabindex=\"-1\" aria-hidden=\"true\">"
-                       "Valider</button>\n<div class=\"entete\">");
+                       );
+    chaine_ajouter(&c, chrome(langue_de(s), CH_VALIDER));
+    chaine_ajouter(&c, "</button>\n<div class=\"entete\">");
     }
     if (pub && s->logo && !s->signature) adresse_de_fichier(&c, o, "logo", 0, s->logo, s->taille_logo, s->type_logo, NULL,
                                                             "<img src=\"", "\" alt=\"\">");
@@ -1770,17 +1804,32 @@ static char *page_html(Serveur *s, const OptionsPage *o) {
         chaine_ajouter(&c, "</button>");
     }
     if (!pub && s->annuler >= 0 && e == ecran_dessus(s)) {   /* 3.67 : « Annuler », « Refaire », sur la ligne du titre */
-        chaine_ajouter(&c, s->annuler ? "<button name=\"defaire\" value=\"1\" title=\"Annuler le dernier geste\">Annuler</button>"
-                                      : "<button name=\"defaire\" value=\"1\" title=\"Rien à annuler\" disabled>Annuler</button>");
-        chaine_ajouter(&c, s->refaire > 0 ? "<button name=\"refaire\" value=\"1\" title=\"Refaire le geste annulé\">Refaire</button>"
-                                          : "<button name=\"refaire\" value=\"1\" title=\"Rien à refaire\" disabled>Refaire</button>");
+        const Langue lg = langue_de(s);
+        chaine_ajouter(&c, "<button name=\"defaire\" value=\"1\" title=\"");
+        chaine_ajouter(&c, chrome(lg, s->annuler ? CH_DEFAIRE_TITRE : CH_RIEN_A_ANNULER));
+        chaine_ajouter(&c, s->annuler ? "\">" : "\" disabled>");
+        chaine_ajouter(&c, chrome(lg, CH_DEFAIRE));
+        chaine_ajouter(&c, "</button><button name=\"refaire\" value=\"1\" title=\"");
+        chaine_ajouter(&c, chrome(lg, s->refaire > 0 ? CH_REFAIRE_TITRE : CH_RIEN_A_REFAIRE));
+        chaine_ajouter(&c, s->refaire > 0 ? "\">" : "\" disabled>");
+        chaine_ajouter(&c, chrome(lg, CH_REFAIRE));
+        chaine_ajouter(&c, "</button>");
     }
-    chaine_ajouter(&c, pub ? "</div>\n" : "<button name=\"fermer\" value=\"1\" title=\"Fermer l'écran\" aria-label=\"Fermer l'écran\">×</button></div>\n");
+    if (pub) chaine_ajouter(&c, "</div>\n");
+    else {
+        chaine_ajouter(&c, "<button name=\"fermer\" value=\"1\" title=\"");
+        chaine_ajouter(&c, chrome(langue_de(s), CH_FERMER_ECRAN));
+        chaine_ajouter(&c, "\" aria-label=\"");
+        chaine_ajouter(&c, chrome(langue_de(s), CH_FERMER_ECRAN));
+        chaine_ajouter(&c, "\">×</button></div>\n");
+    }
     if (pub) {}   /* une page fixe n'a ni message, ni signal, ni confirmation */
     else if (e->erreur && e->erreurs_zones) {   /* le résumé : ce qui ne va pas, chaque faute un lien vers sa zone (§ 22.6) */
         size_t fautes = 0;
         for (size_t k = 0; k < e->n; k++) fautes += e->erreurs_zones[k] != NULL;
-        char *titre = fautes == 1 ? grym_dupliquer("Il y a un problème :") : grym_formater("Il y a %lu problèmes :", (unsigned long)fautes);
+        const Langue lg = langue_de(s);
+        char *titre = fautes == 1 ? grym_dupliquer(chrome(lg, CH_PROBLEME_UN))
+                                  : grym_formater("%s%lu%s", chrome(lg, CH_PROBLEMES_AVANT), (unsigned long)fautes, chrome(lg, CH_PROBLEMES_APRES));
         chaine_ajouter(&c, "<div class=\"resume-erreurs\" role=\"alert\"><p>");
         chaine_ajouter(&c, titre);
         free(titre);
@@ -1812,15 +1861,21 @@ static char *page_html(Serveur *s, const OptionsPage *o) {
         echapper(&c, b->confirmation);
         chaine_ajouter(&c, "</p>");
         if (b->confirmation_mot) {
-            chaine_ajouter(&c, e->mot_faux ? "<p class=\"message\" role=\"alert\">Le mot tapé ne correspond pas.</p>" : "");
-            chaine_ajouter(&c, "<p><label for=\"mot-confirmation\">Ce qui suit ne se rattrape pas. Pour confirmer, tape « ");
+            if (e->mot_faux) {
+                chaine_ajouter(&c, "<p class=\"message\" role=\"alert\">");
+                chaine_ajouter(&c, chrome(langue_de(s), CH_MOT_FAUX));
+                chaine_ajouter(&c, "</p>");
+            }
+            chaine_ajouter(&c, "<p><label for=\"mot-confirmation\">");
+            chaine_ajouter(&c, chrome(langue_de(s), CH_CONFIRMER_AVANT));
             echapper(&c, b->confirmation_mot);
-            chaine_ajouter(&c, " ».</label></p><p><input id=\"mot-confirmation\" name=\"mot_confirmation\" autofocus></p>");
+            chaine_ajouter(&c, chrome(langue_de(s), CH_CONFIRMER_APRES));
+            chaine_ajouter(&c, "</label></p><p><input id=\"mot-confirmation\" name=\"mot_confirmation\" autofocus></p>");
         }
         char *v = grym_formater("<input type=\"hidden\" name=\"confirme\" value=\"%lu\"><div class=\"boutons\">"
-                                "<button name=\"annuler_confirmation\" value=\"1\"%s>Annuler</button>"
+                                "<button name=\"annuler_confirmation\" value=\"1\"%s>%s</button>"
                                 "<button class=\"danger\" name=\"clic\" value=\"%lu\">", (unsigned long)k,
-                                b->confirmation_mot ? "" : " autofocus", (unsigned long)k);
+                                b->confirmation_mot ? "" : " autofocus", chrome(langue_de(s), CH_ANNULER), (unsigned long)k);
         chaine_ajouter(&c, v);
         free(v);
         echapper(&c, b->texte);
@@ -1865,8 +1920,9 @@ static char *page_html(Serveur *s, const OptionsPage *o) {
         if (en_menu[k] != (passe == 0)) continue;
         const ElementEcran *el = &e->el[k];
         if ((e->etats[k] & 2) && (el->sorte == ELEMENT_BOUTON || el->sorte == ELEMENT_TEXTE || el->sorte == ELEMENT_ZONE
-                                    || el->sorte == ELEMENT_IMAGE))
+                                    || el->sorte == ELEMENT_IMAGE || el->sorte == ELEMENT_LANGUE))
             continue;   /* « visible si » faux : l'élément n'est pas dans la page (§ 22.6) */
+        if (pub && el->sorte == ELEMENT_LANGUE) continue;   /* une page fixe ne choisit rien (3.143) */
         if (el->sorte == ELEMENT_BOUTON && el->a_cote_du_titre && !el->place) continue;   /* déjà dans l'en-tête (2.17) */
         char *lien = NULL;   /* une page fixe (3.56) : un bouton est un lien, ou il n'est pas dans la page */
         if (pub && el->sorte == ELEMENT_BOUTON) {
@@ -1874,7 +1930,10 @@ static char *page_html(Serveur *s, const OptionsPage *o) {
             if (!lien) continue;
         }
         if (pub && el->sorte == ELEMENT_ZONE) continue;   /* une page fixe ne reçoit rien (grym verifier le dit) */
-        if ((el->sorte != ELEMENT_BOUTON || el->place || el->tuile) && boutons) { chaine_ajouter(&c, "</div>\n"); boutons = 0; }
+        if (((el->sorte != ELEMENT_BOUTON && el->sorte != ELEMENT_LANGUE) || el->place || el->tuile) && boutons) {
+            chaine_ajouter(&c, "</div>\n");   /* le choix de langue se range avec les boutons (3.143) */
+            boutons = 0;
+        }
         if ((el->sorte != ELEMENT_BOUTON || el->place || !el->tuile) && tuiles) { chaine_ajouter(&c, "</div>\n"); tuiles = 0; }
         if (el->place) {   /* un élément en position libre : sa boîte, que /ecran-style/… place (§ 22.9) */
             char *v = grym_formater("<div class=\"place\" id=\"p%lu\">", (unsigned long)k);
@@ -1930,6 +1989,24 @@ static char *page_html(Serveur *s, const OptionsPage *o) {
             if (prof < 16) groupes[prof++] = el->place ? 3 : 1;
             break;
         case ELEMENT_ECOUTE: case ELEMENT_ECOUTES: break;   /* jamais ici : la machine refuse l'écran d'une écoute au navigateur (2.69) */
+        case ELEMENT_LANGUE: {   /* « un choix de langue » (3.143) : un menu des langues, chacune dans sa langue ; le script
+                                    l'envoie dès qu'il change, sans script le bouton qui suit */
+            /* le nom du menu pour un lecteur d'écran, dans la langue de la page */
+            const Langue lp = langue_par_nom(el->texte ? el->texte : "fr");
+            if (!boutons && !el->place) { chaine_ajouter(&c, "<div class=\"boutons\">"); boutons = 1; }
+            char *v = grym_formater("<select name=\"l%lu\" class=\"langue\" aria-label=\"%s\"%s>", (unsigned long)k,
+                                    chrome(lp, CH_NOM_CHOIX_LANGUE), (e->etats[k] & 1) ? " disabled" : "");
+            chaine_ajouter(&c, v);
+            free(v);
+            for (size_t q = 0; q < el->nb_choix; q++) {
+                const char *nom = langue_autonyme(langue_par_nom(el->choix[q]));
+                option(&c, el->choix[q], nom ? nom : el->choix[q], el->texte && strcmp(el->choix[q], el->texte) == 0);
+            }
+            chaine_ajouter(&c, "</select><noscript><button name=\"valider\" value=\"1\">");
+            chaine_ajouter(&c, chrome(lp, CH_OK));
+            chaine_ajouter(&c, "</button></noscript>");
+            break;
+        }
         case ELEMENT_MENU:   /* « le menu « Membres » : » : un titre qui ouvre ses boutons (§ 22.12) */
             chaine_ajouter(&c, "<details class=\"menu\"><summary>");
             echapper(&c, el->texte);
@@ -1979,9 +2056,9 @@ static char *page_html(Serveur *s, const OptionsPage *o) {
             } else echapper(&c, el->texte);
             chaine_ajouter(&c, "</p>\n");
             break;
-        case ELEMENT_ZONE: zone(&c, e, k); chaine_ajouter(&c, "\n"); break;
-        case ELEMENT_LISTE: liste(&c, e, k, o); chaine_ajouter(&c, "\n"); break;
-        case ELEMENT_GRAPHIQUE: graphique(&c, e, k); break;
+        case ELEMENT_ZONE: zone(&c, e, k, langue_de(s)); chaine_ajouter(&c, "\n"); break;
+        case ELEMENT_LISTE: liste(&c, e, k, o, langue_de(s)); chaine_ajouter(&c, "\n"); break;
+        case ELEMENT_GRAPHIQUE: graphique(&c, e, k, langue_de(s)); break;
         case ELEMENT_IMAGE: {   /* « l'image « plan.png » » (§ 22.8) : servie à part, la politique de sécurité n'admet que 'self' */
             if (el->calculee && !el->octets) { chaine_ajouter(&c, "<p class=\"image\"></p>\n"); break; }   /* absente */
             if (pub) {
@@ -2064,8 +2141,11 @@ static char *page_html(Serveur *s, const OptionsPage *o) {
     if (tuiles) chaine_ajouter(&c, "</div>\n");
     int zones = 0;
     for (size_t k = 0; k < e->n; k++) zones |= e->el[k].sorte == ELEMENT_ZONE;
-    if (zones && !pub)   /* sans script, un menu changé attend ce bouton (docs/web.md, § 3.1) */
-        chaine_ajouter(&c, "<noscript><div class=\"boutons\"><button name=\"valider\" value=\"1\">Valider les zones</button></div></noscript>\n");
+    if (zones && !pub) {   /* sans script, un menu changé attend ce bouton (docs/web.md, § 3.1) */
+        chaine_ajouter(&c, "<noscript><div class=\"boutons\"><button name=\"valider\" value=\"1\">");
+        chaine_ajouter(&c, chrome(langue_de(s), CH_VALIDER_ZONES));
+        chaine_ajouter(&c, "</button></div></noscript>\n");
+    }
     chaine_ajouter(&c, pub ? "</div>\n" : "</form>\n");
     char *pied = pub && o->pied ? o->pied(o->contexte) : NULL;
     if (pied) {   /* 3.58 : « Publié le 29.11.2026 », sur la seule page qui a lu le jour */
@@ -2075,7 +2155,12 @@ static char *page_html(Serveur *s, const OptionsPage *o) {
         free(pied);
     }
     if (!pub && s->affichage.n) {   /* ce que le programme a affiché : sous l'écran, comme la console de l'atelier */
-        chaine_ajouter(&c, "<h2 class=\"journal\">Affichage</h2><pre class=\"sortie\">");
+        /* « Affichage », dans la langue de session (3.138) : le catalogue du développeur, puis la table livrée */
+        const char *mot = s->machine ? machine_libelle_affiche(s->machine, "Affichage")
+                                     : libelle_livre(langue_par_nom(lang_page(s)), "Affichage");
+        chaine_ajouter(&c, "<h2 class=\"journal\">");
+        chaine_ajouter(&c, mot ? mot : "Affichage");
+        chaine_ajouter(&c, "</h2><pre class=\"sortie\">");
         echapper(&c, s->affichage.d);
         chaine_ajouter(&c, "</pre>\n");
     }
@@ -2244,6 +2329,15 @@ static int evenements_de(Serveur *s, Envoi *env) {
         Evenement ev = { EVENEMENT_CHANGEMENT, k, 0, grym_dupliquer(nouveau), choisies(e), e->n, NULL, 0 };
         file_ajouter(s, ev);
     }
+    for (size_t k = 0; k < e->n; k++) {   /* le choix de langue (3.143) : « l3=de », un changement s'il change de langue */
+        if (e->el[k].sorte != ELEMENT_LANGUE || (e->etats[k] & 3)) continue;
+        char nom[24];
+        snprintf(nom, sizeof nom, "l%lu", (unsigned long)k);
+        Partie *pl = envoi_partie(env, nom);
+        if (!pl || pl->fichier || pl->mal || strcmp(pl->valeur, e->el[k].texte ? e->el[k].texte : "") == 0) continue;
+        Evenement ev = { EVENEMENT_CHANGEMENT, k, 0, grym_dupliquer(pl->valeur), choisies(e), e->n, NULL, 0 };
+        file_ajouter(s, ev);
+    }
     for (size_t k = 0; k < e->n; k++)   /* l'onglet choisi de chaque « les onglets » (§ 22.10) : retenu, sans événement */
         if (e->el[k].sorte == ELEMENT_ONGLETS) {
             char nom[32];
@@ -2361,14 +2455,14 @@ static Suite traiter(Serveur *s, const char *donnees, size_t n, Question *q,
                      const char *erreur, const char *annulation) {
     Requete r;
     if (!lire_requete(donnees, n, &r)) {
-        page_simple(s, "400 Bad Request", "Requête mal formée.");
+        page_simple(s, "400 Bad Request", chrome(langue_de(s), CH_REQUETE_MAL_FORMEE));
         return SUITE;
     }
     Suite suite = SUITE;
     /* § 5, règle 3 : un nom d'hôte étranger est un détournement par le DNS */
     if (!r.hote || strcmp(r.hote, s->hote) != 0) {
         noter_refus(s, "nom d'hôte inattendu", r.hote);
-        page_simple(s, "403 Forbidden", "Accès refusé.");
+        page_simple(s, "403 Forbidden", chrome(langue_de(s), CH_ACCES_REFUSE));
     } else if (strcmp(r.methode, "GET") == 0 && strncmp(r.cible, "/?jeton=", 8) == 0) {
         if (meme_jeton(r.cible + 8, strlen(r.cible + 8), s->jeton)) {
             char *c = grym_formater("Set-Cookie: %s=%s; HttpOnly; SameSite=Strict; Path=/\r\n", s->cookie, s->jeton);
@@ -2376,11 +2470,11 @@ static Suite traiter(Serveur *s, const char *donnees, size_t n, Question *q,
             free(c);
         } else {
             noter_refus(s, "jeton faux dans l'adresse", NULL);
-            page_simple(s, "403 Forbidden", "Accès refusé : ouvre l'adresse affichée dans le terminal.");
+            page_simple(s, "403 Forbidden", chrome(langue_de(s), CH_ACCES_REFUSE_ADRESSE));
         }
     } else if (!authentifie(s, &r)) {
         noter_refus(s, r.cookie ? "cookie sans le bon jeton" : "aucun cookie", r.cible);
-        page_simple(s, "403 Forbidden", "Accès refusé : ouvre l'adresse affichée dans le terminal.");
+        page_simple(s, "403 Forbidden", chrome(langue_de(s), CH_ACCES_REFUSE_ADRESSE));
     } else if (strcmp(r.methode, "GET") == 0 && strcmp(r.cible, "/style.css") == 0) {
         char *f = feuille_de_style(s, "/police");
         repondre(s, "200 OK", "text/css; charset=utf-8", f, NULL);
@@ -2392,7 +2486,7 @@ static Suite traiter(Serveur *s, const char *donnees, size_t n, Question *q,
         for (size_t k = 0; e && *e == '\0' && e != r.cible + 7 && k < s->nb_images; k++)
             if (s->images[k].id == id) im = &s->images[k];
         if (im) repondre_octets(s, "200 OK", im->type, im->octets, im->taille, NULL);
-        else page_simple(s, "404 Not Found", "Image inconnue.");
+        else page_simple(s, "404 Not Found", chrome(langue_de(s), CH_IMAGE_INCONNUE));
     } else if (strcmp(r.methode, "GET") == 0 && strcmp(r.cible, "/") == 0) {
         if (q) page_question(s, q);
         else if (s->attente_ecran && ecran_dessus(s)) page_ecran(s);
@@ -2422,7 +2516,7 @@ static Suite traiter(Serveur *s, const char *donnees, size_t n, Question *q,
             && !(e->etats[k] & 2))
             repondre_octets(s, "200 OK", type_image(e->el[k].format), e->el[k].octets, e->el[k].taille, NULL);
         else
-            page_simple(s, "404 Not Found", "Image introuvable.");
+            page_simple(s, "404 Not Found", chrome(langue_de(s), CH_IMAGE_INTROUVABLE));
     } else if (strcmp(r.methode, "GET") == 0 && strncmp(r.cible, "/ecran-style/", 13) == 0 && ecran_dessus(s)) {
         /* « /ecran-style/série » : les places des éléments en position libre de l'écran du dessus (§ 22.9) */
         const EcranWeb *e = ecran_dessus(s);
@@ -2433,16 +2527,16 @@ static Suite traiter(Serveur *s, const char *donnees, size_t n, Question *q,
             repondre(s, "200 OK", "text/css; charset=utf-8", css, NULL);
             free(css);
         } else
-            page_simple(s, "404 Not Found", "Feuille introuvable.");
+            page_simple(s, "404 Not Found", chrome(langue_de(s), CH_FEUILLE_INTROUVABLE));
     } else if (strcmp(r.methode, "POST") == 0 && strcmp(r.cible, "/evenement") == 0) {
         /* même règle que les réponses : un envoi vient de la page de l'application, et d'elle seule */
         if (!r.origine || strcmp(r.origine, s->origine) != 0) {
             noter_refus(s, r.origine ? "origine inattendue" : "aucune origine", r.origine);
-            page_simple(s, "403 Forbidden", "Accès refusé.");
+            page_simple(s, "403 Forbidden", chrome(langue_de(s), CH_ACCES_REFUSE));
         } else {
             Envoi e;
             if (!lire_envoi(&r, &e)) {
-                page_simple(s, "400 Bad Request", "Envoi mal formé.");
+                page_simple(s, "400 Bad Request", chrome(langue_de(s), CH_ENVOI_MAL_FORME));
             } else {
                 Partie *pq = envoi_partie(&e, "q");
                 char attendu[24];
@@ -2463,11 +2557,11 @@ static Suite traiter(Serveur *s, const char *donnees, size_t n, Question *q,
         /* § 5, règle 3 : un envoi vient de la page de l'application, et d'elle seule */
         if (!r.origine || strcmp(r.origine, s->origine) != 0) {
             noter_refus(s, r.origine ? "origine inattendue" : "aucune origine", r.origine);
-            page_simple(s, "403 Forbidden", "Accès refusé.");
+            page_simple(s, "403 Forbidden", chrome(langue_de(s), CH_ACCES_REFUSE));
         } else {
             Envoi e;
             if (!lire_envoi(&r, &e)) {
-                page_simple(s, "400 Bad Request", "Envoi mal formé.");
+                page_simple(s, "400 Bad Request", chrome(langue_de(s), CH_ENVOI_MAL_FORME));
             } else {
                 Partie *pq = envoi_partie(&e, "q"), *pa = envoi_partie(&e, "action");
                 char attendu[24];
@@ -2523,7 +2617,7 @@ static Suite traiter(Serveur *s, const char *donnees, size_t n, Question *q,
             }
         }
     } else {
-        page_simple(s, "404 Not Found", "Page inconnue.");
+        page_simple(s, "404 Not Found", chrome(langue_de(s), CH_PAGE_INCONNUE));
     }
     requete_liberer(&r);
     return suite;
@@ -2603,19 +2697,19 @@ static Issue serveur_formulaire(void *contexte, Chaine *sortie, Champ *champs, s
 
 /* « La base est chiffrée. » (2.37) : le mot de passe, demandé par une page ; nouveau, choisi (huit caractères au moins)
  * puis confirmé. */
-typedef struct { Champ *champs; int nouveau; int premier_refuse; } DemandeMdp;
+typedef struct { Champ *champs; int nouveau; int premier_refuse; Langue langue; } DemandeMdp;
 
 /* La confirmation suit le premier champ : refusé, elle l'est aussi, et les deux se retapent ensemble. */
 static int valider_mdp(void *contexte, size_t k, char **message) {
     DemandeMdp *d = contexte;
     const char *l = d->champs[k].ligne ? d->champs[k].ligne : "";
     if (k == 0) d->premier_refuse = 1;
-    if (k == 0 && !*l) { *message = grym_dupliquer("Donne le mot de passe."); return 1; }
-    if (k == 0 && d->nouveau && strlen(l) < 8) { *message = grym_dupliquer("Au moins huit caractères."); return 1; }
+    if (k == 0 && !*l) { *message = grym_dire(d->langue, "Donne le mot de passe."); return 1; }
+    if (k == 0 && d->nouveau && strlen(l) < 8) { *message = grym_dire(d->langue, "Au moins huit caractères."); return 1; }
     if (k == 0) d->premier_refuse = 0;
-    if (k == 1 && d->premier_refuse) { *message = grym_dupliquer("Retape-le aussi."); return 1; }
+    if (k == 1 && d->premier_refuse) { *message = grym_dire(d->langue, "Retape-le aussi."); return 1; }
     if (k == 1 && strcmp(l, d->champs[0].ligne ? d->champs[0].ligne : "") != 0) {
-        *message = grym_dupliquer("Les deux saisies diffèrent.");
+        *message = grym_dire(d->langue, "Les deux saisies diffèrent.");
         return 1;
     }
     return 0;
@@ -2625,15 +2719,18 @@ char *serveur_demander_mot_de_passe(void *contexte, int nouveau) {
     Serveur *s = contexte;
     Champ ch[2];
     memset(ch, 0, sizeof ch);
-    ch[0].libelle = nouveau ? "Les données sont chiffrées : choisis leur mot de passe (au moins huit caractères), et note-le "
-                              "en lieu sûr."
-                            : "Les données sont chiffrées : leur mot de passe ?";
+    const Langue l = langue_de(s);   /* 3.153 : la langue de départ, que la machine a dite avant d'ouvrir la base */
+    char *libelles[2] = { nouveau ? grym_dire(l, "Les données sont chiffrées : choisis leur mot de passe (au moins huit "
+                                                 "caractères), et note-le en lieu sûr.")
+                                  : grym_dire(l, "Les données sont chiffrées : leur mot de passe ?"),
+                          grym_dire(l, "Le même, encore") };
+    ch[0].libelle = libelles[0];
     ch[0].question = 1;
     ch[0].type = "mot de passe";
-    ch[1].libelle = "Le même, encore";
+    ch[1].libelle = libelles[1];
     ch[1].question = 1;
     ch[1].type = "mot de passe";
-    DemandeMdp d = { ch, nouveau, 0 };
+    DemandeMdp d = { ch, nouveau, 0, l };
     Chaine vide = {0};
     size_t arret = 0;
     const Issue issue = serveur_formulaire(s, &vide, ch, nouveau ? 2 : 1, &arret, valider_mdp, &d);
@@ -2641,6 +2738,7 @@ char *serveur_demander_mot_de_passe(void *contexte, int nouveau) {
     char *r = issue == ISSUE_REPONDU && ch[0].ligne ? grym_dupliquer(ch[0].ligne) : NULL;
     for (int k = 0; k < 2; k++) {
         if (ch[k].ligne) { memset(ch[k].ligne, 0, strlen(ch[k].ligne)); free(ch[k].ligne); }
+        free(libelles[k]);
     }
     return r;
 }
@@ -2774,6 +2872,7 @@ static void ecran_liberer(EcranWeb *e) {
     free(e->entites);
     free(e->nb_ids);
     free(e->deplace);
+    free(e->redessine);
     free(e->titre);
     free(e->erreur);
     free(e->signal);
@@ -2883,11 +2982,16 @@ static double nombre_affiche(const char *t) {
 }
 
 /* Le graphique (§ 22.11) : un SVG dans la page, barres ou secteurs ; un tableau masqué pour les lecteurs d'écran. */
-static void graphique(Chaine *c, const EcranWeb *e, size_t k) {
+static void graphique(Chaine *c, const EcranWeb *e, size_t k, Langue lg) {
     static const char *const teintes[] = {"#2f6f8f", "#c0633a", "#5a8f3c", "#8f5aa8", "#c49a2c", "#3c8f86", "#a84a6a", "#6a6a6a"};
     const size_t n = e->nb_lignes[k];
     char **x = e->cellules[k];
-    if (!n) { chaine_ajouter(c, "<p class=\"graphique vide\">Aucune donnée.</p>\n"); return; }
+    if (!n) {
+        chaine_ajouter(c, "<p class=\"graphique vide\">");
+        chaine_ajouter(c, chrome(lg, CH_AUCUNE_DONNEE));
+        chaine_ajouter(c, "</p>\n");
+        return;
+    }
     double max = 0, total = 0;
     for (size_t r = 0; r < n; r++) {
         const double v = nombre_affiche(x[2 * r + 1]);
@@ -2896,7 +3000,7 @@ static void graphique(Chaine *c, const EcranWeb *e, size_t k) {
     }
     char *v;
     if (e->el[k].graphique & 2) {   /* en secteurs : un disque, une légende à droite */
-        v = grym_formater("<svg class=\"graphique\" role=\"img\" aria-label=\"Graphique\" viewBox=\"0 0 480 %lu\" width=\"480\">",
+        v = grym_formater("<svg class=\"graphique\" role=\"img\" aria-label=\"%s\" viewBox=\"0 0 480 %lu\" width=\"480\">", chrome(lg, CH_GRAPHIQUE),
                           (unsigned long)(n * 24 > 200 ? n * 24 + 10 : 210));
         chaine_ajouter(c, v);
         free(v);
@@ -2926,7 +3030,7 @@ static void graphique(Chaine *c, const EcranWeb *e, size_t k) {
             chaine_ajouter(c, "</text>");
         }
     } else {   /* en barres : le libellé à gauche, la barre, sa valeur au bout */
-        v = grym_formater("<svg class=\"graphique\" role=\"img\" aria-label=\"Graphique\" viewBox=\"0 0 480 %lu\" width=\"480\">",
+        v = grym_formater("<svg class=\"graphique\" role=\"img\" aria-label=\"%s\" viewBox=\"0 0 480 %lu\" width=\"480\">", chrome(lg, CH_GRAPHIQUE),
                           (unsigned long)(n * 30 + 10));
         chaine_ajouter(c, v);
         free(v);
@@ -2968,8 +3072,16 @@ static void serveur_ecran_lignes(void *contexte, size_t element, const char *con
     for (size_t q = 0; q < nb_lignes * nc; q++) e->cellules[element][q] = grym_dupliquer(cellules && cellules[q] ? cellules[q] : "");
     e->nb_lignes[element] = nb_lignes;
     /* La ligne choisie suit son contenu, pas son rang : une ligne ajoutée au-dessus ne déplace pas le choix.
-     * Si elle a disparu, plus rien n'est choisi. */
+     * Si elle a disparu, plus rien n'est choisi. Juste après une bascule de langue (3.143), les cellules ont changé de
+     * langue : la ligne garde son rang, si la liste a autant de lignes. */
     e->choisie[element] = -1;
+    if (e->redessine && e->redessine[element]) {
+        e->redessine[element] = 0;
+        if (nb_lignes == nb_avant && ancienne >= 0 && (size_t)ancienne < nb_lignes) e->choisie[element] = ancienne;
+        for (size_t q = 0; avant && q < nb_avant * nc; q++) free(avant[q]);
+        free(avant);
+        return;
+    }
     for (size_t r = 0; avant && nc && ancienne >= 0 && (size_t)ancienne < nb_avant && r < nb_lignes; r++) {
         size_t q = 0;
         while (q < nc && strcmp(avant[(size_t)ancienne * nc + q], e->cellules[element][r * nc + q]) == 0) q++;
@@ -3169,6 +3281,41 @@ static void serveur_ecran_texte(void *contexte, size_t k, const char *texte) {
     e->el[k].source = NULL;
 }
 
+/* La bascule de langue (3.143) : l'écran à cette profondeur prend son titre et les textes de ses éléments dans la nouvelle
+ * langue ; ce qui est tapé (valeurs), la ligne choisie, l'onglet, les états, les cellules restent. Les indications, unités et
+ * confirmations sont, comme à l'ouverture, celles de la machine : leurs adresses changent avec la traduction. */
+static void serveur_ecran_redessiner(void *contexte, size_t profondeur, const char *titre, const ElementEcran *el, size_t n) {
+    Serveur *s = contexte;
+    if (profondeur >= s->nb_ecrans) return;
+    EcranWeb *e = s->ecrans[s->nb_ecrans - 1 - profondeur];
+    if (n != e->n) return;
+    free(e->titre);
+    e->titre = grym_dupliquer(titre ? titre : "");
+    if (!e->redessine) e->redessine = grym_allouer(n ? n : 1);
+    for (size_t k = 0; k < n; k++) {
+        ElementEcran *x = &e->el[k];
+        if (x->sorte != el[k].sorte) continue;
+        free((char *)x->texte);
+        x->texte = el[k].texte ? grym_dupliquer(el[k].texte) : NULL;
+        free((char *)x->source);
+        x->source = el[k].source ? grym_dupliquer(el[k].source) : NULL;
+        if (x->nb_colonnes == el[k].nb_colonnes) {
+            for (size_t q = 0; q < x->nb_colonnes; q++) free((char *)x->colonnes[q]);
+            free((char **)x->colonnes);
+            x->colonnes = copier_textes(el[k].colonnes, el[k].nb_colonnes);
+        }
+        for (size_t q = 0; q < x->nb_choix; q++) free((char *)x->choix[q]);
+        free((char **)x->choix);
+        x->choix = copier_textes(el[k].choix, el[k].nb_choix);
+        x->nb_choix = el[k].nb_choix;
+        x->indication = el[k].indication;
+        x->unite = el[k].unite;
+        x->confirmation = el[k].confirmation;
+        x->confirmation_mot = el[k].confirmation_mot;
+        e->redessine[k] = x->sorte == ELEMENT_LISTE;
+    }
+}
+
 /* ---------------------------------------------------------------- */
 /* La publication (3.56, grammaire § 24)                            */
 /* ---------------------------------------------------------------- */
@@ -3255,7 +3402,8 @@ Interface serveur_interface(Serveur *s) {
                     serveur_ecran_annulation,   /* 3.67 */
                     NULL,     /* NULL : pas de presse-papiers de l'ordinateur depuis le navigateur (3.73) */
                     NULL, NULL,   /* ecran_son, duree_son : NULL (3.115) ; NULL : le navigateur ne reçoit pas les octets d'un son (atelier 1.32) */
-                    serveur_langue };   /* 3.128 : l'attribut lang des pages */
+                    serveur_langue,   /* 3.128 : l'attribut lang des pages */
+                    serveur_ecran_redessiner };   /* 3.143 : la bascule de langue */
     return i;
 }
 
@@ -3275,6 +3423,8 @@ void serveur_terminer(Serveur *s, Chaine *sortie, const char *erreur, const char
 }
 
 const char *serveur_adresse(const Serveur *s) { return s->adresse; }
+
+void serveur_machine(Serveur *s, const Machine *m) { s->machine = m; }
 
 Serveur *serveur_creer(int port, const char *jeton, const char *titre, Transport t) {
     Serveur *s = grym_allouer(sizeof *s);
@@ -3426,7 +3576,7 @@ static char *recevoir_prise(void *contexte, size_t *taille, int *interrompu) {
         if (*interrompu) { free(d); fermer_prise(s->client); s->client = PRISE_INVALIDE; return NULL; }
         if (valide) { *taille = fin + (size_t)corps; return d; }
         free(d);
-        if (corps == -3) page_simple(s, "413 Content Too Large", "Envoi trop volumineux.");
+        if (corps == -3) page_simple(s, "413 Content Too Large", chrome(langue_de(s), CH_ENVOI_TROP_VOLUMINEUX));
         else if (corps == -4) page_simple(s, "431 Request Header Fields Too Large", "En-têtes trop longs.");
         else { fermer_prise(s->client); s->client = PRISE_INVALIDE; }
     }

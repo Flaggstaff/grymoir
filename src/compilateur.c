@@ -3,7 +3,9 @@
 #include "chemins.h"
 #include "imprimeur.h"
 #include "texte.h"
+#include "messages.h"
 #include "textes.h"
+#include "libelles.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -27,6 +29,7 @@ typedef struct {
     size_t *sorties, nb_sorties;
     size_t *suivants, nb_suivants;   /* « Passer » en attente de leur cible */
     int essais;              /* essais ouverts à l'entrée de la boucle */
+    int langues;             /* 3.163 : portées de langue ouvertes à l'entrée de la boucle */
 } Boucle;
 
 typedef struct {
@@ -43,6 +46,16 @@ typedef struct {
     char **cles;           /* la clé de chaque règle : son arbre décrit, avant que son calcul ne soit renommé */
     size_t nb_regles;
     int traduit;           /* 3.133 : le programme a un catalogue (CATALOGUE émise) ; sans lui, jamais de TRADUIRE */
+    int parle;             /* 3.138 : le programme dit « L'application parle … » ; sans elle, jamais de TRADUIRE_VALEUR */
+    int lettres_rendues;   /* 3.158 (ruling 27 précisé) : on compile un morceau du premier niveau d'un texte montré, hors
+                            * portée (Afficher, texte d'écran ou de document) ; un « … en toutes lettres » y convertit sous
+                            * TEXTE_RENDU 1 … 0, dans la langue de rendu à l'exécution (celle de session sans portée
+                            * ouverte ; celle de la portée pour une action appelée depuis elle, ruling 19) */
+    int en_portee;         /* 3.158 : on compile la phrase ou la valeur d'une portée de langue écrite ; son texte rendu se
+                            * marque (rendu_actif), comme partout dans un programme qui dit « L'application parle … » */
+    int langues;           /* 3.163 : portées de langue ouvertes autour de la phrase en cours (« Dans la langue de x : ») */
+    int envoi;             /* 3.163 (ruling 19) : on compile l'objet ou le texte d'un courriel : ses conversions « en toutes
+                            * lettres » s'ouvrent par TEXTE_RENDU 3 … 4, qui ne comptent que dans une portée ouverte */
 } Compilation;
 
 static void emettre(Compilation *c, CodeInstruction code, long op, int ligne, int colonne);
@@ -114,6 +127,7 @@ static void constante(Compilation *c, TypeConstante type, const char *texte, con
 
 static void expression(Compilation *c, const Noeud *n);
 static void document(Compilation *c, const Noeud *n, int montrer);
+static void portee_langue(Compilation *c, const Noeud *n);
 static uint16_t unite_duree(const Noeud *d);
 static void appel(Compilation *c, const Noeud *n, int rend);
 
@@ -312,8 +326,62 @@ static void chercher(Compilation *c, const Noeud *n) {
     if (n->forme == 9 && (n->entier & 2)) emettre(c, I_NON, 0, n->ligne, n->colonne);   /* « il n'existe aucun … » */
 }
 
+/* 3.158 (ruling 27) : un nœud par lequel un morceau du premier niveau d'un texte rendu le reste (comme rendu_morceaux) :
+ * « suivi de », un texte suivant, « de x », « … en toutes lettres », lui seul entre parenthèses ; 3.163, les valeurs de « la
+ * traduction de « … » avec … » (ruling 5 : chacune écrite comme un morceau de « suivi de » au même endroit). */
+static int garde_le_premier_niveau(const Noeud *n) {
+    if (n->type == N_COLLAGE || n->type == N_GABARIT || n->type == N_ELISION || n->type == N_TRADUCTION_DE) return 1;   /* 3.163 */
+    while (n->type == N_GROUPE) n = n->enfants[0];   /* « (… suivi de …) » reste un morceau, au style français */
+    return n->type == N_CONVERSION && n->entier == 8;
+}
+
+static void rendu_morceaux(Compilation *c, const Noeud *n, int affichee, int seul);
+
+/* Un gabarit (3.163) : la clé, une constante texte, puis chaque valeur, puis GABARIT n, qui traduit la clé dans la langue de
+ * rendu et en remplit les trous. Chaque valeur s'écrit comme un morceau du premier niveau de « suivi de » au même endroit
+ * (ruling 5) : dans un texte rendu (rendu), marquée TEXTE_RENDU 2, au style de la langue si une portée est ouverte à
+ * l'exécution ; ailleurs comme « suivi de »
+ * l'écrit (dans un texte montré, « … en toutes lettres » dans la langue de session). Jamais TRADUIRE sur une valeur : une
+ * valeur insérée n'est pas traduite (point 1). */
+static void gabarit_emettre(Compilation *c, const Noeud *n, const char *cle, Noeud *const *valeurs, size_t nb, int rendu) {
+    if (nb > 4000) { trop_grand(c, n); return; }
+    constante(c, C_TEXTE, cle, n, n->ligne, n->colonne);
+    for (size_t k = 0; k < nb; k++) {
+        if (rendu) rendu_morceaux(c, valeurs[k], 0, 0);
+        else expression(c, valeurs[k]);
+    }
+    emettre(c, I_GABARIT, (long)nb, n->ligne, n->colonne);
+}
+
+static void traduction_de(Compilation *c, const Noeud *n, int rendu) {
+    gabarit_emettre(c, n, n->texte, n->enfants, n->nb_enfants, rendu);
+}
+
+/* Le texte suivant d'un courriel, quand l'application déclare ses langues (3.163) : un gabarit traduit d'un seul tenant,
+ * ses « {expression} » devenus « {1} », « {2} »… dans la clé, dans l'ordre (textes_cle_gabarit) ; sinon, comme avant. */
+static void texte_suivant_de_courriel(Compilation *c, const Noeud *g, int rendu) {
+    char *cle = textes_cle_gabarit(g);
+    if (!cle) {   /* refusé plus tôt, par gabarits_verifier : ne se produit pas */
+        trop_grand(c, g);
+        return;
+    }
+    Noeud **valeurs = grym_allouer((g->nb_enfants ? g->nb_enfants : 1) * sizeof *valeurs);
+    size_t nb = 0;
+    for (size_t k = 0; k < g->nb_enfants; k++)
+        if (!(g->enfants[k]->type == N_TEXTE && g->enfants[k]->forme == 1)) valeurs[nb++] = g->enfants[k];
+    gabarit_emettre(c, g, cle, valeurs, nb, rendu);
+    free(valeurs);
+    free(cle);
+}
+
 static void expression(Compilation *c, const Noeud *n) {
     if (c->echec) return;
+    if (c->lettres_rendues && !garde_le_premier_niveau(n)) {   /* une clé, un argument : au français (règle de sûreté) */
+        c->lettres_rendues = 0;
+        expression(c, n);
+        c->lettres_rendues = 1;
+        return;
+    }
     switch (n->type) {
     case N_ADJECTIF: {   /* « f est impayée » (3.28) : la base cherche cet objet-là avec la définition, mode « g » */
         const Noeud *def = trouver_adjectif(c->programme->phrases, c->programme->nb, n->texte2, n->texte);
@@ -473,6 +541,9 @@ static void expression(Compilation *c, const Noeud *n) {
     case N_DOCUMENT:   /* « le document de quittance » : son PDF, un fichier (2.25) */
         document(c, n, 0);
         return;
+    case N_PORTEE_LANGUE:   /* « le document de quittance, en allemand » (3.158) */
+        portee_langue(c, n);
+        return;
     case N_ECRAN:   /* « l'écran » : l'objet de l'écran ouvert (§ 22.2) */
         emettre(c, I_ECRAN_OBJET, 0, n->ligne, n->colonne);
         return;
@@ -575,6 +646,9 @@ static void expression(Compilation *c, const Noeud *n) {
         if (n->nb_enfants > 4000) { trop_grand(c, n); return; }
         for (size_t k = 0; k < n->nb_enfants; k++) expression(c, n->enfants[k]);
         emettre(c, I_MATH, (long)n->forme | (long)(n->nb_enfants << 3), n->ligne, n->colonne);
+        return;
+    case N_TRADUCTION_DE:   /* « la traduction de « … » avec a et b » (3.163) : la clé, les valeurs, puis GABARIT n */
+        traduction_de(c, n, 0);
         return;
     case N_GABARIT: {   /* « le texte suivant : » : un texte vide, puis chaque morceau collé, comme « suivi de » (§ 4.7) */
         long k = bloc_constante(c->b, C_TEXTE, "");
@@ -711,6 +785,15 @@ static void expression(Compilation *c, const Noeud *n) {
         emettre(c, I_RESTE, 0, n->ligne, n->colonne);
         return;
     case N_CONVERSION:   /* la valeur, puis CONVERTIR vers la cible (§ 4.5) */
+        if (c->lettres_rendues) {   /* n->entier == 8 : un morceau « … en toutes lettres » d'un texte montré */
+            c->lettres_rendues = 0;
+            expression(c, n->enfants[0]);
+            c->lettres_rendues = 1;
+            emettre(c, I_TEXTE_RENDU, 1, n->op_ligne, n->op_colonne);
+            emettre(c, I_CONVERTIR, (long)n->entier, n->op_ligne, n->op_colonne);
+            emettre(c, I_TEXTE_RENDU, 0, n->op_ligne, n->op_colonne);
+            return;
+        }
         expression(c, n->enfants[0]);
         emettre(c, I_CONVERTIR, (long)n->entier, n->op_ligne, n->op_colonne);
         return;
@@ -782,11 +865,18 @@ static void entrer_boucle(Compilation *c, size_t suivant, int connu) {
     b->sorties = b->suivants = NULL;
     b->nb_sorties = b->nb_suivants = 0;
     b->essais = c->essais;
+    b->langues = c->langues;
 }
 
 /* Quitter n essais sans échec : « Sortir de la boucle » ou « Rendre » depuis un bloc « Essayer » (§ 18). */
 static void quitter_essais(Compilation *c, int n, const Noeud *ph) {
     for (int k = 0; k < n; k++) emettre(c, I_FIN_ESSAI, 0, ph->ligne, ph->colonne);
+}
+
+/* Quitter n portées de langue (3.163) : « Rendre », « Sortir de la boucle », « Passer au tour suivant » depuis un bloc
+ * « Dans la langue de x : » ; LANGUE_FIN rend la langue de rendu d'avant chacune. */
+static void quitter_langues(Compilation *c, int n, const Noeud *ph) {
+    for (int k = 0; k < n; k++) emettre(c, I_LANGUE_FIN, 0, ph->ligne, ph->colonne);
 }
 
 /* Fixe la cible des « Passer » en attente (tour suivant). */
@@ -1070,6 +1160,10 @@ static long description_ecran(Compilation *c, const Noeud *e, const Noeud *ph) {
             chaine_ajouter(&d, pl);
             free(pl);
         }
+        if (el->type == N_CHOIX_LANGUE) {   /* « C » : un choix de langue (3.143) ; ses langues, la machine les tient de LANGUES */
+            chaine_ajouter(&d, "C");
+            continue;
+        }
         if (el->type == N_ECOUTE) {   /* « Ustryker ␞ 3000 » : une écoute, et le silence qui coupe, en ms (2.69) */
             char *u = grym_formater("U%s\x1e%d", el->texte, el->entier * 1000);
             chaine_ajouter(&d, u);
@@ -1199,36 +1293,161 @@ static long description_ecran(Compilation *c, const Noeud *e, const Noeud *ph) {
     return kd;
 }
 
+/* Les champs à valeurs permises du programme (§ 16.15, § 22.7), fichiers utilisés compris : pour chacun, son nom, ses
+ * valeurs (U+001E entre elles) et le nœud qui le déclare. Rend 1 si voir a rendu 1 (on s'arrête). */
+typedef int (*VoirPermises)(void *ctx, const char *champ, const char *valeurs, const Noeud *ou);
+static int permises_parcourir(Noeud *const *ph, size_t n, VoirPermises voir, void *ctx) {
+    for (size_t k = 0; k < n; k++) {
+        const Noeud *p = ph[k];
+        if (p->type == P_UTILISER && permises_parcourir(p->enfants, p->nb_enfants, voir, ctx)) return 1;
+        if (p->type == P_CLASSE || p->type == P_APTITUDE)
+            for (size_t q = 0; q < p->nb_enfants; q++) {
+                const Noeud *ch = p->enfants[q];   /* comme la déclaration de la classe : « texte␞à faire␞fini » */
+                if (ch->type == N_TEXTE || (ch->entier & ABANDONNE) || !ch->texte3 || ch->forme == 3 || !ch->texte2) continue;
+                if (voir(ctx, ch->texte, ch->texte3, ch)) return 1;
+            }
+        if (p->type == P_ECRAN)
+            for (size_t q = 0; q < p->nb_enfants; q++) {
+                const Noeud *el = p->enfants[q];
+                if (el->type == N_NOM && el->texte3 && voir(ctx, el->texte, el->texte3, el)) return 1;
+            }
+    }
+    return 0;
+}
+
+static int permises_nommees(void *ctx, const char *champ, const char *valeurs, const Noeud *ou) {
+    (void)valeurs;
+    (void)ou;
+    return strcmp(champ, (const char *)ctx) == 0;
+}
+
 /* Une expression qu'on affiche (3.133) : une constante littérale (« Afficher « Bonjour ». ») est suivie de TRADUIRE quand
- * le programme a un catalogue. Un texte assemblé (« suivi de ») ne se traduit pas : règle de sûreté, conception 7, § 4.2. */
-static void expression_affichee(Compilation *c, const Noeud *n) {
+ * le programme a un catalogue. Un texte assemblé (« suivi de ») ne se traduit pas : règle de sûreté, conception 7, § 4.2.
+ * 3.138 : avec valeurs (« Afficher », un texte calculé d'écran ou de document), le champ montré seul (« Afficher le
+ * paiement de f. ») d'un nom qui a des valeurs permises se lit par TRADUIRE_VALEUR au lieu de LIRE_CHAMP, quand le
+ * programme dit « L'application parle … » : la machine y traduit une valeur permise de ce champ de la classe de l'objet,
+ * et rien d'autre (docs/vm.md, 2.78). Jamais pour « Refuser » ni « Signaler » : leur motif se compare et se range. */
+static void expression_affichee(Compilation *c, const Noeud *n, int valeurs) {
+    if (valeurs && c->parle && n->type == N_CHAMP && n->texte && n->nb_enfants == 1
+        && permises_parcourir(c->programme->phrases, c->programme->nb, permises_nommees, n->texte)) {
+        const int lettres = c->lettres_rendues;   /* l'objet du champ n'est pas un morceau */
+        c->lettres_rendues = 0;
+        expression(c, n->enfants[0]);
+        c->lettres_rendues = lettres;
+        long ch = bloc_nom(c->b, n->texte);
+        if (ch < 0) { trop_grand(c, n); return; }
+        emettre(c, I_TRADUIRE_VALEUR, ch, n->op_ligne, n->op_colonne);
+        return;
+    }
     expression(c, n);
     if (c->traduit && textes_litteral(n)) emettre(c, I_TRADUIRE, 0, n->ligne, n->colonne);
 }
 
 /* Le texte calculé d'un écran ou d'un document (3.133) : chacun de ses morceaux littéraux se traduit, la valeur jointe non
- * (« le texte « Total : » suivi du total »). */
+ * (« le texte « Total : » suivi du total ») ; sauf, 3.138, le champ joint qui a des valeurs permises (TRADUIRE_VALEUR). */
 static void expression_d_ecran(Compilation *c, const Noeud *n) {
-    if (c->traduit && textes_assemblage_d_ecran(n)) {
+    if ((c->traduit || c->parle) && textes_assemblage_d_ecran(n)) {   /* 3.138 : ses champs aussi, sans catalogue */
         expression_d_ecran(c, n->enfants[0]);
         expression_d_ecran(c, n->enfants[1]);
         emettre(c, I_COLLER, 0, n->op_ligne, n->op_colonne);
         return;
     }
-    expression_affichee(c, n);
+    expression_affichee(c, n, 1);
 }
 
 /* Ce qu'un écran relit avant chaque attente, et qu'un document lit une fois (2.25) : listes, états, images, textes. */
+/* 3.163 (ruling 19) : dans une application qui déclare ses langues, chaque puits rendu (Afficher, écran, document, courriel,
+ * export) marque son texte rendu, dans une portée écrite ou non : une action appelée depuis une portée rend comme elle. La
+ * machine décide à l'exécution : le style de la langue seulement dans une portée ouverte ; les lettres d'un texte montré
+ * (TEXTE_RENDU 1) dans la langue de rendu, toujours ; celles d'un courriel (TEXTE_RENDU 3) seulement dans une portée. Sans
+ * « L'application parle … », rien : le bytecode ne change pas. */
+static int rendu_actif(const Compilation *c) { return c->en_portee || c->parle; }
+
+/* 3.158 : TEXTE_RENDU 1 … 0 autour d'une conversion rendue (règle de sûreté : le reste, clés, chemins, « = », garde le style
+ * français) ; 3.163 (ruling 19) : dans toute application qui déclare ses langues (rendu_actif), 3 … 4 dans un courriel.
+ * Sans la déclaration, rien : le bytecode ne change pas. */
+static void texte_rendu(Compilation *c, int debut, int ligne, int colonne) {
+    if (rendu_actif(c)) emettre(c, I_TEXTE_RENDU, c->envoi ? (debut ? 3 : 4) : debut, ligne, colonne);
+}
+
+/* 3.158 (registre, fix 2) : un texte rendu (rendu_actif : une portée écrite, ou un programme qui dit « L'application
+ * parle … », 3.163 ruling 19 ; la machine décide à l'exécution). Seule la conversion finale de chacun de ses morceaux
+ * du premier niveau (les deux côtés d'un « suivi de », les trous d'un texte suivant, « de x ») prend le style et la langue du
+ * rendu : TEXTE_RENDU 2 écrit un nombre ainsi, et un morceau « … en toutes lettres » convertit sous TEXTE_RENDU 1 … 0. Ce qui
+ * est dans un morceau (les arguments de « la valeur de … dans … », un « suivi de » imbriqué dans un argument, une clé, une
+ * comparaison) se compile comme ailleurs, au style français. affichee : un texte d'écran ou de document (TRADUIRE, 3.133) ;
+ * seul : le texte entier est un seul morceau, que celui qui le reçoit convertit lui-même (ÉCRAN_TEXTE, sous TEXTE_RENDU 1). */
+static void rendu_morceaux(Compilation *c, const Noeud *n, int affichee, int seul) {
+    const Noeud *g = n;   /* « (16.10.2026 en toutes lettres) » : un morceau entre parenthèses ; un « suivi de » entre
+                             parenthèses reste un morceau, au style français, comme un argument */
+    while (g->type == N_GROUPE) g = g->enfants[0];
+    if (g->type == N_CONVERSION) n = g;
+    switch (n->type) {
+    case N_COLLAGE:
+        rendu_morceaux(c, n->enfants[0], affichee, 0);
+        rendu_morceaux(c, n->enfants[1], affichee, 0);
+        emettre(c, I_COLLER, 0, n->op_ligne, n->op_colonne);
+        return;
+    case N_GABARIT: {
+        long k = bloc_constante(c->b, C_TEXTE, "");
+        if (k < 0) { trop_grand(c, n); return; }
+        emettre(c, I_CONSTANTE, k, n->ligne, n->colonne);
+        for (size_t q = 0; q < n->nb_enfants; q++) {
+            rendu_morceaux(c, n->enfants[q], affichee, 0);
+            emettre(c, I_COLLER, 0, n->enfants[q]->ligne, n->enfants[q]->colonne);
+        }
+        return;
+    }
+    case N_ELISION:
+        rendu_morceaux(c, n->enfants[0], affichee, 0);
+        emettre(c, I_ELIDER, n->op == 'q', n->ligne, n->colonne);
+        return;
+    case N_TRADUCTION_DE:   /* 3.163 : un texte ; ses valeurs, des morceaux du premier niveau (ruling 5) */
+        traduction_de(c, n, 1);
+        return;
+    case N_CONVERSION:
+        if (n->entier == 8) {   /* « … en toutes lettres » : sa valeur au style français, la conversion dans la langue */
+            expression(c, n->enfants[0]);
+            emettre(c, I_TEXTE_RENDU, c->envoi ? 3 : 1, n->op_ligne, n->op_colonne);
+            emettre(c, I_CONVERTIR, (long)n->entier, n->op_ligne, n->op_colonne);
+            emettre(c, I_TEXTE_RENDU, c->envoi ? 4 : 0, n->op_ligne, n->op_colonne);
+            return;
+        }
+        break;
+    default:
+        break;
+    }
+    if (affichee) expression_affichee(c, n, 1);
+    else expression(c, n);
+    if (!seul) emettre(c, I_TEXTE_RENDU, 2, n->ligne, n->colonne);
+}
+
+/* Un texte montré à l'utilisateur, hors d'une portée (Afficher, texte calculé d'un écran ou d'un document) : du texte rendu
+ * dans la langue de session (ruling 27 précisé) ; ses morceaux « … en toutes lettres » du premier niveau convertissent sous
+ * TEXTE_RENDU 1 … 0. Ailleurs (courriel et export sans portée, clé, chemin, comparaison), la date en toutes lettres est en
+ * français. Sans « L'application parle … », la session est française : rien de plus, le bytecode ne change pas. */
+static void texte_montre(Compilation *c, const Noeud *n, int d_ecran) {
+    c->lettres_rendues = c->parle;
+    if (d_ecran) expression_d_ecran(c, n);
+    else expression_affichee(c, n, 1);
+    c->lettres_rendues = 0;
+}
+
 static void relire_ecran(Compilation *c, const Noeud *e, const Noeud *ph) {
     (void)ph;
     if (e->titre_calcule) {   /* le titre calculé (2.33) : ÉCRAN_TEXTE 0xFFFF, relu à chaque tour comme un texte */
-        expression_d_ecran(c, e->titre_calcule);
+        if (rendu_actif(c)) rendu_morceaux(c, e->titre_calcule, 1, 1);   /* 3.158, 3.163 */
+        else texte_montre(c, e->titre_calcule, 1);
+        texte_rendu(c, 1, e->ligne, e->colonne);   /* un morceau seul : ÉCRAN_TEXTE en fait le texte rendu */
         emettre(c, I_ECRAN_TEXTE, 0xFFFF, e->ligne, e->colonne);
+        texte_rendu(c, 0, e->ligne, e->colonne);
     }
     for (size_t k = 0; k < e->nb_enfants; k++) {
         if (e->enfants[k]->type != N_CHERCHER) continue;
         expression(c, e->enfants[k]);
+        texte_rendu(c, 1, ph->ligne, ph->colonne);   /* les cellules d'une liste de document */
         emettre(c, I_ECRAN_LISTE, (long)k, ph->ligne, ph->colonne);
+        texte_rendu(c, 0, ph->ligne, ph->colonne);
     }
     for (size_t k = 0; k < e->nb_enfants; k++)   /* « actif si », « visible si » : relus à chaque tour (§ 22.6) */
         for (size_t q = 0; q < e->enfants[k]->nb_enfants; q++) {
@@ -1242,8 +1461,11 @@ static void relire_ecran(Compilation *c, const Noeud *e, const Noeud *ph) {
                 continue;
             }
             if (si->forme == 4) {   /* le texte calculé (2.24) : sa valeur, relue à chaque tour */
-                expression_d_ecran(c, si->enfants[0]);
+                if (rendu_actif(c)) rendu_morceaux(c, si->enfants[0], 1, 1);   /* 3.158, 3.163 */
+                else texte_montre(c, si->enfants[0], 1);
+                texte_rendu(c, 1, si->ligne, si->colonne);   /* un morceau seul : ÉCRAN_TEXTE en fait le texte rendu */
                 emettre(c, I_ECRAN_TEXTE, (long)k, si->ligne, si->colonne);
+                texte_rendu(c, 0, si->ligne, si->colonne);
                 continue;
             }
             if (si->forme == 3) emettre(c, I_ECRAN_IMAGE, (long)(k * 2 + 1), si->ligne, si->colonne);
@@ -1264,9 +1486,44 @@ static void filtres_de_zones(Compilation *c, const Noeud *e, const Noeud *ph) {
     }
 }
 
+/* « , en allemand », « , dans la langue de x » (3.158, conception 7, § 4.2) : la langue (son nom, ou x), LANGUE_RENDU, la
+ * valeur ou la phrase, LANGUE_FIN. L'opérande nomme x pour « La langue du patient de la séance est absente. ». Seul un
+ * programme qui dit « L'application parle … » l'écrit (l'analyse refuse la portée sans elle) : sans, rien ne change. */
+static void portee_langue(Compilation *c, const Noeud *n) {
+    long k;
+    if (n->forme == 0) {
+        k = bloc_constante(c->b, C_TEXTE, langue_nom(n->langues[0]));
+        if (k < 0) { trop_grand(c, n); return; }
+        emettre(c, I_CONSTANTE, k, n->ligne, n->colonne);
+    } else {
+        char *nomme = imprimer_complement(c->programme, n->enfants[1]);   /* « du patient de la séance », « de x » */
+        k = bloc_constante(c->b, C_TEXTE, nomme);
+        free(nomme);
+        if (k < 0) { trop_grand(c, n); return; }
+        expression(c, n->enfants[1]);
+    }
+    emettre(c, I_LANGUE_RENDU, k, n->ligne, n->colonne);
+    const int avant = c->en_portee;
+    c->en_portee = 1;
+    c->langues++;
+    if (n->enfants[0]->type == N_DOCUMENT) expression(c, n->enfants[0]);   /* la valeur */
+    else phrase(c, n->enfants[0]);   /* Ouvrir, Enregistrer, un courriel, un export ; le N_BLOC de « Dans la langue de x : » */
+    c->langues--;
+    c->en_portee = avant;
+    emettre(c, I_LANGUE_FIN, 0, n->ligne, n->colonne);
+}
+
 /* Un document (2.25) : l'écran qu'il déclare, ouvert sans interface, lu une fois, puis rendu en PDF : empilé
  * (montrer = 0), ou montré dans un aperçu d'où l'on imprime (montrer = 1). */
+static void document_rendu(Compilation *c, const Noeud *n, int montrer);
 static void document(Compilation *c, const Noeud *n, int montrer) {
+    const int envoi = c->envoi;   /* 3.163 : un document dans le texte d'un courriel est un texte montré */
+    c->envoi = 0;
+    document_rendu(c, n, montrer);
+    c->envoi = envoi;
+}
+
+static void document_rendu(Compilation *c, const Noeud *n, int montrer) {
     const Noeud *e = trouver_ecran(c->programme->phrases, c->programme->nb, n->texte);
     if (!e) { trop_grand(c, n); return; }
     const long kd = description_ecran(c, e, n);
@@ -1523,8 +1780,18 @@ static void phrase(Compilation *c, const Noeud *ph) {
         expression(c, ph->enfants[0]);
         emettre(c, I_RESAISIR, 0, ph->ligne, ph->colonne);
         return;
+    case N_PORTEE_LANGUE:   /* « Ouvrir le document de quittance, en allemand. », un courriel, un export (3.158) */
+        portee_langue(c, ph);
+        return;
     case P_COURRIEL:   /* le destinataire, l'objet, la messagerie, le texte, puis COURRIEL (§ 22.27) */
-        for (size_t k = 0; k < ph->nb_enfants; k++) expression(c, ph->enfants[k]);
+        for (size_t k = 0; k < ph->nb_enfants; k++) {   /* 3.158 : l'objet et le texte sont rendus ; 3.163, ruling 19 : */
+            c->envoi = k == 1 || k == 3;                 /* marqués même hors d'une portée écrite (TEXTE_RENDU 3 … 4) */
+            if (k == 3 && c->parle && ph->enfants[k]->type == N_GABARIT)   /* 3.163 : le texte suivant, un gabarit traduit */
+                texte_suivant_de_courriel(c, ph->enfants[k], 1);
+            else if (rendu_actif(c) && (k == 1 || k == 3)) rendu_morceaux(c, ph->enfants[k], 0, 1);
+            else expression(c, ph->enfants[k]);
+            c->envoi = 0;
+        }
         emettre(c, I_COURRIEL, 0, ph->ligne, ph->colonne);
         return;
     case P_ESSAYER: {
@@ -1666,7 +1933,7 @@ static void phrase(Compilation *c, const Noeud *ph) {
     case P_SIGNALER:   /* « Signaler « … » puis x. » (§ 22.22) */
     case P_REFUSER:   /* « Refuser « … » puis x. » (§ 18.1) */
         if (ph->nb_enfants > 0xFFFF) { trop_grand(c, ph); return; }
-        for (size_t e = 0; e < ph->nb_enfants; e++) expression_affichee(c, ph->enfants[e]);   /* 3.133 */
+        for (size_t e = 0; e < ph->nb_enfants; e++) expression_affichee(c, ph->enfants[e], 0);   /* 3.133, 3.138 */
         emettre(c, ph->type == P_SIGNALER ? I_SIGNALER : I_REFUSER, (long)ph->nb_enfants, ph->ligne, ph->colonne);
         return;
     case P_APPARENCE: {   /* « Les écrans ont la couleur verte et le logo « … ». » (§ 22.5) : le logo lu, ou absent */
@@ -1712,7 +1979,17 @@ static void phrase(Compilation *c, const Noeud *ph) {
     }
     case P_AFFICHAGE:
         if (ph->nb_enfants > 0xFFFF) { trop_grand(c, ph); return; }
-        for (size_t e = 0; e < ph->nb_enfants; e++) expression_affichee(c, ph->enfants[e]);   /* 3.133 */
+        if (rendu_actif(c)) {   /* 3.163 (ruling 19) : du texte rendu ; seul un texte écrit seul se traduit, comme hors portée */
+            for (size_t e = 0; e < ph->nb_enfants; e++) {
+                const Noeud *x = ph->enfants[e];
+                rendu_morceaux(c, x, x->type != N_COLLAGE && x->type != N_GABARIT && x->type != N_ELISION, 1);
+            }
+            texte_rendu(c, 1, ph->ligne, ph->colonne);   /* chaque élément, un morceau seul : AFFICHER le convertit */
+            emettre(c, ph->forme ? I_AFFICHER_SANS_LIGNE : I_AFFICHER, (long)ph->nb_enfants, ph->ligne, ph->colonne);
+            texte_rendu(c, 0, ph->ligne, ph->colonne);
+            return;
+        }
+        for (size_t e = 0; e < ph->nb_enfants; e++) texte_montre(c, ph->enfants[e], 0);   /* 3.133, 3.138, 3.158 */
         emettre(c, ph->forme ? I_AFFICHER_SANS_LIGNE : I_AFFICHER, (long)ph->nb_enfants, ph->ligne, ph->colonne);
         return;
     case P_EXPRESSION:
@@ -1741,6 +2018,7 @@ static void phrase(Compilation *c, const Noeud *ph) {
     case P_RENDRE:
         expression(c, ph->enfants[0]);
         quitter_essais(c, c->essais, ph);
+        quitter_langues(c, c->langues, ph);   /* 3.163 */
         emettre(c, I_RENDRE, 0, ph->ligne, ph->colonne);
         return;
     case P_APPEL:
@@ -1941,6 +2219,7 @@ static void phrase(Compilation *c, const Noeud *ph) {
     case P_PASSER: {
         Boucle *b = &c->boucles[c->nb_boucles - 1];
         quitter_essais(c, c->essais - b->essais, ph);
+        quitter_langues(c, c->langues - b->langues, ph);   /* 3.163 */
         size_t saut = bloc_emettre_saut(c->b, I_SAUTER, ph->ligne, ph->colonne);
         if (ph->type == P_SORTIR) ajouter_saut(&b->sorties, &b->nb_sorties, saut);
         else if (b->suivant_connu) bloc_corriger_saut(c->b, saut, b->suivant);
@@ -2153,10 +2432,12 @@ static void phrase(Compilation *c, const Noeud *ph) {
         c->b = f;
         Boucle *boucles = c->boucles;
         size_t nb_boucles = c->nb_boucles;
-        int essais = c->essais;
+        int essais = c->essais, langues = c->langues, en_portee = c->en_portee;
         c->boucles = NULL;
         c->nb_boucles = 0;
         c->essais = 0;
+        c->langues = 0;
+        c->en_portee = 0;
         const Noeud *corps = ph->enfants[1];
         if (exige.n) {
             char *z = chaine_rendre(&exige);
@@ -2185,6 +2466,8 @@ static void phrase(Compilation *c, const Noeud *ph) {
         c->boucles = boucles;
         c->nb_boucles = nb_boucles;
         c->essais = essais;
+        c->langues = langues;
+        c->en_portee = en_portee;
         c->b = prec;
         return;
     }
@@ -2396,6 +2679,7 @@ static void phrase(Compilation *c, const Noeud *ph) {
         for (size_t k = 0; k < e->nb_enfants; k++) {
             const Noeud *el = e->enfants[k];
             if (el->type == N_TEXTE_ECRAN || el->type == N_DISPOSITION || el->type == N_IMAGE_ECRAN) continue;   /* sans événement */
+            if (el->type == N_CHOIX_LANGUE) continue;   /* 3.143 : la machine fait le geste seule, aucun événement du programme */
             if (el->type == N_CHERCHER && el->apercu) continue;   /* l'aperçu (3.76) : ni choix ni geste */
             const int ecoute = el->type == N_ECOUTE;
             const int par_poste = el->type == N_CHERCHER && el->ecoutes;   /* « les écoutes des postes conservés » (2.70) */
@@ -2711,10 +2995,11 @@ static char *catalogue_ou(const Catalogue *k, long ou) {
     return ou > 0 ? grym_formater("ligne %ld du programme", ou) : grym_formater("ligne %ld de %s", -ou, k->nom);
 }
 
-/* Le premier caractère de commande (U+0000 à U+001F) du texte, ou -1 : il couperait le catalogue, ou s'afficherait mal. */
-static int catalogue_commande(const char *t) {
+/* Le premier caractère de commande (U+0000 à U+001F) du texte, ou -1 : il couperait le catalogue, ou s'afficherait mal.
+ * lignes : le saut de ligne (U+000A) est permis, dans la ligne d'un texte français sur plusieurs lignes (3.163). */
+static int catalogue_commande(const char *t, int lignes) {
     for (const unsigned char *p = (const unsigned char *)t; *p; p++)
-        if (*p < 0x20) return *p;
+        if (*p < 0x20 && !(lignes && *p == '\n')) return *p;
     return -1;
 }
 
@@ -2807,9 +3092,19 @@ static int catalogue_ligne(void *ctx, char **cellules, size_t nb, size_t premier
     for (size_t q = 0; q < nb; q++)
         if (k->colonnes[q] == -2) cle = cellules[q];
     if (!*cle) return 0;   /* sans texte français, rien à traduire */
+    /* 3.163 : un texte français sur plusieurs lignes (le texte suivant d'un courriel) se traduit sur plusieurs lignes : sa
+     * ligne et ses traductions gardent leurs sauts de ligne (U+000A ; « \r\n » d'un tableur y devient « \n ») ; ailleurs, un
+     * saut de ligne reste un caractère de commande */
+    const int lignes = strchr(cle, '\n') != NULL || strchr(cle, '\r') != NULL;
+    for (size_t q = 0; lignes && q < nb; q++) {
+        char *e = cellules[q];
+        for (const char *l = cellules[q]; *l; l++)
+            if (!(l[0] == '\r' && l[1] == '\n')) *e++ = *l;
+        *e = '\0';
+    }
     for (size_t q = 0; q < nb; q++) {
         if (k->colonnes[q] == -1 || (k->colonnes[q] >= 0 && !*cellules[q])) continue;   /* une cellule vide : le français */
-        const int x = catalogue_commande(cellules[q]);
+        const int x = catalogue_commande(cellules[q], lignes);
         if (x >= 0) {
             catalogue_refuser(k, grym_formater("« %s » ligne %lu : un caractère de commande (U+%04X) ne se met pas dans un texte "
                                                "affiché.", k->nom, (unsigned long)premiere, (unsigned)x));
@@ -2868,25 +3163,138 @@ static void catalogue_lire(Catalogue *k, const Noeud *ph) {
     free(o);
 }
 
-static void compiler_catalogue(Compilation *c, const Programme *p) {
+/* Le texte affiché d'une valeur permise dans la langue l (3.138) : comme valeur_affichee dans vm.c, le catalogue, puis la
+ * table livrée, puis le français. */
+static const char *catalogue_affiche(Catalogue *k, Langue l, const char *francais) {
+    if (k->nb) {
+        const size_t cs = *catalogue_case(k, francais);
+        if (cs && k->e[cs - 1].trad[l]) return k->e[cs - 1].trad[l];
+    }
+    const char *livre = libelle_livre(l, francais);
+    return livre ? livre : francais;
+}
+
+/* Refuse un champ dont deux valeurs permises s'afficheraient pareil dans une langue déclarée, ou dont une valeur
+ * s'afficherait comme le français d'une autre : la valeur reçue d'un menu ne reviendrait pas sûrement en français
+ * (3.138, conception 7, § 4.2). */
+static int permises_sans_ambiguite(void *ctx, const char *champ, const char *valeurs, const Noeud *ou) {
+    Catalogue *k = ctx;
+    size_t n = 1;
+    for (const char *p = valeurs; *p; p++) n += *p == '\x1e';
+    char **v = grym_allouer(n * sizeof *v);
+    size_t nv = 0;
+    for (const char *p = valeurs; p; ) {
+        const char *f = strchr(p, '\x1e');
+        v[nv++] = f ? grym_formater("%.*s", (int)(f - p), p) : grym_dupliquer(p);
+        p = f ? f + 1 : NULL;
+    }
+    int refus = 0;
+    for (int l = LANGUE_FRANCAIS + 1; l <= LANGUE_ANGLAIS && !refus; l++) {
+        if (!k->parlees[l]) continue;
+        for (size_t i = 0; i < nv && !refus; i++)
+            for (size_t j = 0; j < nv && !refus; j++) {
+                if (i == j) continue;
+                const char *ai = catalogue_affiche(k, (Langue)l, v[i]), *aj = catalogue_affiche(k, (Langue)l, v[j]);
+                /* deux valeurs montrées pareil (i < j), ou la traduction de i égale au français de j */
+                if ((i < j && strcmp(ai, aj) == 0) || (strcmp(ai, v[i]) != 0 && strcmp(ai, v[j]) == 0)) {
+                    k->phrase = ou;
+                    catalogue_refuser(k, grym_formater("« %s » traduit deux valeurs permises de « %s » en %s : « %s » et « %s ».",
+                                                       ai, champ, langue_nom((Langue)l), v[i < j ? i : j], v[i < j ? j : i]));
+                    refus = 1;
+                }
+            }
+    }
+    for (size_t i = 0; i < nv; i++) free(v[i]);
+    free(v);
+    return refus;
+}
+
+/* 3.163 : « n'a aucun trou », « a 1 trou », « a 3 trous ». Alloué. */
+static char *trous_dits(size_t n) {
+    return n == 0 ? grym_dupliquer("n'a aucun trou") : grym_formater("a %lu trou%s", (unsigned long)n, n > 1 ? "s" : "");
+}
+
+/* Chaque traduction du gabarit cle, qui a nb trous ({1} à {nb}) : elle peut les déplacer et les répéter, mais ni en oublier,
+ * ni en inventer, ni en écrire un plus grand (conception 7, § 3.2) ; le refus désigne la phrase k->phrase. */
+static void gabarit_comparer(Catalogue *k, const char *cle, size_t nb) {
+    static const char *const ADJECTIFS[4] = { "française", "allemande", "italienne", "anglaise" };
+    if (!k->nb) return;
+    const size_t cs = *catalogue_case(k, cle);
+    if (!cs) return;
+    for (int l = LANGUE_FRANCAIS + 1; l <= LANGUE_ANGLAIS && !k->c->echec; l++) {
+        const char *t = k->e[cs - 1].trad[l];
+        if (!t || !k->parlees[l]) continue;
+        long *trous;
+        const size_t n = message_trous(t, &trous);
+        char *refus = NULL, *dits = trous_dits(nb);
+        if (n != nb) refus = grym_formater("« %s » %s : la traduction %s en a %lu.", cle, dits, ADJECTIFS[l], (unsigned long)n);
+        for (size_t q = 0; q < n && !refus; q++)
+            if (trous[q] < 1 || trous[q] > (long)nb)
+                refus = grym_formater("« %s » %s : la traduction %s écrit {%ld}.", cle, dits, ADJECTIFS[l], trous[q]);
+        free(dits);
+        free(trous);
+        if (refus) catalogue_refuser(k, refus);
+    }
+}
+
+/* Les gabarits du programme (3.163) : « la traduction de « … » avec … » partout, et le texte suivant de chaque courriel ;
+ * chaque traduction a les trous de son français. Un texte suivant dont le texte brut écrit lui-même un trou (« {{1}} ») est
+ * refusé : sa clé serait ambiguë. Les fichiers utilisés compris, chacun nommé dans le refus. */
+static void gabarits_verifier(Catalogue *k, Noeud *const *ph, size_t nb) {
+    Compilation *c = k->c;
+    for (size_t q = 0; q < nb && !c->echec; q++) {
+        const Noeud *n = ph[q];
+        if (!n) continue;
+        if (n->type == P_UTILISER && n->entier > 0 && (size_t)n->entier <= c->programme->nb_fichiers) {
+            const char *avant = c->fichier;
+            c->fichier = c->programme->fichiers[n->entier - 1];
+            gabarits_verifier(k, n->enfants, n->nb_enfants);
+            c->fichier = avant;
+            continue;
+        }
+        if (n->type == N_TRADUCTION_DE) {
+            k->phrase = n;
+            gabarit_comparer(k, n->texte, (size_t)n->entier);
+        } else if (n->type == P_COURRIEL && n->nb_enfants > 3 && n->enfants[3]->type == N_GABARIT) {
+            const Noeud *g = n->enfants[3];
+            k->phrase = g;
+            char *cle = textes_cle_gabarit(g);
+            if (!cle) {
+                catalogue_refuser(k, grym_dupliquer("Le texte suivant d'un courriel se traduit d'un seul tenant, ses « {…} » "
+                                                    "devenus « {1} », « {2} »… : il ne peut pas écrire lui-même « {{1}} »."));
+                continue;
+            }
+            size_t trous = 0;
+            for (size_t e = 0; e < g->nb_enfants; e++) trous += !(g->enfants[e]->type == N_TEXTE && g->enfants[e]->forme == 1);
+            gabarit_comparer(k, cle, trous);
+            free(cle);
+        }
+        gabarits_verifier(k, n->enfants, n->nb_enfants);
+    }
+}
+
+/* phrases : celles du programme, ou celles du programme qu'un fichier de scénarios éprouve (3.143). */
+static void compiler_catalogue(Compilation *c, Noeud *const *phrases, size_t nb) {
     Catalogue k;
     memset(&k, 0, sizeof k);
     k.c = c;
-    for (size_t q = 0; q < p->nb; q++)
-        if (p->phrases[q]->type == P_LANGUES)
-            for (int r = 0; r < p->phrases[q]->nb_langues; r++) k.parlees[p->phrases[q]->langues[r]] = 1;
+    for (size_t q = 0; q < nb; q++)
+        if (phrases[q]->type == P_LANGUES)
+            for (int r = 0; r < phrases[q]->nb_langues; r++) k.parlees[phrases[q]->langues[r]] = 1;
     const Noeud *tableau = NULL;
-    for (size_t q = 0; q < p->nb && !c->echec; q++) {
-        const Noeud *ph = p->phrases[q];
+    for (size_t q = 0; q < nb && !c->echec; q++) {
+        const Noeud *ph = phrases[q];
         if (ph->type == P_CATALOGUE) tableau = ph;
         if (ph->type != P_TRADUCTION) continue;
         k.phrase = ph;
-        const int x = catalogue_commande(ph->texte2) >= 0 ? catalogue_commande(ph->texte2) : catalogue_commande(ph->texte);
+        const int x = catalogue_commande(ph->texte2, 0) >= 0 ? catalogue_commande(ph->texte2, 0) : catalogue_commande(ph->texte, 0);
         if (x >= 0) catalogue_refuser(&k, grym_formater("Un caractère de commande (U+%04X) ne se met pas dans un texte affiché.",
                                                        (unsigned)x));
         else catalogue_ajouter(&k, ph->texte, ph->langues[0], ph->texte2, ph->ligne);
     }
     if (tableau && !c->echec) catalogue_lire(&k, tableau);
+    if (!c->echec) permises_parcourir(phrases, nb, permises_sans_ambiguite, &k);   /* 3.138 */
+    if (!c->echec) gabarits_verifier(&k, phrases, nb);   /* 3.163 */
     if (k.nb && !c->echec) {
         Chaine t = {0};
         for (size_t q = 0; q < k.nb; q++) {
@@ -2914,7 +3322,7 @@ static void compiler_catalogue(Compilation *c, const Programme *p) {
 
 Module *compiler(const Programme *p, Diagnostic *diag) {
     Module *m = module_creer();
-    Compilation c = { bloc_creer(), m, diag, 0, NULL, 0, 0, p, NULL, NULL, NULL, 0, 0 };
+    Compilation c = { bloc_creer(), m, diag, 0, NULL, 0, 0, p, NULL, NULL, NULL, 0, 0, 0, 0, 0, 0, 0 };
     recenser_regles(&c, p->phrases, p->nb);
     c.b->nb_locaux = p->nb_locaux;
     module_ajouter(m, c.b);
@@ -2927,17 +3335,24 @@ Module *compiler(const Programme *p, Diagnostic *diag) {
         if (*s) emettre(&c, I_SIGLES, bloc_constante(c.b, C_TEXTE, s), 0, 0);
         free(s);
     }
-    for (size_t k = 0; k < p->nb; k++)   /* « L'application parle … » (3.128) : les langues, avant toute phrase ; sans elle, rien */
-        if (p->phrases[k]->type == P_LANGUES) {
+    /* les phrases où chercher « L'application parle … » : celles du programme ; dans un fichier de scénarios, celles du
+     * programme qu'il éprouve (3.143 : ses langues et son catalogue valent pour ses scénarios) */
+    Noeud *const *ou = p->phrases;
+    size_t nb_ou = p->nb;
+    for (size_t k = 0; k < p->nb; k++)
+        if (p->phrases[k]->type == P_UTILISER && p->phrases[k]->forme == 2) { ou = p->phrases[k]->enfants; nb_ou = p->phrases[k]->nb_enfants; }
+    for (size_t k = 0; k < nb_ou; k++)   /* « L'application parle … » (3.128) : les langues, avant toute phrase ; sans elle, rien */
+        if (ou[k]->type == P_LANGUES) {
             Chaine codes = {0};
-            for (int q = 0; q < p->phrases[k]->nb_langues; q++) {
+            for (int q = 0; q < ou[k]->nb_langues; q++) {
                 if (q) chaine_ajouter(&codes, " ");
-                chaine_ajouter(&codes, langue_code(p->phrases[k]->langues[q]));
+                chaine_ajouter(&codes, langue_code(ou[k]->langues[q]));
             }
             char *t = chaine_rendre(&codes);
             emettre(&c, I_LANGUES, bloc_constante(c.b, C_TEXTE, t), 0, 0);
             free(t);
-            compiler_catalogue(&c, p);   /* 3.133 : juste après, s'il y a une traduction */
+            c.parle = 1;   /* 3.138 */
+            compiler_catalogue(&c, ou, nb_ou);   /* 3.133 : juste après, s'il y a une traduction */
             break;
         }
     nb_scenarios_vus = 0;

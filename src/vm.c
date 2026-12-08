@@ -15,6 +15,9 @@
 #include "lexeur.h"
 #include "date.h"
 #include "langues.h"
+#include "chrome.h"
+#include "messages.h"
+#include "libelles.h"
 #include "echeances.h"
 #include "mime.h"
 #include "decimal.h"
@@ -215,6 +218,9 @@ typedef struct {
     Valeur *locaux;        /* photographie des cases locales du cadre */
     unsigned char *definis;
     int nb_locaux;
+    size_t rendus;         /* 3.158 : les portées de langue ouvertes à l'essai ; l'échec rattrapé ferme les autres */
+    int texte_rendu;       /* 3.158 : et les TEXTE_RENDU ouverts */
+    long ecrans;           /* 3.163 : le numéro du dernier écran ouvert à l'essai (ecrans_ouverts) */
 } Essai;
 
 /* Écriture sur le disque, différée à la fin de l'exécution (§ 15.2). */
@@ -229,6 +235,8 @@ struct Machine {
     const char *sorte_fixee;   /* la sorte d'un échec, fixée par son instruction (§ 18.2) ; NULL : celle de son motif */
     char *sorte_echec;         /* la sorte du dernier échec rattrapé, pour SORTE_ÉCHEC */
     char *sorte_relancee;      /* la sorte d'un échec qui remonte (RELANCER) */
+    int echec_traduit;         /* 3.148 : le motif du dernier échec (rattrapé, ou non rattrapé à la fin d'une exécution) est un
+                                  message de la machine traduit (grym_est_traduit) : il voyage avec l'échec, comme sa sorte */
     int echec_ligne, echec_colonne;   /* la position d'origine du dernier échec rattrapé, pour RELANCER */
     char *echec_fichier;
     Valeur *filtres;        /* les choix filtrés des zones de l'écran qui s'ouvre (2.48), par rang de zone */
@@ -345,6 +353,14 @@ struct Machine {
     char *messagerie[3];    /* MESSAGERIE : le serveur, le compte et la clé de courriel lus ; NULL avant */
     /* La langue de l'application (3.128, conception 7) : jamais défaite par un échec rattrapé, ce n'est pas un état de la base */
     Langue langue_session;  /* LANGUE_FRANCAIS (0) tant que LANGUES ne s'est pas exécutée */
+    /* 3.158 : la langue de ce qui se rend, que lit tout ce qui traduit ; langue_session hors d'une portée LANGUE_RENDU */
+    Langue langue_rendu;
+    Langue *rendus;         /* la langue de rendu d'avant chaque LANGUE_RENDU en cours, la plus récente en dernier */
+    size_t nb_rendus, cap_rendus;
+    int texte_rendu;        /* TEXTE_RENDU ouverts : ce qui s'écrit est du texte rendu (style et lettres de la langue de rendu) */
+    int langue_a_ranger;    /* 3.143 : la langue a changé ; elle se range hors de la transaction du programme (ranger_langue) */
+    void (*noter)(void *contexte, const char *texte);   /* le journal de l'hôte (machine_journal), ou NULL */
+    void *contexte_noter;
     Langue langues[4];      /* LANGUES : celles que l'application parle, dans l'ordre écrit */
     int nb_langues;         /* 0 sans « L'application parle … » */
     /* Le catalogue des traductions (CATALOGUE, 3.133) : la constante copiée et coupée en place, ses entrées triées par clé */
@@ -545,12 +561,37 @@ void machine_essais_mot_de_passe(Machine *m, int essais) { m->essais_mdp = essai
 /* La base, ouverte au premier besoin ; chiffrée (« La base est chiffrée. », 2.37), avec son mot de passe : celui que
  * l'hôte a donné, sinon la variable d'environnement GRYM_MOT_DE_PASSE_BASE (les essais automatiques), sinon celui que
  * l'hôte demande (nouveau : le fichier des clés n'existe pas encore). Un mot de passe refusé est oublié. */
+static Base *ouvrir_la_base_seule(Machine *m, const Module *module, char **erreur);
+static char *grym_nom(const Machine *m, const char *nom);
+
+static char *nom_pour_la_base(const void *contexte, const char *champ) { return grym_nom(contexte, champ); }
+
+/* La base de la machine ; ses messages d'enregistrement parlent la langue de session (3.148, base_parler). */
 static Base *ouvrir_la_base(Machine *m, const Module *module, char **erreur) {
+    Base *b = ouvrir_la_base_seule(m, module, erreur);
+    if (b) base_parler(b, &m->langue_rendu, nom_pour_la_base, m);
+    return b;
+}
+
+static Langue langue_a_venir(const Machine *m, const Module *module);
+
+/* 3.153 : la page du mot de passe d'une base chiffrée parle la langue de départ. La base s'ouvre avant que LANGUES ne
+ * s'exécute : l'hôte reçoit d'avance la langue que LANGUES donnera, lue dans le module (la première déclarée, ou
+ * GRYM_LANGUE parlée ; jamais la langue rangée, qui est dans la base encore fermée). Le français ne se dit pas : une
+ * application qui part en français, ou sans déclaration, ne change pas d'un octet. */
+static void annoncer_langue_de_depart(Machine *m, const Module *module) {
+    const Langue l = langue_a_venir(m, module);
+    if (l != LANGUE_FRANCAIS && l != LANGUE_AUCUNE && m->iface.langue) m->iface.langue(m->iface.contexte, langue_code(l));
+}
+
+static Base *ouvrir_la_base_seule(Machine *m, const Module *module, char **erreur) {
     if (m->publication) {   /* 3.56 : en lecture seule ; le mot de passe par la même voie qu'un lancement, jamais un nouveau */
         if (!module->base_chiffree) return base_ouvrir_lecture(m->chemin_base, NULL, erreur);
         if (!m->mdp_base && getenv("GRYM_MOT_DE_PASSE_BASE")) m->mdp_base = grym_dupliquer(getenv("GRYM_MOT_DE_PASSE_BASE"));
-        if (!m->mdp_base && m->demander_mdp && m->chemin_base && base_cles_existent(m->chemin_base))
+        if (!m->mdp_base && m->demander_mdp && m->chemin_base && base_cles_existent(m->chemin_base)) {
+            annoncer_langue_de_depart(m, module);
             m->mdp_base = m->demander_mdp(m->contexte_mdp, 0);
+        }
         if (!m->mdp_base) { *erreur = grym_dupliquer("Cette base est chiffrée : sans son mot de passe, rien ne s'ouvre."); return NULL; }
         Base *b = base_ouvrir_lecture(m->chemin_base, m->mdp_base, erreur);
         if (!b) oublier_mdp(m);
@@ -569,6 +610,7 @@ static Base *ouvrir_la_base(Machine *m, const Module *module, char **erreur) {
     for (int k = 0; k < essais; k++) {
         if (demande) {
             const int nouveau = !base_cles_existent(m->chemin_base);
+            annoncer_langue_de_depart(m, module);
             m->mdp_base = m->demander_mdp(m->contexte_mdp, nouveau | (k > 0 ? 2 : 0));
         }
         if (!m->mdp_base) { *erreur = grym_dupliquer("Cette base est chiffrée : sans son mot de passe, rien ne s'ouvre."); return NULL; }
@@ -621,6 +663,15 @@ void machine_dossier_ecriture(Machine *m, const char *dossier) {
 }
 
 
+/* 3.163 : les portées de langue ouvertes quand un écran s'ouvre (« Dans la langue de x : » autour de « Ouvrir l'écran ») :
+ * l'écran et ses événements sont dans la langue de session, et la portée reprend à sa fermeture. */
+typedef struct {
+    Langue *pile;   /* la pile des langues de rendu d'avant, possédée ; NULL sans portée */
+    size_t nb;
+    Langue langue;  /* la langue de rendu */
+    int texte;      /* les TEXTE_RENDU ouverts */
+} RendusSuspendus;
+
 /* L'écran ouvert (grammaire, § 22). */
 typedef struct EcranVM {
     char *titre;
@@ -643,8 +694,10 @@ typedef struct EcranVM {
     char **indications;    /* zone : son indication, ou NULL ; possédées (§ 22.6) */
     char **bornes;         /* zone : « min ␛ max », ou NULL ; possédées (§ 22.6) */
     char **unites;         /* zone : « <CHF » ou « >% », ou NULL ; possédées (§ 22.6) */
-    char ***choix;         /* zone liée à une entité : les clés de ses objets */
+    char ***choix;         /* zone liée à une entité : les clés de ses objets ; zone à valeurs permises : leur français */
     size_t *nb_choix;
+    char ***choix_montres; /* 3.138 : zone à valeurs permises, en session traduite : leurs textes affichés (autant que
+                              nb_choix), ce que montre ElementEcran.choix ; NULL sinon, ou tout le tableau NULL */
     struct EcranVM *dessous;   /* l'écran qu'il recouvre (écrans empilés, § 22.3), ou NULL */
     char ***chemins;       /* liste aux colonnes choisies : le chemin de chaque colonne (« compositeur␜naissance »), sinon NULL */
     unsigned char *etats;  /* pour chaque élément : bit 1 inactif, bit 2 caché (§ 22.6) ; relus avant chaque attente */
@@ -670,7 +723,21 @@ typedef struct EcranVM {
     size_t nb_defaire, nb_refaire;
     struct Eclipse *eclipses;   /* les objets que l'écran désignait et qu'un geste défait a retirés de la base */
     size_t nb_eclipses;
+    struct SourcesFr *fr;  /* 3.143 : quand l'application parle plusieurs langues, par élément, le français de ce que la
+                              traduction remplace, pour retraduire l'écran ouvert depuis ses sources ; NULL sinon */
+    RendusSuspendus rendus;   /* 3.163 : les portées de langue ouvertes avant l'écran, reprises à sa fermeture */
 } EcranVM;
+
+/* Le français d'un élément, gardé à la lecture de l'écran (3.143) : la bascule de langue retraduit depuis lui, jamais depuis
+ * une traduction. */
+typedef struct SourcesFr {
+    char *zone;            /* zone : son nom tel qu'écrit (« date de naissance »), d'où vient son libellé */
+    char *indication;      /* zone : son indication ; bouton : sa description (tuile) */
+    char *unite;           /* zone : « <CHF » ; bouton : « question ␀ mot ␀ » (une confirmation) */
+    size_t taille_unite;   /* ses octets, les deux zéros d'une confirmation compris */
+    char **colonnes;       /* liste aux colonnes choisies : le titre de chaque colonne, sans article */
+    size_t nb_colonnes;
+} SourcesFr;
 
 /* Un champ de l'écran (« l'œuvre de l'écran ») dont l'objet a quitté la base avec le geste défait : le champ est devenu
  * absent, et retrouvera l'objet si le geste se refait. */
@@ -831,6 +898,18 @@ static Issue sim_attendre(void *c, Chaine *sortie, Evenement *e) {
         return ISSUE_REPONDU;
     }
     size_t k = 0;
+    if (g->sorte == 22) {   /* « On choisit l'allemand dans le choix de langue de l'écran E. » (3.143) : le nom de la langue */
+        while (k < ec->n && ec->elements[k].sorte != ELEMENT_LANGUE) k++;
+        if (k == ec->n) return sim_refuser_l(m, g->ligne, grym_formater("L'écran %s n'a pas de choix de langue.", ec->nom));
+        if (ec->etats[k] & 3)
+            return sim_refuser_l(m, g->ligne, grym_formater("Le choix de langue est %s dans l'écran %s : le geste ne peut pas se faire.",
+                                                            ec->etats[k] & 2 ? "caché" : "inactif", ec->nom));
+        snprintf(texte, sizeof texte, "%s", g->element ? g->element : "");
+        e->sorte = EVENEMENT_CHANGEMENT;
+        e->element = k;
+        e->texte = texte;
+        return ISSUE_REPONDU;
+    }
     if (g->sorte == 3) {   /* cliquer sur « B » */
         /* le nom français du bouton, quelle que soit la langue affichée (3.133) */
         while (k < ec->n && !(ec->elements[k].sorte == ELEMENT_BOUTON && strcmp(element_nom(&ec->elements[k]), g->element) == 0)) k++;
@@ -943,8 +1022,10 @@ static Issue sim_attendre(void *c, Chaine *sortie, Evenement *e) {
                                             ec->etats[k] & 2 ? "cachée" : ec->etats[k] & 1 ? "inactive" : "en lecture seule", ec->nom));
     char *t = g->v.type == V_TEXTE ? grym_dupliquer(g->v.texte ? g->v.texte : "") : texte_valeur(m, &g->v);
     if (g->sorte == 2 && ec->elements[k].nb_choix) {
+        /* 3.138 : le choix se vise par son français (ec->choix), quelle que soit la langue du menu montré */
+        const char *const *choix = ec->choix[k] ? (const char *const *)ec->choix[k] : ec->elements[k].choix;
         size_t q = 0;
-        while (q < ec->elements[k].nb_choix && strcmp(ec->elements[k].choix[q], t) != 0) q++;
+        while (q < ec->elements[k].nb_choix && strcmp(choix[q], t) != 0) q++;
         if (q == ec->elements[k].nb_choix) {
             Issue i = sim_refuser_l(m, g->ligne, grym_formater("« %s » n'est pas un choix de la zone « %s » de l'écran %s.", t, g->element, ec->nom));
             free(t);
@@ -1117,6 +1198,7 @@ void machine_detruire(Machine *m) {
     xml_oublier(m);   /* un XML ou un calendrier (3.63) qu'une erreur a laissé ouvert */
     free(m->catalogue);   /* 3.133 */
     free(m->traductions);
+    free(m->rendus);      /* 3.158 */
     for (size_t k = 0; k < m->nb_gestes; k++) {
         free(m->gestes[k].ecran);
         free(m->gestes[k].element);
@@ -1797,10 +1879,11 @@ static char *chemin_ecriture(const Machine *m, const char *ecrit) {
     return grym_formater("%s/%s", m->dossier_ecriture, ecrit);
 }
 
-/* Lit le fichier au chemin réel `chemin` ; `ecrit` le nomme dans les messages, et donne son nom. NULL et *erreur sinon. */
-static Fichier *lire_au_chemin(const char *chemin, const char *ecrit, char **erreur) {
+/* Lit le fichier au chemin réel `chemin` ; `ecrit` le nomme dans les messages (dans la langue l, 3.148), et donne son nom.
+ * NULL et *erreur sinon. */
+static Fichier *lire_au_chemin(Langue l, const char *chemin, const char *ecrit, char **erreur) {
     FILE *f = grym_fopen(chemin, "rb");
-    if (!f) { *erreur = grym_echec("fichier", "Fichier « %s » introuvable ou illisible.", ecrit); return NULL; }
+    if (!f) { *erreur = grym_echec_dire(l, "fichier", "Fichier « %s » introuvable ou illisible.", ecrit); return NULL; }
     Fichier *x = grym_allouer(sizeof *x);
     x->base = NULL;
     x->cle = 0;
@@ -1840,7 +1923,7 @@ static Fichier *lire_au_chemin(const char *chemin, const char *ecrit, char **err
 static Fichier *lire_fichier(const Machine *m, const char *ecrit, char **erreur) {
     if (!*ecrit) { *erreur = grym_dupliquer("Chemin de fichier vide."); return NULL; }
     char *chemin = chemin_effectif(m, ecrit);
-    Fichier *x = lire_au_chemin(chemin, ecrit, erreur);
+    Fichier *x = lire_au_chemin(m->langue_rendu, chemin, ecrit, erreur);
     free(chemin);
     return x;
 }
@@ -1920,8 +2003,11 @@ static int statut_publie(const struct Machine *m, const ClasseVM *c, size_t q); 
 
 /* Un nombre au style demandé (§ 4.1) : l'apostrophe des milliers devient une espace insécable
  * (française, U+202F) ou disparaît (sans séparateur). */
-static char *nombre_au_style(const Decimal *d, int style) {
+/* point (3.158) : la marque décimale devient un point, dans un texte rendu (TEXTE_RENDU) quand une portée de langue qui
+ * l'écrit ainsi est ouverte à l'exécution (point_decimal). */
+static char *nombre_au_style(const Decimal *d, int style, int point) {
     char *s = dec_afficher(d);
+    if (point) for (char *p = s; *p; p++) if (*p == ',') *p = '.';
     if (!style) return s;
     Chaine c = {0};
     for (const char *p = s; *p; p++) {
@@ -1936,6 +2022,94 @@ static char *nombre_au_style(const Decimal *d, int style) {
 /* Dit à l'interface la langue de session (son code), pour l'attribut lang de ses pages. */
 static void signaler_langue(const Machine *m) {
     if (m->iface.langue) m->iface.langue(m->iface.contexte, langue_code(m->langue_session));
+}
+
+/* 3.158 (conception 7, § 4.2) : les portées de langue ouvertes se ferment jusqu'à en laisser profondeur ; sans portée, la
+ * langue de rendu est la langue de session. Au point d'échec rattrapé (les portées ouvertes depuis l'essai), au début
+ * d'un événement et au début et à la fin d'une exécution (toutes) : rien ne reste en mode allemand. */
+static void rendus_fermer(Machine *m, size_t profondeur) {
+    if (m->nb_rendus > profondeur) {
+        m->langue_rendu = m->rendus[profondeur];
+        m->nb_rendus = profondeur;
+    }
+    if (!m->nb_rendus) {
+        m->langue_rendu = m->langue_session;
+        m->texte_rendu = 0;
+    }
+}
+
+/* 3.163 : un écran (ou une fiche) s'ouvre dans la langue de session, même dans un bloc « Dans la langue de x : » : ses
+ * événements partent tous de la langue de session (ÉCRAN_ATTENDRE). Les portées ouvertes se mettent de côté à l'ouverture,
+ * et reprennent à la fermeture : la suite du bloc est dans la langue de x. */
+static void rendus_suspendre(Machine *m, RendusSuspendus *s) {
+    s->nb = m->nb_rendus;
+    s->langue = m->langue_rendu;
+    s->texte = m->texte_rendu;
+    s->pile = NULL;
+    if (!s->nb) return;
+    s->pile = grym_allouer(s->nb * sizeof *s->pile);
+    memcpy(s->pile, m->rendus, s->nb * sizeof *s->pile);
+    rendus_fermer(m, 0);
+}
+
+static void rendus_reprendre(Machine *m, RendusSuspendus *s) {
+    if (s->nb) {
+        if (m->cap_rendus < s->nb) {
+            free(m->rendus);
+            m->cap_rendus = s->nb;
+            m->rendus = grym_allouer(m->cap_rendus * sizeof *m->rendus);
+        }
+        memcpy(m->rendus, s->pile, s->nb * sizeof *s->pile);
+        m->nb_rendus = s->nb;
+        m->langue_rendu = s->langue;
+        m->texte_rendu = s->texte;
+    }
+    free(s->pile);
+    s->pile = NULL;
+    s->nb = 0;
+}
+
+/* Ce qui s'écrit maintenant est-il du texte rendu dans une portée explicite (le texte d'un document, l'objet et le texte
+ * d'un courriel, les cellules et les titres d'un export) ? Seul celui-là prend le style de nombres et la date en toutes
+ * lettres de la langue de rendu ; « suivi de », « {…} », les clés, « = », les chemins gardent ceux d'avant (règle de
+ * sûreté, conception 7, § 4.2 ; registre de l'étape 7). */
+static int en_texte_rendu(const Machine *m) { return m->nb_rendus && m->texte_rendu > 0; }
+
+/* La langue d'« en toutes lettres » : sous TEXTE_RENDU 1, la langue de rendu, celle de session hors d'une portée (un texte
+ * montré : Afficher, écran, document) ; ailleurs le français, quelle que soit la session : une conversion qui fait une clé,
+ * un chemin, un courriel ou un export sans portée ne dépend jamais de la session (règle de sûreté, ruling 27 précisé). */
+static Langue langue_des_lettres(const Machine *m) { return m->texte_rendu > 0 ? m->langue_rendu : LANGUE_FRANCAIS; }
+
+/* Dans une portée explicite (« , en allemand ») seulement, les nombres prennent le style de la langue de rendu : le point
+ * décimal en allemand, en italien et en anglais (CLDR 47 : de_CH, it_CH, en_CH) ; GrymoiR garde son apostrophe droite
+ * pour grouper. Hors d'une portée, le style d'avant, quelle que soit la langue de session (règle de sûreté, § 4.2). */
+static int point_decimal(const Machine *m) {
+    return en_texte_rendu(m) && m->langue_rendu > LANGUE_FRANCAIS && m->langue_rendu <= LANGUE_ANGLAIS;
+}
+
+/* La langue que t nomme (son nom ou son code), si l'application la parle (3.128, 3.158) ; sinon LANGUE_AUCUNE et
+ * *probleme, de sorte langue. Sans « L'application parle … », l'application parle français. */
+static Langue langue_parlee(const Machine *m, const char *t, char **probleme) {
+    const Langue l = langue_par_nom(t);
+    int parlee = m->nb_langues == 0 && l == LANGUE_FRANCAIS;
+    for (int k = 0; k < m->nb_langues; k++) parlee |= m->langues[k] == l;
+    if (l == LANGUE_AUCUNE) {
+        *probleme = grym_echec("langue", "« %s » n'est pas une langue connue (français, allemand, italien ou anglais).", t);
+        return LANGUE_AUCUNE;
+    }
+    if (!parlee) {
+        Chaine noms = {0};
+        if (m->nb_langues == 0) chaine_ajouter(&noms, langue_nom(LANGUE_FRANCAIS));
+        for (int k = 0; k < m->nb_langues; k++) {
+            if (k) chaine_ajouter(&noms, k == m->nb_langues - 1 ? " et " : ", ");
+            chaine_ajouter(&noms, langue_nom(m->langues[k]));
+        }
+        char *liste = chaine_rendre(&noms);
+        *probleme = grym_echec("langue", "L'application ne parle pas %s : elle parle %s.", langue_nom(l), liste);
+        free(liste);
+        return LANGUE_AUCUNE;
+    }
+    return l;
 }
 
 static int traduction_comparer(const void *a, const void *b) {
@@ -1972,19 +2146,39 @@ static void catalogue_charger(Machine *m, const char *t) {
 /* Le texte du développeur dans la langue de session (3.133, conception 7, § 4.2) : sa traduction, telle quelle ; le
  * français lui-même sans catalogue, sans entrée ou sans traduction dans cette langue (le repli toujours lisible). */
 static const char *traduire(const Machine *m, const char *francais) {
-    if (!m->nb_traductions || !francais || m->langue_session <= LANGUE_FRANCAIS || m->langue_session > LANGUE_ANGLAIS)
+    if (!m->nb_traductions || !francais || m->langue_rendu <= LANGUE_FRANCAIS || m->langue_rendu > LANGUE_ANGLAIS)
         return francais;
     const TraductionVM cle = { francais, { NULL, NULL, NULL, NULL } };
     const TraductionVM *x = bsearch(&cle, m->traductions, m->nb_traductions, sizeof *m->traductions, traduction_comparer);
-    return x && *x->texte[m->langue_session] ? x->texte[m->langue_session] : francais;
+    return x && *x->texte[m->langue_rendu] ? x->texte[m->langue_rendu] : francais;
+}
+
+/* Un libellé que GrymoiR montre de lui-même (3.138, conception 7, étape 3) : déduit d'un nom (« Numéro RCC », « Séances »,
+ * « Nouvelle séance ») ou écrit par lui (« Total », « Supprimer ») ; le catalogue du développeur d'abord, puis la table
+ * livrée (libelles.c), puis le français. La clé est le libellé français tel qu'il s'affiche, la phrase entière. */
+static const char *libelle_affiche(const Machine *m, const char *francais) {
+    if (!francais || m->langue_rendu <= LANGUE_FRANCAIS || m->langue_rendu > LANGUE_ANGLAIS) return francais;
+    const char *x = traduire(m, francais);
+    if (x != francais) return x;
+    const char *livre = libelle_livre(m->langue_rendu, francais);
+    return livre ? livre : francais;
+}
+
+/* « {1} : aucun » (une liste vide de la fiche) : le gabarit dans la langue de session, le libellé à la place de « {1} ».
+ * En français, exactement « Libellé : aucun ». Alloué. */
+static char *libelle_aucun(const Machine *m, const char *libelle) {
+    const char *g = libelle_affiche(m, "{1} : aucun");
+    const char *t = strstr(g, "{1}");
+    if (!t) return grym_dupliquer(g);   /* un gabarit traduit sans « {1} » : tel quel */
+    return grym_formater("%.*s%s%s", (int)(t - g), g, libelle, t + 3);
 }
 
 /* Le texte d'une valeur NUE, tel que « Afficher » l'écrit à son lecteur (conception 7, § 4.2) : vrai, faux et absent
  * dans la langue de session ; tout le reste comme texte_valeur. Seul « Afficher » d'une valeur l'emploie : « suivi de »,
  * « {…} », « vaut », « devient » et les clés gardent texte_valeur, qui ne dépend d'aucune langue. */
 static char *texte_a_lire(const Machine *m, const Valeur *v) {
-    if (v->type == V_BOOLEEN) return grym_dupliquer(v->vrai ? langue_vrai(m->langue_session) : langue_faux(m->langue_session));
-    if (v->type == V_ABSENT) return grym_dupliquer(langue_absent(m->langue_session));
+    if (v->type == V_BOOLEEN) return grym_dupliquer(v->vrai ? langue_vrai(m->langue_rendu) : langue_faux(m->langue_rendu));
+    if (v->type == V_ABSENT) return grym_dupliquer(langue_absent(m->langue_rendu));
     return texte_valeur(m, v);
 }
 
@@ -2035,13 +2229,16 @@ static char *texte_valeur(const Machine *m, const Valeur *v) {
         free(t);
         return chaine_rendre(&c);
     }
-    default:        return nombre_au_style(&v->nombre, m->style);
+    default:        return nombre_au_style(&v->nombre, m->style, point_decimal(m));
     }
 }
 
 /* Réponse de l'utilisateur (grammaire, § 17) : la ligne tapée, lue selon le type demandé.
  * *probleme reçoit le message de relance ; la valeur n'est pas rendue. */
-static int lire_reponse(const char *type, const char *ligne, Valeur *v, char **probleme) {
+/* l : la langue des messages. mots_de_session : une personne a tapé la ligne (une question, un formulaire, une zone) ; oui ou
+ * non s'y écrit aussi dans la langue de session (3.148). 0 pour une valeur que le programme calcule (« en vrai ou faux »)
+ * ou que l'interface code elle-même : elle ne dépend jamais de la langue de session. */
+static int lire_reponse(Langue l, int mots_de_session, const char *type, const char *ligne, Valeur *v, char **probleme) {
     while (*ligne == ' ' || *ligne == '\t') ligne++;
     size_t n = strlen(ligne);
     while (n && (ligne[n - 1] == ' ' || ligne[n - 1] == '\t')) n--;
@@ -2053,16 +2250,26 @@ static int lire_reponse(const char *type, const char *ligne, Valeur *v, char **p
     }
     if (!n) {
         free(t);
-        *probleme = grym_dupliquer("Une réponse est attendue.");
+        *probleme = grym_dire(l, "Une réponse est attendue.");
         return 0;
     }
     if (strcmp(type, "vrai ou faux") == 0) {
         for (char *p = t; *p; p++) if (*p >= 'A' && *p <= 'Z') *p = (char)(*p + 32);
         int oui = strcmp(t, "oui") == 0 || strcmp(t, "vrai") == 0;
         int non = strcmp(t, "non") == 0 || strcmp(t, "faux") == 0;
+        /* 3.148 : aussi les mots de la langue de session, que sa relance promet (« Antworten Sie mit Ja oder Nein. ») ; la
+           valeur reste un booléen. « sÌ » : la capitale accentuée n'est pas abaissée ci-dessus (ASCII seulement). */
+        if (!mots_de_session) {}
+        else if (l == LANGUE_ALLEMAND) { oui |= strcmp(t, "ja") == 0; non |= strcmp(t, "nein") == 0; }
+        else if (l == LANGUE_ITALIEN) {
+            oui |= strcmp(t, "sì") == 0 || strcmp(t, "sÌ") == 0 || strcmp(t, "si") == 0;
+            non |= strcmp(t, "no") == 0;
+        } else if (l == LANGUE_ANGLAIS) { oui |= strcmp(t, "yes") == 0; non |= strcmp(t, "no") == 0; }
         free(t);
         if (!oui && !non) {
-            *probleme = grym_echec("lecture", "Réponds par oui ou non.");
+            /* une conversion n'accepte que oui, non, vrai, faux : sa phrase ne promet pas « Ja oder Nein » (français,
+               donc enveloppée si elle arrête le programme ; la sorte reste « lecture ») */
+            *probleme = grym_echec_dire(mots_de_session ? l : LANGUE_FRANCAIS, "lecture", "Réponds par oui ou non.");
             return 0;
         }
         *v = vi_booleen(oui);
@@ -2089,7 +2296,7 @@ static int lire_reponse(const char *type, const char *ligne, Valeur *v, char **p
                 bon = heure_lire(r, &mi);
             }
         }
-        if (!bon) *probleme = grym_echec("lecture", "« %s » n'est pas une heure : écris heures:minutes (14:30).", t);
+        if (!bon) *probleme = grym_echec_dire(l, "lecture", "« %s » n'est pas une heure : écris heures:minutes (14:30).", t);
         else *v = valeur_heure(mi);
         free(t);
         return bon;
@@ -2110,8 +2317,8 @@ static int lire_reponse(const char *type, const char *ligne, Valeur *v, char **p
     char *valeur = bon ? grym_dupliquer(j.valeur) : NULL;
     if (lx) { jeton_liberer(&j); jeton_liberer(&f); lexeur_detruire(lx); }
     if (!bon) {
-        *probleme = grym_echec("lecture", date ? "« %s » n'est pas une date : écris jour.mois.année (21.09.2026)."
-                                       : "« %s » n'est pas un nombre.", t);
+        *probleme = grym_echec_dire(l, "lecture", date ? "« %s » n'est pas une date : écris jour.mois.année (21.09.2026)."
+                                                : "« %s » n'est pas un nombre.", t);
         free(t);
         free(valeur);
         return 0;
@@ -2127,14 +2334,14 @@ static int lire_reponse(const char *type, const char *ligne, Valeur *v, char **p
         long a = 0;
         int entier = strcmp(type, "nombre entier") == 0, an = strcmp(type, "année") == 0;
         if ((entier || an) && !dec_est_entier(&d)) {
-            *probleme = grym_echec("lecture", "« %s » n'est pas un nombre entier.", t);
+            *probleme = grym_echec_dire(l, "lecture", "« %s » n'est pas un nombre entier.", t);
             dec_liberer(&d);
             free(t);
             free(valeur);
             return 0;
         }
         if (an && !dec_en_long_borne(&d, 1, 9999, &a)) {
-            *probleme = grym_echec("lecture", "« %s » n'est pas une année : de 1 à 9999.", t);
+            *probleme = grym_echec_dire(l, "lecture", "« %s » n'est pas une année : de 1 à 9999.", t);
             dec_liberer(&d);
             free(t);
             free(valeur);
@@ -2150,6 +2357,7 @@ static int lire_reponse(const char *type, const char *ligne, Valeur *v, char **p
 
 /* Une question valide ce qui la précède (grammaire, § 17) : fichiers en attente, puis base, puis
  * le journal se vide. Le verrou de la base reprend après la réponse. */
+static void ranger_langue(Machine *m);   /* 3.143 */
 static char *valider_jusqu_ici(Machine *m, Chaine *sortie) {
     (void)sortie;
     if (m->ecran_evenement && m->base && base_modifiee(m->base))
@@ -2167,6 +2375,7 @@ static char *valider_jusqu_ici(Machine *m, Chaine *sortie) {
         char *erreur = NULL;
         if (!base_valider(m->base, &erreur)) return erreur;
         if (m->en_echeance && m->echeance_prise) m->echeance_validee = 1;   /* 3.64 : sa marque est écrite pour de bon */
+        ranger_langue(m);   /* 3.143 : hors de la transaction, qui vient d'être validée */
     }
     valider(m);
     m->epoque++;   /* ce qui s'écrit ensuite repasse au journal : une erreur l'annulera */
@@ -3232,33 +3441,109 @@ static int valeur_permise(const char *valeurs, const char *t) {
     return 0;
 }
 
+/* Une valeur permise telle qu'elle s'affiche (3.138, conception 7, étape 3) : sa traduction dans la langue de session
+ * (le catalogue du développeur, puis la table livrée), sinon le français. Seuls les sites d'affichage l'emploient : la
+ * base, « Si », « dont », « suivi de », les clés et l'ordre d'un tri ne voient que le français. */
+static const char *valeur_affichee(const Machine *m, const char *francais) {
+    return libelle_affiche(m, francais);
+}
+
+/* Le texte montré d'une valeur du champ q de c (alloué, pris) : sa traduction si c'est l'une de ses valeurs permises et
+ * que la session n'est pas en français ; sinon t lui-même, octet pour octet. */
+static char *permise_affichee(const Machine *m, const ClasseVM *c, size_t q, char *t) {
+    if (!t || m->langue_rendu <= LANGUE_FRANCAIS || !c || !c->valeurs || q >= c->nb_champs || !c->valeurs[q]
+        || !valeur_permise(c->valeurs[q], t))
+        return t;
+    const char *x = valeur_affichee(m, t);
+    if (x == t || strcmp(x, t) == 0) return t;
+    char *r = grym_dupliquer(x);
+    free(t);
+    return r;
+}
+
+/* Le français d'une valeur reçue d'une zone ou d'un formulaire (3.138) : la valeur permise du champ dont affichee est la
+ * traduction dans la langue de session ; NULL si elle n'en traduit aucune (le français envoyé tel quel, par un geste
+ * d'essai ou un navigateur, ou une valeur que la vérification refusera). Le compilateur refuse deux valeurs d'un champ
+ * qui s'afficheraient pareil, ou une traduction égale au français d'une autre : le retour est sans ambiguïté. Alloué. */
+static char *valeur_recue(const Machine *m, const ClasseVM *c, size_t champ, const char *affichee) {
+    if (!affichee || m->langue_rendu <= LANGUE_FRANCAIS || !c || !c->valeurs || champ >= c->nb_champs || !c->valeurs[champ])
+        return NULL;
+    if (valeur_permise(c->valeurs[champ], affichee)) return NULL;   /* déjà le français */
+    size_t n = 0;
+    char **vals = decouper_valeurs(c->valeurs[champ], &n);
+    char *r = NULL;
+    for (size_t k = 0; k < n; k++) {
+        if (!r && strcmp(valeur_affichee(m, vals[k]), affichee) == 0) r = vals[k];
+        else free(vals[k]);
+    }
+    free(vals);
+    return r;
+}
+
+/* Les valeurs permises, dans un message de la machine (3.148) : chacune entre les guillemets de la langue de session,
+ * telle qu'elle s'affiche, la dernière après « ou » ; en français, exactement lister_valeurs. Alloué. */
+static char *lister_valeurs_dites(const Machine *m, const char *valeurs) {
+    size_t n = 0;
+    char **vals = decouper_valeurs(valeurs, &n);
+    Chaine c = {0};
+    char *r = NULL;
+    for (size_t k = 0; k < n; k++) {
+        char *x = message_citer(m->langue_rendu, valeur_affichee(m, vals[k]));
+        if (k + 1 < n || n == 1) {
+            if (k) chaine_ajouter(&c, ", ");
+            chaine_ajouter(&c, x);
+        } else {
+            char *tete = chaine_rendre(&c);
+            r = grym_dire(m->langue_rendu, "%s ou %s", tete, x);
+            free(tete);
+        }
+        free(x);
+        free(vals[k]);
+    }
+    free(vals);
+    return r ? r : chaine_rendre(&c);
+}
+
 static char *verifier_type_champ(const Machine *m, const char *champ, const char *type, const Valeur *v, int facultatif,
                                  const char *valeurs) {
     if (v->type == V_ABSENT)
         return facultatif ? NULL : grym_echec("absence", "Le champ « %s » n'est pas facultatif : il ne devient pas absent.", champ);
     if (!type) return NULL;
     if (valeurs && v->type == V_TEXTE && !valeur_permise(valeurs, v->texte ? v->texte : "")) {
-        char *l = lister_valeurs(valeurs);
-        char *r = grym_formater("« %s » n'est pas une valeur permise de « %s » : %s.", v->texte ? v->texte : "", champ, l);
+        char *l = lister_valeurs_dites(m, valeurs), *nom = grym_nom(m, champ);
+        char *r = grym_dire(m->langue_rendu, "« %s » n'est pas une valeur permise de « %s » : %s.", v->texte ? v->texte : "",
+                            nom, l);
         free(l);
+        free(nom);
         return r;
     }
     int ok = 0;
     if (type_textuel(type)) {   /* un courriel, un téléphone, une adresse web : un texte, à la forme contrôlée */
         ok = v->type == V_TEXTE;
         const char *attendu = ok ? forme_refusee(type, v->texte) : NULL;
-        if (attendu) return grym_formater("« %s » n'est pas %s.", v->texte, attendu);
+        if (attendu) {   /* 3.148 : une phrase entière par forme, pour la table des messages */
+            const Langue l = m->langue_rendu;
+            if (strcmp(type, "courriel") == 0) return grym_dire(l, "« %s » n'est pas un courriel (nom@domaine.ch).", v->texte);
+            if (strcmp(type, "téléphone") == 0)
+                return grym_dire(l, "« %s » n'est pas un numéro de téléphone (+41 26 912 34 56).", v->texte);
+            return grym_dire(l, "« %s » n'est pas une adresse web (https://exemple.ch).", v->texte);
+        }
         if (ok && type_video(type)) {
             /* 3.68, § 15.11 : le chemin d'une vidéo. Un fichier qui est là sans en être une est refusé ; un fichier
              * absent se garde (un média à relier : ses parties seront absentes). */
-            if (!v->texte || !*v->texte) return grym_formater("Le champ « %s » attend le chemin d'une vidéo, pas un texte vide.", champ);
+            if (!v->texte || !*v->texte) {
+                char *nom = grym_nom(m, champ);
+                char *r = grym_dire(m->langue_rendu, "Le champ « %s » attend le chemin d'une vidéo, pas un texte vide.", nom);
+                free(nom);
+                return r;
+            }
             MesuresVideo mv;
             int introuvable = 0;
             char *chemin = chemin_effectif(m, v->texte);
             const int est_video = video_mesurer_fichier(chemin, &mv, &introuvable);
             free(chemin);
             if (!est_video && !introuvable)
-                return grym_formater("« %s » n'est pas une vidéo (MP4, MOV, MKV ou WebM).", v->texte);
+                return grym_dire(m->langue_rendu, "« %s » n'est pas une vidéo (MP4, MOV, MKV ou WebM).", v->texte);
         }
     }
     else if (strcmp(type, "nombre") == 0) ok = v->type == V_NOMBRE;
@@ -3270,24 +3555,25 @@ static char *verifier_type_champ(const Machine *m, const char *champ, const char
         long a;
         ok = v->type == V_ANNEE || (v->type == V_NOMBRE && dec_en_long_borne(&v->nombre, 1, 9999, &a));
         if (!ok && v->type == V_NOMBRE) {
-            char *n = dec_afficher(&v->nombre);
-            char *r = grym_formater("Le champ « %s » attend une année (de 1 à 9999), pas %s.", champ, n);
+            char *n = dec_afficher(&v->nombre), *nom = grym_nom(m, champ);
+            char *r = grym_dire(m->langue_rendu, "Le champ « %s » attend une année (de 1 à 9999), pas %s.", nom, n);
             free(n);
+            free(nom);
             return r;
         }
     }
     else if (strcmp(type, "fichier") == 0) ok = v->type == V_FICHIER;
     else if (strcmp(type, "image") == 0) {
         if (v->type == V_FICHIER && !v->fichier->format)
-            return grym_formater("« %s » n'est pas une image (PNG, JPEG, GIF ou WebP).", v->fichier->nom);
+            return grym_dire(m->langue_rendu, "« %s » n'est pas une image (PNG, JPEG, GIF ou WebP).", v->fichier->nom);
         ok = v->type == V_FICHIER;
     } else if (strcmp(type, "son") == 0) {   /* § 15.7 : la signature, lue dans les octets */
         if (v->type == V_FICHIER) {
             char *e = NULL;
             const unsigned char *o = octets_du_fichier(v->fichier, &e);
-            if (!o) return e ? e : grym_formater("« %s » ne se lit pas.", v->fichier->nom);
+            if (!o) return e ? e : grym_dire(m->langue_rendu, "« %s » ne se lit pas.", v->fichier->nom);
             if (!format_son(o, v->fichier->taille))
-                return grym_formater("« %s » n'est pas un son (WAV, MP3, M4A, Ogg, WebM ou FLAC).", v->fichier->nom);
+                return grym_dire(m->langue_rendu, "« %s » n'est pas un son (WAV, MP3, M4A, Ogg, WebM ou FLAC).", v->fichier->nom);
         }
         ok = v->type == V_FICHIER;
     } else if (v->type == V_OBJET) {
@@ -3633,13 +3919,24 @@ static char *fermer_attente(Machine *m) {
 
 /* « date d'inscription » → « Date d'inscription » : première lettre en capitale (ASCII, Latin-1, œ) ;
  * les sigles du programme en capitales (§ 2.4) : « numéro rcc » → « Numéro RCC ». */
-static char *capitale(const char *s) {
-    char *r = texte_avec_sigles(s);
-    unsigned char *u = (unsigned char *)r;
-    if (u[0] >= 'a' && u[0] <= 'z') u[0] = (unsigned char)(u[0] - 32);
-    else if (u[0] == 0xC3 && u[1] >= 0xA0 && u[1] <= 0xBE && u[1] != 0xB7) u[1] = (unsigned char)(u[1] - 0x20);
-    else if (u[0] == 0xC5 && u[1] == 0x93) u[1] = 0x92;
+static char *capitale(const char *s) { return libelle_capitale(s); }
+
+/* capitale, puis libelle_affiche (3.138) : le libellé déduit tel qu'il s'affiche dans la langue de session. Alloué. */
+static char *capitale_affichee(const Machine *m, const char *s) {
+    char *fr = capitale(s);
+    const char *x = libelle_affiche(m, fr);
+    if (x == fr) return fr;
+    char *r = grym_dupliquer(x);
+    free(fr);
     return r;
+}
+
+/* Le nom d'un champ cité dans un message de la machine (3.148, conception 7, § 4.4) : en français, le nom tel quel (les
+ * messages ne changent pas d'un octet) ; dans une autre langue, son libellé tel qu'il s'affiche (capitale_affichee : le
+ * catalogue, la table livrée, sinon le français), jamais décliné. Alloué. */
+static char *grym_nom(const Machine *m, const char *nom) {
+    if (m->langue_rendu <= LANGUE_FRANCAIS || m->langue_rendu > LANGUE_ANGLAIS) return grym_dupliquer(nom ? nom : "");
+    return capitale_affichee(m, nom ? nom : "");
 }
 
 /* Valeur de départ d'un champ (§ 16.7), depuis sa forme canonique. */
@@ -3748,11 +4045,13 @@ static char *poser(Machine *m, Chaine *sortie, Cadre *cadres, Champ *champs, siz
     }
     probleme = fermer_attente(m);   /* le verrou reprend : l'essai qui rattrape retrouve une transaction */
     if (probleme) { a->fatal = 1; return probleme; }
-    if (issue == ISSUE_ANNULE) return grym_echec("saisie", "Saisie annulée.");
+    if (issue == ISSUE_ANNULE) return grym_echec_dire(m->langue_rendu, "saisie", "Saisie annulée.");
     return NULL;
 }
 
 /* ---------- La connexion (3.17, grammaire § 16.20) ---------- */
+
+static void prendre_langue_utilisateur(Machine *m);   /* 3.153 */
 
 static int accepter_reponse(void *c, size_t k, char **message) { (void)c; (void)k; (void)message; return 0; }
 
@@ -3788,6 +4087,7 @@ static char *connecter(Machine *m, Chaine *sortie, Cadre *cadres, int *fatal) {
                                   "public.");
         }
         char *nom = NULL, *mdp = NULL, *mdp2 = NULL;
+        const Langue l = m->langue_rendu;   /* 3.153 : la langue de départ ; l'utilisateur n'est pas encore connu */
         if (auto_) {
             nom = grym_dupliquer(env_n);
             mdp = grym_dupliquer(env_m);
@@ -3796,11 +4096,13 @@ static char *connecter(Machine *m, Chaine *sortie, Cadre *cadres, int *fatal) {
             Champ c[3];
             memset(c, 0, sizeof c);
             for (int q = 0; q < 3; q++) { c[q].question = 1; c[q].type = q ? "mot de passe" : "texte"; }
-            c[0].libelle = premier ? "Premier compte : ton nom d'utilisateur ?" : "Nom d'utilisateur ?";
-            c[1].libelle = premier ? "Ton mot de passe (huit caractères au moins) ?" : "Mot de passe ?";
-            c[2].libelle = "Le même, encore ?";
+            char *libelles[3] = { premier ? grym_dire(l, "Premier compte : ton nom d'utilisateur ?") : grym_dire(l, "Nom d'utilisateur ?"),
+                                  premier ? grym_dire(l, "Ton mot de passe (huit caractères au moins) ?") : grym_dire(l, "Mot de passe ?"),
+                                  grym_dire(l, "Le même, encore ?") };
+            for (int q = 0; q < 3; q++) c[q].libelle = libelles[q];
             Attente at = { m, 0, NULL };
             char *p = poser(m, sortie, cadres, c, premier ? 3 : 2, accepter_reponse, NULL, &at);
+            for (int q = 0; q < 3; q++) free(libelles[q]);
             if (p) {
                 for (int q = 0; q < 3; q++) effacer_texte(c[q].ligne);
                 free(at.motif);
@@ -3811,12 +4113,12 @@ static char *connecter(Machine *m, Chaine *sortie, Cadre *cadres, int *fatal) {
             mdp = c[1].ligne;
             mdp2 = premier ? c[2].ligne : NULL;
         }
-        const char *refus = NULL;
+        char *refus = NULL;
         char *probleme = NULL;
         if (premier) {
-            if (!nom || !*nom) refus = "Le nom est vide.";
-            else if (!mdp || strlen(mdp) < 8) refus = "Le mot de passe a huit caractères au moins.";
-            else if (!mdp2 || strcmp(mdp, mdp2) != 0) refus = "Les deux mots de passe diffèrent.";
+            if (!nom || !*nom) refus = grym_dire(l, "Le nom est vide.");
+            else if (!mdp || strlen(mdp) < 8) refus = grym_dire(l, "Le mot de passe a huit caractères au moins.");
+            else if (!mdp2 || strcmp(mdp, mdp2) != 0) refus = grym_dire(l, "Les deux mots de passe diffèrent.");
             else {
                 Objet *o = creer_objet(m, cu, m->epoque);
                 ecrire_champ(m, o, (size_t)kn, vi_texte(nom));
@@ -3846,7 +4148,7 @@ static char *connecter(Machine *m, Chaine *sortie, Cadre *cadres, int *fatal) {
                 }
             }
             valeur_liberer(&pn);
-            if (!m->connecte && !probleme) refus = "Nom ou mot de passe faux.";
+            if (!m->connecte && !probleme) refus = grym_dire(l, "Nom ou mot de passe faux.");
         }
         effacer_texte(mdp);
         effacer_texte(mdp2);
@@ -3857,16 +4159,19 @@ static char *connecter(Machine *m, Chaine *sortie, Cadre *cadres, int *fatal) {
         if (m->connecte) {   /* le journal porte son nom (2.87) */
             free(m->signature);
             m->signature = nom;
+            free(refus);
+            prendre_langue_utilisateur(m);   /* 3.153 : après le mot de passe vérifié, jamais avant */
             return NULL;
         }
         free(nom);
-        if (probleme) { *fatal = 1; return probleme; }
-        if (auto_) { *fatal = 1; return grym_dupliquer(refus); }
+        if (probleme) { free(refus); *fatal = 1; return probleme; }
+        if (auto_) { *fatal = 1; return refus; }
         chaine_ajouter(sortie, refus);
         chaine_ajouter(sortie, "\n");
+        free(refus);
     }
     *fatal = 1;
-    return grym_dupliquer("Cinq essais sans connexion : le programme s'arrête.");
+    return grym_dire(m->langue_rendu, "Cinq essais sans connexion : le programme s'arrête.");
 }
 
 /* Une réponse refusée pendant un Ctrl+C : l'arrêt l'emporte sur la relance. */
@@ -3895,7 +4200,7 @@ static int valider_demande(void *vcontexte, size_t k, char **message) {
     d->champ->ligne = NULL;
     Valeur v;
     char *pb = NULL;
-    int lu = lire_reponse(d->type, ligne, &v, &pb);
+    int lu = lire_reponse(d->a.m->langue_rendu, 1, d->type, ligne, &v, &pb);
     free(ligne);
     if (lu) {
         valeur_liberer(&d->r);
@@ -3975,7 +4280,7 @@ static int lire_champ(Formulaire *f, size_t q, char **message) {
     if (!n) {
         if (ci->facultatif) { free(ligne); return 0; }   /* reste absent */
         if (ci->a_depart) { v = valeur_copier(&ci->depart); pris = 1; }
-        else relance = grym_dupliquer("Une réponse est attendue.");
+        else relance = grym_dire(m->langue_rendu, "Une réponse est attendue.");
     } else if (ci->lie) {
         Valeur cherche = vi_texte(t), l;
         char *erreur = NULL;
@@ -3990,9 +4295,11 @@ static int lire_champ(Formulaire *f, size_t q, char **message) {
             if (x) { v = vi_objet(x); pris = 1; }
             else relance = erreur;
         } else {
+            char *nom = grym_nom(m, ci->cle);   /* 3.148 : le champ clé tel qu'il s'affiche, hors du français */
             relance = ci->lie->feminin
-                    ? grym_formater("Aucune %s conservée n'a « %s » pour %s.", ci->lie->nom, t, ci->cle)
-                    : grym_formater("Aucun %s conservé n'a « %s » pour %s.", ci->lie->nom, t, ci->cle);
+                    ? grym_dire(m->langue_rendu, "Aucune %s conservée n'a « %s » pour %s.", ci->lie->nom, t, nom)
+                    : grym_dire(m->langue_rendu, "Aucun %s conservé n'a « %s » pour %s.", ci->lie->nom, t, nom);
+            free(nom);
         }
         valeur_liberer(&l);
         valeur_liberer(&cherche);
@@ -4009,7 +4316,9 @@ static int lire_champ(Formulaire *f, size_t q, char **message) {
             relance = erreur;
         }
     } else {
-        pris = lire_reponse(type, t, &v, &relance);
+        char *fr = valeur_recue(m, cl, k, t);   /* 3.138 : « bezahlt » choisi revient « payée », avant toute écriture */
+        pris = lire_reponse(m->langue_rendu, 1, type, fr ? fr : t, &v, &relance);
+        free(fr);
     }
     free(ligne);
     if (pris) relance = verifier_type_champ(m, champ, type, &v, ci->facultatif, cl->valeurs[k]);
@@ -4037,7 +4346,7 @@ static int lire_champ(Formulaire *f, size_t q, char **message) {
         }
         if (nombre_de(&r1) + nombre_de(&r2) > 0) {
             char *x = texte_valeur(m, &v);
-            relance = grym_formater("« %s » est déjà pris.", x);
+            relance = grym_dire(m->langue_rendu, "« %s » est déjà pris.", x);
             free(x);
         }
         valeur_liberer(&r1);
@@ -4081,7 +4390,8 @@ static int valider_champ(void *vcontexte, size_t q, char **message) {
 /* Remplit l'objet par un formulaire (grammaire, § 19). modifier : « Saisir à nouveau », chaque valeur
  * actuelle montrée, les champs écrits seulement après la dernière réponse (tout ou rien).
  * *fatal : erreur qu'aucun essai ne rattrape (entrée épuisée, base perdue, Ctrl+C). */
-static char *saisir(Machine *m, Objet *o, const char *deja, Chaine *sortie, Cadre *cadres, int *fatal, int modifier) {
+static char *saisir_formulaire(Machine *m, Objet *o, const char *deja, Chaine *sortie, Cadre *cadres, int *fatal,
+                               int modifier) {
     const ClasseVM *cl = o->classe;
     if (modifier) {
         char *erreur = NULL;
@@ -4131,10 +4441,15 @@ static char *saisir(Machine *m, Objet *o, const char *deja, Chaine *sortie, Cadr
         }
         Champ c;
         memset(&c, 0, sizeof c);
-        c.libelle = capitale(champ);
+        /* 3.138 : dans une interface, le libellé dans la langue de session ; la question de la console reste en français */
+        c.libelle = m->iface.riche ? capitale_affichee(m, champ) : capitale(champ);
         c.type = type;
         if (cl->valeurs[k]) {   /* valeurs permises (§ 16.15) : un menu complet ; en console, la liste dans la question */
-            c.suggestions = (const char *const *)decouper_valeurs(cl->valeurs[k], &c.nb_suggestions);
+            char **vals = decouper_valeurs(cl->valeurs[k], &c.nb_suggestions);
+            /* 3.138 : dans une interface, les valeurs dans la langue de session ; la réponse revient en français
+             * (lire_champ). La question de la console reste en français. */
+            for (size_t v = 0; m->iface.riche && v < c.nb_suggestions; v++) vals[v] = permise_affichee(m, cl, k, vals[v]);
+            c.suggestions = (const char *const *)vals;
             c.suggestions_completes = 1;
             if (!m->iface.riche) {
                 char *l = lister_valeurs(cl->valeurs[k]);
@@ -4162,6 +4477,7 @@ static char *saisir(Machine *m, Objet *o, const char *deja, Chaine *sortie, Cadr
             }
         }
         c.valeur = ci.actuel ? grym_dupliquer(ci.actuel) : ci.a_depart ? texte_valeur(m, &ci.depart) : NULL;
+        if (m->iface.riche && cl->valeurs[k]) c.valeur = permise_affichee(m, cl, k, (char *)c.valeur);   /* 3.138 */
         f.champs[n] = c;
         f.infos[n++] = ci;
     }
@@ -4196,6 +4512,17 @@ static char *saisir(Machine *m, Objet *o, const char *deja, Chaine *sortie, Cadr
     oublier_modifications(f.attente, f.nb_attente);
     free(f.a.motif);
     return probleme;
+}
+
+/* 3.163, revue finale : un formulaire posé à l'employé dans un bloc « Dans la langue de x : » (ou une portée) parle la
+ * langue de session, ses libellés comme ses refus, comme un écran ou une fiche ; la portée reprend ensuite, l'échec ou
+ * l'annulation compris. */
+static char *saisir(Machine *m, Objet *o, const char *deja, Chaine *sortie, Cadre *cadres, int *fatal, int modifier) {
+    RendusSuspendus suspendus;
+    rendus_suspendre(m, &suspendus);
+    char *r = saisir_formulaire(m, o, deja, sortie, cadres, fatal, modifier);
+    rendus_reprendre(m, &suspendus);
+    return r;
 }
 
 /* ---------------------------------------------------------------- */
@@ -4269,7 +4596,7 @@ static char *afficher_fiche(Machine *m, Objet *o, Chaine *sortie) {
     char **libelles = grym_allouer((n ? n : 1) * sizeof *libelles);
     for (size_t k = 0; k < n && !erreur; k++) {
         memset(&l[k], 0, sizeof l[k]);
-        libelles[k] = capitale(cl->champs[k]);
+        libelles[k] = capitale_affichee(m, cl->champs[k]);   /* 3.138 */
         textes[k] = NULL;
         if (cl->uniques[k] & 8) {   /* un champ multiple : ses objets, dans l'ordre où ils ont été gagnés */
             Chaine c = {0};
@@ -4299,6 +4626,7 @@ static char *afficher_fiche(Machine *m, Objet *o, Chaine *sortie) {
         } else {
             textes[k] = texte_valeur(m, &o->champs[k]);
             l[k].etiquette = lettre_etiquette(cl, k, textes[k]);   /* « payée » en vert (§ 16.15) */
+            if (o->champs[k].type == V_TEXTE) textes[k] = permise_affichee(m, cl, k, textes[k]);   /* 3.138 : « bezahlt » */
             l[k].lien = o->champs[k].type == V_TEXTE ? lien_du_type(cl->types[k]) : 0;
             char *illisible = NULL;
             const char *montre = o->champs[k].type == V_FICHIER ? format_montre(o->champs[k].fichier, &illisible) : NULL;
@@ -4314,7 +4642,7 @@ static char *afficher_fiche(Machine *m, Objet *o, Chaine *sortie) {
     }
     if (!erreur) {
         const char *cle = champ_cle(cl);
-        char *nom = capitale(cl->nom);
+        char *nom = capitale_affichee(m, cl->nom);
         char *clef = NULL;
         if (cle) { long kc = index_champ(cl, cle); if (kc >= 0 && o->definis[kc]) clef = texte_valeur(m, &o->champs[kc]); }
         char *titre = clef ? grym_formater("%s %s", nom, clef) : grym_dupliquer(nom);
@@ -4481,13 +4809,14 @@ static size_t document_elements(const EcranVM *e, size_t k, Chaine *c, int cote)
     return k < e->n ? k + 1 : k;   /* la fin du bloc */
 }
 
-/* La page d'un document (2.25) : A4, le titre, puis les éléments dans l'ordre ; les listes en tableaux. */
-static char *document_html(const EcranVM *e, const char *lang) {
+/* La page d'un document (2.25) : A4, le titre, puis les éléments dans l'ordre ; les listes en tableaux. lang : le code de la
+ * langue de rendu (1.143), que le PDF lit pour son pied de page et les intitulés de la QR-facture. */
+static char *document_html(const EcranVM *e, const char *lang, const char *sans_titre) {
     Chaine c = {0};
     chaine_ajouter(&c, "<!DOCTYPE html>\n<html lang=\"");
     chaine_ajouter(&c, lang);
     chaine_ajouter(&c, "\"><head><meta charset=\"utf-8\"><title>");
-    html_echapper(&c, e->titre ? e->titre : "Document");
+    html_echapper(&c, e->titre ? e->titre : sans_titre);   /* « Document », dans la langue de rendu (3.138, 3.158) */
     chaine_ajouter(&c, "</title><style>@page{size:A4;margin:18mm 15mm}"
                        "body{font-family:Helvetica,Arial,sans-serif;font-size:10pt;color:#111}"
                        "h1{font-size:18pt;margin:0 0 12px}p{margin:0 0 6px}"
@@ -4510,10 +4839,19 @@ static char *document_html(const EcranVM *e, const char *lang) {
 
 static void ecran_detruire(EcranVM *e) {
     if (!e) return;
+    free(e->rendus.pile);   /* 3.163 : jamais reprises (l'écran fermé autrement que par ÉCRAN_FERMER) */
     base_geste_abandonner(e->geste);   /* 3.67 : la pile ne survit pas à l'écran */
     gestes_vider(&e->defaire, &e->nb_defaire);
     gestes_vider(&e->refaire, &e->nb_refaire);
     eclipses_vider(e);
+    for (size_t k = 0; e->fr && k < e->n; k++) {   /* 3.143 */
+        free(e->fr[k].zone);
+        free(e->fr[k].indication);
+        free(e->fr[k].unite);
+        for (size_t c = 0; c < e->fr[k].nb_colonnes; c++) free(e->fr[k].colonnes[c]);
+        free(e->fr[k].colonnes);
+    }
+    free(e->fr);
     for (size_t k = 0; k < e->n; k++) {
         if (e->images) valeur_liberer(&e->images[k]);
         free(e->textes[k]);
@@ -4530,9 +4868,14 @@ static void ecran_detruire(EcranVM *e) {
             for (size_t c = 0; c < e->nb_colonnes[k]; c++) free(e->chemins[k][c]);
             free(e->chemins[k]);
         }
+        if (e->choix_montres && e->choix_montres[k]) {
+            for (size_t c = 0; c < e->nb_choix[k]; c++) free(e->choix_montres[k][c]);
+            free(e->choix_montres[k]);
+        }
         for (size_t c = 0; c < e->nb_choix[k]; c++) free(e->choix[k][c]);
         free(e->choix[k]);
     }
+    free(e->choix_montres);
     free(e->types);
     free(e->indications);
     free(e->bornes);
@@ -4683,10 +5026,14 @@ static EcranVM *ecran_lire(const Machine *m, const char *desc, char **erreur) {
     e->sons = allouer_a_zero(t * sizeof *e->sons);
     e->tailles_sons = allouer_a_zero(t * sizeof *e->tailles_sons);
     e->grilles = allouer_a_zero(t * sizeof *e->grilles);
+    if (m->nb_langues > 1 && !m->publication) e->fr = allouer_a_zero(t * sizeof *e->fr);   /* 3.143 : de quoi retraduire */
     char *nom_classe = grym_formater("écran %s", parts[0]);
     const ClasseVM *ce = classe_vm(m, nom_classe);
     free(nom_classe);
     char **coupes = NULL;   /* 3.106 : par élément, le nom du bouton de la coupe */
+    /* 3.138 : le libellé français de chaque zone (« Nom »), NULL ailleurs : une coupe ou un aperçu s'y lie par lui, jamais
+     * par sa traduction, que deux zones peuvent partager (« Nom » et « Prénom » → « Name ») */
+    char **zones_fr = allouer_a_zero(t * sizeof *zones_fr);
     for (size_t k = 0; k < e->n; k++) {
         char *nak = strchr(parts[k + 2], '\x15');   /* « … ␕ c » : une liste en cartes (2.19), lue puis retirée */
         const int cartes = nak && nak[1] == 'c';
@@ -4726,6 +5073,19 @@ static EcranVM *ecran_lire(const Machine *m, const char *desc, char **erreur) {
         e->chemins[k] = NULL;
         e->choix[k] = NULL;
         e->nb_choix[k] = 0;
+        if (x[0] == 'C') {   /* « un choix de langue » (3.143) : les codes des langues de l'application ; son texte, celui de la
+                                langue de session */
+            e->elements[k].sorte = ELEMENT_LANGUE;
+            e->textes[k] = grym_dupliquer(langue_code(m->langue_session));
+            e->elements[k].texte = e->textes[k];
+            e->choix[k] = allouer_a_zero((m->nb_langues ? (size_t)m->nb_langues : 1) * sizeof **e->choix);
+            for (int q = 0; q < m->nb_langues; q++) e->choix[k][q] = grym_dupliquer(langue_code(m->langues[q]));
+            e->nb_choix[k] = (size_t)m->nb_langues;
+            e->elements[k].choix = (const char *const *)e->choix[k];
+            e->elements[k].nb_choix = e->nb_choix[k];
+            e->listes[k] = vi_absent(NULL);
+            continue;
+        }
         if (x[0] == 'H' || x[0] == 'V' || x[0] == 'F' || x[0] == 'G' || x[0] == 'P' || x[0] == 'O' || x[0] == 'Q' || x[0] == 'M') {
             /* un bloc de disposition (§ 22.1), un groupe (§ 22.7), un bloc en position libre (§ 22.9), les onglets et
              * un onglet (§ 22.10) */
@@ -4766,7 +5126,9 @@ static EcranVM *ecran_lire(const Machine *m, const char *desc, char **erreur) {
             const char *s1 = strchr(x, '\x1e'), *s2 = s1 ? strchr(s1 + 1, '\x1e') : NULL;
             char *nomz = grym_formater("%.*s", (int)(s1 ? s1 - x - 1 : (long)strlen(x + 1)), x + 1);
             e->types[k] = s1 ? grym_formater("%.*s", (int)(s2 ? s2 - s1 - 1 : (long)strlen(s1 + 1)), s1 + 1) : grym_dupliquer("texte");
-            e->textes[k] = capitale(nomz);
+            e->textes[k] = capitale_affichee(m, nomz);   /* 3.138 : le libellé dans la langue de session */
+            zones_fr[k] = capitale(nomz);
+            if (e->fr) e->fr[k].zone = grym_dupliquer(nomz);   /* 3.143 */
             e->champ[k] = ce ? index_champ(ce, nomz) : -1;
             e->elements[k].sorte = ELEMENT_ZONE;
             e->elements[k].texte = e->textes[k];
@@ -4817,6 +5179,16 @@ static EcranVM *ecran_lire(const Machine *m, const char *desc, char **erreur) {
                 e->nb_choix[k] = nv;
                 e->elements[k].choix = (const char *const *)vals;
                 e->elements[k].nb_choix = nv;
+                /* 3.138 : le menu dans la langue de session ; e->choix garde le français, que vise un geste d'essai, et
+                 * la valeur choisie revient en français (valeur_recue) */
+                int traduit = 0;
+                for (size_t c = 0; c < nv && !traduit; c++) traduit = valeur_affichee(m, vals[c]) != vals[c];
+                if (traduit) {
+                    if (!e->choix_montres) e->choix_montres = allouer_a_zero(e->n * sizeof *e->choix_montres);
+                    e->choix_montres[k] = grym_allouer(nv * sizeof **e->choix_montres);
+                    for (size_t c = 0; c < nv; c++) e->choix_montres[k][c] = grym_dupliquer(valeur_affichee(m, vals[c]));
+                    e->elements[k].choix = (const char *const *)e->choix_montres[k];
+                }
             } else if (lie && lie->conserve && m->base && filtre_de_zone(m, k) >= 0) {
                 /* « un patient (patient dont l'archivage est absent) » (2.48) : les clés des objets que le filtre a trouvés */
                 e->elements[k].objets = 2;   /* filtrée : le filtre n'est lu qu'à l'ouverture, ses clés ne se relisent pas */
@@ -4968,6 +5340,10 @@ static EcranVM *ecran_lire(const Machine *m, const char *desc, char **erreur) {
             e->chemins[k] = grym_allouer(nb * sizeof(char *));
             e->champs[k] = grym_allouer(nb * sizeof(size_t));
             const char *q = colonnes_choisies + 1;
+            if (e->fr) {   /* 3.143 : le titre français de chaque colonne */
+                e->fr[k].colonnes = allouer_a_zero(nb * sizeof *e->fr[k].colonnes);
+                e->fr[k].nb_colonnes = nb;
+            }
             for (size_t col = 0; col < nb; col++) {
                 const char *fin = strchr(q, '\x1e');
                 if (!fin) fin = q + strlen(q);
@@ -4976,7 +5352,8 @@ static EcranVM *ecran_lire(const Machine *m, const char *desc, char **erreur) {
                 const char *sans = ecrit;   /* le titre : l'écrit sans son article */
                 if (!strncmp(sans, "le ", 3) || !strncmp(sans, "la ", 3)) sans += 3;
                 else if (!strncmp(sans, "l'", 2)) sans += 2;
-                e->colonnes[k][col] = capitale(sans);
+                e->colonnes[k][col] = capitale_affichee(m, sans);
+                if (e->fr) e->fr[k].colonnes[col] = grym_dupliquer(sans);
                 e->chemins[k][col] = sep ? grym_formater("%.*s", (int)(fin - sep - 1), sep + 1) : grym_dupliquer("");
                 e->champs[k][col] = 0;
                 free(ecrit);
@@ -5003,7 +5380,8 @@ static EcranVM *ecran_lire(const Machine *m, const char *desc, char **erreur) {
             if (graphe && nb == 1) {   /* compté : une seconde colonne, « Nombre », pour l'interface (§ 22.11) */
                 char **deux = grym_allouer(2 * sizeof(char *));
                 deux[0] = e->colonnes[k][0];
-                deux[1] = (char *)"Nombre";   /* une constante : la libération s'arrête à nb_colonnes */
+                /* une constante (la libération s'arrête à nb_colonnes), dans la langue de session (3.138) */
+                deux[1] = (char *)libelle_affiche(m, "Nombre");
                 free(e->colonnes[k]);
                 e->colonnes[k] = deux;
             }
@@ -5025,7 +5403,7 @@ static EcranVM *ecran_lire(const Machine *m, const char *desc, char **erreur) {
             if (st == 2 && !*erreur) *erreur = message_publie(c, q, 2);
             if (st) continue;
             e->champs[k][e->nb_colonnes[k]] = q;
-            e->colonnes[k][e->nb_colonnes[k]++] = capitale(c->champs[q]);
+            e->colonnes[k][e->nb_colonnes[k]++] = capitale_affichee(m, c->champs[q]);
         }
         e->elements[k].colonnes = (const char *const *)e->colonnes[k];
         e->elements[k].nb_colonnes = e->nb_colonnes[k];
@@ -5033,9 +5411,9 @@ static EcranVM *ecran_lire(const Machine *m, const char *desc, char **erreur) {
     for (size_t k = 0; coupes && k < e->n; k++) {   /* la coupe (3.106) : son bouton, un élément de l'écran */
         if (!coupes[k]) continue;
         if (e->elements[k].sorte == ELEMENT_BOUTON) {   /* 3.112 : un bouton qui choisit des fichiers, et sa zone */
-            char *libelle = capitale(coupes[k]);
+            char *libelle = capitale(coupes[k]);   /* la zone se cherche par son libellé français (3.138) */
             for (size_t z = 0; z < e->n; z++)
-                if (e->elements[z].sorte == ELEMENT_ZONE && e->textes[z] && strcmp(e->textes[z], libelle) == 0) {
+                if (e->elements[z].sorte == ELEMENT_ZONE && zones_fr[z] && strcmp(zones_fr[z], libelle) == 0) {
                     e->elements[k].tete = (long)z;
                     e->elements[k].choisit = 1;
                 }
@@ -5052,15 +5430,34 @@ static EcranVM *ecran_lire(const Machine *m, const char *desc, char **erreur) {
         if (!e->elements[k].apercu || !e->indications[k]) continue;
         char *voix = strchr(e->indications[k], '\x16');   /* « ␖ prise de voix » (3.115) : la zone (son) de la voix */
         if (voix) *voix++ = '\0';
-        char *libelle = capitale(e->indications[k]);   /* une zone se montre par son nom, la majuscule en tête */
+        /* une zone se cherche par son nom, la majuscule en tête, en français : sa traduction peut être celle d'une autre
+         * zone (3.138) */
+        char *libelle = capitale(e->indications[k]);
         char *libelle_voix = voix ? capitale(voix) : NULL;
         for (size_t z = 0; z < e->n; z++) {
-            if (e->elements[z].sorte != ELEMENT_ZONE || !e->textes[z]) continue;
-            if (strcmp(e->textes[z], libelle) == 0) e->elements[k].tete = (long)z;
-            if (libelle_voix && strcmp(e->textes[z], libelle_voix) == 0) e->elements[k].voix = (long)z + 1;
+            if (e->elements[z].sorte != ELEMENT_ZONE || !zones_fr[z]) continue;
+            if (strcmp(zones_fr[z], libelle) == 0) e->elements[k].tete = (long)z;
+            if (libelle_voix && strcmp(zones_fr[z], libelle_voix) == 0) e->elements[k].voix = (long)z + 1;
         }
         free(libelle_voix);
         free(libelle);
+    }
+    for (size_t k = 0; k < e->n; k++) free(zones_fr[k]);
+    free(zones_fr);
+    for (size_t k = 0; e->fr && !*erreur && k < e->n; k++) {   /* 3.143 : l'indication, l'unité, la confirmation, en français */
+        const SorteElement so = e->elements[k].sorte;
+        if ((so == ELEMENT_ZONE || so == ELEMENT_BOUTON) && e->indications[k])
+            e->fr[k].indication = grym_dupliquer(e->indications[k]);
+        if (so == ELEMENT_ZONE && e->unites[k]) {
+            e->fr[k].unite = grym_dupliquer(e->unites[k]);
+            e->fr[k].taille_unite = strlen(e->unites[k]) + 1;
+        }
+        if (so == ELEMENT_BOUTON && e->elements[k].confirmation) {   /* « question ␀ mot ␀ » */
+            const size_t lq = strlen(e->unites[k]), lw = strlen(e->unites[k] + lq + 1);
+            e->fr[k].taille_unite = lq + lw + 2;
+            e->fr[k].unite = grym_allouer(e->fr[k].taille_unite);
+            memcpy(e->fr[k].unite, e->unites[k], e->fr[k].taille_unite);
+        }
     }
     for (size_t k = 0; k < np; k++) free(parts[k]);
     free(parts);
@@ -5080,11 +5477,13 @@ static int traduire_en_place(const Machine *m, char **t) {
 
 /* L'écran dans la langue de session (3.133, conception 7, § 4.2), juste après sa lecture : le titre ; le texte d'un bouton,
  * d'un texte fixe, d'un onglet, d'un groupe, d'un menu ; l'indication et l'unité d'une zone ; l'indication (la description
- * d'une tuile), la question et le mot à taper d'un bouton à confirmer. Les zones gardent leur libellé, les listes leur
- * entité. L'identité d'un élément reste son rang ; le français d'un texte traduit reste dans textes_source, que `source`
- * montre à l'interface : les gestes cherchent un bouton par ce nom-là. Sans catalogue, rien ne change. */
+ * d'une tuile), la question et le mot à taper d'un bouton à confirmer. Une liste garde son entité. L'identité d'un
+ * élément reste son rang ; le français d'un texte traduit reste dans textes_source, que `source` montre à l'interface :
+ * les gestes cherchent un bouton par ce nom-là. Les textes des éléments passent par libelle_affiche (3.138) : sans
+ * traduction du développeur, un mot de la table livrée (« Supprimer », « Fermer ») se traduit aussi. Les zones et les
+ * colonnes, elles, ont pris leur libellé à la lecture (capitale_affichee). En français, rien ne change. */
 static void ecran_traduire(const Machine *m, EcranVM *e) {
-    if (!m->nb_traductions || m->langue_session == LANGUE_FRANCAIS) return;
+    if (m->langue_rendu <= LANGUE_FRANCAIS || m->langue_rendu > LANGUE_ANGLAIS) return;
     if (e->titre && traduire(m, e->titre) != e->titre) {   /* le français gardé : la clé du rangement des boutons (3.118) */
         e->titre_source = e->titre;
         e->titre = grym_dupliquer(traduire(m, e->titre_source));
@@ -5095,7 +5494,7 @@ static void ecran_traduire(const Machine *m, EcranVM *e) {
         if ((s == ELEMENT_BOUTON || s == ELEMENT_TEXTE || s == ELEMENT_ONGLET || s == ELEMENT_GROUPE || s == ELEMENT_MENU)
             && e->textes[k] && !el->calculee) {
             char *francais = e->textes[k];
-            const char *x = traduire(m, francais);
+            const char *x = libelle_affiche(m, francais);
             if (x != francais) {
                 if (!e->textes_source) e->textes_source = allouer_a_zero((e->n ? e->n : 1) * sizeof *e->textes_source);
                 e->textes_source[k] = francais;
@@ -5129,6 +5528,243 @@ static void ecran_traduire(const Machine *m, EcranVM *e) {
             el->confirmation_mot = *w ? nouveau + lq + 1 : NULL;
         }
     }
+}
+
+/* Un écran ouvert, retraduit dans la langue de session (3.143, conception 7, § 9.2) : chaque texte revient à son français
+ * (textes_source, titre_source, les sources gardées à la lecture), puis ecran_traduire refait ce qu'elle fait à l'ouverture ;
+ * jamais une traduction de traduction. Les libellés des zones, les titres des colonnes, les choix des valeurs permises se
+ * relisent comme à la lecture. L'identité des éléments reste leur rang ; l'objet de l'écran, ses listes, ses états, sa pile
+ * d'annulation ne bougent pas. Sans sources (une application d'une langue), rien. */
+static void ecran_retraduire(const Machine *m, EcranVM *e) {
+    if (!e->fr) return;
+    if (e->titre_source) {
+        free(e->titre);
+        e->titre = e->titre_source;
+        e->titre_source = NULL;
+    }
+    const ClasseVM *ce = e->objet ? e->objet->classe : NULL;
+    for (size_t k = 0; k < e->n; k++) {
+        ElementEcran *el = &e->elements[k];
+        const SourcesFr *f = &e->fr[k];
+        if (e->textes_source && e->textes_source[k]) {
+            free(e->textes[k]);
+            e->textes[k] = e->textes_source[k];
+            e->textes_source[k] = NULL;
+            el->texte = e->textes[k];
+            el->source = NULL;
+        }
+        if (el->sorte == ELEMENT_ZONE && f->zone) {
+            free(e->textes[k]);
+            e->textes[k] = capitale_affichee(m, f->zone);
+            el->texte = e->textes[k];
+        }
+        if ((el->sorte == ELEMENT_ZONE || el->sorte == ELEMENT_BOUTON) && f->indication) {
+            free(e->indications[k]);
+            e->indications[k] = grym_dupliquer(f->indication);
+            el->indication = e->indications[k];
+        }
+        if (el->sorte == ELEMENT_ZONE && f->unite) {
+            free(e->unites[k]);
+            e->unites[k] = grym_dupliquer(f->unite);
+            el->unite = e->unites[k][0] ? e->unites[k] + 1 : NULL;
+        }
+        if (el->sorte == ELEMENT_BOUTON && f->unite) {   /* la confirmation : « question ␀ mot ␀ » */
+            free(e->unites[k]);
+            e->unites[k] = grym_allouer(f->taille_unite);
+            memcpy(e->unites[k], f->unite, f->taille_unite);
+            const size_t lq = strlen(e->unites[k]);
+            el->confirmation = e->unites[k];
+            el->confirmation_mot = e->unites[k][lq + 1] ? e->unites[k] + lq + 1 : NULL;
+        }
+        if (el->sorte == ELEMENT_LANGUE) {
+            free(e->textes[k]);
+            e->textes[k] = grym_dupliquer(langue_code(m->langue_session));
+            el->texte = e->textes[k];
+        }
+        if ((el->sorte == ELEMENT_LISTE || el->sorte == ELEMENT_GRAPHIQUE || el->sorte == ELEMENT_ECOUTES) && e->colonnes[k]) {
+            /* les titres des colonnes : écrites (« avec le titre et … »), depuis leur français ; sinon les champs de l'entité */
+            const ClasseVM *c = f->colonnes ? NULL : classe_vm(m, e->textes[k]);
+            for (size_t col = 0; col < e->nb_colonnes[k]; col++) {
+                const char *fr = f->colonnes && col < f->nb_colonnes ? f->colonnes[col]
+                               : c && e->champs[k] && e->champs[k][col] < c->nb_champs ? c->champs[e->champs[k][col]] : NULL;
+                if (!fr) continue;
+                free(e->colonnes[k][col]);
+                e->colonnes[k][col] = capitale_affichee(m, fr);
+            }
+            if (el->graphique && e->nb_colonnes[k] == 1 && el->nb_colonnes == 2)   /* « Nombre », une constante (§ 22.11) */
+                e->colonnes[k][1] = (char *)libelle_affiche(m, "Nombre");
+        }
+        if (el->sorte == ELEMENT_ZONE && ce && e->champ[k] >= 0 && (size_t)e->champ[k] < ce->nb_champs
+            && ce->valeurs[e->champ[k]] && e->choix[k]) {   /* les valeurs permises, montrées dans la langue de session (3.138) */
+            if (e->choix_montres && e->choix_montres[k]) {
+                for (size_t c = 0; c < e->nb_choix[k]; c++) free(e->choix_montres[k][c]);
+                free(e->choix_montres[k]);
+                e->choix_montres[k] = NULL;
+            }
+            el->choix = (const char *const *)e->choix[k];
+            int traduit = 0;
+            for (size_t c = 0; c < e->nb_choix[k] && !traduit; c++) traduit = valeur_affichee(m, e->choix[k][c]) != e->choix[k][c];
+            if (traduit) {
+                if (!e->choix_montres) e->choix_montres = allouer_a_zero(e->n * sizeof *e->choix_montres);
+                e->choix_montres[k] = grym_allouer((e->nb_choix[k] ? e->nb_choix[k] : 1) * sizeof **e->choix_montres);
+                for (size_t c = 0; c < e->nb_choix[k]; c++) e->choix_montres[k][c] = grym_dupliquer(valeur_affichee(m, e->choix[k][c]));
+                el->choix = (const char *const *)e->choix_montres[k];
+            }
+        }
+    }
+    ecran_traduire(m, e);
+}
+
+/* Le choix de langue se range-t-il dans la base (3.143, conception 7, § 9.3) ? Une base ouverte, ni scénario (sa base est
+ * neuve, la langue de départ le rend reproductible), ni publication (lecture seule), ni « grym servir --sessions » : la base
+ * est alors celle de tous les postes, le choix vaut pour la session seulement. */
+static int reglage_permis(const Machine *m) {
+    const char *s = getenv("GRYM_SESSION");
+    /* une échéance, une arrivée, un courriel (grym veiller) : personne devant l'écran, la langue de départ */
+    return m->base && !m->scenario && !m->publication && !m->echeance_cle && !m->en_echeance && !(s && *s);
+}
+
+/* Le champ « langue » de l'utilisateur (3.153, conception 7, § 3.3, 2) : reconnu par son nom, comme les champs de la
+ * messagerie (§ 22.27), sur l'entité qui sert à la connexion, s'il est un texte (valeurs permises comprises) et que
+ * l'application déclare ses langues ; son rang, ou -1. Sans « L'application parle … », jamais : rien ne change. */
+static long champ_langue(const Machine *m) {
+    if (!m->nb_langues) return -1;
+    const ClasseVM *cu = classe_vm(m, "utilisateur");
+    const long k = cu && cu->conserve ? index_champ(cu, "langue") : -1;
+    return k >= 0 && cu->types[k] && strcmp(cu->types[k], "texte") == 0 ? k : -1;
+}
+
+static void changer_langue(Machine *m, Langue l, int ranger);
+
+/* Après la connexion (3.153) : la langue de l'utilisateur, si l'application la parle ; sinon (absente, inconnue, plus
+ * parlée) la langue de départ, sans refuser la connexion. GRYM_LANGUE, si l'application la parle, l'emporte (un essai).
+ * Rien ne se range : la langue vient de la base. */
+static void prendre_langue_utilisateur(Machine *m) {
+    const long k = m->connecte ? champ_langue(m) : -1;
+    if (k < 0) return;
+    const char *g = getenv("GRYM_LANGUE");
+    const Langue voulue = g && *g ? langue_par_nom(g) : LANGUE_AUCUNE;
+    for (int q = 0; q < m->nb_langues; q++)
+        if (m->langues[q] == voulue) return;
+    const Objet *o = m->connecte;
+    if (!o->definis[k] || o->champs[k].type != V_TEXTE || !o->champs[k].texte) return;
+    const Langue l = langue_par_nom(o->champs[k].texte);
+    for (int q = 0; q < m->nb_langues; q++)
+        if (m->langues[q] == l) { changer_langue(m, l, 0); return; }
+}
+
+/* Le choix de langue d'un utilisateur connecté qui a le champ (3.153) : il écrit ce champ, hors de la transaction du
+ * programme, comme le réglage. Un champ texte reçoit le nom français (« allemand ») ; un champ à valeurs permises, celle
+ * qui nomme la langue (par son nom ou son code) ; aucune : le choix vaut pour la session seulement. Ni scénario, ni
+ * publication, ni échéance ; « grym servir --sessions » écrit, chaque poste son utilisateur. Une écriture refusée va au
+ * journal de l'hôte ; la session garde son choix, et l'événement va au bout. */
+static void ranger_langue_utilisateur(Machine *m, size_t k) {
+    if (!m->base || m->scenario || m->publication || m->echeance_cle || m->en_echeance) return;
+    Objet *o = m->connecte;
+    const ClasseVM *cu = o->classe;
+    char *valeur = NULL;
+    if (!cu->valeurs || !cu->valeurs[k]) valeur = grym_dupliquer(langue_nom(m->langue_session));
+    else
+        for (const char *p = cu->valeurs[k]; *p && !valeur;) {
+            const char *f = strchr(p, '\x1e');
+            char *v = grym_formater("%.*s", (int)(f ? f - p : (long)strlen(p)), p);
+            if (langue_par_nom(v) == m->langue_session) valeur = v;
+            else free(v);
+            p = f ? f + 1 : p + strlen(p);
+        }
+    if (!valeur) return;
+    if (o->definis[k] && o->champs[k].type == V_TEXTE && o->champs[k].texte && strcmp(o->champs[k].texte, valeur) == 0) {
+        free(valeur);
+        return;
+    }
+    /* l'utilisateur doit exister encore : un premier compte créé par une exécution qui a échoué est reparti avec elle */
+    if (!o->id || !base_objet_existe(m->base, o->id)) { free(valeur); return; }
+    char *avant_j = avant_journal(m, o, k);   /* § 16.19 : une entité journalisée inscrit le changement */
+    Valeur avant = o->champs[k];
+    const unsigned char defini = o->definis[k];
+    o->champs[k] = vi_texte(valeur);
+    o->definis[k] = 1;
+    free(valeur);
+    char *err = NULL;
+    /* le champ et sa ligne du journal ensemble, dans une petite transaction à elle (celle du programme est close : les
+     * deux appelants de ranger_langue viennent de la valider ou de l'annuler), signée comme une phrase l'aurait signée */
+    int ok = base_commencer(m->base, &err) && base_ecrire_champ(m->base, o, k, &err);
+    if (ok) {
+        journaliser_champ(m, o, k, avant_j, &err);
+        avant_j = NULL;
+        ok = !err;
+    }
+    if (ok) ok = base_valider(m->base, &err);
+    else base_annuler(m->base);   /* le journal refusé : le champ part avec lui */
+    free(avant_j);
+    if (ok) valeur_liberer(&avant);
+    else {
+        valeur_liberer(&o->champs[k]);
+        o->champs[k] = avant;
+        o->definis[k] = defini;
+        if (m->noter) {
+            char *t = grym_formater("Le choix de langue ne s'est pas écrit dans l'utilisateur connecté : %s",
+                                    err ? err : "écriture refusée.");
+            m->noter(m->contexte_noter, t);
+            free(t);
+        }
+    }
+    free(err);
+}
+
+/* La langue choisie, rangée hors de la transaction du programme : juste après sa validation (une attente, une question)
+ * ou après la fin de l'exécution, validée ou annulée. Un passage ne se défait pas (§ 26) : ni un `Essayer` rattrapé, ni un
+ * événement raté, ni une exécution qui échoue n'effacent le réglage. Une écriture refusée (base occupée, disque plein) va au
+ * journal de l'hôte, s'il en a un ; la session garde son choix. */
+static void ranger_langue(Machine *m) {
+    if (!m->langue_a_ranger) return;
+    m->langue_a_ranger = 0;
+    const long k = m->connecte ? champ_langue(m) : -1;
+    if (k >= 0) { ranger_langue_utilisateur(m, (size_t)k); return; }   /* 3.153 : la langue suit la personne */
+    if (!reglage_permis(m)) return;
+    char *err = NULL;
+    if (!base_reglage_ecrire(m->base, "langue", langue_nom(m->langue_session), &err) && m->noter) {
+        char *t = grym_formater("Le choix de langue ne s'est pas rangé dans la base : %s", err ? err : "écriture refusée.");
+        m->noter(m->contexte_noter, t);
+        free(t);
+    }
+    free(err);
+}
+
+void machine_journal(Machine *m, void (*noter)(void *contexte, const char *texte), void *contexte) {
+    m->noter = noter;
+    m->contexte_noter = contexte;
+}
+
+/* La langue de session devient l ; rangée dans la base, si l'application en a une et qu'un seul poste s'en sert (3.143,
+ * conception 7, § 9.3) ; les écrans ouverts, retraduits sur-le-champ, du dessus au plus profond, et redessinés par
+ * l'interface. Une langue déjà en cours : rien, ni écriture ni dessin (point 5). */
+static void basculer_langue(Machine *m, Langue l) { changer_langue(m, l, 1); }
+
+/* ranger : 0 pour la langue lue de l'utilisateur à sa connexion (3.153), qui vient de la base et ne s'y range pas. */
+static void changer_langue(Machine *m, Langue l, int ranger) {
+    if (l == m->langue_session) return;
+    m->langue_session = l;
+    rendus_fermer(m, m->nb_rendus);   /* 3.158 : hors d'une portée, la langue de rendu suit */
+    signaler_langue(m);
+    if (ranger) m->langue_a_ranger = 1;   /* rangée hors de la transaction du programme (ranger_langue) */
+    /* une interface qui ne redessine pas garde ses écrans tels qu'ouverts (elle peut tenir les textes de la machine) ; le
+     * scénario, lui, lit les écrans de la machine */
+    if (!m->iface.ecran_redessiner && !m->scenario) return;
+    size_t profondeur = 0;
+    for (EcranVM *e = m->ecran; e; e = e->dessous) {
+        if (e->document) continue;   /* un document ne se montre pas : il n'a pas de place dans la pile de l'interface */
+        ecran_retraduire(m, e);
+        if (m->iface.ecran_redessiner && e->fr)
+            m->iface.ecran_redessiner(m->iface.contexte, profondeur, e->titre, e->elements, e->n);
+        profondeur++;
+    }
+}
+
+const char *machine_libelle_affiche(const Machine *m, const char *francais) { return libelle_affiche(m, francais); }
+
+char *machine_motif_affiche(const Machine *m, const char *motif) {
+    return message_pour_affichage(m->langue_session, motif ? motif : "", m->echec_traduit);
 }
 
 const char *machine_ecran_titre_source(const Machine *m) {
@@ -5233,9 +5869,9 @@ static int fichier_existe(const Machine *m, const char *ecrit) {
 /* La valeur d'une cellule de tableau (§ 15.4) : un nombre en forme canonique à virgule, sans séparateur de milliers ;
  * une date jour.mois.année ; vrai, faux ; un lien par sa clé ; absent : vide. */
 static char *cellule_csv(Machine *m, const Valeur *v) {
-    if (v->type == V_NOMBRE) {
+    if (v->type == V_NOMBRE) {   /* la virgule ; le point dans une portée de langue qui l'écrit ainsi (3.158) */
         char *x = dec_canonique(&v->nombre);
-        for (char *p = x; *p; p++) if (*p == '.') *p = ',';
+        if (!point_decimal(m)) for (char *p = x; *p; p++) if (*p == '.') *p = ',';
         return x;
     }
     if (v->type == V_BOOLEEN) return grym_dupliquer(v->vrai ? "vrai" : "faux");
@@ -5275,7 +5911,22 @@ static void html_echapper(Chaine *c, const char *t) {
 
 /* Un export (§ 15.4) : un tableau CSV, ou un rapport (§ 15.6), page HTML prête à imprimer ou PDF fabriqué par
  * l'interface. « entité ␛ colonnes [␚ titre] [␙ totaux] ». */
+static char *tableau_csv_ecrire(Machine *m, const char *descripteur, const Valeur *l, Fichier *f);
+
+/* 3.158 (registre de l'étape 7) : un export sans portée explicite reste en français, quelle que soit la langue de session
+ * (un fichier exporté se relit : un import, un autre programme) ; dans une portée, ses titres, sa ligne « Total » et ses
+ * cellules sont du texte rendu, dans la langue de rendu et à son style. */
 static char *tableau_csv(Machine *m, const char *descripteur, const Valeur *l, Fichier *f) {
+    const Langue avant = m->langue_rendu;
+    if (!m->nb_rendus) m->langue_rendu = LANGUE_FRANCAIS;
+    m->texte_rendu++;
+    char *r = tableau_csv_ecrire(m, descripteur, l, f);
+    m->texte_rendu--;
+    m->langue_rendu = avant;
+    return r;
+}
+
+static char *tableau_csv_ecrire(Machine *m, const char *descripteur, const Valeur *l, Fichier *f) {
     const char *esc = strchr(descripteur, '\x1b');
     if (!esc) return grym_dupliquer("Export invalide.");
     char *entite = grym_formater("%.*s", (int)(esc - descripteur), descripteur);
@@ -5303,7 +5954,7 @@ static char *tableau_csv(Machine *m, const char *descripteur, const Valeur *l, F
             else if ((size_t)(tf - t) > 4 && strncmp(t, "les ", 4) == 0) t += 4;
             else if ((size_t)(tf - t) > 2 && strncmp(t, "l'", 2) == 0) t += 2;
             char *brut = grym_formater("%.*s", (int)(tf - t), t);
-            titres[nc] = capitale(brut);
+            titres[nc] = capitale_affichee(m, brut);   /* 3.158 : dans la langue de rendu ; le français sans traduction */
             free(brut);
             chemins[nc] = sep ? grym_formater("%.*s", (int)(fin - sep - 1), sep + 1) : grym_dupliquer("");
             nc++;
@@ -5315,7 +5966,7 @@ static char *tableau_csv(Machine *m, const char *descripteur, const Valeur *l, F
                 continue;
             titres = realloc(titres, (nc + 1) * sizeof *titres);
             chemins = realloc(chemins, (nc + 1) * sizeof *chemins);
-            titres[nc] = capitale(e->champs[k]);
+            titres[nc] = capitale_affichee(m, e->champs[k]);   /* 3.158 */
             chemins[nc] = grym_dupliquer(e->champs[k]);
             nc++;
         }
@@ -5345,7 +5996,7 @@ static char *tableau_csv(Machine *m, const char *descripteur, const Valeur *l, F
         chaine_ajouter(&c, "\r\n");
     } else {   /* une page A4 : l'en-tête du tableau se répète à chaque page, la date d'édition en pied */
         chaine_ajouter(&c, "<!DOCTYPE html>\n<html lang=\"");
-        chaine_ajouter(&c, langue_code(m->langue_session));
+        chaine_ajouter(&c, langue_code(m->langue_rendu));   /* 1.143 : le français sans portée, quelle que soit la session */
         chaine_ajouter(&c, "\"><head><meta charset=\"utf-8\"><title>");
         html_echapper(&c, titre_rapport ? titre_rapport : f->nom);
         chaine_ajouter(&c, "</title><style>@page{size:A4;margin:18mm 15mm}"
@@ -5394,8 +6045,8 @@ static char *tableau_csv(Machine *m, const char *descripteur, const Valeur *l, F
             }
             if (format == 0) {
                 if (k) chaine_ajouter(&c, ";");
-                if (v) {
-                    char *t = type_cache(x->classe->types[q]) ? grym_dupliquer("") : cellule_csv(m, v);
+                if (v) {   /* 3.158 : une valeur permise dans la langue de rendu (la base garde le français) */
+                    char *t = type_cache(x->classe->types[q]) ? grym_dupliquer("") : permise_affichee(m, x->classe, (size_t)q, cellule_csv(m, v));
                     csv_cellule(&c, t);
                     free(t);
                 }
@@ -5403,7 +6054,7 @@ static char *tableau_csv(Machine *m, const char *descripteur, const Valeur *l, F
                 chaine_ajouter(&c, v && v->type == V_NOMBRE ? "<td class=\"n\" align=\"right\">" : "<td>");
                 if (v) {
                     char *t = type_cache(x->classe->types[q]) ? grym_dupliquer("••••••")
-                            : v->type == V_OBJET ? nom_objet(m, v->objet) : texte_valeur(m, v);
+                            : v->type == V_OBJET ? nom_objet(m, v->objet) : permise_affichee(m, x->classe, (size_t)q, texte_valeur(m, v));
                     html_echapper(&c, t);
                     free(t);
                 }
@@ -5422,7 +6073,7 @@ static char *tableau_csv(Machine *m, const char *descripteur, const Valeur *l, F
                 Valeur vs = valeur_nombre(dec_copier(&sommes[k]));
                 t = format ? texte_valeur(m, &vs) : cellule_csv(m, &vs);
                 valeur_liberer(&vs);
-            } else if (!libelle) { t = grym_dupliquer("Total"); libelle = 1; }
+            } else if (!libelle) { t = grym_dupliquer(libelle_affiche(m, "Total")); libelle = 1; }   /* 3.158 */
             if (format == 0) {
                 if (k) chaine_ajouter(&c, ";");
                 if (t) csv_cellule(&c, t);
@@ -5437,7 +6088,8 @@ static char *tableau_csv(Machine *m, const char *descripteur, const Valeur *l, F
     }
     if (format) {
         char *jour = date_suisse(date_aujourdhui());
-        chaine_ajouter(&c, "</tbody></table>\n<p class=\"edite\">Édité le ");
+        chaine_ajouter(&c, "</tbody></table>\n<p class=\"edite\">");
+        chaine_ajouter(&c, chrome(m->langue_rendu, CH_EDITE_LE));   /* 1.143 : « Édité le », dans la langue du rapport */
         chaine_ajouter(&c, jour);
         chaine_ajouter(&c, "</p>\n</body></html>\n");
         free(jour);
@@ -5832,7 +6484,7 @@ static char *ecrire_borne(const char *canon) {
     return t;
 }
 
-static char *hors_bornes(const ElementEcran *el, const Valeur *v) {
+static char *hors_bornes(Langue l, const ElementEcran *el, const Valeur *v) {
     if (!el->borne_min && !el->borne_max) return NULL;
     int dessous = 0, dessus = 0;
     if (v->type == V_TEXTE) {
@@ -5855,10 +6507,11 @@ static char *hors_bornes(const ElementEcran *el, const Valeur *v) {
     if (!dessous && !dessus) return NULL;
     const int car = v->type == V_TEXTE;
     char *a = el->borne_min ? ecrire_borne(el->borne_min) : NULL, *b = el->borne_max ? ecrire_borne(el->borne_max) : NULL, *r;
-    if (a && b && car && strcmp(a, b) == 0) r = grym_formater("« %s » a %s caractères.", el->texte, a);
-    else if (a && b) r = grym_formater(car ? "« %s » a de %s à %s caractères." : "« %s » va de %s à %s.", el->texte, a, b);
-    else if (a) r = grym_formater(car ? "« %s » a au moins %s caractères." : "« %s » vaut au moins %s.", el->texte, a);
-    else r = grym_formater(car ? "« %s » a au plus %s caractères." : "« %s » vaut au plus %s.", el->texte, b);
+    /* le texte de la zone est déjà son libellé dans la langue de session (capitale_affichee, à la lecture de l'écran) */
+    if (a && b && car && strcmp(a, b) == 0) r = grym_dire(l, "« %s » a %s caractères.", el->texte, a);
+    else if (a && b) r = grym_dire(l, car ? "« %s » a de %s à %s caractères." : "« %s » va de %s à %s.", el->texte, a, b);
+    else if (a) r = grym_dire(l, car ? "« %s » a au moins %s caractères." : "« %s » vaut au moins %s.", el->texte, a);
+    else r = grym_dire(l, car ? "« %s » a au plus %s caractères." : "« %s » vaut au plus %s.", el->texte, b);
     free(a);
     free(b);
     return r;
@@ -5919,14 +6572,15 @@ static char *ecran_montrer_liste(Machine *m, EcranVM *e, size_t k, Valeur *l) {
                     t = grym_formater("%04d-%02ld", aj, (jeudi - date_jours(aj, 1, 1)) / 7 + 1);
                 }
             }
-            if (!graphe && x && q >= 0) {
-                /* une valeur permise colorée : « ␝v payée », une étiquette verte dans l'interface (§ 16.15) */
-                const char lettre = lettre_etiquette(x->classe, (size_t)q, t);
-                if (lettre) {
-                    char *e2 = grym_formater("\x1d%c%s", lettre, t);
-                    free(t);
-                    t = e2;
-                }
+            /* une valeur permise colorée : « ␝v payée », une étiquette verte dans l'interface (§ 16.15) ; la couleur se lit
+             * sur le français, le texte montré est sa traduction (3.138) */
+            const char lettre = !graphe && x && q >= 0 ? lettre_etiquette(x->classe, (size_t)q, t) : 0;
+            if (x && q >= 0 && !st && (size_t)q < x->classe->nb_champs && x->definis[q] && x->champs[q].type == V_TEXTE)
+                t = permise_affichee(m, x->classe, (size_t)q, t);
+            if (lettre) {
+                char *e2 = grym_formater("\x1d%c%s", lettre, t);
+                free(t);
+                t = e2;
             }
             cellules[faites++] = t;
         }
@@ -6016,7 +6670,8 @@ typedef struct {
     size_t nb_objets;     /* lignes d'objets ; la ligne « Total », s'il y en a une, les suit */
     Valeur objets;        /* les objets montrés, une liste ; absent avant la première lecture */
     char *titre;          /* « Séances », « Séances (client) » */
-    char *nouveau;        /* « Nouvelle séance » */
+    char *nouveau;        /* « Nouvelle séance » : le nom français du bouton */
+    char *nouveau_affiche;   /* le même, dans la langue de session (3.138) */
 } TableauFiche;
 
 /* Vrai si un champ de ce type désigne un objet de la classe c (la sienne, ou celle d'un ancêtre). */
@@ -6029,23 +6684,10 @@ static int lien_vers(const Machine *m, const char *type, const ClasseVM *c) {
 
 /* « séance » → « séances », « ligne de commande » → « lignes de commande » : le pluriel déclaré, sinon un s au premier
  * mot, sauf s'il finit par s, x ou z (même règle que « la somme des débits », § 16.4). À libérer. */
-static char *pluriel_classe(const ClasseVM *c) {
-    if (c->pluriel) return grym_dupliquer(c->pluriel);
-    const size_t l = strcspn(c->nom, " ");
-    const char der = l ? c->nom[l - 1] : 0;
-    if (der == 's' || der == 'x' || der == 'z') return grym_dupliquer(c->nom);
-    return grym_formater("%.*ss%s", (int)l, c->nom, c->nom + l);
-}
+static char *pluriel_classe(const ClasseVM *c) { return libelle_pluriel(c->nom, c->pluriel); }
 
 /* « Nouvelle séance », « Nouveau client », « Nouvel achat » : le libellé du bouton qui crée un objet. À libérer. */
-static char *libelle_nouveau(const ClasseVM *c) {
-    const unsigned char *u = (const unsigned char *)c->nom;
-    int voyelle = strchr("aeiouyh", u[0]) != NULL
-                  || (u[0] == 0xC3 && (u[1] == 0xA0 || u[1] == 0xA2 || (u[1] >= 0xA8 && u[1] <= 0xAA) || u[1] == 0xAE
-                                       || u[1] == 0xB4 || u[1] == 0xBB))   /* à â è é ê î ô û */
-                  || (u[0] == 0xC5 && u[1] == 0x93);                       /* œ */
-    return grym_formater("%s %s", c->feminin ? "Nouvelle" : voyelle ? "Nouvel" : "Nouveau", c->nom);
-}
+static char *libelle_nouveau(const ClasseVM *c) { return libelle_de_creation(c->nom, c->feminin); }
 
 /* Les tableaux de la fiche de o : un par lien qui peut le désigner, dans l'ordre des déclarations. */
 static TableauFiche *tableaux_fiche(Machine *m, const Objet *o, size_t *nb) {
@@ -6080,11 +6722,15 @@ static TableauFiche *tableaux_fiche(Machine *m, const Objet *o, size_t *nb) {
                 const char *ty = c->types[r];
                 if (r == q || (c->uniques[r] & 8) || !ty || type_fichier(ty) || type_cache(ty)) continue;
                 f->champs[f->nb_colonnes] = r;
-                f->titres[f->nb_colonnes++] = capitale(c->champs[r]);
+                f->titres[f->nb_colonnes++] = capitale_affichee(m, c->champs[r]);
             }
+            /* 3.138 : « Séances » et « Nouvelle séance » se traduisent en phrases entières ; le nom français du bouton reste
+               dans nouveau, que « clic=Nouvelle séance » vise */
             char *pl = pluriel_classe(c), *grand = capitale(pl), *nv = libelle_nouveau(c);
-            f->titre = liens > 1 ? grym_formater("%s (%s)", grand, c->champs[q]) : grym_dupliquer(grand);
+            const char *grand_a = libelle_affiche(m, grand), *nv_a = libelle_affiche(m, nv);
+            f->titre = liens > 1 ? grym_formater("%s (%s)", grand_a, c->champs[q]) : grym_dupliquer(grand_a);
             f->nouveau = liens > 1 ? grym_formater("%s (%s)", nv, c->champs[q]) : grym_dupliquer(nv);
+            f->nouveau_affiche = liens > 1 ? grym_formater("%s (%s)", nv_a, c->champs[q]) : grym_dupliquer(nv_a);
             free(pl);
             free(grand);
             free(nv);
@@ -6100,6 +6746,7 @@ static void tableaux_liberer(TableauFiche *t, size_t nb) {
         free(t[k].champs);
         free(t[k].titre);
         free(t[k].nouveau);
+        free(t[k].nouveau_affiche);
         valeur_liberer(&t[k].objets);
     }
     free(t);
@@ -6149,6 +6796,7 @@ static char *tableau_montrer(Machine *m, Objet *o, TableauFiche *t) {
                 sommes[k] = somme;
             }
             const char lettre = v && v->type == V_TEXTE ? lettre_etiquette(x->classe, q, s) : 0;
+            if (v && v->type == V_TEXTE) s = permise_affichee(m, x->classe, q, s);   /* 3.138 */
             if (lettre) {   /* une valeur permise colorée, comme dans une liste d'écran (§ 16.15) */
                 char *e2 = grym_formater("\x1d%c%s", lettre, s);
                 free(s);
@@ -6165,7 +6813,7 @@ static char *tableau_montrer(Machine *m, Objet *o, TableauFiche *t) {
                 Valeur v = valeur_nombre(dec_copier(&sommes[k]));
                 cellules[faites++] = texte_valeur(m, &v);
                 valeur_liberer(&v);
-            } else cellules[faites++] = grym_dupliquer(k == 0 ? "Total" : "");
+            } else cellules[faites++] = grym_dupliquer(k == 0 ? libelle_affiche(m, "Total") : "");
         }
         char *marquee = grym_formater("\x1c%s", cellules[faites - nc]);   /* « ␜ » : une ligne de total (interface.h) */
         free(cellules[faites - nc]);
@@ -6270,11 +6918,11 @@ static char *fiche_ecran(Machine *m, Objet *o, Chaine *sortie, Cadre *cadres, in
             memset(el, 0, cap * sizeof *el);
             for (size_t q = 0; q < c->nb_champs; q++) {
                 if (c->uniques[q] & 8) {   /* « plusieurs » : le libellé, puis un bouton par élément, vers sa fiche */
-                    char *libelle = capitale(c->champs[q]);
+                    char *libelle = capitale_affichee(m, c->champs[q]);
                     const Liste *l = plusieurs[q].type == V_LISTE ? plusieurs[q].liste : NULL;
                     liens[n] = NULL;
                     el[n].sorte = ELEMENT_TEXTE;
-                    textes[n] = l && l->n ? grym_formater("%s :", libelle) : grym_formater("%s : aucun", libelle);
+                    textes[n] = l && l->n ? grym_formater("%s :", libelle) : libelle_aucun(m, libelle);
                     el[n].texte = textes[n];
                     n++;
                     free(libelle);
@@ -6298,7 +6946,7 @@ static char *fiche_ecran(Machine *m, Objet *o, Chaine *sortie, Cadre *cadres, in
                     el[n++].sorte = ELEMENT_FIN_DE_BLOC;
                     continue;
                 }
-                char *libelle = capitale(c->champs[q]);
+                char *libelle = capitale_affichee(m, c->champs[q]);
                 const Valeur *v = &o->champs[q];
                 liens[n] = NULL;
                 if (o->definis[q] && v->type == V_OBJET) {   /* un lien : un bouton vers sa fiche */
@@ -6309,7 +6957,10 @@ static char *fiche_ecran(Machine *m, Objet *o, Chaine *sortie, Cadre *cadres, in
                     liens[n] = v->objet;
                 } else {
                     char *t = !o->definis[q] || v->type == V_ABSENT ? grym_dupliquer("") : texte_valeur(m, v);
-                    textes[n] = grym_formater("%s : %s", libelle, t);
+                    /* 3.138 : une valeur permise montrée traduite ; sa couleur se lit sur le français (t) */
+                    char *montre = o->definis[q] && v->type == V_TEXTE ? permise_affichee(m, c, q, grym_dupliquer(t)) : grym_dupliquer(t);
+                    textes[n] = grym_formater("%s : %s", libelle, montre);
+                    free(montre);
                     el[n].sorte = ELEMENT_TEXTE;
                     if (*t) {   /* la valeur en étiquette (§ 16.15), le courriel à écrire, l'adresse à ouvrir (§ 22.13) */
                         el[n].etiquette = lettre_etiquette(c, q, t);
@@ -6345,15 +6996,20 @@ static char *fiche_ecran(Machine *m, Objet *o, Chaine *sortie, Cadre *cadres, in
                 el[n].nb_colonnes = t->nb_colonnes;
                 n++;
                 t->bouton = n;
-                textes[n] = grym_dupliquer(t->nouveau);
-                el[n].sorte = ELEMENT_BOUTON; el[n].texte = textes[n]; liens[n] = NULL; n++;
+                textes[n] = grym_dupliquer(t->nouveau_affiche);
+                el[n].sorte = ELEMENT_BOUTON; el[n].texte = textes[n]; liens[n] = NULL;
+                if (strcmp(t->nouveau_affiche, t->nouveau) != 0) el[n].source = t->nouveau;   /* le geste vise le français (3.138) */
+                n++;
             }
             modifier = n;
             fermer = n + 1;
-            textes[n] = grym_dupliquer("Modifier");
-            el[n].sorte = ELEMENT_BOUTON; el[n].texte = textes[n]; liens[n] = NULL; n++;
-            textes[n] = grym_dupliquer("Fermer");
-            el[n].sorte = ELEMENT_BOUTON; el[n].texte = textes[n]; liens[n] = NULL; n++;
+            static const char *const fixes[2] = { "Modifier", "Fermer" };
+            for (size_t kf = 0; kf < 2; kf++) {   /* 3.138 : dans la langue de session ; le geste vise toujours le français */
+                textes[n] = grym_dupliquer(libelle_affiche(m, fixes[kf]));
+                el[n].sorte = ELEMENT_BOUTON; el[n].texte = textes[n]; liens[n] = NULL;
+                if (strcmp(textes[n], fixes[kf]) != 0) el[n].source = fixes[kf];
+                n++;
+            }
             char *titre = nom_objet(m, o);
             if (ouverte) m->iface.ecran_fermer(m->iface.contexte, sortie);
             m->iface.ecran_ouvrir(m->iface.contexte, sortie, titre, el, n);
@@ -6480,25 +7136,82 @@ static int base_existe(const Machine *m) {
     return f != NULL;
 }
 
+/* « L'application parle … » (3.128) : t, « fr de », donne les langues parlées, dans l'ordre écrit ; rend la langue de
+ * session de départ : la première, sauf la langue rangée si l'application la parle encore (3.143 : sans message, la
+ * langue de départ sinon ; la base est ouverte, une base chiffrée après son mot de passe), sauf GRYM_LANGUE parlée. */
+static Langue langues_lire(const Machine *m, const char *t, Langue langues[4], int *nb) {
+    *nb = 0;
+    for (const char *p = t; *p && *nb < 4; ) {
+        const char *f = strchr(p, ' ');
+        char *mot = grym_formater("%.*s", (int)(f ? f - p : (long)strlen(p)), p);
+        const Langue l = langue_par_nom(mot);
+        if (l != LANGUE_AUCUNE) langues[(*nb)++] = l;
+        free(mot);
+        p = f ? f + 1 : p + strlen(p);
+    }
+    Langue session = *nb ? langues[0] : LANGUE_FRANCAIS;
+    if (reglage_permis(m)) {
+        char *rangee = NULL, *err = NULL;
+        if (base_reglage_lire(m->base, "langue", &rangee, &err) && rangee) {
+            const Langue r = langue_par_nom(rangee);
+            for (int k = 0; k < *nb; k++)
+                if (langues[k] == r) session = r;
+        }
+        free(rangee);
+        free(err);
+    }
+    const char *g = getenv("GRYM_LANGUE");   /* « grym servir --langue » la pose ; inconnue ou non parlée : ignorée */
+    const Langue voulue = g && *g ? langue_par_nom(g) : LANGUE_AUCUNE;
+    for (int k = 0; k < *nb; k++)
+        if (langues[k] == voulue) session = voulue;
+    return session;
+}
+
+/* La langue de session que l'exécution prendra, lue d'avance dans le module (son « L'application parle … ») ; sans elle,
+ * celle de la machine. Les échecs montrés à l'ouverture passent avant que LANGUES ne s'exécute (3.148). */
+static Langue langue_a_venir(const Machine *m, const Module *module) {
+    for (size_t k = 0; k < module->nb; k++) {
+        const Bloc *b = module->blocs[k];
+        for (size_t ip = 0; b && ip < b->taille_code;) {
+            const CodeInstruction c = (CodeInstruction)b->code[ip];
+            if (c == I_LANGUES && ip + 2 < b->taille_code) {
+                const unsigned op = (unsigned)b->code[ip + 1] | ((unsigned)b->code[ip + 2] << 8);
+                if (op < b->nb_constantes && b->constantes[op].texte) {
+                    Langue langues[4];
+                    int nb = 0;
+                    return langues_lire(m, b->constantes[op].texte, langues, &nb);
+                }
+            }
+            ip += instruction_taille(c);
+        }
+    }
+    return m->langue_session;
+}
+
 /* À l'ouverture (grym lancer) : les échecs que la base n'a pas encore montrés passent à l'hôte, puis sont notés montrés
  * dans la transaction qui commence ; si l'exécution échoue, ils se montreront encore la fois suivante. Une lecture qui
- * échoue ne montre rien et n'arrête pas le programme. */
-static void montrer_les_echecs(Machine *m) {
+ * échoue ne montre rien et n'arrête pas le programme. 3.148 : un motif qui n'est pas un message de la machine traduit
+ * se montre enveloppé, hors du français. */
+static void montrer_les_echecs(Machine *m, const Module *module) {
     char ***l = NULL, *erreur = NULL;
     size_t n = 0;
     long dernier = 0;
     if (base_echecs_a_montrer(m->base, &l, &n, &erreur)) {
+        const Langue langue = n ? langue_a_venir(m, module) : LANGUE_FRANCAIS;
         for (size_t k = 0; k < n; k++) {
-            char *t = echeance_texte_echec(l[k][1] ? l[k][1] : "", l[k][2], l[k][3], l[k][4], l[k][5] ? atol(l[k][5]) : 0);
+            char *motif = message_pour_affichage(langue, l[k][3] ? l[k][3] : "", l[k][6] && atoi(l[k][6]));
+            char *t = echeance_texte_echec(l[k][1] ? l[k][1] : "", l[k][2], l[k][3] ? motif : NULL, l[k][4],
+                                           l[k][5] ? atol(l[k][5]) : 0);
             m->montrer_echecs(m->contexte_echecs, t);
             free(t);
+            free(motif);
             dernier = l[k][0] ? atol(l[k][0]) : dernier;
         }
         if (n && !base_echecs_montres(m->base, dernier, &erreur)) { free(erreur); erreur = NULL; }
     }
     free(erreur);
     for (size_t k = 0; k < n; k++) {
-        for (int q = 0; q < 6; q++) free(l[k][q]);
+        for (int q = 0; q < 7; q++) free(l[k][q]);
         free(l[k]);
     }
     free(l);
@@ -6693,12 +7406,12 @@ int machine_publier_fiche(Machine *m, const char *entite, long id, int (*publie)
         const int st = statut_publie(m, c, q);
         if (st == 2) { *erreur = message_publie(c, q, 2); break; }
         if (st) continue;   /* caché par sa phrase, mot de passe, secret : omis, pas masqué */
-        char *libelle = capitale(c->champs[q]);
+        char *libelle = capitale_affichee(m, c->champs[q]);   /* 3.138 */
         if (c->uniques[q] & 8) {   /* « plusieurs » : le libellé, puis un élément par objet */
             const Liste *l = plusieurs[q].type == V_LISTE ? plusieurs[q].liste : NULL;
             ids[n] = 0; entites[n] = NULL;
             el[n].sorte = ELEMENT_TEXTE;
-            textes[n] = l && l->n ? grym_formater("%s :", libelle) : grym_formater("%s : aucun", libelle);
+            textes[n] = l && l->n ? grym_formater("%s :", libelle) : libelle_aucun(m, libelle);
             el[n].texte = textes[n];
             n++;
             free(libelle);
@@ -6733,7 +7446,9 @@ int machine_publier_fiche(Machine *m, const char *entite, long id, int (*publie)
             if (lie) { ids[n] = v->objet->id; entites[n] = v->objet->classe->nom; }
         } else {
             char *t = !o->definis[q] || v->type == V_ABSENT ? grym_dupliquer("") : texte_valeur(m, v);
-            textes[n] = grym_formater("%s : %s", libelle, t);
+            char *montre = o->definis[q] && v->type == V_TEXTE ? permise_affichee(m, c, q, grym_dupliquer(t)) : grym_dupliquer(t);   /* 3.138 */
+            textes[n] = grym_formater("%s : %s", libelle, montre);
+            free(montre);
             el[n].sorte = ELEMENT_TEXTE;
             if (*t) {
                 el[n].etiquette = lettre_etiquette(c, q, t);
@@ -7038,6 +7753,7 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
         m->base_engagee = entites;
         m->fichiers_prevus = 0;
         m->question_posee = 0;
+        rendus_fermer(m, 0);   /* 3.158 : une exécution part dans la langue de session */
     }
     if (entites) {
         char *erreur = NULL;
@@ -7068,7 +7784,7 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
             diag->message = erreur;
             return 0;
         }
-        if (m->montrer_echecs && !m->scenario && !m->echeance_cle && !m->publication) montrer_les_echecs(m);   /* 3.52 */
+        if (m->montrer_echecs && !m->scenario && !m->echeance_cle && !m->publication) montrer_les_echecs(m, module);   /* 3.52 */
     }
     /* Enregistrement des formules (docs/vm.md, § 5) : une formule du même nom est remplacée. */
     size_t nb_avant = m->nb_formules;
@@ -7168,6 +7884,15 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
             continue;
         }
 
+        /* TRADUIRE_VALEUR (3.138) : LIRE_CHAMP, puis la valeur montrée traduite si c'est l'une des valeurs permises de ce
+         * champ dans la classe de l'objet lu (jamais celles d'un champ homonyme d'une autre entité) */
+        const ClasseVM *classe_a_traduire = NULL;
+        const size_t cadres_avant = nb_cadres;
+        if (code == I_TRADUIRE_VALEUR) {
+            if (pile.n && pile.v[pile.n - 1].type == V_OBJET && pile.v[pile.n - 1].objet)
+                classe_a_traduire = pile.v[pile.n - 1].objet->classe;
+            code = I_LIRE_CHAMP;
+        }
         if (m->publication) {   /* 3.56 : refusé à sa ligne, sans rattrapage : la publication s'arrête */
             const char *refus = refus_de_publication(code);
             if (refus) { ok = echouer(diag, b, debut, grym_dupliquer(refus)); fatal = 1; break; }
@@ -7351,6 +8076,9 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
             e->a_ecrire = m->nb_a_ecrire;
             e->cible = cible;
             e->ecran = m->ecran ? m->ecran->numero : 0;
+            e->rendus = m->nb_rendus;   /* 3.158 */
+            e->texte_rendu = m->texte_rendu;
+            e->ecrans = m->ecrans_ouverts;   /* 3.163 */
             photographier(e, cadre);
             char *probleme = NULL;
             if (m->base && !base_point(m->base, m->nb_essais + 1, &probleme)) {
@@ -8069,8 +8797,8 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
             else if (code == I_CONSERVER && v.objet->id) {
                 char *qui = article_classe(v.objet->classe);
                 qui[0] = (char)(qui[0] - 32);
-                probleme = grym_formater("%s déjà conservé%s ne se conserve pas deux fois.", qui,
-                                         v.objet->classe->feminin ? "e" : "");
+                probleme = grym_dire(m->langue_rendu, "%s déjà conservé%s ne se conserve pas deux fois.", qui,
+                                     v.objet->classe->feminin ? "e" : "");
                 free(qui);
             } else if (code != I_CONSERVER && !v.objet->id) {
                 char *qui = article_classe(v.objet->classe);
@@ -8131,7 +8859,10 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
             c.question = 1;
             c.type = b->noms[op];
             Demande d = { { m, 0, NULL }, &c, b->noms[op], vi_absent("réponse") };
+            RendusSuspendus suspendus;   /* 3.163, revue finale : la question, dans la langue de session ; la portée reprend */
+            rendus_suspendre(m, &suspendus);
             char *probleme = poser(m, sortie, cadres, &c, 1, valider_demande, &d, &d.a);
+            rendus_reprendre(m, &suspendus);
             free(c.ligne);
             valeur_liberer(&q);
             if (probleme) {
@@ -8162,8 +8893,11 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
                 break;
             }
             char *probleme = NULL;
+            RendusSuspendus suspendus = { NULL, 0, LANGUE_FRANCAIS, 0 };   /* 3.163 : un écran, pas un document */
+            if (strncmp(b->constantes[op].texte, "document ", 9) != 0) rendus_suspendre(m, &suspendus);
             EcranVM *e = ecran_lire(m, b->constantes[op].texte, &probleme);
-            if (e) ecran_traduire(m, e);   /* 3.133 : dans la langue de session, avant que l'interface ne le voie */
+            if (e) { e->rendus = suspendus; ecran_traduire(m, e); }   /* 3.133 : dans la langue de session, avant que l'interface ne le voie */
+            else rendus_reprendre(m, &suspendus);
             oublier_filtres(m);   /* servis à la lecture de l'écran (2.48) */
             if (e) {
                 /* l'objet de l'écran : ses zones vivent le temps de l'écran, jamais conservées */
@@ -8222,25 +8956,11 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
             if (probleme) ok = echouer(diag, b, debut, probleme);
             break;
         }
-        case I_LANGUES: {   /* « L'application parle … » (3.128) : « fr de », la première de départ, sauf GRYM_LANGUE parlée */
-            const char *t = b->constantes[op].texte;
-            m->nb_langues = 0;
-            for (const char *p = t; *p && m->nb_langues < 4; ) {
-                const char *f = strchr(p, ' ');
-                char *mot = grym_formater("%.*s", (int)(f ? f - p : (long)strlen(p)), p);
-                const Langue l = langue_par_nom(mot);
-                if (l != LANGUE_AUCUNE) m->langues[m->nb_langues++] = l;
-                free(mot);
-                p = f ? f + 1 : p + strlen(p);
-            }
-            m->langue_session = m->nb_langues ? m->langues[0] : LANGUE_FRANCAIS;
-            const char *g = getenv("GRYM_LANGUE");   /* « grym servir --langue » la pose ; inconnue ou non parlée : ignorée */
-            const Langue voulue = g && *g ? langue_par_nom(g) : LANGUE_AUCUNE;
-            for (int k = 0; k < m->nb_langues; k++)
-                if (m->langues[k] == voulue) m->langue_session = voulue;
+        case I_LANGUES:   /* « L'application parle … » (3.128) : « fr de », la première de départ, sauf GRYM_LANGUE parlée */
+            m->langue_session = langues_lire(m, b->constantes[op].texte, m->langues, &m->nb_langues);
+            rendus_fermer(m, m->nb_rendus);   /* 3.158 */
             signaler_langue(m);
             break;
-        }
         case I_PASSER_LANGUE: {   /* 3.128 : 0 « Passer l'application en allemand. » ; 1 « la langue de l'application » */
             if (op == 1) {
                 empiler(&pile, vi_texte(langue_nom(m->langue_session)));
@@ -8252,27 +8972,91 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
                 ok = echouer(diag, b, debut, grym_echec("langue", "« Passer l'application » attend le nom d'une langue."));
                 break;
             }
-            const Langue l = langue_par_nom(v.texte);
-            int parlee = m->nb_langues == 0 && l == LANGUE_FRANCAIS;   /* sans LANGUES, l'application parle français */
-            for (int k = 0; k < m->nb_langues; k++) parlee |= m->langues[k] == l;
-            if (l == LANGUE_AUCUNE) {
-                ok = echouer(diag, b, debut, grym_echec("langue", "« %s » n'est pas une langue connue (français, allemand, italien ou "
-                                                                   "anglais).", v.texte));
-            } else if (!parlee) {
-                Chaine noms = {0};
-                if (m->nb_langues == 0) chaine_ajouter(&noms, langue_nom(LANGUE_FRANCAIS));
-                for (int k = 0; k < m->nb_langues; k++) {
-                    if (k) chaine_ajouter(&noms, k == m->nb_langues - 1 ? " et " : ", ");
-                    chaine_ajouter(&noms, langue_nom(m->langues[k]));
-                }
-                char *liste = chaine_rendre(&noms);
-                ok = echouer(diag, b, debut, grym_echec("langue", "L'application ne parle pas %s : elle parle %s.", langue_nom(l), liste));
-                free(liste);
-            } else {
-                m->langue_session = l;
-                signaler_langue(m);
-            }
+            char *probleme = NULL;
+            const Langue l = langue_parlee(m, v.texte, &probleme);
+            if (probleme) ok = echouer(diag, b, debut, probleme);
+            else if (l == m->langue_session) signaler_langue(m);
+            else basculer_langue(m, l);   /* 3.143 : rangée, et les écrans ouverts redessinés */
             valeur_liberer(&v);
+            break;
+        }
+        case I_LANGUE_RENDU: {   /* 3.158 : « , en allemand », « , dans la langue de x » : la langue de rendu, gardée sur sa pile */
+            Valeur v = depiler(&pile);
+            char *probleme = NULL;
+            const char *nom = NULL;
+            int absente = v.type == V_ABSENT;
+            if (v.type == V_TEXTE) nom = v.texte ? v.texte : "";
+            else if (v.type == V_OBJET) {   /* « dans la langue du patient » : son champ « langue » */
+                Objet *o = v.objet;
+                const long q = index_champ(o->classe, "langue");
+                if (q < 0)
+                    probleme = grym_echec("langue", "« %s » n'a pas de langue : « , dans la langue de … » attend un texte ou un objet qui "
+                                                    "a une langue.", o->classe->nom);
+                else if (o->id && !charger(m, o, &probleme)) { /* probleme posé */ }
+                else if (!o->definis[q] || o->champs[q].type == V_ABSENT) absente = 1;
+                else if (o->champs[q].type == V_TEXTE) nom = o->champs[q].texte ? o->champs[q].texte : "";
+                else probleme = grym_echec("langue", "« , dans la langue de … » attend le nom d'une langue, pas %s.",
+                                           nom_type(o->champs[q].type));
+            } else if (!absente)
+                probleme = grym_echec("langue", "« , dans la langue de … » attend le nom d'une langue, pas %s.", nom_type(v.type));
+            if (!probleme && absente)
+                probleme = grym_echec_dire(m->langue_rendu, "langue", "La langue %s est absente.", b->constantes[op].texte);
+            Langue l = LANGUE_AUCUNE;
+            if (!probleme) l = langue_parlee(m, nom, &probleme);
+            valeur_liberer(&v);
+            if (probleme) { ok = echouer(diag, b, debut, probleme); break; }
+            if (m->nb_rendus == m->cap_rendus) {
+                m->cap_rendus = m->cap_rendus ? m->cap_rendus * 2 : 4;
+                Langue *t = grym_allouer(m->cap_rendus * sizeof *t);
+                if (m->nb_rendus) memcpy(t, m->rendus, m->nb_rendus * sizeof *t);
+                free(m->rendus);
+                m->rendus = t;
+            }
+            m->rendus[m->nb_rendus++] = m->langue_rendu;
+            m->langue_rendu = l;
+            break;
+        }
+        case I_LANGUE_FIN:   /* 3.158 : la langue de rendu d'avant */
+            rendus_fermer(m, m->nb_rendus ? m->nb_rendus - 1 : 0);
+            break;
+        case I_TEXTE_RENDU:   /* 3.158 : 1 une conversion rendue commence, 0 elle finit, 2 un morceau rendu ; 3, 4 (3.163) */
+            if (op == 2) {   /* seul un nombre change de style : le reste, texte compris, reste tel quel pour COLLER */
+                Valeur *v = &pile.v[pile.n - 1];
+                if (v->type == V_NOMBRE) {
+                    m->texte_rendu++;
+                    char *t = texte_valeur(m, v);
+                    m->texte_rendu--;
+                    valeur_liberer(v);
+                    *v = vi_texte_pris(t);
+                }
+            } else if (op == 3 || op == 4) {   /* 3.163 (ruling 19) : la conversion d'un courriel, rendue dans une portée
+                                                    seulement ; rien ne s'exécute entre 3 et 4 que la conversion */
+                if (m->nb_rendus && op == 3) m->texte_rendu++;
+                else if (m->nb_rendus && m->texte_rendu > 0) m->texte_rendu--;
+            } else if (op) m->texte_rendu++;
+            else if (m->texte_rendu > 0) m->texte_rendu--;
+            break;
+        case I_GABARIT: {   /* 3.163 : la clé et ses n valeurs ; le gabarit traduit dans la langue de rendu, ses trous remplis */
+            const size_t nb = op;
+            Valeur *v = &pile.v[pile.n - nb];   /* les valeurs, dans l'ordre ; la clé juste dessous */
+            char *probleme = NULL;
+            for (size_t k = 0; k < nb && !probleme; k++)   /* une valeur absente échoue, comme dans « suivi de » */
+                if (v[k].type == V_ABSENT) probleme = message_absent(&v[k]);
+            if (probleme) {
+                for (size_t k = 0; k <= nb; k++) { Valeur x = depiler(&pile); valeur_liberer(&x); }
+                ok = echouer(diag, b, debut, probleme);
+                break;
+            }
+            char **textes = grym_allouer((nb ? nb : 1) * sizeof *textes);
+            for (size_t k = 0; k < nb; k++) textes[k] = texte_valeur(m, &v[k]);   /* comme COLLER les écrit */
+            const Valeur *cle = &v[-1];
+            const char *gabarit = cle->type == V_TEXTE && cle->texte ? traduire(m, cle->texte) : "";
+            char *r = message_remplir(gabarit, textes, (int)nb);   /* ce qui est inséré n'est jamais relu */
+            for (size_t k = 0; k < nb; k++) free(textes[k]);
+            free(textes);
+            for (size_t k = 0; k <= nb; k++) { Valeur x = depiler(&pile); valeur_liberer(&x); }
+            empiler(&pile, vi_texte(r));
+            free(r);
             break;
         }
         case I_CATALOGUE:   /* le catalogue des traductions (3.133) : retenu, trié par clé */
@@ -8310,6 +9094,9 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
             const char *noms = b->constantes[op].texte;
             size_t *els = grym_allouer((e->n ? e->n : 1) * sizeof *els), nb = 0;
             char **msgs = grym_allouer((e->n ? e->n : 1) * sizeof *msgs);
+            /* le libellé de chaque zone, tel qu'elle le montre dans la langue de session (3.148, qui lève la décision de
+               3.138) : le message de la machine est dans cette langue, et le cite */
+            char **libelles = grym_allouer((e->n ? e->n : 1) * sizeof *libelles);
             for (const char *p = noms; *p && nb < e->n;) {
                 const char *f = strchr(p, '\x1e');
                 char *nom = grym_formater("%.*s", (int)(f ? f - p : (long)strlen(p)), p);
@@ -8318,7 +9105,9 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
                     for (size_t k = 0; k < e->n; k++)
                         if (e->elements[k].sorte == ELEMENT_ZONE && e->champ[k] == q && !e->elements[k].lecture_seule) {
                             els[nb] = k;
-                            msgs[nb++] = grym_formater("Remplis « %s » : cette zone est obligatoire.", e->textes[k]);
+                            libelles[nb] = capitale_affichee(m, e->objet->classe->champs[q]);
+                            msgs[nb] = grym_dire(m->langue_rendu, "Remplis « %s » : cette zone est obligatoire.", libelles[nb]);
+                            nb++;
                             break;
                         }
                 free(nom);
@@ -8327,25 +9116,34 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
             if (nb) {
                 if (m->iface.ecran_erreurs_zones) m->iface.ecran_erreurs_zones(m->iface.contexte, els, (const char *const *)msgs, nb);
                 char *resume;
-                if (nb == 1) resume = grym_dupliquer(msgs[0]);
-                else {
+                if (nb == 1) {
+                    resume = grym_dupliquer(msgs[0]);
+                    if (grym_est_traduit(msgs[0])) grym_traduit_poser(resume);   /* la copie l'est aussi (3.148) */
+                }
+                else {   /* « « A », « B » et « C » » : les premières jointes par une virgule, la dernière après « et » */
                     Chaine c = {0};
-                    chaine_ajouter(&c, "Remplis les zones obligatoires : ");
-                    for (size_t k = 0; k < nb; k++) {
-                        char *x = grym_formater("%s« %s »", k ? (k + 1 == nb ? " et " : ", ") : "", e->textes[els[k]]);
+                    for (size_t k = 0; k + 1 < nb; k++) {
+                        char *x = message_citer(m->langue_rendu, libelles[k]);
+                        if (k) chaine_ajouter(&c, ", ");
                         chaine_ajouter(&c, x);
                         free(x);
                     }
-                    chaine_ajouter(&c, ".");
-                    resume = chaine_rendre(&c);
+                    char *tete = chaine_rendre(&c), *der = message_citer(m->langue_rendu, libelles[nb - 1]);
+                    char *liste = grym_dire(m->langue_rendu, "%s et %s", tete, der);
+                    resume = grym_dire(m->langue_rendu, "Remplis les zones obligatoires : %s.", liste);
+                    free(tete);
+                    free(der);
+                    free(liste);
                 }
-                for (size_t k = 0; k < nb; k++) free(msgs[k]);
+                for (size_t k = 0; k < nb; k++) { free(msgs[k]); free(libelles[k]); }
                 free(msgs);
+                free(libelles);
                 free(els);
                 ok = echouer(diag, b, debut, resume);
                 break;
             }
             free(msgs);
+            free(libelles);
             free(els);
             break;
         }
@@ -8670,7 +9468,7 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
             EcranVM *e = m->ecran;
             char *probleme = NULL;
             if (!e || !e->document) probleme = grym_dupliquer("Document invalide.");
-            char *html = probleme ? NULL : document_html(e, langue_code(m->langue_session));
+            char *html = probleme ? NULL : document_html(e, langue_code(m->langue_rendu), libelle_affiche(m, "Document"));   /* 1.143 */
             if (!probleme && m->scenario && op == 1) {   /* 3.09 : un document ouvert, noté pour « les documents sortis » ; un
                                                            document fabriqué pour être rangé (« … devient le document »)
                                                            n'est pas sorti */
@@ -8771,6 +9569,7 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
         }
         case I_ECRAN_ATTENDRE: {
             /* Attendre valide ce qui précède : chaque événement sera sa propre transaction (charte, art. 7). */
+            rendus_fermer(m, 0);   /* 3.158 : chaque événement part dans la langue de session */
             char *probleme = ouvrir_attente(m, sortie, cadres);
             if (!probleme && m->ecran) {   /* 3.67 : ce que l'événement d'avant a écrit est validé ; son geste se clôt */
                 clore_le_geste(m, m->ecran);
@@ -8804,6 +9603,8 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
                         v[k] = chaine_rendre(&c);
                     }
                     else if (o->champs[q].type == V_BOOLEEN) v[k] = grym_dupliquer(o->champs[q].vrai ? "oui" : "non");
+                    else if (o->champs[q].type == V_TEXTE)   /* 3.138 : une valeur permise, dans la langue du menu */
+                        v[k] = permise_affichee(m, o->classe, q, texte_valeur(m, &o->champs[q]));
                     else v[k] = texte_valeur(m, &o->champs[q]);
                 }
                 m->iface.ecran_valeurs(m->iface.contexte, (const char *const *)v, e->n);
@@ -8930,6 +9731,15 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
                 if (dit && m->iface.ecran_erreur) m->iface.ecran_erreur(m->iface.contexte, sortie, dit);
                 free(dit);
                 code_ev = -1;
+            } else if (!probleme && m->ecran && ev.sorte == EVENEMENT_CHANGEMENT && ev.element < m->ecran->n
+                       && m->ecran->elements[ev.element].sorte == ELEMENT_LANGUE) {
+                /* 3.143 : le choix de langue ; la machine fait le geste seule, hors de toute transaction du programme et de
+                 * la pile d'annulation, sans événement du programme ; le tour suivant relit l'écran dans la nouvelle langue.
+                 * Une langue que l'application ne parle pas (une page d'hier) : rien. */
+                const Langue l = ev.texte ? langue_par_nom(ev.texte) : LANGUE_AUCUNE;
+                for (int k = 0; k < m->nb_langues; k++)
+                    if (m->langues[k] == l) { basculer_langue(m, l); break; }
+                code_ev = -1;
             } else
             if (!probleme && ev.sorte == EVENEMENT_CHANGEMENT && ev.element < m->ecran->n
                 && m->ecran->elements[ev.element].sorte == ELEMENT_ZONE && m->ecran->champ[ev.element] >= 0 && m->ecran->objet) {
@@ -8944,6 +9754,10 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
                 /* une unité tapée avec la valeur (« 12 CHF ») est ôtée : la zone l'affiche déjà (§ 22.6) */
                 char *t_sans = e->elements[ev.element].unite ? sans_unite(t, e->elements[ev.element].unite) : NULL;
                 if (t_sans) t = t_sans;
+                /* 3.138 : une valeur permise choisie dans la langue de session (« bezahlt ») revient en français
+                 * (« payée »), avant toute vérification, écriture ou calcul */
+                char *t_fr = valeur_recue(m, e->objet->classe, (size_t)e->champ[ev.element], t);
+                if (t_fr) t = t_fr;
                 if (e->elements[ev.element].multiple && lie && lie->conserve) {
                     /* des choix multiples : chaque clé cochée désigne un objet ; ensemble, la valeur de la zone (§ 22.1) */
                     const char *cle = champ_cle(lie);
@@ -8960,7 +9774,11 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
                                 if (n == cap) { cap *= 2; ids = realloc(ids, cap * sizeof *ids); cls = realloc(cls, cap * sizeof *cls); }
                                 ids[n] = l.liste->ids[0];
                                 cls[n++] = grym_dupliquer(l.liste->classes[0]);
-                            } else refus = grym_formater("Aucun %s conservé n'a « %s » pour %s.", lie->nom, une, cle);
+                            } else {
+                                char *nom = grym_nom(m, cle);
+                                refus = grym_dire(m->langue_rendu, "Aucun %s conservé n'a « %s » pour %s.", lie->nom, une, nom);
+                                free(nom);
+                            }
                             valeur_liberer(&l);
                         }
                         valeur_liberer(&cherche);
@@ -8981,7 +9799,7 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
                     /* une zone de fichier ou d'image : le fichier choisi, ses octets et son nom ; une image se vérifie
                      * ensuite, comme pour un champ (« … n'est pas une image ») */
                     if (ev.octets) { v = vi_fichier(ev.octets, ev.taille, t); lu = 1; }
-                    else refus = grym_dupliquer("Choisis un fichier.");
+                    else refus = grym_dire(m->langue_rendu, "Choisis un fichier.");
                 } else if (lie && lie->conserve) {
                     Valeur cherche = vi_texte(t), l;
                     const char *cle = champ_cle(lie);
@@ -8990,13 +9808,15 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
                             Objet *x = machine_objet_en_base(m, l.liste->ids[0], l.liste->classes[0], &probleme);
                             if (x) { v = vi_objet(x); lu = 1; }
                         } else {
-                            refus = grym_formater("Aucun %s conservé n'a « %s » pour %s.", lie->nom, t, cle);
+                            char *nom = grym_nom(m, cle);
+                            refus = grym_dire(m->langue_rendu, "Aucun %s conservé n'a « %s » pour %s.", lie->nom, t, nom);
+                            free(nom);
                         }
                         valeur_liberer(&l);
                     } else if (!cle) refus = grym_formater("« %s » n'a pas de champ texte unique pour le désigner.", lie->nom);
                     valeur_liberer(&cherche);
                 } else {
-                    lu = lire_reponse(type, t, &v, &refus);
+                    lu = lire_reponse(m->langue_rendu, 1, type, t, &v, &refus);
                 }
                 if (lu && !refus) {
                     char *mauvais = verifier_type_champ(m, e->objet->classe->champs[e->champ[ev.element]], type, &v,
@@ -9005,7 +9825,7 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
                     if (mauvais) { refus = mauvais; valeur_liberer(&v); lu = 0; }
                 }
                 if (!probleme && lu && !refus && v.type != V_ABSENT)   /* les bornes de la zone (§ 22.6) */
-                    refus = hors_bornes(&e->elements[ev.element], &v);
+                    refus = hors_bornes(m->langue_rendu, &e->elements[ev.element], &v);
                 if (refus && lu) { valeur_liberer(&v); lu = 0; }
                 if (probleme) {}
                 else if (!lu) {
@@ -9041,6 +9861,7 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
                 }
             zone_lue:
                 free(t_sans);
+                free(t_fr);
             }
             if (!probleme && code_ev == 0 && ev.sorte == EVENEMENT_CLIC && ev.element < m->ecran->n) {
                 code_ev = (long)ev.element + 1;
@@ -9145,10 +9966,10 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
                     char *jour = grym_formater("%.*s", (int)(barre - ev.texte), ev.texte);
                     Valeur vd, vh;
                     char *refus = NULL;
-                    const int okd = lire_reponse("date", jour, &vd, &refus);
+                    const int okd = lire_reponse(m->langue_rendu, 0, "date", jour, &vd, &refus);
                     free(refus);
                     refus = NULL;
-                    const int okh = okd && lire_reponse("heure", barre + 1, &vh, &refus);
+                    const int okh = okd && lire_reponse(m->langue_rendu, 0, "heure", barre + 1, &vh, &refus);
                     free(refus);
                     free(jour);
                     const ClasseVM *ce = m->ecran->objet->classe;
@@ -9214,7 +10035,10 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
             m->signal = NULL;
             Valeur motif = depiler(&pile);
             char *t = texte_valeur(m, &motif);
-            if (m->iface.ecran_erreur) m->iface.ecran_erreur(m->iface.contexte, sortie, t);
+            /* 3.148 : l'échec que le programme n'a pas rattrapé, montré par l'interface : enveloppé s'il n'est pas traduit */
+            char *montre = message_pour_affichage(m->langue_rendu, t, m->echec_traduit);
+            if (m->iface.ecran_erreur) m->iface.ecran_erreur(m->iface.contexte, sortie, montre);
+            free(montre);
             free(t);
             valeur_liberer(&motif);
             break;
@@ -9222,6 +10046,7 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
         case I_ECRAN_FERMER:
             if (m->ecran) {   /* l'écran du dessus se ferme ; celui du dessous reprend (§ 22.3) */
                 EcranVM *d = m->ecran->dessous;
+                rendus_reprendre(m, &m->ecran->rendus);   /* 3.163 : la portée d'avant l'écran */
                 m->iface.ecran_fermer(m->iface.contexte, sortie);
                 ecran_detruire(m->ecran);
                 m->ecran = d;
@@ -9239,8 +10064,12 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
             if (vo.type == V_ABSENT) probleme = message_absent(&vo);
             else if (vo.type != V_OBJET || !vo.objet->classe->conserve)
                 probleme = grym_dupliquer("Seul un objet d'une entité a une fiche.");
-            else
+            else {
+                RendusSuspendus suspendus;   /* 3.163 : la fiche, dans la langue de session ; la portée reprend ensuite */
+                rendus_suspendre(m, &suspendus);
                 probleme = fiche_ecran(m, vo.objet, sortie, cadres, &fatal, 0);
+                rendus_reprendre(m, &suspendus);
+            }
             valeur_liberer(&vo);
             if (probleme) ok = echouer(diag, b, debut, probleme);
             break;
@@ -9510,7 +10339,7 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
                 }
                 int a, mo, j;
                 date_civile(vd.jours, &a, &mo, &j);
-                char *t = langue_date_en_lettres(m->langue_session, jour_semaine(vd.jours), j, mo, a);   /* 3.128 : la langue de session */
+                char *t = langue_date_en_lettres(langue_des_lettres(m), jour_semaine(vd.jours), j, mo, a);   /* 3.128, 3.158 */
                 valeur_liberer(&vd);
                 empiler(&pile, vi_texte(t));
                 free(t);
@@ -9536,7 +10365,7 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
                 if (!*p) probleme = grym_echec("lecture", "Un texte vide n'est pas %s.", NOMS[op]);
                 else {
                     valeur_liberer(&r);
-                    if (!lire_reponse(CIBLES[op], s, &r, &probleme)) r = valeur_nombre(dec_zero());
+                    if (!lire_reponse(m->langue_rendu, 0, CIBLES[op], s, &r, &probleme)) r = valeur_nombre(dec_zero());
                 }
             }
             valeur_liberer(&vx);
@@ -10197,9 +11026,10 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
             if (!sep) break;
             if (v->type == V_ABSENT) { ok = echouer(diag, b, debut, message_absent(v)); break; }
             if (v->type == V_TEXTE && valeur_permise(sep + 1, v->texte ? v->texte : "")) break;
-            char *l = lister_valeurs(sep + 1), *x = v->type == V_TEXTE ? grym_formater("« %s »", v->texte ? v->texte : "")
-                                                                         : texte_valeur(m, v);
-            ok = echouer(diag, b, debut, grym_formater("%s n'est pas une valeur permise de « %.*s » : %s.", x, (int)(sep - d), d, l));
+            char *l = lister_valeurs_dites(m, sep + 1);
+            char *x = v->type == V_TEXTE ? message_citer(m->langue_rendu, v->texte ? v->texte : "") : texte_valeur(m, v);
+            ok = echouer(diag, b, debut, grym_dire(m->langue_rendu, "%s n'est pas une valeur permise de « %.*s » : %s.", x,
+                                                   (int)(sep - d), d, l));
             free(l);
             free(x);
             break;
@@ -10396,6 +11226,7 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
             m->sorte_relancee = grym_dupliquer(s.type == V_TEXTE && s.texte ? s.texte : "autre");
             m->sorte_fixee = m->sorte_relancee;
             ok = echouer(diag, b, debut, grym_dupliquer(mo.type == V_TEXTE && mo.texte ? mo.texte : ""));
+            if (m->echec_traduit) grym_traduit_poser(diag->message);   /* 3.148 : traduit, il le reste en remontant */
             if (m->echec_ligne) {
                 diag->ligne = m->echec_ligne;
                 diag->colonne = m->echec_colonne;
@@ -11090,6 +11921,7 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
             }
             for (size_t k = 0; k < n; k++) valeur_liberer(&v[k]);
             free(v);
+            const int voulu = !probleme;
             if (!probleme) {
                 char *t = chaine_rendre(&msg);
                 probleme = t ? t : grym_dupliquer("");
@@ -11112,6 +11944,9 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
                 }
                 break;
             }
+            /* 3.148 : un refus voulu est écrit pour la personne, dans la langue que le programme a choisie : il compte
+               comme traduit, l'interface ne l'enveloppe jamais (seule une erreur de programmation l'est) */
+            if (voulu) grym_traduit_poser(probleme);
             ok = echouer(diag, b, debut, probleme);
             break;
         }
@@ -11459,10 +12294,11 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
                 const char *prevue = m->arrivee_cle ? m->arrivee_nom : iso;
                 if (m->base && m->arrivee_cle)
                     base_arrivee_echec(m->base, cle, m->arrivee_nom, m->arrivee_taille, m->arrivee_modifie, texte_motif,
-                                       m->sorte_echec, m->echec_fichier, m->echec_ligne, &ecrit, &probleme);
+                                       m->sorte_echec, m->nb_langues && m->echec_traduit, m->echec_fichier, m->echec_ligne,
+                                       &ecrit, &probleme);
                 else if (m->base)
-                    base_echeance_echec(m->base, cle, iso, texte_motif, m->sorte_echec, m->echec_fichier, m->echec_ligne, NULL,
-                                        &ecrit, &probleme);
+                    base_echeance_echec(m->base, cle, iso, texte_motif, m->sorte_echec, m->nb_langues && m->echec_traduit,
+                                        m->echec_fichier, m->echec_ligne, NULL, &ecrit, &probleme);
                 if (ecrit) {
                     EchecScenario *t = grym_allouer((m->nb_echecs_scenario + 1) * sizeof *t);
                     if (m->nb_echecs_scenario) memcpy(t, m->echecs_scenario, m->nb_echecs_scenario * sizeof *t);
@@ -11589,8 +12425,8 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
             if (!m->arrivee_cle || !m->en_echeance)
                 probleme = grym_dupliquer("« le fichier arrivé » ne vaut que dans « Quand un fichier arrive dans « … » : ».");
             else if (!m->arrivee_fichier) {
-                Fichier *f = m->arrivee_chemin ? lire_au_chemin(m->arrivee_chemin, m->arrivee_nom, &probleme) : NULL;
-                if (!f && !probleme) probleme = grym_formater("Fichier « %s » introuvable ou illisible.", m->arrivee_nom);
+                Fichier *f = m->arrivee_chemin ? lire_au_chemin(m->langue_rendu, m->arrivee_chemin, m->arrivee_nom, &probleme) : NULL;
+                if (!f && !probleme) probleme = grym_dire(m->langue_rendu, "Fichier « %s » introuvable ou illisible.", m->arrivee_nom);
                 if (f && (long long)f->taille != m->arrivee_taille) {
                     /* il a changé depuis que le veilleur l'a vu : ce qui l'identifie ne vaut plus pour ce contenu */
                     probleme = grym_echec("fichier", "Le fichier « %s » a changé depuis qu'il a été vu (%lu octets, pas %lld) : sa "
@@ -11834,13 +12670,15 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
                         *vo = vi_absent(champ);
                         break;
                     }
-                    char *titre = capitale(champ);
-                    ok = echouer(diag, b, debut, grym_formater("Remplis « %s » : cette zone est obligatoire.", titre));
+                    char *titre = capitale_affichee(m, champ);   /* 3.148 : le libellé de la zone, tel qu'elle le montre */
+                    ok = echouer(diag, b, debut, grym_dire(m->langue_rendu, "Remplis « %s » : cette zone est obligatoire.", titre));
                     free(titre);
                     break;
                 }
                 if (!o->definis[k]) {
-                    ok = echouer(diag, b, debut, grym_formater("Le champ « %s » n'a pas de valeur.", champ));
+                    char *nom = grym_nom(m, champ);
+                    ok = echouer(diag, b, debut, grym_dire(m->langue_rendu, "Le champ « %s » n'a pas de valeur.", nom));
+                    free(nom);
                     break;
                 }
                 if (type_secret(o->classe->types[k]) && strncmp(o->classe->nom, "écran ", strlen("écran ")) != 0
@@ -11972,6 +12810,17 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
             ok = echouer(diag, b, debut, grym_dupliquer("Instruction inconnue."));
             break;
         }
+        if (ok && classe_a_traduire && nb_cadres == cadres_avant && pile.n && pile.v[pile.n - 1].type == V_TEXTE
+            && pile.v[pile.n - 1].texte) {   /* TRADUIRE_VALEUR (3.138), après la lecture faite en ligne */
+            const long q = index_champ(classe_a_traduire, b->noms[op]);
+            Valeur *v = &pile.v[pile.n - 1];
+            char *t = q >= 0 ? permise_affichee(m, classe_a_traduire, (size_t)q, grym_dupliquer(v->texte)) : NULL;
+            if (t && strcmp(t, v->texte) != 0) {
+                valeur_liberer(v);
+                *v = vi_texte(t);
+            }
+            free(t);
+        }
         if (!ok && !m->sorte_fixee) {   /* les instructions au contexte sans ambiguïté fixent la sorte (§ 18.2) */
             if (code == I_ENVOI || code == I_COURRIEL) m->sorte_fixee = "réseau";
             else if (code == I_COMMANDE) m->sorte_fixee = "commande";   /* § 15.10 */
@@ -11986,6 +12835,14 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
             Essai e = m->essais[--m->nb_essais];
             while (nb_cadres - 1 > e.cadre) liberer_cadre(&cadres[--nb_cadres]);
             while (pile.n > e.pile) valeur_liberer(&pile.v[--pile.n]);
+            /* 3.163 : un écran ouvert depuis l'essai, et que l'échec laisse sans ÉCRAN_FERMER, a mis de côté les portées
+             * ouvertes : celles du plus ancien reviennent, avant que 2.86 ne détruise ces écrans (les autres, plus récents, n'en avaient que celles d'un événement) */
+            RendusSuspendus *ancien = NULL;
+            for (EcranVM *x = m->ecran; x && x->numero > e.ecrans; x = x->dessous) {
+                if (ancien) { free(ancien->pile); ancien->pile = NULL; ancien->nb = 0; }
+                ancien = &x->rendus;
+            }
+            if (ancien) rendus_reprendre(m, ancien);
             while (m->ecran && m->ecran->numero > e.ecran) {   /* 2.86 : un écran ouvert dans l'essai se ferme avec lui */
                 EcranVM *dessous = m->ecran->dessous;
                 if (!m->ecran->document && m->iface.ecran_fermer) m->iface.ecran_fermer(m->iface.contexte, sortie);
@@ -12003,12 +12860,16 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
             }
             restaurer_photo(&e, &cadres[e.cadre]);
             oublier_photo(&e);
+            rendus_fermer(m, e.rendus);   /* 3.158 : la suite dans la langue d'avant l'essai, la session hors de toute portée */
+            if (m->nb_rendus) m->texte_rendu = e.texte_rendu;
             /* la sorte (§ 18.2) : fixée par l'instruction, sinon posée avec le motif (grym_echec), jamais lue dans ses
              * mots ; un motif qui n'en porte pas est « autre ». La position, pour un échec qui remonte. */
             free(m->sorte_echec);
             const char *posee = m->sorte_fixee ? m->sorte_fixee : grym_echec_sorte(diag->message);
             m->sorte_echec = grym_dupliquer(posee ? posee : "autre");
             m->sorte_fixee = NULL;
+            /* 3.148 : traduit ou non, lu là où la sorte se lit ; il voyage avec l'échec (RELANCER, l'écran, l'échéance) */
+            m->echec_traduit = diag->message && grym_est_traduit(diag->message);
             m->echec_ligne = diag->ligne;
             m->echec_colonne = diag->colonne;
             free(m->echec_fichier);
@@ -12039,6 +12900,7 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
         free(remplaces);
         return ok;
     }
+    rendus_fermer(m, 0);   /* 3.158 : rien ne reste en mode allemand après l'exécution, réussie ou non */
     while (m->ecran) {   /* une erreur a interrompu les écrans : ils se ferment, du dessus au dessous */
         EcranVM *d = m->ecran->dessous;
         if (m->iface.ecran_fermer) m->iface.ecran_fermer(m->iface.contexte, sortie);
@@ -12073,6 +12935,7 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
         } else if (!ok) {
             base_annuler(m->base);
         }
+        ranger_langue(m);   /* 3.143 : validée ou annulée, la transaction est close ; le passage, lui, ne se défait pas */
     }
     vider_ecritures(m);
     if (ok) valider(m);
@@ -12101,6 +12964,8 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
         }
     }
     free(remplaces);
+    /* 3.148 : l'échec non rattrapé, tel qu'il sort (une écriture refusée à la validation comprise), pour son affichage */
+    if (!ok) m->echec_traduit = diag->message && grym_est_traduit(diag->message);
     return ok;
 }
 
@@ -12155,12 +13020,14 @@ int machine_executer_echeance(Machine *m, Module *module, const char *cle, const
     char *erreur = NULL;
     int ecrit = 0;
     const char *sorte = diag->message ? grym_echec_sorte(diag->message) : NULL;
+    /* 3.148 : lu comme la sorte, rangé avec elle ; sans « L'application parle … », jamais (la base ne change pas) */
+    const int traduit = m->nb_langues && diag->message && grym_est_traduit(diag->message);
     if (validee) marquer_echec_partiel(diag);   /* 3.64 : « Rien n'a été écrit » serait faux */
     if (!base_commencer(m->base, &erreur)
         || !(validee ? base_echeance_echec_apres_validation(m->base, cle, iso, diag->message, sorte ? sorte : "autre",
-                                                            diag->fichier, diag->ligne, &erreur)
-                     : base_echeance_echec(m->base, cle, iso, diag->message, sorte ? sorte : "autre", diag->fichier,
-                                           diag->ligne, NULL, &ecrit, &erreur))
+                                                            traduit, diag->fichier, diag->ligne, &erreur)
+                     : base_echeance_echec(m->base, cle, iso, diag->message, sorte ? sorte : "autre", traduit,
+                                           diag->fichier, diag->ligne, NULL, &ecrit, &erreur))
         || !base_valider(m->base, &erreur)) {
         base_annuler(m->base);
         char *x = grym_formater("%s L'échec n'a pas pu s'écrire dans la base : %s", diag->message ? diag->message : "",
@@ -12213,12 +13080,15 @@ int machine_executer_arrivee(Machine *m, Module *module, const char *cle, const 
     char *erreur = NULL;
     int ecrit = 0;
     const char *sorte = diag->message ? grym_echec_sorte(diag->message) : NULL;
+    /* 3.148 : lu comme la sorte, rangé avec elle ; sans « L'application parle … », jamais (la base ne change pas) */
+    const int traduit = m->nb_langues && diag->message && grym_est_traduit(diag->message);
     if (validee) marquer_echec_partiel(diag);   /* 3.64 */
     if (!base_commencer(m->base, &erreur)
         || !(validee ? base_arrivee_echec_apres_validation(m->base, cle, nom, taille, modifie, diag->message,
-                                                           sorte ? sorte : "autre", diag->fichier, diag->ligne, &erreur)
+                                                           sorte ? sorte : "autre", traduit, diag->fichier,
+                                                           diag->ligne, &erreur)
                      : base_arrivee_echec(m->base, cle, nom, taille, modifie, diag->message, sorte ? sorte : "autre",
-                                          diag->fichier, diag->ligne, &ecrit, &erreur))
+                                          traduit, diag->fichier, diag->ligne, &ecrit, &erreur))
         || !base_valider(m->base, &erreur)) {
         base_annuler(m->base);
         char *x = grym_formater("%s L'échec n'a pas pu s'écrire dans la base : %s", diag->message ? diag->message : "",
@@ -12337,13 +13207,16 @@ static void ecrire_echec_courriel(Machine *m, const char *cle, int validee, Diag
     char *erreur = NULL;
     int ecrit = 0;
     const char *sorte = diag->message ? grym_echec_sorte(diag->message) : NULL;
+    /* 3.148 : lu comme la sorte, rangé avec elle ; sans « L'application parle … », jamais (la base ne change pas) */
+    const int traduit = m->nb_langues && diag->message && grym_est_traduit(diag->message);
     if (validee) marquer_echec_partiel(diag);
     if (!base_commencer(m->base, &erreur)
         || !(validee ? base_courriel_echec_apres_validation(m->base, cle, m->courriel_uidvalidite, m->courriel_uid,
                                                             m->courriel_designation, diag->message, sorte ? sorte : "autre",
-                                                            diag->fichier, diag->ligne, &erreur)
+                                                            traduit, diag->fichier, diag->ligne, &erreur)
                      : base_courriel_echec(m->base, cle, m->courriel_uidvalidite, m->courriel_uid, m->courriel_designation,
-                                           diag->message, sorte ? sorte : "autre", diag->fichier, diag->ligne, &ecrit, &erreur))
+                                           diag->message, sorte ? sorte : "autre", traduit, diag->fichier,
+                                           diag->ligne, &ecrit, &erreur))
         || !base_valider(m->base, &erreur)) {
         base_annuler(m->base);
         char *x = grym_formater("%s L'échec n'a pas pu s'écrire dans la base : %s", diag->message ? diag->message : "",
@@ -12472,14 +13345,15 @@ static const char *besoin_du_bloc(const Machine *m, const Module *module, const 
         const CodeInstruction code = (CodeInstruction)b->code[ip];
         const unsigned op = instruction_a_operande(code) && ip + 2 < b->taille_code
                           ? (unsigned)b->code[ip + 1] | ((unsigned)b->code[ip + 2] << 8) : 0;
-        const char *nom = (code == I_LIRE_CHAMP || code == I_ECRIRE_CHAMP || code == I_INITIALISER_CHAMP) && op < b->nb_noms
-                        ? b->noms[op] : NULL;
+        const char *nom = (code == I_LIRE_CHAMP || code == I_ECRIRE_CHAMP || code == I_INITIALISER_CHAMP
+                           || code == I_TRADUIRE_VALEUR) && op < b->nb_noms ? b->noms[op] : NULL;
         if (code == I_ENVOI && !m->iface.envoyer) return "elle envoie sur internet";
         if (code == I_COURRIEL && !m->iface.courriel) return "elle envoie un courriel";
         if (code == I_LIGNES && op == 1 && !m->iface.transcrire_segments) return "elle transcrit un son";
         if (code == I_LIGNES && (op == 2 || op == 3) && !m->iface.separer_voix) return "elle sépare les voix d'un son";
-        if (nom && code == I_LIRE_CHAMP && !strcmp(nom, "transcription") && !m->iface.transcrire) return "elle transcrit un son";
-        if (nom && code != I_LIRE_CHAMP && !m->iface.transcrire)
+        const int lit = code == I_LIRE_CHAMP || code == I_TRADUIRE_VALEUR;   /* 3.138 : une lecture, elle aussi */
+        if (nom && lit && !strcmp(nom, "transcription") && !m->iface.transcrire) return "elle transcrit un son";
+        if (nom && !lit && !m->iface.transcrire)
             for (size_t k = 0; k < nb_sources; k++)
                 if (!strcmp(nom, sources[k])) return "elle transcrit un son";
         const size_t t = instruction_taille(code);

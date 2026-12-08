@@ -16,6 +16,7 @@
 #include <QHash>
 #include <QMap>
 #include <QString>
+#include <QStringList>
 #include <QVector>
 
 extern "C" {
@@ -35,8 +36,11 @@ struct ProgrammeTraduit {
     QString catalogue;              // « Les traductions se lisent dans « … ». » : le nom tel qu'écrit ; vide sans la phrase
     QHash<QString, int> phrases;    // « En allemand, « … » se dit « … ». » : « langue␟clé » → la ligne de la phrase
     QHash<QString, QString> dites;  // la même clé → la traduction écrite dans le programme
+    QHash<QString, QString> libelles;   // atelier 1.133 : un nom demandé (« numéro RCC ») → son libellé déduit (« Numéro RCC »)
 };
-ProgrammeTraduit lire_programme_traduit(const QString &programme);
+// `noms` (atelier 1.133) : des noms de champs ou de zones dont on veut le libellé déduit, calculé avec les sigles du
+// programme, comme la machine l'affiche (libelle_capitale), dans `libelles`.
+ProgrammeTraduit lire_programme_traduit(const QString &programme, const QStringList &noms = QStringList());
 
 // Vide si le programme s'analyse et se compile (catalogue des traductions compris), sinon le refus : « a.grym, ligne 2 : … ».
 QString refus_de_compilation(const QString &programme);

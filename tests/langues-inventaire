@@ -1,0 +1,218 @@
+#!/usr/bin/env python3
+# L'inventaire des messages de la machine (conception 7, étape 5 ; grammaire 3.148). Échoue si :
+#  - un appel grym_dire( / grym_echec_dire( du code (src/, hors messages.c) a un fmt absent de la table de src/messages.c,
+#    ou un fmt qui n'est pas un texte écrit (une variable : la table ne le trouverait jamais) ;
+#  - une ligne de la table n'a pas ses trois traductions (allemand, italien, anglais), ou en a une vide ;
+#  - un « {n} » d'une traduction dépasse le nombre d'arguments du fmt français (chaque conversion en est un, « %.*s »
+#    compris ; « %% » n'en consomme pas).
+# Le fmt d'un appel est le premier argument qui suit la langue (et la sorte, pour grym_echec_dire) ; « cond ? "a" : "b" »
+# donne deux fmt, chacun à trouver dans la table. Sans appel dans le code, il ne vérifie que la table elle-même.
+# Usage : python3 tests/langues-inventaire [racine]
+import os, re, sys
+
+racine = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+erreurs = []
+
+JETON = re.compile(r'''
+    (?P<com>/\*.*?\*/|//[^\n]*)
+  | (?P<chaine>"(?:[^"\\\n]|\\.)*")
+  | (?P<car>'(?:[^'\\\n]|\\.)+')
+  | (?P<id>[A-Za-z_]\w*)
+  | (?P<autre>\S)
+''', re.S | re.X)
+
+ECHAPS = {"n": "\n", "t": "\t", "\\": "\\", '"': '"', "'": "'", "r": "\r", "0": "\0"}
+
+def dechaine(lit):
+    return re.sub(r'\\(.)', lambda m: ECHAPS.get(m.group(1), m.group(0)), lit[1:-1])
+
+def jetons(texte):
+    """Les jetons, avec leur ligne, comptée au fil de la lecture (un seul passage sur le texte)."""
+    out = []
+    ligne, pos = 1, 0
+    for m in JETON.finditer(texte):
+        ligne += texte.count("\n", pos, m.start())
+        pos = m.start()
+        if m.lastgroup == "com":
+            continue
+        out.append((m.lastgroup, m.group(), ligne))
+    return out
+
+def args_de_appel(jt, i):
+    """jt[i] est « ( » ; rend (liste d'arguments (listes de jetons), indice de la « ) »)."""
+    prof = 0
+    args, cour = [], []
+    for j in range(i, len(jt)):
+        t, v, _ = jt[j]
+        if t == "autre" and v in "([{":
+            prof += 1
+            if prof == 1:
+                continue
+        elif t == "autre" and v in ")]}":
+            prof -= 1
+            if prof == 0:
+                args.append(cour)
+                return args, j
+        elif t == "autre" and v == "," and prof == 1:
+            args.append(cour)
+            cour = []
+            continue
+        cour.append(jt[j])
+    return args, len(jt) - 1
+
+def fmts_de_argument(arg):
+    """Les groupes de chaînes adjacentes, concaténées ; None s'il n'y a aucune chaîne."""
+    groupes, cour = [], None
+    for t, v, _ in arg:
+        if t == "chaine":
+            cour = (cour or "") + dechaine(v)
+        elif cour is not None:
+            groupes.append(cour)
+            cour = None
+    if cour is not None:
+        groupes.append(cour)
+    return groupes
+
+CONVERSION = re.compile(r'%(?:%|[-+ #0]*(?:\d+|\*)?(?:\.(?:\d+|\*))?([lz]?)([a-zA-Z]))')
+CONNUES = {("", "s"), ("", "d"), ("", "i"), ("", "u"), ("", "c"), ("l", "d"), ("l", "i"), ("l", "u"), ("z", "u")}
+
+def conversions_inconnues(fmt):
+    """Les conversions que grym_dire ne sait pas remplir (messages.c, formater_arguments)."""
+    return [m.group() for m in CONVERSION.finditer(fmt) if m.group() != "%%" and (m.group(1), m.group(2)) not in CONNUES]
+
+def nb_arguments(fmt):
+    """Les arguments que le fmt consomme : une conversion, plus un par « * »."""
+    return nb_conversions(fmt) + fmt.count("*")
+
+def nb_conversions(fmt):
+    n = 0
+    for m in re.finditer(r'%(?:%|[-+ #0]*(?:\d+|\*)?(?:\.(?:\d+|\*))?[lz]?[a-zA-Z])', fmt):
+        if m.group() != "%%":
+            n += 1
+    return n
+
+# la table : { "français", { "de", "it", "en" } }, lignes séparées par des virgules, chaînes adjacentes concaténées
+def lire_table(chemin):
+    with open(chemin, encoding="utf-8") as f:
+        src = f.read()
+    jt = jetons(src)
+    debut = None
+    for k in range(len(jt) - 2):
+        if jt[k][1] == "MESSAGES" and jt[k + 1][1] == "[" and jt[k + 2][1] == "]":
+            debut = k + 3
+            break
+    if debut is None:
+        erreurs.append("%s : la table MESSAGES est introuvable." % chemin)
+        return []
+    while jt[debut][1] != "{":
+        debut += 1
+    lignes, prof, cour = [], 0, None
+    for t, v, l in jt[debut:]:
+        if t == "autre" and v == "{":
+            prof += 1
+            if prof == 2:
+                cour = {"ligne": l, "cases": [[]], "sous": []}
+                continue
+            if prof == 3:
+                cour["sous"] = [[]]
+                continue
+        elif t == "autre" and v == "}":
+            if prof == 3:
+                prof -= 1
+                continue
+            if prof == 2:
+                cour["fr"] = cour["cases"][0]
+                lignes.append(cour)
+                cour = None
+            prof -= 1
+            if prof == 0:
+                break
+            continue
+        elif t == "autre" and v == ",":
+            if prof == 2:
+                cour["cases"].append([])
+                continue
+            if prof == 3:
+                cour["sous"].append([])
+                continue
+        if t == "chaine":
+            if prof == 3:
+                cour["sous"][-1].append(dechaine(v))
+            elif prof == 2:
+                cour["cases"][-1].append(dechaine(v))
+    rendu = []
+    for lg in lignes:
+        fr = "".join(lg["cases"][0]) if lg["cases"][0] else None
+        trad = ["".join(x) for x in lg["sous"] if x]
+        rendu.append((fr, trad, lg["ligne"]))
+    return rendu
+
+chemin_table = os.path.join(racine, "src", "messages.c")
+table = lire_table(chemin_table)
+par_fmt = {}
+for fr, trad, ligne in table:
+    ou = "src/messages.c:%d" % ligne
+    if not fr:
+        erreurs.append("%s : une ligne sans fmt français." % ou)
+        continue
+    if fr in par_fmt:
+        erreurs.append("%s : « %s » est deux fois dans la table." % (ou, fr))
+    par_fmt[fr] = trad
+    if len(trad) != 3:
+        erreurs.append("%s : « %s » a %d traduction(s) au lieu de trois (allemand, italien, anglais)." % (ou, fr, len(trad)))
+        continue
+    for inc in conversions_inconnues(fr):
+        erreurs.append("%s : « %s » : la conversion %s n'est pas remplie par grym_dire (s d i u c, avec l ou z : voir formater_arguments)." % (ou, fr, inc))
+    n = nb_conversions(fr)
+    for nom, t in zip(("allemande", "italienne", "anglaise"), trad):
+        if not t.strip():
+            erreurs.append("%s : « %s » : la traduction %s est vide." % (ou, fr, nom))
+        for m in re.finditer(r'\{(\d+)\}', t):
+            if not 1 <= int(m.group(1)) <= n:
+                erreurs.append("%s : « %s » : la traduction %s a {%s}, le fmt n'a que %d argument(s)." % (ou, fr, nom, m.group(1), n))
+
+# les appels
+total_appels = 0
+appelees = set()
+for dossier, _, fichiers in os.walk(os.path.join(racine, "src")):
+    for nom in sorted(fichiers):
+        if not nom.endswith((".c", ".cpp")) or nom == "messages.c":
+            continue
+        chemin = os.path.join(dossier, nom)
+        with open(chemin, encoding="utf-8") as f:
+            jt = jetons(f.read())
+        rel = os.path.relpath(chemin, racine)
+        for i, (t, v, l) in enumerate(jt):
+            if t != "id" or v not in ("grym_dire", "grym_echec_dire") or i + 1 >= len(jt) or jt[i + 1][1] != "(":
+                continue
+            total_appels += 1
+            args, _ = args_de_appel(jt, i + 1)
+            k = 1 if v == "grym_dire" else 2
+            if len(args) <= k:
+                erreurs.append("%s:%d : %s sans fmt." % (rel, l, v))
+                continue
+            groupes = fmts_de_argument(args[k])
+            if not groupes:
+                erreurs.append("%s:%d : le fmt de %s n'est pas un texte écrit : la table ne le trouverait pas." % (rel, l, v))
+            if len(groupes) == 1 and all(x[0] == "chaine" for x in args[k]):
+                voulus = nb_arguments(groupes[0])
+                donnes = len(args) - k - 1
+                if voulus != donnes:
+                    erreurs.append("%s:%d : « %s » veut %d argument(s), l'appel en donne %d." % (rel, l, groupes[0], voulus, donnes))
+            for g in groupes:
+                appelees.add(g)
+                if g not in par_fmt:
+                    erreurs.append("%s:%d : « %s » n'est pas dans la table de src/messages.c." % (rel, l, g))
+
+# une ligne sans appel : une faute de frappe dans le fmt, ou un site réécrit. Vérifié dès que le code appelle grym_dire.
+if total_appels:
+    for fr, trad, ligne in table:
+        if fr and fr not in appelees:
+            erreurs.append("src/messages.c:%d : « %s » n'a aucun appel dans le code (ligne orpheline)." % (ligne, fr))
+
+if erreurs:
+    for e in erreurs:
+        print("ÉCHEC : " + e)
+    print("%d erreur(s)" % len(erreurs))
+    sys.exit(1)
+print("inventaire des messages : %d ligne(s) de table, %d appel(s) du code, aucune erreur" % (len(table), total_appels))

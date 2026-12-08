@@ -315,6 +315,13 @@ static void decrire_noeud(const Noeud *n, Chaine *c) {
         chaine_ajouter(c, ")");
         return;
     }
+    case N_TRADUCTION_DE:   /* (traduction «, en {1}.» [moyen]) (3.163) */
+        chaine_ajouter(c, "(traduction «");
+        chaine_ajouter(c, n->texte);
+        chaine_ajouter(c, "»");
+        for (size_t k = 0; k < n->nb_enfants; k++) { chaine_ajouter(c, " "); decrire(n->enfants[k], c); }
+        chaine_ajouter(c, ")");
+        return;
     case N_GABARIT:   /* (gabarit «Bonjour » [prénom] «,») (§ 4.7) */
         chaine_ajouter(c, "(gabarit");
         for (size_t k = 0; k < n->nb_enfants; k++) { chaine_ajouter(c, " "); decrire(n->enfants[k], c); }
@@ -455,6 +462,11 @@ static void decrire_noeud(const Noeud *n, Chaine *c) {
         for (size_t q = 0; q < n->nb_enfants; q++) { chaine_ajouter(c, " "); decrire(n->enfants[q], c); }
         chaine_ajouter(c, ")");
         return;
+    case N_CHOIX_LANGUE:   /* « (choix-langue) » (3.143) */
+        chaine_ajouter(c, "(choix-langue");
+        for (size_t q = 0; q < n->nb_enfants; q++) { chaine_ajouter(c, " "); decrire(n->enfants[q], c); }
+        chaine_ajouter(c, ")");
+        return;
     case N_TEXTE_ECRAN:
         chaine_ajouter(c, "(texte « ");
         chaine_ajouter(c, n->texte);
@@ -541,7 +553,7 @@ static void decrire_noeud(const Noeud *n, Chaine *c) {
     case P_GESTE: {   /* (geste clic «OK» de saisie), (geste écrit [nom] de saisie «Ana») (3.08) */
         static const char *const S[] = { "", "écrit", "choisit", "clic", "ferme", "confirme", "renonce", "créneau", "déplace", "voit", "jour",
                                          "attend", "rallume", "échec", "dépose", "", "annule", "refait", "place", "retaille",
-                                         "fond", "déplace-clé" };   /* 21 : « On déplace X de l'image clé … » (3.151) */   /* 11 à 13 : le temps qui passe (3.52) ; 14 (3.54) ; 20 : « On fond … » (3.124) */
+                                         "fond", "déplace-clé", "langue" };   /* 21 : « On déplace X de l'image clé … » (3.151) ; 22 : le choix de langue (3.143) */   /* 11 à 13 : le temps qui passe (3.52) ; 14 (3.54) ; 20 : « On fond … » (3.124) */
         if (n->forme == 14) {   /* (geste dépose «essais/a.wav» «à traiter») (3.54) */
             chaine_ajouter(c, "(geste dépose «");
             chaine_ajouter(c, n->texte ? n->texte : "");
@@ -946,6 +958,14 @@ static void decrire_noeud(const Noeud *n, Chaine *c) {
         return;
     case N_LANGUE_APPLICATION:   /* 3.128 */
         chaine_ajouter(c, "(langue-application)");
+        return;
+    case N_PORTEE_LANGUE:   /* (dans-la-langue allemand (ouvrir …)), (dans-la-langue [x] (courriel …)) (3.158) */
+        chaine_ajouter(c, "(dans-la-langue ");
+        if (n->forme == 0) chaine_ajouter(c, langue_nom(n->langues[0]));
+        else decrire(n->enfants[1], c);
+        chaine_ajouter(c, " ");
+        decrire(n->enfants[0], c);
+        chaine_ajouter(c, ")");
         return;
     case P_LANGUES:   /* (langues anglais français allemand) */
         chaine_ajouter(c, "(langues");

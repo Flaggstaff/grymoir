@@ -5,25 +5,53 @@
 #include <string.h>
 
 #include "lexeur.h"
+#include "libelles.h"
+#include "messages.h"
+#include "imprimeur.h"
 #include "texte.h"
 #include "vm.h"
 
 int textes_litteral(const Noeud *n) { return n->type == N_TEXTE; }
 int textes_assemblage_d_ecran(const Noeud *n) { return n->type == N_COLLAGE; }
 
+char *textes_cle_gabarit(const Noeud *g) {
+    Chaine c = {0};
+    chaine_ajouter(&c, "");
+    unsigned long trou = 0;
+    for (size_t k = 0; k < g->nb_enfants; k++) {
+        const Noeud *e = g->enfants[k];
+        if (e->type == N_TEXTE && e->forme == 1) {   /* un morceau brut : il ne doit pas écrire de trou lui-même */
+            if (message_trous(e->texte, NULL)) { free(chaine_rendre(&c)); return NULL; }
+            chaine_ajouter(&c, e->texte ? e->texte : "");
+        } else {
+            char *t = grym_formater("{%lu}", ++trou);
+            chaine_ajouter(&c, t);
+            free(t);
+        }
+    }
+    return chaine_rendre(&c);
+}
+
 typedef struct {
     TexteVisible *t;
     size_t n, cap;
     const Programme *programme;
     const char *fichier;
+    int parle;        /* 3.163 : le programme dit « L'application parle … » : le texte suivant d'un courriel est un gabarit */
 } Collecte;
 
-/* Un texte de plus, s'il n'y est pas déjà (le premier Où gagne) ; la clé est le texte en NFC. */
-static void collecter(Collecte *c, const char *francais, int ligne) {
-    if (!francais || !*francais) return;
+/* Un texte de plus, s'il n'y est pas déjà (le premier Où gagne) ; la clé est le texte en NFC. `ou` est pris. `livre` : la
+ * machine le cherche ici par libelle_affiche (3.138) ; un texte qui revient ne le garde que si chaque fois le dit. */
+static void collecter_ou(Collecte *c, const char *francais, char *ou, int livre) {
+    if (!francais || !*francais) { free(ou); return; }
     char *cle = texte_nfc(francais);
     for (size_t k = 0; k < c->n; k++)
-        if (strcmp(c->t[k].francais, cle) == 0) { free(cle); return; }
+        if (strcmp(c->t[k].francais, cle) == 0) {
+            c->t[k].livre &= livre;
+            free(cle);
+            free(ou);
+            return;
+        }
     if (c->n == c->cap) {
         c->cap = c->cap ? c->cap * 2 : 16;
         TexteVisible *t = grym_allouer(c->cap * sizeof *t);
@@ -32,8 +60,49 @@ static void collecter(Collecte *c, const char *francais, int ligne) {
         c->t = t;
     }
     c->t[c->n].francais = cle;
-    c->t[c->n].ou = grym_formater("%s:%d", c->fichier, ligne);
+    c->t[c->n].ou = ou;
+    c->t[c->n].livre = livre;
     c->n++;
+}
+
+static void collecter(Collecte *c, const char *francais, int ligne) {
+    if (francais && *francais) collecter_ou(c, francais, grym_formater("%s:%d", c->fichier, ligne), 0);
+}
+
+/* Un texte d'élément d'écran que ecran_traduire cherche par libelle_affiche : bouton, texte fixe, groupe, onglet, menu. */
+static void collecter_element(Collecte *c, const char *francais, int ligne) {
+    if (francais && *francais) collecter_ou(c, francais, grym_formater("%s:%d", c->fichier, ligne), 1);
+}
+
+/* Un gabarit (3.163) : sa clé, et dans son Où la légende de ses trous, « actions.grym:468 (1 = le moyen de la pièce) »,
+ * chaque valeur telle que le programme l'écrit. */
+static void collecter_gabarit(Collecte *c, const char *cle, Noeud *const *valeurs, size_t nb, int ligne) {
+    Chaine ou = {0};
+    char *lieu = grym_formater("%s:%d", c->fichier, ligne);
+    chaine_ajouter(&ou, lieu);
+    free(lieu);
+    for (size_t k = 0; k < nb; k++) {
+        char *v = imprimer_expression(c->programme, valeurs[k]);
+        char *x = grym_formater("%s%lu = %s", k ? ", " : " (", (unsigned long)k + 1, v);
+        chaine_ajouter(&ou, x);
+        free(x);
+        free(v);
+    }
+    if (nb) chaine_ajouter(&ou, ")");
+    collecter_ou(c, cle, chaine_rendre(&ou), 0);
+}
+
+/* Le texte suivant d'un courriel (3.163) : un gabarit, ses « {expression} » devenus « {1} », « {2} »… */
+static void collecter_texte_suivant(Collecte *c, const Noeud *g) {
+    char *cle = textes_cle_gabarit(g);
+    if (!cle) return;   /* refusé à la compilation */
+    Noeud **valeurs = grym_allouer((g->nb_enfants ? g->nb_enfants : 1) * sizeof *valeurs);
+    size_t nb = 0;
+    for (size_t k = 0; k < g->nb_enfants; k++)
+        if (!(g->enfants[k]->type == N_TEXTE && g->enfants[k]->forme == 1)) valeurs[nb++] = g->enfants[k];
+    collecter_gabarit(c, cle, valeurs, nb, g->ligne);
+    free(valeurs);
+    free(cle);
 }
 
 /* Le texte d'un écran ou d'un titre calculé : chaque morceau littéral, la valeur jointe non (comme expression_d_ecran). */
@@ -61,16 +130,16 @@ static void ecran(Collecte *c, const Noeud *e) {
         const Noeud *el = e->enfants[k];
         switch (el->type) {
         case N_DISPOSITION:   /* un groupe (3), un onglet (6), un menu (7) : leur titre */
-            if (el->forme == 3 || el->forme == 6 || el->forme == 7) collecter(c, el->texte, el->ligne);
+            if (el->forme == 3 || el->forme == 6 || el->forme == 7) collecter_element(c, el->texte, el->ligne);
             break;
         case N_TEXTE_ECRAN: {   /* un texte calculé porte « … » en guise de texte : seuls ses morceaux littéraux se traduisent */
             int calcule = 0;
             for (size_t q = 0; q < el->nb_enfants; q++) calcule |= el->enfants[q]->type == N_SI_ECRAN && el->enfants[q]->forme == 4;
-            if (!calcule) collecter(c, el->texte, el->ligne);
+            if (!calcule) collecter_element(c, el->texte, el->ligne);
             break;
         }
         case N_BOUTON:
-            collecter(c, el->texte, el->ligne);
+            collecter_element(c, el->texte, el->ligne);
             collecter(c, el->indication, el->ligne);
             if (el->confirmation) {
                 collecter(c, el->confirmation, el->ligne);
@@ -105,10 +174,25 @@ static void parcourir(Collecte *c, Noeud *const *ph, size_t nb) {
         }
         case P_ECRAN:
             ecran(c, n);
+            parcourir(c, n->enfants, n->nb_enfants);   /* 3.163 : les gabarits de ses textes calculés */
             continue;
         case P_AFFICHAGE: case P_REFUSER: case P_SIGNALER:
             for (size_t q = 0; q < n->nb_enfants; q++)
                 if (textes_litteral(n->enfants[q])) collecter(c, n->enfants[q]->texte, n->enfants[q]->ligne);
+            parcourir(c, n->enfants, n->nb_enfants);   /* 3.163 : les gabarits */
+            continue;
+        case N_TRADUCTION_DE:   /* 3.163 : la clé et la légende de ses trous, puis ce que ses valeurs contiennent */
+            collecter_gabarit(c, n->texte, n->enfants, n->nb_enfants, n->ligne);
+            parcourir(c, n->enfants, n->nb_enfants);
+            continue;
+        case P_COURRIEL:   /* 3.163 : son texte suivant, un gabarit, quand l'application déclare ses langues */
+            if (c->parle && n->nb_enfants > 3 && n->enfants[3]->type == N_GABARIT) {
+                for (size_t q = 0; q < 3; q++) parcourir(c, &n->enfants[q], 1);   /* l'objet d'abord, dans l'ordre écrit */
+                collecter_texte_suivant(c, n->enfants[3]);
+                parcourir(c, n->enfants + 3, n->nb_enfants - 3);
+                continue;
+            }
+            parcourir(c, n->enfants, n->nb_enfants);
             continue;
         default:
             parcourir(c, n->enfants, n->nb_enfants);
@@ -116,11 +200,163 @@ static void parcourir(Collecte *c, Noeud *const *ph, size_t nb) {
     }
 }
 
+/* ---- 3.138 : ce que GrymoiR déduit des noms (conception 7, étape 3) ---- */
+
+/* Un libellé déduit : sa clé est le libellé tel qu'il s'affiche (libelle_capitale), son Où nomme ce dont il vient. */
+static void deduit(Collecte *c, char *cle, const char *gabarit, const char *nom) {
+    char *montre = texte_avec_sigles(nom);
+    collecter_ou(c, cle, grym_formater(gabarit, montre), 1);
+    free(montre);
+    free(cle);
+}
+
+/* Un champ de déclaration (N_NOM d'une classe ou d'une aptitude), ni aptitude adoptée ni champ abandonné. */
+static int champ_declare(const Noeud *ch) { return ch->type == N_NOM && !(ch->entier & ABANDONNE); }
+
+/* Le programme contient-il, hors des scénarios, un nœud de ce type ? Pour N_NOUVEAU : un objet « saisi » (§ 19). */
+static int contient(Noeud *const *ph, size_t nb, int type) {
+    for (size_t k = 0; k < nb; k++) {
+        const Noeud *n = ph[k];
+        if (!n || n->type == P_SCENARIO || (n->type == P_UTILISER && n->forme == 2)) continue;
+        if ((int)n->type == type && (type != N_NOUVEAU || n->op == 'S')) return 1;
+        if (contient(n->enfants, n->nb_enfants, type)) return 1;
+    }
+    return 0;
+}
+
+typedef struct {
+    int fiche;      /* « Afficher la fiche de … » : le nom de l'entité titre la fiche */
+    int demande;    /* une fiche, « Saisir à nouveau », « … saisi » : les champs d'une classe ordinaire se montrent aussi */
+    char **classes; /* les classes et aptitudes déclarées (noms), pour reconnaître un lien */
+    size_t nb_classes;
+} Deductions;
+
+static void classes_relever(Deductions *d, Noeud *const *ph, size_t nb) {
+    for (size_t k = 0; k < nb; k++) {
+        const Noeud *n = ph[k];
+        if (n->type == P_UTILISER && n->forme != 2) classes_relever(d, n->enfants, n->nb_enfants);
+        if (n->type != P_CLASSE && n->type != P_APTITUDE) continue;
+        for (int x = 0; x < 2; x++) {
+            const char *nom = x ? (n->type == P_APTITUDE ? n->texte2 : NULL) : n->texte;
+            if (!nom) continue;
+            char **t = grym_allouer((d->nb_classes + 1) * sizeof *t);
+            if (d->nb_classes) memcpy(t, d->classes, d->nb_classes * sizeof *t);
+            free(d->classes);
+            d->classes = t;
+            d->classes[d->nb_classes++] = grym_dupliquer(nom);
+        }
+    }
+}
+
+static int est_classe(const Deductions *d, const char *nom) {
+    for (size_t k = 0; nom && k < d->nb_classes; k++)
+        if (strcmp(d->classes[k], nom) == 0) return 1;
+    return 0;
+}
+
+/* famille : 0 les libellés (zones, colonnes choisies, champs), 1 les titres de fiche, 2 les phrases de la fiche, 3 les
+ * valeurs permises ; chaque famille dans l'ordre du programme, fichiers utilisés compris */
+static void deduire(Collecte *c, const Deductions *d, Noeud *const *ph, size_t nb, int famille) {
+    for (size_t k = 0; k < nb; k++) {
+        const Noeud *n = ph[k];
+        if (n->type == P_UTILISER && n->forme != 2) {
+            deduire(c, d, n->enfants, n->nb_enfants, famille);
+            continue;
+        }
+        if (n->type == P_ECRAN) {
+            for (size_t q = 0; q < n->nb_enfants; q++) {
+                const Noeud *el = n->enfants[q];
+                if (famille == 0 && el->type == N_NOM && el->texte)   /* une zone : son nom en capitale */
+                    deduit(c, libelle_capitale(el->texte), "libellé du champ « %s »", el->texte);
+                if (famille == 0 && el->type == N_CHERCHER && el->texte3) {   /* « avec le titre et … » : les colonnes écrites */
+                    for (const char *p = el->texte3; *p;) {
+                        const char *fin = strchr(p, '\x1e');
+                        if (!fin) fin = p + strlen(p);
+                        /* « écrit ␝ chemin » (analyse) : l'écrit seul, comme description_ecran et la machine */
+                        const char *sep = memchr(p, '\x1d', (size_t)(fin - p));
+                        char *ecrit = grym_formater("%.*s", (int)((sep ? sep : fin) - p), p);
+                        const char *sans = ecrit;   /* le titre : l'écrit sans son article, comme la machine */
+                        if (!strncmp(sans, "le ", 3) || !strncmp(sans, "la ", 3)) sans += 3;
+                        else if (!strncmp(sans, "l'", 2)) sans += 2;
+                        deduit(c, libelle_capitale(sans), "libellé du champ « %s »", sans);
+                        free(ecrit);
+                        p = *fin ? fin + 1 : fin;
+                    }
+                }
+                if (famille == 3 && el->type == N_NOM && el->texte && el->texte3) {   /* une zone à valeurs permises */
+                    char *montre = texte_avec_sigles(el->texte);
+                    for (const char *p = el->texte3; *p;) {
+                        const char *fin = strchr(p, '\x1e');
+                        if (!fin) fin = p + strlen(p);
+                        char *v = grym_formater("%.*s", (int)(fin - p), p);
+                        collecter_ou(c, v, grym_formater("valeur permise de « %s »", montre), 1);
+                        free(v);
+                        p = *fin ? fin + 1 : fin;
+                    }
+                    free(montre);
+                }
+            }
+            continue;
+        }
+        if (n->type != P_CLASSE && n->type != P_APTITUDE) continue;
+        const int entite = n->type == P_APTITUDE || (n->forme & 32);
+        if (famille == 0 && (entite || d->demande)) {   /* chaque champ : son libellé (fiche, formulaire, colonnes) */
+            for (size_t q = 0; q < n->nb_enfants; q++)
+                if (champ_declare(n->enfants[q]) && n->enfants[q]->texte)
+                    deduit(c, libelle_capitale(n->enfants[q]->texte), "libellé du champ « %s »", n->enfants[q]->texte);
+        }
+        if (famille == 1 && n->type == P_CLASSE && d->fiche && n->texte)   /* « Patient Ana » : le titre d'une fiche affichée */
+            deduit(c, libelle_capitale(n->texte), "titre de fiche de « %s »", n->texte);
+        if (famille == 2 && n->type == P_CLASSE && (n->forme & 32) && !(n->forme & 64) && n->texte) {
+            int lien = 0;   /* un champ propre, simple, qui désigne une classe : sa liste dans la fiche de celle-ci */
+            for (size_t q = 0; q < n->nb_enfants && !lien; q++) {
+                const Noeud *ch = n->enfants[q];
+                lien = champ_declare(ch) && ch->forme != 3 && est_classe(d, ch->texte2);
+            }
+            if (lien) {
+                char *pl = libelle_pluriel(n->texte, n->texte3);
+                deduit(c, libelle_capitale(pl), "titre de liste de « %s »", n->texte);
+                free(pl);
+                deduit(c, libelle_de_creation(n->texte, (n->forme & 3) == 2), "bouton de création de « %s »", n->texte);
+            }
+        }
+        if (famille == 3) {   /* comme la déclaration de la classe : « texte␞à faire␞fini » */
+            for (size_t q = 0; q < n->nb_enfants; q++) {
+                const Noeud *ch = n->enfants[q];
+                if (!champ_declare(ch) || !ch->texte3 || ch->forme == 3 || !ch->texte2) continue;
+                char *montre = texte_avec_sigles(ch->texte);
+                for (const char *p = ch->texte3; *p;) {
+                    const char *fin = strchr(p, '\x1e');
+                    if (!fin) fin = p + strlen(p);
+                    char *v = grym_formater("%.*s", (int)(fin - p), p);
+                    collecter_ou(c, v, grym_formater("valeur permise de « %s »", montre), 1);
+                    free(v);
+                    p = *fin ? fin + 1 : fin;
+                }
+                free(montre);
+            }
+        }
+    }
+}
+
 void textes_extraire(const Programme *programme, const char *chemin, TexteVisible **sortie, size_t *n) {
-    Collecte c = { NULL, 0, 0, programme, chemin };
+    Collecte c = { NULL, 0, 0, programme, chemin, 0 };
+    for (size_t k = 0; k < programme->nb; k++) c.parle |= programme->phrases[k]->type == P_LANGUES;
     parcourir(&c, programme->phrases, programme->nb);
+    Deductions d = { 0, 0, NULL, 0 };
+    d.fiche = contient(programme->phrases, programme->nb, P_FICHE);
+    d.demande = d.fiche || contient(programme->phrases, programme->nb, P_RESAISIR)
+                || contient(programme->phrases, programme->nb, N_NOUVEAU);
+    classes_relever(&d, programme->phrases, programme->nb);
+    for (int famille = 0; famille < 4; famille++) deduire(&c, &d, programme->phrases, programme->nb, famille);
+    for (size_t k = 0; k < d.nb_classes; k++) free(d.classes[k]);
+    free(d.classes);
     *sortie = c.t;
     *n = c.n;
+}
+
+int textes_traduit(const CatalogueLu *k, const TexteVisible *t, Langue l) {
+    return textes_traduction(k, t->francais, l) != NULL || (t->livre && libelle_livre(l, t->francais) != NULL);
 }
 
 void textes_liberer(TexteVisible *t, size_t n) {

@@ -222,6 +222,64 @@ int main(void) {
     ERR("_langues français\n_passer_langue\n", 2, 1, "Forme attendue : « _passer_langue allemand »");
     ERR("_langues français\n_passer_langue allemand italien\n", 2, 1, "Forme attendue : « _passer_langue allemand »");
     EXEC("_langues français allemand\n_passer_langue allemand\n_afficher _langue_de_application\n", "allemand\n");
+    /* 3.163 : _traduction « … » _avec a ; b ; c, entre parenthèses (synthétiques) quand il y a des valeurs : sans elles, « ; »
+     * serait celui de « _afficher a ; b » */
+    ALLER_RETOUR("_langues français allemand\n_le m << « espèces »\n_afficher _traduction « Bonjour »\n"
+                 "_afficher (_traduction « , en {1}. » _avec m)\n_afficher (_traduction « {1} {2} » _avec 1 ; m) ; « fin »\n"
+                 "_afficher (_traduction « {1}{2}{3} » _avec 1 + 2 ; m.longueur ; « x »)\n"
+                 "_afficher (_traduction « {1} » _avec 1) _suivi « ! »\n"
+                 "_si (_traduction « {1} » _avec 1) = « 1 » _alors\n    _afficher 2\n_fin\n",
+                 "L'application parle français et allemand.\nLe m vaut « espèces ».\nAfficher la traduction de « Bonjour ».\n"
+                 "Afficher la traduction de « , en {1}. » avec le m.\nAfficher la traduction de « {1} {2} » avec 1 et le m puis « fin ».\n"
+                 "Afficher la traduction de « {1}{2}{3} » avec 1 + 2, la longueur du m et « x ».\n"
+                 "Afficher la traduction de « {1} » avec 1 suivi de « ! ».\n"
+                 "Si la traduction de « {1} » avec 1 = « 1 », afficher 2.\n");
+    /* revue, fix 2 : un gabarit à valeurs, valeur non dernière d'un autre : entre parenthèses en forme littéraire aussi */
+    ALLER_RETOUR("_langues français allemand\n_le x << 1\n_le y << 2\n"
+                 "_afficher (_traduction « {1} {2} » _avec (_traduction « <{1}> » _avec x) ; y)\n",
+                 "L'application parle français et allemand.\nLe x vaut 1.\nLe y vaut 2.\n"
+                 "Afficher la traduction de « {1} {2} » avec (la traduction de « <{1}> » avec le x) et l'y.\n");
+    EXEC("_langues français allemand\n_le x << 1\n_le y << 2\n"
+         "_afficher (_traduction « {1} {2} » _avec (_traduction « <{1}> » _avec x) ; y)\n", "<1> 2\n");
+    ERR("_langues français allemand\n_le m << « x »\n_afficher _traduction m\n", 3, 11, "Forme attendue : « _traduction « , en {1}. » _avec moyen »");
+    ERR("_langues français allemand\n_afficher _traduction « {1} » _avec\n", 2, 31, "une valeur après « _avec »");
+    /* sans parenthèses, la liste va jusqu'à « _suivi », une comparaison, ou la fin */
+    EXEC("_langues français allemand\n_afficher _traduction « {1} » _avec 1 _suivi « ! »\n"
+         "_si _traduction « {1} » _avec 1 = « 1 » _alors\n    _afficher 2\n_fin\n", "1!\n2\n");
+    EXEC("_langues français allemand\n_en_allemand « {1} a {2} » « {2} hat {1} »\n_passer_langue allemand\n"
+         "_afficher (_traduction « {1} a {2} » _avec « Ana » ; 3)\n", "3 hat Ana\n");
+    /* 3.163 : _langue_de x … _fin → Dans la langue de x : (le bloc) */
+    ALLER_RETOUR("_langues français allemand\n_classe _un patient\n    _une langue\n_fin\n_le p << _nouveau patient\n"
+                 "_langue_de p\n    _afficher 1\n    _langue_de « allemand »\n        _afficher 2\n    _fin\n_fin\n_afficher 3\n",
+                 "L'application parle français et allemand.\nUn patient a :\n    une langue.\nLe p vaut un nouveau patient.\n"
+                 "Dans la langue du p :\n    Afficher 1.\n    Dans la langue de « allemand » :\n        Afficher 2.\nAfficher 3.\n");
+    EXEC("_langues français allemand\n_en_allemand « Merci » « Danke »\n_langue_de « allemand »\n    _afficher « Merci »\n_fin\n"
+         "_afficher « Merci »\n", "Danke\nMerci\n");
+    ERR("_langues français allemand\n_langue_de\n    _afficher 1\n_fin\n", 2, 1,
+        "Forme attendue : « _langue_de patient », puis le bloc et « _fin »");
+    /* 3.158 : _en allemand, _dans_langue x, à la fin d'un document, d'un courriel, d'un export */
+    ALLER_RETOUR("_langues français allemand\n_document de_reçu\n    _texte « Merci »\n_fin\n_le x << « de »\n"
+                 "_ouvrir _document de_reçu _en allemand\n_le d << _document de_reçu _dans_langue x\n"
+                 "_enregistrer _document de_reçu _dans « r.pdf » _en allemand\n",
+                 "L'application parle français et allemand.\nLe document de reçu montre :\n    le texte « Merci ».\nLe x vaut « de ».\n"
+                 "Ouvrir le document de reçu, en allemand.\nLe d vaut le document de reçu, dans la langue du x.\n"
+                 "Enregistrer le document de reçu dans « r.pdf », en allemand.\n");
+    ALLER_RETOUR("_langues français allemand\n_classe _un patient _conservé\n    _un nom (texte)\n    _une langue (texte)\n_fin\n"
+                 "_le m << 1\n_le p << _nouveau patient\n"
+                 "_envoyer_courriel _à « a@b.ch » _objet « o » _depuis _nu m _texte « t » _en allemand\n"
+                 "_envoyer_courriel _à « a@b.ch » _objet « o » _depuis _nu m _dans_langue p _texte_suivant\n    Bonjour.\n"
+                 "_exporter patient _conservé _dans « p.csv » _dans_langue p.langue\n",
+                 "L'application parle français et allemand.\nUn patient, conservé, a :\n    un nom (texte),\n    une langue (texte).\n"
+                 "Le m vaut 1.\nLe p vaut un nouveau patient.\n"
+                 "Envoyer un courriel à « a@b.ch », avec l'objet « o », depuis m, et le texte « t », en allemand.\n"
+                 "Envoyer un courriel à « a@b.ch », avec l'objet « o », depuis m, dans la langue du p, et le texte suivant :\n    Bonjour.\n"
+                 "Exporter les patients conservés dans « p.csv », dans la langue de la langue du p.\n");
+    ALLER_RETOUR("_langues français allemand\n_document de_reçu\n    _texte « Merci »\n_fin\n"
+                 "_enregistrer _document de_reçu _dans « r.pdf » _sur_le_champ _en allemand\n",
+                 "L'application parle français et allemand.\nLe document de reçu montre :\n    le texte « Merci ».\n"
+                 "Enregistrer le document de reçu dans « r.pdf », sur-le-champ, en allemand.\n");
+    ERR("_langues français allemand\n_document de_reçu\n    _texte « Merci »\n_fin\n_ouvrir _document de_reçu _en\n", 5, 27,
+        "Forme attendue : « _en allemand »");
     ALLER_RETOUR("_langues français allemand\n_en_allemand « Facture » « Rechnung »\n_traductions « traductions.csv »\n",
                  "L'application parle français et allemand.\nEn allemand, « Facture » se dit « Rechnung ».\n"
                  "Les traductions se lisent dans « traductions.csv ».\n");   /* 3.133 */
@@ -232,6 +290,18 @@ int main(void) {
     ERR("_langues français allemand\n_en_italien « Facture » « Fattura »\n", 2, 1,
         "L'application ne parle pas italien : elle parle français et allemand.");
     EXEC("_langues français allemand\n_en_allemand « Facture » « Rechnung »\n_afficher 1\n", "1\n");
+    /* 3.143 : « un choix de langue » ; le geste d'un scénario */
+    ALLER_RETOUR("_langues français allemand\n_écran x\n    _choix_langue\n    _menu « Réglages »\n        _choix_langue\n"
+                 "    _fin\n_fin\n",
+                 "L'application parle français et allemand.\nL'écran x montre :\n    un choix de langue,\n"
+                 "    le menu « Réglages » :\n        un choix de langue.\n");
+    ALLER_RETOUR("_langues français allemand\n_écran x\n    _choix_langue _visible_si _vrai\n_fin\n",
+                 "L'application parle français et allemand.\nL'écran x montre :\n    un choix de langue, visible si vrai.\n");
+    ALLER_RETOUR("_langues français allemand\n_écran x\n    _choix_langue\n_fin\n_scénario « s »\n"
+                 "    _on_choisit_langue allemand _écran x\n_fin\n", NULL);
+    ERR("_écran x\n    _choix_langue\n_fin\n", 2, 5, "« un choix de langue » demande « L'application parle … » en tête du programme.");
+    ERR("_langues français allemand\n_écran x\n    _choix_langue\n_fin\n_scénario « s »\n    _on_choisit_langue _écran x\n_fin\n",
+        6, 5, "Forme attendue : « _on_choisit_langue allemand _écran d'accueil »");
     ALLER_RETOUR("_base_chiffrée\n_le m << « x »\n_changer_mot_de_passe « nouveau » _ancien m\n",
                  "La base est chiffrée.\nLe m vaut « x ».\nChanger le mot de passe de la base pour « nouveau », l'ancien étant le m.\n");   /* 2.37 */
     ALLER_RETOUR("_document de_reçu « Reçu »\n    _texte « Cabinet »\n_fin\n_ouvrir _document de_reçu\n_le d << _document de_reçu\n",

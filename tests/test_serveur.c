@@ -147,6 +147,7 @@ static void servir(const char *src, Script *sc) {
     Machine *m = machine_creer();
     Interface i = serveur_interface(s);
     machine_interface(m, &i);
+    serveur_machine(s, m);   /* comme grym servir (3.138) */
     if (dossier_des_exemples) machine_dossier(m, dossier_des_exemples);
     Programme p;
     Diagnostic d;
@@ -158,7 +159,9 @@ static void servir(const char *src, Script *sc) {
     } else {
         Module *b = compiler(&p, &d);
         if (!b || !machine_executer(m, b, &sortie, &d)) {
-            erreur = grym_formater("Erreur, ligne %d : %s", d.ligne, d.message);
+            char *motif = b ? machine_motif_affiche(m, d.message) : grym_dupliquer(d.message);   /* comme grym servir (3.148) */
+            erreur = grym_formater("Erreur, ligne %d : %s", d.ligne, motif);
+            free(motif);
             diagnostic_liberer(&d);
         }
         module_detruire(b);
@@ -317,6 +320,7 @@ static void servir_projet_base(const char *chemin, const char *base, Script *sc,
     Machine *m = machine_creer();
     Interface i = serveur_interface(s);
     machine_interface(m, &i);
+    serveur_machine(s, m);   /* comme grym servir (3.138) */
     machine_demande_mot_de_passe(m, serveur_demander_mot_de_passe, s);   /* comme grym servir (2.37) */
     const char *barre = strrchr(chemin, '/');
     char *dossier = grym_formater("%.*s", (int)(barre - chemin), chemin);
@@ -332,7 +336,9 @@ static void servir_projet_base(const char *chemin, const char *base, Script *sc,
     } else {
         Module *b = compiler(&p, &d);
         if (!b || !machine_executer(m, b, &sortie, &d)) {
-            erreur = grym_formater("Erreur, ligne %d : %s", d.ligne, d.message);
+            char *motif = b ? machine_motif_affiche(m, d.message) : grym_dupliquer(d.message);   /* comme grym servir (3.148) */
+            erreur = grym_formater("Erreur, ligne %d : %s", d.ligne, motif);
+            free(motif);
             diagnostic_liberer(&d);
         }
         module_detruire(b);
@@ -823,6 +829,399 @@ static void essais_publication(void) {
     retirer_base(base);
 }
 
+/* 3.143 : un programme écrit dans « _essai_langue/app.grym », servi sur la base « _essai_langue.grymd » ; garder comme
+ * servir_projet_base. */
+static void servir_langue(const char *src, Script *sc, int garder) {
+#ifdef _WIN32
+    _mkdir("_essai_langue");
+#else
+    mkdir("_essai_langue", 0755);
+#endif
+    FILE *f = fopen("_essai_langue/app.grym", "wb");
+    if (f) { fputs(src, f); fclose(f); }
+    servir_projet_base("_essai_langue/app.grym", "_essai_langue.grymd", sc, garder);
+}
+
+/* Les octets d'un fichier, ou NULL s'il n'existe pas (*taille, leur nombre). */
+static char *octets_de(const char *chemin, long *taille) {
+    FILE *f = fopen(chemin, "rb");
+    *taille = -1;
+    if (!f) return NULL;
+    fseek(f, 0, SEEK_END);
+    *taille = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    char *o = grym_allouer((size_t)*taille + 1);
+    if (fread(o, 1, (size_t)*taille, f) != (size_t)*taille) *taille = -2;
+    fclose(f);
+    return o;
+}
+
+static void poser_env(const char *nom, const char *valeur) {
+#ifdef _WIN32
+    _putenv_s(nom, valeur ? valeur : "");
+#else
+    if (valeur) setenv(nom, valeur, 1);
+    else unsetenv(nom);
+#endif
+}
+
+/* Conception 7, étape 4 (grammaire 3.143) : le chrome du navigateur suit la langue de session ; sans la déclaration, la page
+ * reste, octet pour octet, celle d'avant (les essais français ailleurs dans ce fichier). */
+static void essais_chrome(void) {
+    Script sc;
+    const char *src =
+        "L'application parle français et allemand.\n"
+        "En allemand, « effacer » se dit « löschen ».\n"
+        "Un compositeur, conservé, a : un nom (texte), unique, un pays (texte).\n"
+        "L'écran de recherche montre :\n    un choix de langue,\n    un pays (texte), « Suisse » au départ,\n"
+        "    la liste des compositeurs conservés dont le pays est le pays de l'écran, par nom,\n"
+        "    un bouton « Fermer »,\n    un bouton « Effacer », à confirmer par « Sûr ? » en tapant « effacer ».\n"
+        "Quand on clique sur « Effacer » dans l'écran de recherche :\n    Afficher « ok ».\n"
+        "Quand on clique sur « Fermer » dans l'écran de recherche :\n    Fermer l'écran.\n"
+        "Ouvrir l'écran de recherche.\n";
+    memset(&sc, 0, sizeof sc);
+    REQUETES(get("/"),                                                                      /* 0 : en français */
+             evenement("q=1&l0=de&z1=Suisse&valider=1"), get("/"),                          /* 1, 2 : en allemand */
+             evenement("q=2&l0=de&z1=Suisse&clic=4"), get("/"),                              /* 3, 4 : la confirmation */
+             evenement("q=2&l0=de&z1=Suisse&confirme=4&mot_confirmation=x&clic=4"), get("/"), /* 5, 6 : le mauvais mot */
+             evenement("q=2&l0=de&z1=Suisse&clic=3"), get("/"));                              /* 7, 8 : Fermer */
+    servir(src, &sc);
+    CONTIENT(sc.reponses[0], "title=\"Obligatoire\"");
+    CONTIENT(sc.reponses[0], "<td class=\"vide\" colspan=\"3\">Aucune ligne.</td>");
+    CONTIENT(sc.reponses[0], "aria-label=\"Langue\"");
+    CONTIENT(sc.reponses[0], "<noscript><div class=\"boutons\"><button name=\"valider\" value=\"1\">Valider les zones</button>");
+    CONTIENT(sc.reponses[0], "<noscript><button name=\"valider\" value=\"1\">OK</button></noscript>");
+    NE_CONTIENT_PAS(sc.reponses[0], "Pflichtfeld");
+    CONTIENT(sc.reponses[2], "<html lang=\"de\">");
+    CONTIENT(sc.reponses[2], "title=\"Pflichtfeld\"");
+    NE_CONTIENT_PAS(sc.reponses[2], "Obligatoire");
+    CONTIENT(sc.reponses[2], "Keine Zeile.");
+    CONTIENT(sc.reponses[2], "aria-label=\"Sprache\"");
+    CONTIENT(sc.reponses[2], "Felder bestätigen</button>");
+    CONTIENT(sc.reponses[2], "title=\"Bildschirm schließen\" aria-label=\"Bildschirm schließen\"");
+    NE_CONTIENT_PAS(sc.reponses[2], "Fermer l'écran");
+    CONTIENT(sc.reponses[4], "Das lässt sich nicht rückgängig machen. Zur Bestätigung eingeben: „löschen“.");
+    CONTIENT(sc.reponses[4], ">Abbrechen</button>");
+    CONTIENT(sc.reponses[6], "Das eingegebene Wort stimmt nicht überein.");
+    NE_CONTIENT_PAS(sc.reponses[6], "Le mot tapé");
+    CONTIENT(sc.reponses[8], "Anwendung beendet.");
+    CONTIENT(sc.reponses[8], "Sie können diesen Tab schließen.");
+    NE_CONTIENT_PAS(sc.reponses[8], "Application terminée.");
+    liberer(&sc);
+}
+
+/* Le programme en allemand : la déclaration en tête, « Passer l'application en allemand. » avant l'ouverture de l'écran x
+ * (ou avant « Saisir à nouveau », selon `avant`) ; à libérer. */
+static char *en_allemand(const char *src, const char *avant) {
+    const char *p = strstr(src, avant);
+    const char *tete = "L'application parle français et allemand.\n", *passer = "Passer l'application en allemand.\n";
+    char *r = malloc(strlen(tete) + strlen(src) + strlen(passer) + 1);
+    if (!r || !p) { free(r); return NULL; }
+    sprintf(r, "%s%.*s%s%s", tete, (int)(p - src), src, passer, p);
+    return r;
+}
+
+/* Le reste du chrome du navigateur en allemand : « leeren », le résumé des erreurs, le graphique, l'agenda, les pages d'erreur. */
+static void essais_chrome_suite(void) {
+    Script sc;
+    {   /* la case « vider » d'une question */
+        char *src = en_allemand("Un contact, conservé, a : un nom (texte), une naissance (date), facultative.\n"
+                                "Le c vaut un nouveau contact :\n    Le nom vaut « Ana ».\n    La naissance vaut 01.01.2000.\nConserver c.\n"
+                                "Saisir à nouveau c.\nAfficher naissance du c.", "Saisir à nouveau");
+        memset(&sc, 0, sizeof sc);
+        REQUETES(get("/"));
+        servir(src, &sc);
+        CONTIENT(sc.reponses[0], "name=\"v1\" value=\"1\"> leeren</label>");
+        NE_CONTIENT_PAS(sc.reponses[0], "> vider");
+        liberer(&sc);
+        free(src);
+    }
+    {   /* le résumé des erreurs, au singulier puis au pluriel, et la page d'une image absente */
+        char *src = en_allemand("L'écran de recherche montre :\n    un âge (nombre),\n    une taille (nombre),\n    un bouton « OK ».\n"
+                                "Quand on clique sur « OK » dans l'écran de recherche :\n    Afficher « ok ».\n"
+                                "Ouvrir l'écran de recherche.\n", "Ouvrir");
+        memset(&sc, 0, sizeof sc);
+        REQUETES(evenement("q=1&z0=abc&z1=2&clic=2"), get("/"), evenement("q=2&z0=xyz&z1=def&clic=2"), get("/"), get("/ecran-image/9/9"),
+                 get("/inconnue"));
+        servir(src, &sc);
+        CONTIENT(sc.reponses[1], "<p>Es gibt ein Problem:</p>");
+        NE_CONTIENT_PAS(sc.reponses[1], "Il y a");   /* le pluriel : l'essai des zones obligatoires, plus haut */
+        CONTIENT(sc.reponses[4], "Bild nicht gefunden.");
+        CONTIENT(sc.reponses[5], "Unbekannte Seite.");
+        liberer(&sc);
+        free(src);
+    }
+    {   /* le graphique, nommé pour un lecteur d'écran */
+        char *src = en_allemand("Une tâche, conservée, a :\n    un nom (texte),\n    une échéance (date), facultative.\n"
+                          "Le a vaut une nouvelle tâche :\n    Le nom vaut « a ».\n    L'échéance vaut 03.11.2026.\nConserver a.\n"
+                          "L'écran x montre :\n    le graphique des tâches conservées, par mois de l'échéance,\n    un bouton « Fermer ».\n"
+                          "Quand on clique sur « Fermer » dans l'écran x :\n    Fermer l'écran.\nOuvrir l'écran x.\n", "Ouvrir l'écran x.\n");
+        memset(&sc, 0, sizeof sc);
+        REQUETES(get("/"));
+        servir(src, &sc);
+        CONTIENT(sc.reponses[0], "role=\"img\" aria-label=\"Diagramm\"");
+        NE_CONTIENT_PAS(sc.reponses[0], "aria-label=\"Graphique\"");
+        liberer(&sc);
+        free(src);
+    }
+    {   /* l'agenda : les jours abrégés, l'invite de déplacement */
+        char *src = en_allemand("Une séance, conservée, a : une date (date), une heure (heure), une durée (nombre entier), un nom (texte).\n"
+                                "La s vaut une nouvelle séance :\n    La date vaut 02.11.2026.\n    L'heure vaut 09:00.\n    La durée vaut 60.\n"
+                                "    Le nom vaut « Anne ».\nConserver la s.\n"
+                                "La grille vaut « 02.11.2026|08.11.2026|1 08:00-12:00|3 08:00-12:00 ».\n"
+                                "L'écran x montre :\n    la liste des séances conservées, par date puis heure, avec la date, l'heure, la durée et le nom, "
+                                "en agenda selon la grille,\n    un bouton « Fermer ».\n"
+                                "Quand on déplace une séance dans l'écran x :\n    Signaler « déplacée ».\n"
+                                "Quand on clique sur « Fermer » dans l'écran x :\n    Fermer l'écran.\nOuvrir l'écran x.\n", "Ouvrir l'écran x.\n");
+        memset(&sc, 0, sizeof sc);
+        REQUETES(get("/"), evenement("q=1&deplacer=0.0"), get("/"));
+        servir(src, &sc);
+        CONTIENT(sc.reponses[0], "<div class=\"jour gc-2 gr-1\">Mo. 2.11.</div>");
+        CONTIENT(sc.reponses[0], ">Mi. 4.11.</div>");
+        NE_CONTIENT_PAS(sc.reponses[0], "lun. 2.11.");
+        CONTIENT(sc.reponses[2], "Verschieben: Wählen Sie eine Viertelstunde.");
+        CONTIENT(sc.reponses[2], ">Abbrechen</button>");
+        liberer(&sc);
+        free(src);
+    }
+}
+
+/* Conception 7, étape 4 (grammaire 3.143, vm 2.83) : « un choix de langue », la bascule sur-le-champ, la langue retenue. */
+static void essais_choix_de_langue(void) {
+    Script sc;
+    const char *ecrans =
+        "L'application parle français et allemand.\n"
+        "En allemand, « Enregistrer » se dit « Speichern ».\nEn allemand, « Saisie » se dit « Eingabe ».\n"
+        "En allemand, « Autre écran » se dit « Anderer Bildschirm ».\nEn allemand, « Fermer » se dit « Schließen ».\n"
+        "En allemand, « 4 lettres » se dit « 4 Buchstaben ».\n"
+        "L'écran x, « Saisie », montre :\n    un choix de langue,\n    un nom (texte), facultatif, avec l'indication « 4 lettres »,\n"
+        "    un bouton « Enregistrer »,\n    un bouton « Autre ».\n"
+        "L'écran y, « Autre écran », montre :\n    un bouton « Fermer »,\n    un choix de langue.\n"
+        "Quand on clique sur « Enregistrer » dans l'écran x :\n"
+        "    Afficher « nom : » suivi du nom de l'écran suivi de « , » suivi de la langue de l'application.\n"
+        "Quand on clique sur « Autre » dans l'écran x :\n    Ouvrir l'écran y.\n"
+        "Quand on clique sur « Fermer » dans l'écran y :\n    Fermer l'écran.\n"
+        "Ouvrir l'écran x.\n";
+    {   /* le choix : un <select> des langues déclarées, chacune dans sa langue ; choisir « Deutsch » redessine la page en
+           allemand, la valeur tapée reste (point 1) ; « clic=Enregistrer » vise toujours le français ; l'écran du dessous
+           est redessiné aussi (point 2) */
+        memset(&sc, 0, sizeof sc);
+        REQUETES(get("/"), evenement("q=1&l0=de&z1=Ana&valider=1"), get("/"),                          /* 0, 1, 2 */
+                 evenement("q=2&l0=de&z1=Ana&clic=Enregistrer"), get("/"),                             /* 3, 4 */
+                 evenement("q=3&l0=de&z1=Ana&clic=Autre"), get("/"),                                   /* 5, 6 */
+                 evenement("q=4&l1=fr&valider=1"), get("/"),                                          /* 7, 8 */
+                 evenement("q=5&l1=fr&clic=0"), get("/"));                                            /* 9, 10 */
+        servir(ecrans, &sc);
+        CONTIENT(sc.reponses[0], "<select name=\"l0\"");
+        CONTIENT(sc.reponses[0], "<option value=\"fr\" selected>Français</option><option value=\"de\">Deutsch</option>");
+        CONTIENT(sc.reponses[0], ">Enregistrer</button>");
+        CONTIENT(sc.reponses[0], "<html lang=\"fr\">");
+        CONTIENT(sc.reponses[2], "<html lang=\"de\">");
+        CONTIENT(sc.reponses[2], ">Speichern</button>");
+        NE_CONTIENT_PAS(sc.reponses[2], ">Enregistrer</button>");
+        CONTIENT(sc.reponses[2], "<h1>Eingabe</h1>");
+        CONTIENT(sc.reponses[2], "4 Buchstaben");
+        CONTIENT(sc.reponses[2], "value=\"Ana\"");                                  /* point 1 */
+        CONTIENT(sc.reponses[2], "<option value=\"fr\">Français</option><option value=\"de\" selected>Deutsch</option>");
+        CONTIENT(sc.reponses[4], "nom :Ana,allemand");
+        CONTIENT(sc.reponses[6], "<h1>Anderer Bildschirm</h1>");
+        CONTIENT(sc.reponses[6], "<p class=\"fil\">Eingabe</p>");
+        CONTIENT(sc.reponses[8], "<h1>Autre écran</h1>");
+        CONTIENT(sc.reponses[8], "<p class=\"fil\">Saisie</p>");                    /* point 2 : celui du dessous */
+        CONTIENT(sc.reponses[8], ">Fermer</button>");
+        CONTIENT(sc.reponses[10], "<h1>Saisie</h1>");
+        CONTIENT(sc.reponses[10], ">Enregistrer</button>");
+        CONTIENT(sc.reponses[10], "4 lettres");
+        CONTIENT(sc.reponses[10], "value=\"Ana\"");
+        liberer(&sc);
+    }
+    {   /* la bascule retraduit tout ce que l'ouverture traduit, depuis le français : titres des colonnes et cellules d'une
+           liste, valeurs permises d'un menu, unité, confirmation ; la ligne choisie garde son rang ; deux bascules, aller et
+           retour, rendent la page d'avant */
+        const char *src =
+            "L'application parle français et allemand.\n"
+            "En allemand, « payée » se dit « bezahlt ».\nEn allemand, « ouverte » se dit « offen ».\n"
+            "En allemand, « francs » se dit « Franken ».\nEn allemand, « Tout effacer ? » se dit « Alles löschen? ».\n"
+            "En allemand, « Numéro » se dit « Nummer ».\nEn allemand, « Remise » se dit « Rabatt ».\n"
+            "Une facture, conservée, a :\n    un numéro (texte), unique,\n    un état (« ouverte » ou « payée »).\n"
+            "La f vaut une nouvelle facture :\n    Le numéro vaut « F1 ».\n    L'état vaut « payée ».\nConserver la f.\n"
+            "La g vaut une nouvelle facture :\n    Le numéro vaut « F2 ».\n    L'état vaut « ouverte ».\nConserver la g.\n"
+            "L'écran x montre :\n    un choix de langue,\n    la liste des factures conservées, avec le numéro et l'état,\n"
+            "    un état (« ouverte » ou « payée »), « payée » au départ,\n"
+            "    une remise (nombre), facultative, avec l'unité « francs »,\n"
+            "    un bouton « Effacer », à confirmer par « Tout effacer ? ».\n"
+            "Quand on clique sur « Effacer » dans l'écran x :\n    Afficher « effacé ».\n"
+            "Ouvrir l'écran x.\n";
+        memset(&sc, 0, sizeof sc);
+        REQUETES(get("/"), evenement("q=1&s1=1&l0=de&valider=1"), get("/"),                            /* 0, 1, 2 */
+                 evenement("q=2&s1=1&l0=fr&valider=1"), get("/"));                                    /* 3, 4 */
+        servir(src, &sc);
+        CONTIENT(sc.reponses[0], "<th>Numéro</th>");
+        CONTIENT(sc.reponses[2], "<th>Nummer</th>");
+        CONTIENT(sc.reponses[2], "bezahlt");
+        CONTIENT(sc.reponses[2], ">offen<");
+        CONTIENT(sc.reponses[2], "Franken");
+        CONTIENT(sc.reponses[2], "<label for=\"z3\">Rabatt</label>");
+        CONTIENT(sc.reponses[2], "<tr class=\"choisie\"><td class=\"selection\"><input type=\"radio\" name=\"s1\" value=\"1\"");                     /* la seconde ligne, toujours choisie */
+        NE_CONTIENT_PAS(sc.reponses[2], ">payée<");
+        NE_CONTIENT_PAS(sc.reponses[2], "francs");
+        CONTIENT(sc.reponses[4], "<th>Numéro</th>");
+        CONTIENT(sc.reponses[4], ">payée<");
+        CONTIENT(sc.reponses[4], "francs");
+        CONTIENT(sc.reponses[4], "<label for=\"z3\">Remise</label>");
+        CONTIENT(sc.reponses[4], "<tr class=\"choisie\"><td class=\"selection\"><input type=\"radio\" name=\"s1\" value=\"1\"");
+        NE_CONTIENT_PAS(sc.reponses[4], "Nummer");
+        NE_CONTIENT_PAS(sc.reponses[4], "Franken");
+        liberer(&sc);
+        memset(&sc, 0, sizeof sc);
+        REQUETES(get("/"), evenement("q=1&l0=de&valider=1"), evenement("q=2&l0=de&clic=Effacer"), get("/"));
+        servir(src, &sc);
+        CONTIENT(sc.reponses[3], "Alles löschen?");                                   /* la question, retraduite */
+        liberer(&sc);
+    }
+    const char *base_prog =
+        "L'application parle français et allemand.\n"
+        "En allemand, « Enregistrer » se dit « Speichern ».\n"
+        "Une note, conservée, a :\n    un texte (texte).\n"
+        "L'écran x montre :\n    un choix de langue,\n    un bouton « Enregistrer ».\n"
+        "Quand on clique sur « Enregistrer » dans l'écran x :\n    Afficher la langue de l'application.\n"
+        "Ouvrir l'écran x.\n";
+    {   /* la langue retenue : rangée dans la base, elle revient au lancement suivant ; GRYM_LANGUE l'emporte ; choisir
+           la langue en cours n'écrit rien (point 5) */
+        memset(&sc, 0, sizeof sc);
+        REQUETES(get("/"));
+        servir_langue(base_prog, &sc, 2);
+        CONTIENT(sc.reponses[0], ">Enregistrer</button>");
+        liberer(&sc);
+        long t1 = 0, t2 = 0;
+        char *avant = octets_de("_essai_langue.grymd", &t1);
+        memset(&sc, 0, sizeof sc);
+        REQUETES(get("/"), evenement("q=1&l0=fr&valider=1"), get("/"));
+        servir_langue(base_prog, &sc, 3);
+        CONTIENT(sc.reponses[2], ">Enregistrer</button>");
+        liberer(&sc);
+        char *apres = octets_de("_essai_langue.grymd", &t2);
+        VRAI(avant && apres && t1 == t2 && t1 > 0 && memcmp(avant, apres, (size_t)t1) == 0,
+             "point 5 : la langue en cours choisie, la base n'a pas changé d'un octet");
+        free(avant);
+        free(apres);
+        memset(&sc, 0, sizeof sc);
+        REQUETES(get("/"), evenement("q=1&l0=de&valider=1"), get("/"));
+        servir_langue(base_prog, &sc, 3);
+        CONTIENT(sc.reponses[2], ">Speichern</button>");
+        liberer(&sc);
+        memset(&sc, 0, sizeof sc);
+        REQUETES(get("/"), evenement("q=1&l0=de&clic=Enregistrer"), get("/"));
+        servir_langue(base_prog, &sc, 3);
+        CONTIENT(sc.reponses[0], ">Speichern</button>");                           /* relancé : en allemand */
+        CONTIENT(sc.reponses[0], "<html lang=\"de\">");
+        CONTIENT(sc.reponses[2], "allemand");
+        liberer(&sc);
+        poser_env("GRYM_LANGUE", "français");                                      /* la variable l'emporte */
+        memset(&sc, 0, sizeof sc);
+        REQUETES(get("/"));
+        servir_langue(base_prog, &sc, 3);
+        CONTIENT(sc.reponses[0], ">Enregistrer</button>");
+        liberer(&sc);
+        poser_env("GRYM_LANGUE", NULL);
+        /* une langue rangée que l'application ne parle plus : la langue de départ, sans message (point 4) */
+        memset(&sc, 0, sizeof sc);
+        REQUETES(get("/"));
+        servir_langue("L'application parle français et italien.\nUne note, conservée, a :\n    un texte (texte).\n"
+                      "L'écran x montre :\n    un choix de langue,\n    un bouton « Enregistrer ».\n"
+                      "Quand on clique sur « Enregistrer » dans l'écran x :\n    Fermer l'écran.\nOuvrir l'écran x.\n", &sc, 3);
+        CONTIENT(sc.reponses[0], "<html lang=\"fr\">");
+        CONTIENT(sc.reponses[0], ">Enregistrer</button>");
+        CONTIENT(sc.reponses[0], "<option value=\"fr\" selected>Français</option><option value=\"it\">Italiano</option>");
+        NE_CONTIENT_PAS(sc.reponses[0], "class=\"message\"");
+        liberer(&sc);
+        /* « Passer l'application en … » range aussi son choix */
+        memset(&sc, 0, sizeof sc);
+        REQUETES(get("/"));
+        servir_langue("L'application parle français et allemand.\nUne note, conservée, a :\n    un texte (texte).\n"
+                      "Passer l'application en français.\nAfficher la langue de l'application.\n", &sc, 3);
+        CONTIENT(sc.reponses[0], "français");
+        liberer(&sc);
+        memset(&sc, 0, sizeof sc);
+        REQUETES(get("/"));
+        servir_langue(base_prog, &sc, 1);
+        CONTIENT(sc.reponses[0], ">Enregistrer</button>");
+        liberer(&sc);
+    }
+    {   /* un événement qui passe en allemand puis échoue : la session reste en allemand, et le choix se range quand même
+           (le passage ne se défait pas, sa mémoire non plus) */
+        const char *rate =
+            "L'application parle français et allemand.\n"
+            "En allemand, « Enregistrer » se dit « Speichern ».\n"
+            "Une note, conservée, a :\n    un texte (texte).\n"
+            "L'écran x montre :\n    un choix de langue,\n    un bouton « Enregistrer ».\n"
+            "Quand on clique sur « Enregistrer » dans l'écran x :\n    Passer l'application en allemand.\n    Afficher 1 / 0.\n"
+            "Ouvrir l'écran x.\n";
+        memset(&sc, 0, sizeof sc);
+        REQUETES(get("/"), evenement("q=1&clic=Enregistrer"), get("/"));
+        servir_langue(rate, &sc, 2);
+        CONTIENT(sc.reponses[2], ">Speichern</button>");
+        liberer(&sc);
+        memset(&sc, 0, sizeof sc);
+        REQUETES(get("/"));
+        servir_langue(rate, &sc, 1);
+        CONTIENT(sc.reponses[0], ">Speichern</button>");
+        liberer(&sc);
+    }
+    {   /* grym servir --sessions : le choix vaut pour la session, rien ne se range */
+        memset(&sc, 0, sizeof sc);
+        REQUETES(get("/"));
+        servir_langue(base_prog, &sc, 2);
+        liberer(&sc);
+        poser_env("GRYM_SESSION", "1");
+        memset(&sc, 0, sizeof sc);
+        REQUETES(get("/"), evenement("q=1&l0=de&valider=1"), get("/"));
+        servir_langue(base_prog, &sc, 3);
+        CONTIENT(sc.reponses[2], ">Speichern</button>");
+        liberer(&sc);
+        poser_env("GRYM_SESSION", NULL);
+        memset(&sc, 0, sizeof sc);
+        REQUETES(get("/"));
+        servir_langue(base_prog, &sc, 1);
+        CONTIENT(sc.reponses[0], ">Enregistrer</button>");
+        liberer(&sc);
+    }
+    {   /* une base chiffrée : le réglage se lit après le mot de passe, que la page demande dans la langue de départ (point 3) */
+        const char *chiffre =
+            "La base est chiffrée.\nL'application parle français et allemand.\n"
+            "En allemand, « Enregistrer » se dit « Speichern ».\n"
+            "Une note, conservée, a :\n    un texte (texte).\n"
+            "L'écran x montre :\n    un choix de langue,\n    un bouton « Enregistrer ».\n"
+            "Quand on clique sur « Enregistrer » dans l'écran x :\n    Fermer l'écran.\nOuvrir l'écran x.\n";
+        mot_de_passe_essais("essai-essai");
+        memset(&sc, 0, sizeof sc);
+        REQUETES(get("/"), evenement("q=1&l0=de&valider=1"), get("/"));
+        servir_langue(chiffre, &sc, 2);
+        CONTIENT(sc.reponses[2], ">Speichern</button>");
+        liberer(&sc);
+        mot_de_passe_essais(NULL);
+        question_suivante = 0;
+        memset(&sc, 0, sizeof sc);
+        REQUETES(get("/"), post("q=1&c0=essai-essai"), get("/"));
+        servir_langue(chiffre, &sc, 1);
+        CONTIENT(sc.reponses[0], "<html lang=\"fr\">");
+        CONTIENT(sc.reponses[0], "type=\"password\"");
+        CONTIENT(sc.reponses[2], ">Speichern</button>");
+        liberer(&sc);
+        mot_de_passe_essais("essai-essai");
+    }
+    {   /* sans « L'application parle … », la page ne change pas : ni choix, ni attribut autre que « fr » */
+        memset(&sc, 0, sizeof sc);
+        REQUETES(get("/"));
+        servir("L'écran x montre :\n    un bouton « Enregistrer ».\n"
+               "Quand on clique sur « Enregistrer » dans l'écran x :\n    Fermer l'écran.\nOuvrir l'écran x.\n", &sc);
+        NE_CONTIENT_PAS(sc.reponses[0], "<select");
+        liberer(&sc);
+    }
+    remove("_essai_langue/app.grym");
+    remove("_essai_langue");
+}
+
 int main(void) {
 #ifdef _WIN32
     SetConsoleOutputCP(CP_UTF8);
@@ -910,8 +1309,8 @@ int main(void) {
         CONTIENT(sc.reponses[6], "value=\"B\"");                                /* point 4 : le second */
         CONTIENT(sc.reponses[8], "value=\"S\"");
         CONTIENT(sc.reponses[10], "Alles löschen?");                            /* la question, en allemand */
-        CONTIENT(sc.reponses[10], "« löschen »");                               /* le mot à taper, celui qui s'affiche */
-        CONTIENT(sc.reponses[12], "Le mot tapé ne correspond pas.");            /* le mot français ne vaut pas */
+        CONTIENT(sc.reponses[10], "„löschen“");                               /* le mot à taper, celui qui s'affiche */
+        CONTIENT(sc.reponses[12], "Das eingegebene Wort stimmt nicht überein.");   /* le mot français ne vaut pas */
         NE_CONTIENT_PAS(sc.reponses[12], "value=\"X\"");
         CONTIENT(sc.reponses[15], "value=\"X\"");
         liberer(&sc);
@@ -937,6 +1336,207 @@ int main(void) {
         NE_CONTIENT_PAS(sc.reponses[0], ">Notes</button>");
         NE_CONTIENT_PAS(sc.reponses[0], ">francs<");
         CONTIENT(sc.reponses[2], "reçu : 13");
+        liberer(&sc);
+    }
+
+    /* conception 7, étape 3 (grammaire 3.138, vm 2.78) : les libellés déduits et les mots de GrymoiR en allemand ;
+       « clic=Supprimer » et « clic=Fermer » visent toujours le nom français, le choix d'une ligne ouvre la fiche (point 5) */
+    {
+        const char *corps =
+            "Un patient, conservé, a : un nom (texte), unique, un numéro RCC (texte).\n"
+            "Une séance, conservée, a : un patient (patient), un motif (texte), un prix (nombre).\n"
+            "Un cabinet, conservé, a : un nom (texte), unique, des patients (patient).\n"
+            "Le p vaut un nouveau patient :\n    Le nom vaut « Ana ».\n    Le numéro RCC vaut « Z123 ».\nConserver p.\n"
+            "Le s vaut une nouvelle séance :\n    Le patient vaut p.\n    Le motif vaut « Massage ».\n    Le prix vaut 120.\n"
+            "Conserver s.\n"
+            "Le c vaut un nouveau cabinet :\n    Le nom vaut « Bulle ».\nConserver c.\n"
+            "L'écran des patients montre :\n    la liste des patients conservés, par nom,\n    un bouton « Nouveau patient »,\n"
+            "    un bouton « Supprimer »,\n    un bouton « Fermer ».\n"
+            "Quand on choisit un patient dans l'écran des patients :\n    Ouvrir la fiche du patient.\n"
+            "Quand on clique sur « Nouveau patient » dans l'écran des patients :\n    Afficher « nouveau ».\n"
+            "Quand on clique sur « Supprimer » dans l'écran des patients :\n    Afficher « supprimer ».\n"
+            "Quand on clique sur « Fermer » dans l'écran des patients :\n    Fermer l'écran.\n"
+            "Ouvrir l'écran des patients.\nOuvrir la fiche de c.\n";
+        const char *entete = "L'application parle français et allemand.\n"
+                             "En allemand, « Nom » se dit « Name ».\nEn allemand, « Numéro RCC » se dit « ZSR-Nummer ».\n"
+                             "En allemand, « Patients » se dit « Patienten ».\n"
+                             "En allemand, « Nouveau patient » se dit « Neuer Patient ».\nPasser l'application en allemand.\n";
+        char *src = grym_formater("%s%s", entete, corps);
+        memset(&sc, 0, sizeof sc);
+        REQUETES(get("/"), evenement("q=1&clic=Supprimer"), get("/"),                       /* 0, 1, 2 */
+                 evenement("q=2&choix=0.0"), get("/"),                                      /* 3, 4 */
+                 evenement("q=3&clic=Fermer"), get("/"),                                    /* 5, 6 */
+                 evenement("q=4&clic=Fermer"), get("/"));                                   /* 7, 8 */
+        servir(src, &sc);
+        free(src);
+        CONTIENT(sc.reponses[0], "<h1>Patienten</h1>");
+        CONTIENT(sc.reponses[0], "<th>Name</th><th>ZSR-Nummer</th>");
+        CONTIENT(sc.reponses[0], ">Neuer Patient</button>");
+        CONTIENT(sc.reponses[0], ">Löschen</button>");
+        CONTIENT(sc.reponses[0], ">Schließen</button>");
+        NE_CONTIENT_PAS(sc.reponses[0], ">Supprimer</button>");
+        NE_CONTIENT_PAS(sc.reponses[0], "<th>Nom</th>");
+        CONTIENT(sc.reponses[2], "<h2 class=\"journal\">Anzeige</h2><pre class=\"sortie\">supprimer");   /* le clic a joué */
+        CONTIENT(sc.reponses[4], "<h1>Ana</h1>");                                      /* la ligne choisie : sa fiche */
+        CONTIENT(sc.reponses[4], "<p class=\"texte\">Name : Ana</p>");
+        CONTIENT(sc.reponses[4], "<p class=\"texte\">ZSR-Nummer : Z123</p>");
+        CONTIENT(sc.reponses[4], "Summe");
+        NE_CONTIENT_PAS(sc.reponses[4], "Total");
+        CONTIENT(sc.reponses[4], ">Schließen</button>");
+        CONTIENT(sc.reponses[4], ">Bearbeiten</button>");                              /* la table livrée (revue, I1) */
+        NE_CONTIENT_PAS(sc.reponses[4], ">Modifier</button>");
+        CONTIENT(sc.reponses[6], "<h1>Patienten</h1>");                                /* « clic=Fermer » a fermé la fiche */
+        CONTIENT(sc.reponses[8], "<p class=\"texte\">Patienten: keine</p>");
+        CONTIENT(sc.reponses[8], "<p class=\"texte\">Name : Bulle</p>");
+        liberer(&sc);
+        /* le même programme sans déclaration : la sortie d'avant l'étape 3 */
+        memset(&sc, 0, sizeof sc);
+        REQUETES(get("/"), evenement("q=1&clic=Supprimer"), get("/"), evenement("q=2&choix=0.0"), get("/"),
+                 evenement("q=3&clic=Fermer"), get("/"), evenement("q=4&clic=Fermer"), get("/"));
+        servir(corps, &sc);
+        CONTIENT(sc.reponses[0], "<h1>Patients</h1>");
+        CONTIENT(sc.reponses[0], "<th>Nom</th><th>Numéro RCC</th>");
+        CONTIENT(sc.reponses[0], ">Nouveau patient</button>");
+        CONTIENT(sc.reponses[0], ">Supprimer</button>");
+        CONTIENT(sc.reponses[0], ">Fermer</button>");
+        CONTIENT(sc.reponses[2], "<h2 class=\"journal\">Affichage</h2><pre class=\"sortie\">supprimer");
+        CONTIENT(sc.reponses[4], "<p class=\"texte\">Nom : Ana</p>");
+        CONTIENT(sc.reponses[4], "<p class=\"texte\">Numéro RCC : Z123</p>");
+        CONTIENT(sc.reponses[4], ">Total<");
+        CONTIENT(sc.reponses[6], "<h1>Patients</h1>");
+        CONTIENT(sc.reponses[8], "<p class=\"texte\">Patients : aucun</p>");
+        liberer(&sc);
+    }
+
+    /* conception 7, étape 3, tâche 2 (grammaire 3.138, § 26.2) : les valeurs permises s'affichent traduites (boutons radio
+       d'un écran, propositions et valeur actuelle d'un formulaire) et reviennent en français ; le français envoyé aussi */
+    {
+        const char *entete = "L'application parle français et allemand.\n"
+                             "En allemand, « à payer » se dit « zu bezahlen ».\nEn allemand, « payée » se dit « bezahlt ».\n"
+                             "Passer l'application en allemand.\n";
+        const char *corps =
+            "Une facture, conservée, a : un numéro (nombre entier), unique, un paiement (« à payer » ou « payée »), "
+            "« à payer » au départ.\n"
+            "Le f vaut une nouvelle facture :\n    Le numéro vaut 1.\n    Le paiement vaut « à payer ».\nConserver f.\n"
+            "L'écran x montre :\n    un état (« à payer » ou « payée »), « à payer » au départ,\n    un bouton « OK ».\n"
+            "Quand on clique sur « OK » dans l'écran x :\n    Afficher l'état de l'écran suivi de « ».\n    Fermer l'écran.\n"
+            "Ouvrir l'écran x.\nSaisir à nouveau f.\nAfficher le paiement de f suivi de « ».\n";
+        char *src = grym_formater("%s%s", entete, corps);
+        memset(&sc, 0, sizeof sc);
+        REQUETES(get("/"), evenement("q=1&z0=bezahlt&clic=OK"), get("/"),                    /* 0, 1, 2 */
+                 post("q=2&c0=1&c1=bezahlt&action=envoyer"), get("/"));                      /* 3, 4 */
+        servir(src, &sc);
+        free(src);
+        CONTIENT(sc.reponses[0], "value=\"zu bezahlen\" checked");
+        CONTIENT(sc.reponses[0], "value=\"bezahlt\"");
+        NE_CONTIENT_PAS(sc.reponses[0], "payée");
+        CONTIENT(sc.reponses[2], "<option value=\"zu bezahlen\" selected>zu bezahlen</option>"   /* le formulaire de f */
+                                 "<option value=\"bezahlt\">bezahlt</option>");
+        NE_CONTIENT_PAS(sc.reponses[2], "à payer");
+        CONTIENT(sc.reponses[4], "payée\npayée");                                            /* l'écran, puis la base */
+        NE_CONTIENT_PAS(sc.reponses[4], "Erreur");
+        liberer(&sc);
+        /* le français envoyé dans l'écran allemand revient tel quel */
+        src = grym_formater("%s%s", entete, corps);
+        memset(&sc, 0, sizeof sc);
+        REQUETES(get("/"), evenement("q=1&z0=pay%C3%A9e&clic=OK"), get("/"),
+                 post("q=2&c0=1&c1=pay%C3%A9e&action=envoyer"), get("/"));
+        servir(src, &sc);
+        free(src);
+        CONTIENT(sc.reponses[4], "payée\npayée");
+        liberer(&sc);
+        /* sans déclaration : le français, comme avant */
+        memset(&sc, 0, sizeof sc);
+        REQUETES(get("/"), evenement("q=1&z0=pay%C3%A9e&clic=OK"), get("/"),
+                 post("q=2&c0=1&c1=pay%C3%A9e&action=envoyer"), get("/"));
+        servir(corps, &sc);
+        CONTIENT(sc.reponses[0], "value=\"à payer\" checked");
+        CONTIENT(sc.reponses[2], "<option value=\"payée\">");
+        CONTIENT(sc.reponses[4], "payée\npayée");
+        liberer(&sc);
+    }
+
+    /* revue de l'étape 3, I1 : « Modifier » de la fiche se montre « Bearbeiten » sans catalogue ; « clic=Modifier » vise
+       toujours le français et ouvre le formulaire */
+    {
+        const char *src = "L'application parle français et allemand.\nPasser l'application en allemand.\n"
+                          "Un patient, conservé, a : un nom (texte), unique.\n"
+                          "Le p vaut un nouveau patient :\n    Le nom vaut « Ana ».\nConserver p.\nOuvrir la fiche de p.\n";
+        memset(&sc, 0, sizeof sc);
+        REQUETES(get("/"), evenement("q=1&clic=Modifier"), get("/"));
+        servir(src, &sc);
+        CONTIENT(sc.reponses[0], ">Bearbeiten</button>");
+        CONTIENT(sc.reponses[0], ">Schließen</button>");
+        CONTIENT(sc.reponses[2], "value=\"Ana\"");                                     /* le formulaire de p : le clic a joué */
+        NE_CONTIENT_PAS(sc.reponses[2], ">Bearbeiten</button>");
+        liberer(&sc);
+    }
+
+    /* revue de l'étape 3, M1 : « Affichage » suit l'ordre de § 26.2, le catalogue du développeur d'abord */
+    {
+        const char *corps = "Afficher « salut ».\nL'écran x montre :\n    un bouton « OK ».\n"
+                            "Quand on clique sur « OK » dans l'écran x :\n    Fermer l'écran.\nOuvrir l'écran x.\n";
+        char *src = grym_formater("L'application parle français et allemand.\nEn allemand, « Affichage » se dit « Ausgabe ».\n"
+                                  "Passer l'application en allemand.\n%s", corps);
+        memset(&sc, 0, sizeof sc);
+        REQUETES(get("/"));
+        servir(src, &sc);
+        free(src);
+        CONTIENT(sc.reponses[0], "<h2 class=\"journal\">Ausgabe</h2><pre class=\"sortie\">salut");
+        NE_CONTIENT_PAS(sc.reponses[0], "Anzeige");
+        liberer(&sc);
+        src = grym_formater("L'application parle français et allemand.\nPasser l'application en allemand.\n%s", corps);
+        memset(&sc, 0, sizeof sc);
+        REQUETES(get("/"));
+        servir(src, &sc);
+        free(src);
+        CONTIENT(sc.reponses[0], "<h2 class=\"journal\">Anzeige</h2><pre class=\"sortie\">salut");   /* la table livrée */
+        liberer(&sc);
+        memset(&sc, 0, sizeof sc);
+        REQUETES(get("/"));
+        servir(corps, &sc);
+        CONTIENT(sc.reponses[0], "<h2 class=\"journal\">Affichage</h2><pre class=\"sortie\">salut");  /* sans déclaration */
+        liberer(&sc);
+    }
+
+    /* revue de l'étape 3, M2 : un texte calculé d'écran qui contient une valeur permise (TRADUIRE_VALEUR) ; « suivi de »
+       hors écran reste français */
+    {
+        const char *corps =
+            "Une facture, conservée, a : un numéro (nombre entier), un paiement (« à payer » ou « payée »).\n"
+            "Le f vaut une nouvelle facture :\n    Le numéro vaut 1.\n    Le paiement vaut « payée ».\n"
+            "Afficher le paiement de f suivi de « ».\n"
+            "L'écran x montre :\n    le texte « Status: » suivi du paiement de f,\n    un bouton « OK ».\n"
+            "Quand on clique sur « OK » dans l'écran x :\n    Fermer l'écran.\nOuvrir l'écran x.\n";
+        char *src = grym_formater("L'application parle français et allemand.\n"
+                                  "En allemand, « à payer » se dit « zu bezahlen ».\nEn allemand, « payée » se dit « bezahlt ».\n"
+                                  "Passer l'application en allemand.\n%s", corps);
+        memset(&sc, 0, sizeof sc);
+        REQUETES(get("/"));
+        servir(src, &sc);
+        free(src);
+        CONTIENT(sc.reponses[0], "Status:bezahlt");
+        CONTIENT(sc.reponses[0], "<pre class=\"sortie\">payée");                      /* « suivi de » : le français */
+        liberer(&sc);
+        /* la déclaration, sans catalogue ni mot de la table livrée : exactement le français */
+        src = grym_formater("L'application parle français et allemand.\nPasser l'application en allemand.\n%s", corps);
+        memset(&sc, 0, sizeof sc);
+        REQUETES(get("/"));
+        servir(src, &sc);
+        free(src);
+        CONTIENT(sc.reponses[0], "Status:payée");
+        NE_CONTIENT_PAS(sc.reponses[0], "bezahlt");
+        char *allemand = sc.reponses[0] ? grym_dupliquer(sc.reponses[0]) : NULL;
+        liberer(&sc);
+        memset(&sc, 0, sizeof sc);
+        REQUETES(get("/"));
+        servir(corps, &sc);
+        CONTIENT(sc.reponses[0], "Status:payée");
+        /* le même écran que le français, hors l'attribut lang et le titre du journal (« Anzeige ») */
+        const char *a = allemand ? strstr(allemand, "Status:") : NULL, *f = sc.reponses[0] ? strstr(sc.reponses[0], "Status:") : NULL;
+        total++;
+        if (!a || !f || strncmp(a, f, strcspn(f, "<")) != 0) { echecs++; printf("ÉCHEC (ligne %d) : texte calculé sans catalogue\n", __LINE__); }
+        free(allemand);
         liberer(&sc);
     }
 
@@ -1424,6 +2024,17 @@ int main(void) {
         CONTIENT(sc.reponses[2], "value=\"oui\" checked> Actif");
         CONTIENT(sc.reponses[4], "actif vrai\nactif faux\n");
         liberer(&sc);
+        /* 3.148 : en allemand, la case garde son protocole (« oui » cochée, rien décochée) ; la valeur reste un booléen */
+        char *de = grym_formater("L'application parle français et allemand.\nPasser l'application en allemand.\n%s", src);
+        memset(&sc, 0, sizeof sc);
+        REQUETES(get("/"), evenement("q=1&z0p=1&z0=oui&valider=1"), get("/"), evenement("q=2&z0p=1&valider=1"),
+                 get("/"));
+        servir(de, &sc);
+        free(de);
+        CONTIENT(sc.reponses[2], "actif wahr");
+        CONTIENT(sc.reponses[4], "actif falsch");
+        NE_CONTIENT_PAS(sc.reponses[4], "Antworten Sie");
+        liberer(&sc);
     }
     {   /* États (§ 22.6), groupe et boutons radio (§ 22.7) : ce que la page montre, et ce qu'elle refuse d'envoyer */
         const char *src = "L'écran de saisie montre :\n"
@@ -1604,6 +2215,70 @@ int main(void) {
         CONTIENT(sc.reponses[2], "<p class=\"erreur-zone\" id=\"z1e\">Remplis « Ville » : cette zone est obligatoire.</p>");
         NE_CONTIENT_PAS(sc.reponses[2], "id=\"z2e\"");   /* la note, facultative, n'est pas en faute */
         CONTIENT(sc.reponses[4], "Application terminée.");   /* Fermer, qui ne lit aucune zone, passe */
+        liberer(&sc);
+        /* 3.148 (étape 5, qui lève la décision de l'étape 3) : en allemand, le message de la machine est en allemand et
+           cite le libellé traduit, sous chaque zone comme dans le résumé */
+        char *de = grym_formater("L'application parle français et allemand.\nEn allemand, « Nom » se dit « Name ».\n"
+                                 "En allemand, « Ville » se dit « Stadt ».\nPasser l'application en allemand.\n%s", src);
+        memset(&sc, 0, sizeof sc);
+        REQUETES(get("/"), evenement("q=1&clic=3"), get("/"));
+        servir(de, &sc);
+        free(de);
+        CONTIENT(sc.reponses[0], ">Name<span class=\"requis\"");
+        CONTIENT(sc.reponses[2], "<p>Es gibt 2 Probleme:</p><ul><li><a href=\"#z0\">Füllen Sie „Name“ aus: Dieses Feld ist "
+                                 "obligatorisch.</a></li><li><a href=\"#z1\">Füllen Sie „Stadt“ aus: Dieses Feld ist "
+                                 "obligatorisch.</a></li></ul>");
+        CONTIENT(sc.reponses[2], "<p class=\"erreur-zone\" id=\"z1e\">Füllen Sie „Stadt“ aus: Dieses Feld ist obligatorisch.</p>");
+        NE_CONTIENT_PAS(sc.reponses[2], "Remplis");
+        NE_CONTIENT_PAS(sc.reponses[2], "Fehler im Programm");
+        liberer(&sc);
+    }
+    {   /* 3.148 : l'unicité refusée en allemand cite la valeur tapée et le libellé traduit (point 4) ; une erreur de
+           programmation s'affiche enveloppée en allemand, nue en français, sur l'écran comme à la fin */
+        const char *corps =
+            "Un client, conservé, a : un nom (texte), unique.\n"
+            "Le a vaut un nouveau client :\n    Le nom vaut « Ana ».\nConserver a.\n"
+            "L'écran x montre :\n    un nom (texte),\n    un bouton « OK »,\n    un bouton « Diviser »,\n    un bouton « Fermer ».\n"
+            "Quand on clique sur « OK » dans l'écran x :\n    Le c vaut un nouveau client :\n        Le nom vaut le nom de l'écran.\n"
+            "    Conserver c.\n"
+            "Quand on clique sur « Diviser » dans l'écran x :\n    Afficher 1 ÷ 0.\n"
+            "Quand on clique sur « Fermer » dans l'écran x :\n    Fermer l'écran.\n"
+            "Ouvrir l'écran x.\nAfficher 1 ÷ 0.\n";
+        char *de = grym_formater("L'application parle français et allemand.\nEn allemand, « Nom » se dit « Name ».\n"
+                                 "Passer l'application en allemand.\n%s", corps);
+        memset(&sc, 0, sizeof sc);
+        REQUETES(get("/"), evenement("q=1&z0=Ana&clic=OK"), get("/"), evenement("q=2&clic=Diviser"), get("/"),
+                 evenement("q=3&clic=Fermer"), get("/"));
+        servir(de, &sc);
+        free(de);
+        CONTIENT(sc.reponses[2], "„Name“ ist eindeutig: Ein anderer Eintrag hat bereits „Ana“.");
+        NE_CONTIENT_PAS(sc.reponses[2], "Fehler im Programm");
+        CONTIENT(sc.reponses[4], "Fehler im Programm (Meldung für den Entwickler): Division par zéro.");
+        CONTIENT(sc.reponses[6], "Fehler im Programm (Meldung für den Entwickler): Division par zéro.");
+        liberer(&sc);
+        memset(&sc, 0, sizeof sc);
+        REQUETES(get("/"), evenement("q=1&z0=Ana&clic=OK"), get("/"), evenement("q=2&clic=Diviser"), get("/"),
+                 evenement("q=3&clic=Fermer"), get("/"));
+        servir(corps, &sc);
+        CONTIENT(sc.reponses[2], "« nom » est unique : un autre client conservé a déjà « Ana ».");
+        CONTIENT(sc.reponses[4], "Division par zéro.");
+        NE_CONTIENT_PAS(sc.reponses[4], "Fehler");
+        CONTIENT(sc.reponses[6], "Division par zéro.");
+        NE_CONTIENT_PAS(sc.reponses[6], "Fehler");
+        liberer(&sc);
+    }
+    {   /* 3.138 : le formulaire d'une interface (« Nouvelle séance » de la fiche) en allemand */
+        const char *src = "L'application parle français et allemand.\nEn allemand, « Nom » se dit « Name ».\n"
+                          "En allemand, « Prix » se dit « Preis ».\nPasser l'application en allemand.\n"
+                          "Un client, conservé, a :\n    un nom (texte), unique.\n"
+                          "Une séance, conservée, a :\n    un client (client),\n    un prix (nombre).\n"
+                          "Le n vaut un nouveau client :\n    Le nom vaut « Ana ».\nConserver le n.\n"
+                          "Ouvrir la fiche du n.\n";
+        memset(&sc, 0, sizeof sc);
+        REQUETES(get("/"), evenement("q=1&clic=Nouvelle+s%C3%A9ance"), get("/"));
+        servir(src, &sc);
+        CONTIENT(sc.reponses[2], "<label for=\"c0\">Preis</label>");
+        NE_CONTIENT_PAS(sc.reponses[2], ">Prix</label>");
         liberer(&sc);
     }
 
@@ -3198,6 +3873,109 @@ int main(void) {
         mot_de_passe_essais("essai-essai");
     }
 
+    {   /* 3.153 : la page du mot de passe d'une base chiffrée parle la langue de départ (la base s'ouvre avant LANGUES) */
+#ifdef _WIN32
+        _mkdir("_essai_chiffre_de");
+#else
+        mkdir("_essai_chiffre_de", 0755);
+#endif
+        FILE *f = fopen("_essai_chiffre_de/app.grym", "wb");
+        if (f) {
+            fputs("L'application parle allemand et français.\nLa base est chiffrée.\nUne note, conservée, a :\n    un texte (texte).\n"
+                  "Afficher « notes : » puis le nombre de notes conservées.\n", f);
+            fclose(f);
+        }
+        remove("_essai_chiffre_de.grymd");
+        remove("_essai_chiffre_de.grymd.clés");
+        mot_de_passe_essais(NULL);
+        question_suivante = 0;
+        memset(&sc, 0, sizeof sc);
+        REQUETES(get("/"), post("q=1&c0=court&c1=court"), get("/"), post("q=1&c0=essai-essai&c1=essai-autre"), get("/"),
+                 post("q=1&c0=essai-essai&c1=essai-essai"), get("/"));
+        servir_projet_base("_essai_chiffre_de/app.grym", "_essai_chiffre_de.grymd", &sc, 2);
+        CONTIENT(sc.reponses[0], "<html lang=\"de\">");
+        CONTIENT(sc.reponses[0], "Die Daten sind verschlüsselt: Wählen Sie ihr Passwort");
+        CONTIENT(sc.reponses[0], "Noch einmal dasselbe");
+        CONTIENT(sc.reponses[2], "Mindestens acht Zeichen.");
+        CONTIENT(sc.reponses[4], "Die beiden Eingaben stimmen nicht überein.");
+        CONTIENT(sc.reponses[6], "notes : 0");
+        liberer(&sc);
+        remove("_essai_chiffre_de.grymd");
+        remove("_essai_chiffre_de.grymd.clés");
+        remove("_essai_chiffre_de/app.grym");
+        remove("_essai_chiffre_de");
+        mot_de_passe_essais("essai-essai");
+    }
+
+    {   /* 3.153 (conception 7, étape 6) : la connexion et les pages « Accès refusé » parlent la langue de départ ; après
+           le mot de passe vérifié, la langue de l'utilisateur. Sans déclaration, le français d'avant, octet pour octet. */
+#ifdef _WIN32
+        _mkdir("_essai_connexion");
+#else
+        mkdir("_essai_connexion", 0755);
+#endif
+        FILE *f = fopen("_essai_connexion/app.grym", "wb");
+        if (f) {
+            fputs("L'application parle allemand, français et italien.\nLes utilisateurs se connectent.\n"
+                  "Un utilisateur, conservé, a :\n    un nom (texte), unique,\n    un mot de passe (mot de passe),\n"
+                  "    une langue (texte), facultative.\n"
+                  "La langue de l'utilisateur connecté devient « italien ».\nAfficher la langue de l'application.\n", f);
+            fclose(f);
+        }
+        memset(&sc, 0, sizeof sc);
+        REQUETES(get("/"), grym_dupliquer("GET / HTTP/1.1\r\nHost: evil.example:4242\r\n" COOKIE "\r\n"),
+                 grym_dupliquer("GET /?jeton=ffffffffffffffffffffffffffffffff HTTP/1.1\r\n" HOTE "\r\n"),
+                 post("q=1&c0=ana&c1=secret123&c2=secret123"), get("/"));
+        servir_projet_base("_essai_connexion/app.grym", "_essai_connexion.grymd", &sc, 2);
+        CONTIENT(sc.reponses[0], "Erstes Konto: Ihr Benutzername?");
+        CONTIENT(sc.reponses[0], "Ihr Passwort (mindestens acht Zeichen)?");
+        CONTIENT(sc.reponses[1], "Zugriff verweigert.");
+        CONTIENT(sc.reponses[2], "Zugriff verweigert: Öffnen Sie die im Terminal angezeigte Adresse.");
+        CONTIENT(sc.reponses[4], "allemand");   /* le premier compte n'a pas de langue : le départ */
+        liberer(&sc);
+        memset(&sc, 0, sizeof sc);
+        REQUETES(get("/"), post("q=1&c0=ana&c1=faux"), get("/"), post("q=2&c0=ana&c1=secret123"), get("/"));
+        servir_projet_base("_essai_connexion/app.grym", "_essai_connexion.grymd", &sc, 3);
+        CONTIENT(sc.reponses[0], "Benutzername?");
+        CONTIENT(sc.reponses[2], "Name oder Passwort falsch.");   /* point 4 : avant la vérification, la langue de départ */
+        CONTIENT(sc.reponses[4], "italien");
+        CONTIENT(sc.reponses[4], "<html lang=\"it\">");
+        liberer(&sc);
+        /* le choix de langue de l'écran écrit le champ de l'utilisateur ; la connexion suivante le retrouve */
+        f = fopen("_essai_connexion/app.grym", "wb");
+        if (f) {
+            fputs("L'application parle allemand, français et italien.\nLes utilisateurs se connectent.\n"
+                  "Un utilisateur, conservé, a :\n    un nom (texte), unique,\n    un mot de passe (mot de passe),\n"
+                  "    une langue (texte), facultative.\nL'écran x montre :\n    un choix de langue.\n"
+                  "Afficher la langue de l'application puis la langue de l'utilisateur connecté.\nOuvrir l'écran x.\n", f);
+            fclose(f);
+        }
+        poser_env("GRYM_UTILISATEUR", "ana");
+        poser_env("GRYM_MOT_DE_PASSE_UTILISATEUR", "secret123");
+        memset(&sc, 0, sizeof sc);
+        REQUETES(get("/"), evenement("q=1&l0=fr&valider=1"), get("/"));
+        servir_projet_base("_essai_connexion/app.grym", "_essai_connexion.grymd", &sc, 3);
+        CONTIENT(sc.reponses[0], "italien italien");
+        CONTIENT(sc.reponses[2], "<html lang=\"fr\">");
+        liberer(&sc);
+        memset(&sc, 0, sizeof sc);
+        REQUETES(get("/"));
+        servir_projet_base("_essai_connexion/app.grym", "_essai_connexion.grymd", &sc, 3);
+        CONTIENT(sc.reponses[0], "<html lang=\"fr\">");
+        CONTIENT(sc.reponses[0], "français français");   /* le champ, écrit par le geste */
+        liberer(&sc);
+        poser_env("GRYM_UTILISATEUR", NULL);
+        poser_env("GRYM_MOT_DE_PASSE_UTILISATEUR", NULL);
+        memset(&sc, 0, sizeof sc);
+        REQUETES(grym_dupliquer("GET / HTTP/1.1\r\nHost: evil.example:4242\r\n" COOKIE "\r\n"), get("/"));
+        servir("Afficher « bonjour ».", &sc);
+        CONTIENT(sc.reponses[0], "<p>Accès refusé.</p>");   /* sans déclaration : le texte d'avant */
+        liberer(&sc);
+        remove("_essai_connexion.grymd");
+        remove("_essai_connexion/app.grym");
+        remove("_essai_connexion");
+    }
+
     {   /* Praxis, base chiffrée (21 octobre 2026) : au premier lancement, la bienvenue et le dossier des sauvegardes, puis
            l'accueil ; rouvert, l'accueil tout de suite (le mot de passe, l'exécution l'a demandé) ; la base, illisible */
         memset(&sc, 0, sizeof sc);
@@ -3488,6 +4266,9 @@ int main(void) {
         liberer(&sc);
     }
     essais_publication();
+    essais_choix_de_langue();   /* 3.143 */
+    essais_chrome();            /* 3.143 */
+    essais_chrome_suite();
     printf("%d pages servies, %d avec un style écrit\n", pages_vues, pages_avec_style);
     printf("%d/%d tests réussis\n", total - echecs, total);
     return echecs ? 1 : 0;

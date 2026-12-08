@@ -72,6 +72,31 @@ char *grym_echec(const char *sorte, const char *fmt, ...) {
     return grym_echec_poser(sorte, s);
 }
 
+/* Le registre des motifs traduits : même reconnaissance que les sortes (adresse, longueur, empreinte), à part, pour qu'un
+ * motif sans sorte (grym_dire) puisse aussi dire qu'il l'est. La couche d'affichage n'enveloppe qu'un motif non traduit. */
+static GRYM_PAR_FIL struct { const char *motif; size_t longueur; uint64_t empreinte; } traduits_retenus[SORTES_RETENUES];
+static GRYM_PAR_FIL unsigned traduit_suivant;
+
+char *grym_traduit_poser(char *motif) {
+    if (!motif) return motif;
+    unsigned k = traduit_suivant++ % SORTES_RETENUES;
+    traduits_retenus[k].motif = motif;
+    traduits_retenus[k].empreinte = empreinte_fnv(motif, &traduits_retenus[k].longueur);
+    return motif;
+}
+
+int grym_est_traduit(const char *motif) {
+    if (!motif) return 0;
+    size_t longueur;
+    uint64_t h = empreinte_fnv(motif, &longueur);
+    for (unsigned i = 0; i < SORTES_RETENUES; i++) {
+        unsigned k = (traduit_suivant - 1 - i) % SORTES_RETENUES;
+        if (traduits_retenus[k].motif == motif && traduits_retenus[k].longueur == longueur && traduits_retenus[k].empreinte == h)
+            return 1;
+    }
+    return 0;
+}
+
 const char *grym_echec_sorte(const char *motif) {
     if (!motif) return NULL;
     size_t longueur;

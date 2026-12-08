@@ -75,6 +75,7 @@ struct EcranLu {
     // langues que ce programme déclare, le français exclu
     QString programme;
     QVector<int> langues;
+    QVector<int> parlees;   // 3.143 : toutes les langues de ce programme, français compris, dans l'ordre écrit
 };
 
 // Les écrans déclarés dans les fichiers .grym et .grymc du dossier, fichiers utilisés compris, chacun une fois.
@@ -154,8 +155,9 @@ protected:
 
 private:
     // « Traduire… » (conception 7, § 9.4) pour le premier de ces textes que la machine traduit ; grisé, avec une infobulle,
-    // sans « L'application parle … » ou sans texte à traduire.
-    void ajouter_traduire(class QMenu *menu, const QStringList &textes);
+    // sans « L'application parle … » ou sans texte à traduire. `zone` (atelier 1.133) : le nom d'une zone, dont le libellé
+    // déduit (« Numéro RCC ») vient après les textes écrits.
+    void ajouter_traduire(class QMenu *menu, const QStringList &textes, const QString &zone = QString());
     void dessiner();
     void editer();                 // le formulaire de l'élément choisi (A4-c)
     void supprimer();
@@ -189,6 +191,11 @@ private:
     int element_sous(QObject *o) const;
     QVector<EcranLu> lus;
     int courant = -1, element = -1;
+    // § 9.4 (atelier 1.138) : la langue de l'aperçu, que l'on choisit au-dessus de lui ; rien ne s'écrit, l'aperçu montre
+    // l'écran comme l'application le montrerait dans cette langue (le catalogue du programme compilé en mémoire)
+    class QComboBox *langue_apercu = nullptr;
+    class QLabel *langue_apercu_titre = nullptr;
+    int langue_vue = 0;   // LANGUE_FRANCAIS
     VueEcran vue;
     QListWidget *liste;
     QScrollArea *centre;

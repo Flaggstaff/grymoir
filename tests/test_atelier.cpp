@@ -29,11 +29,13 @@ QString texte_avancement(int fait, int total, qint64 passe_ms);   // src/atelier
 #include <QClipboard>
 #include <QTemporaryFile>
 #include <QDir>
+#include <QDirIterator>
 #include "ecoute.h"
 #include <QTextBrowser>
 #include <QDialog>
 #include <QTimer>
 #include "schema.h"
+#include "fenetre.h"
 #include "reecriture.h"
 #include "lien.h"
 #include "onglet_ecrans.h"
@@ -112,6 +114,7 @@ extern "C" {
 #include <QPushButton>
 #include <QShortcut>
 #include <QStandardPaths>
+#include <QProcess>
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QAudioDevice>
@@ -198,6 +201,9 @@ static QString executer(const QString &source, const std::function<bool(int, QWi
     QLabel *libelle_etat = nullptr;
     for (QLabel *l : e.findChildren<QLabel *>())
         if (l->text() == "En cours…") libelle_etat = l;
+    // un changement du chrome fait échouer cet essai, au lieu de planter tout test_atelier
+    VERIFIER(envoyer && annuler && arreter && libelle_etat && e.findChild<QTextBrowser *>());
+    if (!(envoyer && annuler && arreter && libelle_etat && e.findChild<QTextBrowser *>())) { e.close(); return QString(); }
     QElapsedTimer montre;
     montre.start();
     int numero = 0;
@@ -476,8 +482,40 @@ static void essai_des_boutons_mobiles() {
             drei && eins && deux && quatre)
             VERIFIER(drei->x() < eins->x() && deux->parentWidget() == quatre->parentWidget());
         VERIFIER(!QSettings().contains(QString::fromUtf8("boutons rangés/Bewegliche Testknöpfe")));
+        // 3.143 : le chrome d'« Arranger » (bouton, bandeau) suit la langue de session
+        VERIFIER(entree(e) && entree(e)->text() == "Anordnen");
+        if (a) {
+            a->commencer();
+            bool bandeau = false;
+            for (QLabel *l : a->bandeau()->findChildren<QLabel *>())
+                if (l->text() == QString::fromUtf8("Ziehen Sie eine Schaltfläche auf eine andere, um sie davor oder in eine Gruppe zu setzen.")) bandeau = true;
+            VERIFIER(bandeau);
+            for (QPushButton *b : a->bandeau()->findChildren<QPushButton *>()) {
+                if (b->objectName() == "arranger-origine") VERIFIER(b->text() == "Originalversion");
+                if (b->objectName() == "arranger-terminer") VERIFIER(b->text() == "Fertig");
+            }
+            // et dans l'autre sens : un rangement fait en allemand se garde sous le titre et les noms français
+            QPushButton *drei = bouton(e, "Drei"), *quatre = bouton(e, "Quatre");
+            VERIFIER(drei && quatre && a->deplacer(quatre, drei, false));
+            VERIFIER(a->rangement() == rang({"0Quatre", "0Trois", "0Un", "1Deux", "2Fermer"}));
+            VERIFIER(QSettings().value(QString::fromUtf8("boutons rangés/Boutons mobiles d'essai")).toStringList()
+                     == rang({"0Quatre", "0Trois", "0Un", "1Deux", "2Fermer"}));
+            VERIFIER(!QSettings().contains(QString::fromUtf8("boutons rangés/Bewegliche Testknöpfe")));
+            a->terminer();
+        }
         if (QPushButton *f = bouton(e, "Schließen")) f->click();
         attendre([] { return false; }, 300);
+        {   // le même programme en français : le rangement fait en allemand s'y applique
+            Execution fr(dossier.filePath("mobiles.grym"));
+            VERIFIER(ouvrir(fr));
+            Arrangement *b = fr.arrangement_des_boutons();
+            VERIFIER(b && b->rangement() == rang({"0Quatre", "0Trois", "0Un", "1Deux", "2Fermer"}));
+            VERIFIER(entree(fr) && entree(fr)->text() == "Arranger");
+            QPushButton *t = bouton(fr, "Trois"), *u = bouton(fr, "Un"), *q = bouton(fr, "Quatre");
+            VERIFIER(t && u && q && q->x() < t->x() && t->x() < u->x());
+            if (QPushButton *f = bouton(fr, "Fermer")) f->click();
+            attendre([] { return false; }, 300);
+        }
         QSettings().remove(QString::fromUtf8("boutons rangés"));
     }
 }
@@ -1823,6 +1861,134 @@ static void essai_de_la_traduction() {
         VERIFIER(QString::fromUtf8(lire(prog)).contains(QString::fromUtf8(
             "L'application parle français et allemand.\nLes traductions se lisent dans « traductions.csv ».\nL'écran x")));
     }
+    // Atelier 1.133 (grammaire 3.138) : une zone sans texte écrit se traduit par son libellé déduit, tel qu'il s'affiche
+    // (« Numéro RCC », sigle compris) ; le Où est celui de « grym textes ».
+    {
+        QTemporaryDir dossier;
+        const QString prog = dossier.filePath("a.grym"), csv = dossier.filePath("traductions.csv");
+        ecrire(prog, "L'application parle français et allemand.\nL'écran x montre :\n    un numéro RCC (texte), facultatif,\n"
+                     "    un bouton « Fermer ».\nQuand on clique sur « Fermer » dans l'écran x :\n    Fermer l'écran.\n");
+        OngletEcrans o;
+        QString resultat = "pas de geste";
+        Geste g;
+        QObject::connect(&o, &OngletEcrans::geste, [&](const std::function<QString(Geste *)> &faire) { resultat = faire(&g); });
+        o.montrer(dossier.path());
+        QMenu *m = o.menu_des_champs(QPoint(0, 0), 0);
+        QAction *t = traduire(m);
+        VERIFIER(t && t->isEnabled());
+        if (t) t->trigger();
+        delete m;
+        VoletTraduction *v = o.findChild<VoletTraduction *>();
+        VERIFIER(v && v->francais_vu()->text() == QString::fromUtf8("Numéro RCC"));
+        if (v && v->saisie(LANGUE_ALLEMAND)) {
+            v->saisie(LANGUE_ALLEMAND)->setText("ZSR-Nummer");
+            v->bouton_enregistrer()->click();
+        }
+        VERIFIER(resultat.isEmpty());
+        VERIFIER(lire(csv) == QString::fromUtf8("Français;Allemand;Où\nNuméro RCC;ZSR-Nummer;libellé du champ « numéro RCC »\n").toUtf8());
+        VERIFIER(refus_de_compilation(prog).isEmpty());
+    }
+    // Atelier 1.133 : dans l'éditeur de données, le clic droit sur un champ traduit son libellé, et chacune de ses valeurs
+    // permises ; le même volet, le même tableau, le même geste (annulable).
+    {
+        QTemporaryDir dossier;
+        const QString prog = dossier.filePath("a.grym"), csv = dossier.filePath("traductions.csv");
+        ecrire(prog, "L'application parle français et allemand.\n"
+                     "Un patient, conservé, a : un nom (texte), unique, un genre (« femme » ou « homme »).\n");
+        VueSchema vue;
+        QString resultat = "pas de geste";
+        Geste g;
+        QObject::connect(&vue, &VueSchema::geste, [&](const std::function<QString(Geste *)> &faire) { resultat = faire(&g); });
+        vue.programme_traduit(prog);
+        vue.montrer(lire_schema(dossier.path()), {});
+        auto action = [](QMenu *m, const QString &texte) -> QAction * {
+            for (QAction *x : m->actions())
+                if (x->text() == texte) return x;
+            return nullptr;
+        };
+        QMenu *m = vue.menu_du_champ("patient", "genre");
+        QAction *libelle = action(m, QString::fromUtf8("Traduire « Genre »…"));
+        QAction *femme = action(m, QString::fromUtf8("Traduire « femme »…"));
+        VERIFIER(libelle && libelle->isEnabled() && femme && femme->isEnabled());
+        VERIFIER(action(m, QString::fromUtf8("Traduire « homme »…")) != nullptr);
+        if (femme) femme->trigger();
+        delete m;
+        VoletTraduction *v = vue.findChild<VoletTraduction *>();
+        VERIFIER(v && v->francais_vu()->text() == "femme");
+        if (v && v->saisie(LANGUE_ALLEMAND)) {
+            v->saisie(LANGUE_ALLEMAND)->setText("Frau");
+            v->bouton_enregistrer()->click();
+        }
+        if (!resultat.isEmpty()) std::printf("résultat : %s\n", qPrintable(resultat));
+        VERIFIER(resultat.isEmpty());
+        VERIFIER(lire(csv) == QString::fromUtf8("Français;Allemand;Où\nfemme;Frau;valeur permise de « genre »\n").toUtf8());
+        VERIFIER(refus_de_compilation(prog).isEmpty());
+        VERIFIER(g.crees == QStringList{QFileInfo(csv).absoluteFilePath()});
+        // le libellé du champ : « Nom »
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        m = vue.menu_du_champ("patient", "nom");
+        QAction *nom = action(m, QString::fromUtf8("Traduire « Nom »…"));
+        VERIFIER(nom && nom->isEnabled() && m->actions().size() >= 1);
+        delete m;
+        // sans programme principal, ou sans « L'application parle … » : grisé, avec l'infobulle
+        vue.programme_traduit(QString());
+        m = vue.menu_du_champ("patient", "genre");
+        libelle = action(m, QString::fromUtf8("Traduire « Genre »…"));
+        VERIFIER(libelle && !libelle->isEnabled() && !libelle->toolTip().isEmpty());
+        delete m;
+    }
+    // Atelier 1.133 : la ligne d'un champ dans une boîte du schéma (titre, ligne « adopte », sous le dernier champ)
+    VERIFIER(champ_a_la_hauteur(5, 20, 18, false, 3) == -1);        // le titre
+    VERIFIER(champ_a_la_hauteur(23.9, 20, 18, false, 3) == -1);     // juste au-dessus de la première ligne
+    VERIFIER(champ_a_la_hauteur(24, 20, 18, false, 3) == 0);        // le premier champ
+    VERIFIER(champ_a_la_hauteur(24 + 18 + 1, 20, 18, false, 3) == 1);
+    VERIFIER(champ_a_la_hauteur(24 + 3 * 18 - 1, 20, 18, false, 3) == 2);   // le dernier, à son bas
+    VERIFIER(champ_a_la_hauteur(24 + 3 * 18, 20, 18, false, 3) == -1);      // sous le dernier champ
+    VERIFIER(champ_a_la_hauteur(30, 20, 18, true, 3) == -1);        // la ligne « adopte : … »
+    VERIFIER(champ_a_la_hauteur(24 + 18, 20, 18, true, 3) == 0);    // décalée d'une ligne
+    VERIFIER(champ_a_la_hauteur(24 + 4 * 18 - 1, 20, 18, true, 3) == 2);
+    VERIFIER(champ_a_la_hauteur(24 + 4 * 18, 20, 18, true, 3) == -1);
+    VERIFIER(champ_a_la_hauteur(24, 20, 18, false, 0) == -1);       // une boîte sans champ
+    // Atelier 1.133, par la fenêtre : « Traduire… » de l'onglet Données est grisé tant que le programme principal n'est pas
+    // choisi, actif dès qu'il l'est (sans autre relecture) ; le geste s'annule par « Annuler le dernier geste » : le tableau
+    // qu'il a fait naître s'efface et le programme revient, octet pour octet.
+    {
+        QTemporaryDir dossier;
+        const QString prog = dossier.filePath("a.grym"), csv = dossier.filePath("traductions.csv");
+        const QByteArray source = "L'application parle français et allemand.\n"
+                                  "Un patient, conservé, a : un nom (texte), unique, un genre (« femme » ou « homme »).\n"
+                                  "Afficher « Bonjour ».\n";
+        ecrire(prog, source);
+        Fenetre f;
+        f.ouvrir(dossier.path());
+        f.montrer_les_donnees();
+        QApplication::processEvents();
+        auto femme = [](QMenu *m) -> QAction * {
+            for (QAction *x : m->actions())
+                if (x->text() == QString::fromUtf8("Traduire « femme »…")) return x;
+            return nullptr;
+        };
+        QMenu *m = f.vue_schema()->menu_du_champ("patient", "genre");
+        VERIFIER(femme(m) && !femme(m)->isEnabled());   // pas encore de programme principal
+        delete m;
+        f.choisir_le_principal();   // un seul programme : choisi sans question
+        m = f.vue_schema()->menu_du_champ("patient", "genre");
+        QAction *a = femme(m);
+        VERIFIER(a && a->isEnabled());
+        if (a) a->trigger();
+        delete m;
+        VoletTraduction *v = f.vue_schema()->findChild<VoletTraduction *>();
+        VERIFIER(v && v->saisie(LANGUE_ALLEMAND));
+        if (v && v->saisie(LANGUE_ALLEMAND)) {
+            v->saisie(LANGUE_ALLEMAND)->setText("Frau");
+            v->bouton_enregistrer()->click();
+        }
+        QApplication::processEvents();
+        VERIFIER(lire(csv) == QString::fromUtf8("Français;Allemand;Où\nfemme;Frau;valeur permise de « genre »\n").toUtf8());
+        VERIFIER(lire(prog) != source);   // la phrase qui fait lire le tableau
+        f.annuler_le_dernier_geste();
+        VERIFIER(!QFile::exists(csv) && lire(prog) == source);
+    }
     {   // sans « L'application parle … » : grisé, et l'infobulle dit quoi écrire (point 5)
         QTemporaryDir dossier;
         ecrire(dossier.filePath("a.grym"), "L'écran x montre :\n    un bouton « Enregistrer ».\n"
@@ -1838,6 +2004,454 @@ static void essai_de_la_traduction() {
         t = traduire(m);
         VERIFIER(t && !t->isEnabled() && t->toolTip() == infobulle);
         delete m;
+    }
+}
+
+// Atelier 1.143 (grammaire 3.158, conception 7, § 4.5) : le PDF d'un document suit l'attribut « lang » de sa page, jamais la
+// langue de session : le pied de page et les intitulés de la section paiement d'une QR-facture (SIX, IG QR-bill 2.4 du
+// 24.02.2026, annexe C, tableau 23 ; en italien, la consigne à côté des ciseaux). Les PDF sont toujours fabriqués et
+// vérifiés (« %PDF- », pas d'erreur) ; leur texte se lit par pdftotext (poppler) quand il est là, sinon seule cette lecture
+// se dit sautée. En français, le texte extrait est celui d'avant la 1.143, octet pour octet (tests/qr-facture/fr.txt, tiré
+// du rendu d'avant, par poppler 24.02 : un autre ordre d'extraction ferait échouer l'essai, bruyamment).
+static QString page_qr(const QString &lang, bool complete) {
+    QStringList l = {"SPC", "0200", "1", "CH4431999123000889012", "S", "Robert Schneider AG", "Rue du Lac", "1268", "2501",
+                     "Biel", "CH", "", "", "", "", "", "", ""};
+    if (complete)
+        l << "1949.75" << "CHF" << "S" << "Pia-Maria Rutschmann" << "Grosse Marktgasse" << "28" << "9400" << "Rorschach" << "CH"
+          << "QRR" << "210000000003139471430009017" << "Ordre du 15.10.2020" << "EPD";
+    else l << "" << "CHF" << "" << "" << "" << "" << "" << "" << "" << "NON" << "" << "" << "EPD";
+    QString html = "<!DOCTYPE html>\n<html";
+    if (!lang.isEmpty()) html += " lang=\"" + lang + "\"";
+    html += "><head><meta charset=\"utf-8\"><title>Facture</title></head><body>\n<p>Facture 7</p>\n";
+    html += "<p class=\"grym-paiement\" title=\"" + QString::fromLatin1(l.join('\n').toUtf8().toBase64()) + "\"></p>\n";
+    return html + "</body></html>\n";
+}
+
+static QString texte_du_pdf(const QByteArray &pdf) {   // vide sans pdftotext
+    const QString outil = QStandardPaths::findExecutable("pdftotext");
+    if (outil.isEmpty()) return QString();
+    QProcess p;
+    p.start(outil, {"-enc", "UTF-8", "-", "-"});
+    if (!p.waitForStarted(10000)) return QString();
+    p.write(pdf);
+    p.closeWriteChannel();
+    p.waitForFinished(30000);
+    return QString::fromUtf8(p.readAllStandardOutput());
+}
+
+static void essai_de_la_qr_facture() {
+    auto pdf_de = [](const QString &html) {
+        QString erreur;
+        const QByteArray o = pdf_depuis_html(html, &erreur);
+        VERIFIER(o.startsWith("%PDF-") && erreur.isEmpty());
+        return texte_du_pdf(o);
+    };
+    if (QStandardPaths::findExecutable("pdftotext").isEmpty()) {   // les PDF quand même : un rendu qui plante se voit
+        for (const char *lang : {"fr", "", "xx", "de", "it", "en"})
+            for (const bool complete : {true, false}) pdf_de(page_qr(QString::fromLatin1(lang), complete));
+        std::printf("qr-facture : lecture du texte des PDF sautée (pdftotext absent)\n");
+        return;
+    }
+    const QString fr = pdf_de(page_qr("fr", true)) + pdf_de(page_qr("fr", false));
+    {   // le français : le texte d'avant, octet pour octet ; sans « lang », le français aussi
+        QFile f(QStringLiteral(GRYM_SOURCE "/tests/qr-facture/fr.txt"));
+        VERIFIER(f.open(QIODevice::ReadOnly));
+        const QString avant = QString::fromUtf8(f.readAll());
+        VERIFIER(fr == avant);
+        if (fr != avant) std::printf("--- obtenu ---\n%s--- fin ---\n", qPrintable(fr));
+        VERIFIER(pdf_de(page_qr("", true)) + pdf_de(page_qr("", false)) == avant);
+        VERIFIER(pdf_de(page_qr("xx", true)) + pdf_de(page_qr("xx", false)) == avant);
+    }
+    const QString de = pdf_de(page_qr("de", true)) + pdf_de(page_qr("de", false));
+    for (const char *t : {"Empfangsschein", "Zahlteil", "Konto / Zahlbar an", "Referenz", "Zusätzliche Informationen",
+                          "Zahlbar durch", "Zahlbar durch (Name/Adresse)", "Währung", "Betrag", "Annahmestelle",
+                          "Vor der Einzahlung abzutrennen", "Seite 1 / 1"}) {
+        VERIFIER(de.contains(QString::fromUtf8(t)));
+        if (!de.contains(QString::fromUtf8(t))) std::printf("allemand : « %s » manque dans\n%s\n", t, qPrintable(de));
+    }
+    for (const char *t : {"Récépissé", "Montant", "Monnaie", "Payable", "détacher", "page 1"})
+        VERIFIER(!de.contains(QString::fromUtf8(t)));
+    const QString it = pdf_de(page_qr("it", true)) + pdf_de(page_qr("it", false));
+    for (const char *t : {"Ricevuta", "Sezione pagamento", "Conto / Pagabile a", "Riferimento", "Informazioni supplementari",
+                          "Pagabile da", "Pagabile da (nome/indirizzo)", "Valuta", "Importo", "Punto di accettazione",
+                          "Da staccare prima del versamento", "pagina 1 / 1"}) {
+        VERIFIER(it.contains(QString::fromUtf8(t)));
+        if (!it.contains(QString::fromUtf8(t))) std::printf("italien : « %s » manque dans\n%s\n", t, qPrintable(it));
+    }
+    for (const char *t : {"détacher", "abzutrennen", "Separate", "Montant", "Monnaie"})
+        VERIFIER(!it.contains(QString::fromUtf8(t)));
+    const QString en = pdf_de(page_qr("en", true)) + pdf_de(page_qr("en", false));
+    for (const char *t : {"Receipt", "Payment part", "Account / Payable to", "Reference", "Additional information",
+                          "Payable by", "Payable by (name/address)", "Currency", "Amount", "Acceptance point",
+                          "Separate before paying in", "page 1 / 1"}) {
+        VERIFIER(en.contains(QString::fromUtf8(t)));
+        if (!en.contains(QString::fromUtf8(t))) std::printf("anglais : « %s » manque dans\n%s\n", t, qPrintable(en));
+    }
+}
+
+// Atelier 1.138 (grammaire 3.143, conception 7, § 9.2 et § 9.4) : « un choix de langue » dans la fenêtre d'exécution, un
+// menu des langues, chacune dans sa langue ; le choisir redessine sur-le-champ l'écran ouvert et celui du dessous, la saisie
+// et la ligne choisie gardées ; relancé, le programme s'ouvre dans la langue choisie. L'aperçu de l'onglet Écrans a son
+// propre choix de langue, qui n'écrit rien ; « Choix de langue » se pose depuis la palette.
+static void essai_du_choix_de_langue() {
+    auto attendre = [](const std::function<bool()> &cond, int ms = 15000) {
+        QElapsedTimer z;
+        z.start();
+        while (z.elapsed() < ms && !cond()) QApplication::processEvents(QEventLoop::AllEvents, 20);
+        return cond();
+    };
+    auto ecrire = [](const QString &chemin, const QByteArray &octets) {
+        QFile f(chemin);
+        VERIFIER(f.open(QIODevice::WriteOnly));
+        f.write(octets);
+    };
+    const QByteArray source =
+        "L'application parle français et allemand.\n"
+        "En allemand, « Enregistrer » se dit « Speichern ».\nEn allemand, « Saisie » se dit « Eingabe ».\n"
+        "En allemand, « Autre écran » se dit « Anderer Bildschirm ».\nEn allemand, « 4 lettres » se dit « 4 Buchstaben ».\n"
+        "En allemand, « Numéro » se dit « Nummer ».\nEn allemand, « payée » se dit « bezahlt ».\n"
+        "En allemand, « ouverte » se dit « offen ».\nEn allemand, « francs » se dit « Franken ».\n"
+        "Une facture, conservée, a :\n    un numéro (texte), unique,\n    un état (« ouverte » ou « payée »).\n"
+        "Si le nombre de factures conservées est nul :\n"
+        "    La f vaut une nouvelle facture :\n        Le numéro vaut « F1 ».\n        L'état vaut « payée ».\n    Conserver la f.\n"
+        "    La g vaut une nouvelle facture :\n        Le numéro vaut « F2 ».\n        L'état vaut « ouverte ».\n    Conserver la g.\n"
+        "L'écran x, « Saisie », montre :\n    un choix de langue,\n    un nom (texte), facultatif, avec l'indication « 4 lettres »,\n"
+        "    la liste des factures conservées, avec le numéro et l'état,\n"
+        "    un état (« ouverte » ou « payée »), « payée » au départ,\n"
+        "    une remise (nombre), facultative, avec l'unité « francs »,\n"
+        "    un bouton « Enregistrer »,\n    un bouton « Autre »,\n    un bouton « Fermer ».\n"
+        "L'écran y, « Autre écran », montre :\n    un bouton « Fermer »,\n    un choix de langue.\n"
+        "Quand on clique sur « Enregistrer » dans l'écran x :\n    Afficher « nom : » suivi du nom de l'écran.\n"
+        "Quand on clique sur « Autre » dans l'écran x :\n    Ouvrir l'écran y.\n"
+        "Quand on clique sur « Fermer » dans l'écran x :\n    Fermer l'écran.\n"
+        "Quand on clique sur « Fermer » dans l'écran y :\n    Fermer l'écran.\n"
+        "Ouvrir l'écran x.\n";
+    QTemporaryDir dossier;
+    const QString prog = dossier.filePath("langue.grym");
+    ecrire(prog, source);
+    VERIFIER(refus_de_compilation(prog).isEmpty());
+    auto bouton = [](QWidget &w, const QString &t) -> QPushButton * {
+        for (QPushButton *b : w.findChildren<QPushButton *>()) if (b->text() == t && b->isVisible()) return b;
+        return nullptr;
+    };
+    auto choix = [](QWidget &w) -> QComboBox * {
+        for (QComboBox *c : w.findChildren<QComboBox *>()) if (c->objectName() == "choix-langue" && c->isVisible()) return c;
+        return nullptr;
+    };
+    auto titre = [](QWidget &w) -> QString {
+        for (QLabel *l : w.findChildren<QLabel *>("titre-ecran")) if (l->isVisible()) return l->text();
+        return QString();
+    };
+    auto visible = [](QWidget &w, const QString &t) {
+        for (QLabel *l : w.findChildren<QLabel *>()) if (l->isVisible() && l->text() == t) return true;
+        return false;
+    };
+    auto nom = [](QWidget &w) -> QLineEdit * {   // la zone « nom » : la seule zone de texte visible sans unité
+        for (QLineEdit *l : w.findChildren<QLineEdit *>())
+            if (l->isVisible() && !qobject_cast<QComboBox *>(l->parent()) && l->parentWidget()
+                && !l->parentWidget()->findChild<QLabel *>("unite"))
+                return l;
+        return nullptr;
+    };
+    auto table = [](QWidget &w) -> QTableWidget * {
+        for (QTableWidget *t : w.findChildren<QTableWidget *>()) if (t->isVisible() && t->rowCount() == 2) return t;
+        return nullptr;
+    };
+    auto pret = [](Execution &e) {   // l'écran attend un événement : son contenu est actif
+        for (QScrollArea *s : e.findChildren<QScrollArea *>("defilement-ecran")) if (s->isVisible() && s->isEnabled()) return true;
+        return false;
+    };
+    auto choisir = [](QComboBox *c, const QString &t) {
+        const int i = c ? c->findText(t) : -1;
+        if (i < 0) return;
+        c->setCurrentIndex(i);
+        emit c->activated(i);
+    };
+    {
+        Execution e(prog);
+        e.resize(1000, 800);
+        e.show();
+        e.demarrer();
+        VERIFIER(attendre([&] { return choix(e) && bouton(e, "Enregistrer") && table(e) && pret(e); }));
+        QComboBox *c = choix(e);
+        VERIFIER(c && c->count() == 2 && c->itemText(0) == QString::fromUtf8("Français") && c->itemText(1) == "Deutsch"
+                 && c->currentIndex() == 0);
+        VERIFIER(titre(e) == "Saisie" && visible(e, "4 lettres") && visible(e, "francs"));
+        // une saisie pas encore envoyée, la seconde ligne de la liste choisie, puis « Deutsch »
+        QLineEdit *z = nom(e);
+        VERIFIER(z != nullptr);
+        if (z) { z->setText("Ana"); z->setModified(true); z->setFocus(); }
+        QTableWidget *t = table(e);
+        if (t)
+            for (int r = 0; r < t->rowCount(); r++)
+                if (t->item(r, 0) && t->item(r, 0)->data(Qt::UserRole).toInt() == 1) t->setCurrentCell(r, 0);
+        choisir(c, "Deutsch");
+        VERIFIER(attendre([&] { return bouton(e, "Speichern") && pret(e); }));
+        VERIFIER(!bouton(e, "Enregistrer") && titre(e) == "Eingabe" && e.windowTitle() == "Eingabe");
+        {   // 3.143 : « Envoyer », « Annuler », « Arrêter » de la fenêtre suivent la langue de session (langue_dite)
+            bool senden = false, abbrechen = false, anhalten = false, envoyer_fr = false;
+            for (QPushButton *b : e.findChildren<QPushButton *>()) {
+                senden = senden || b->text() == "Senden";
+                abbrechen = abbrechen || b->text() == "Abbrechen";
+                anhalten = anhalten || b->text() == "Anhalten";
+                envoyer_fr = envoyer_fr || b->text() == "Envoyer";
+            }
+            VERIFIER(senden && abbrechen && anhalten && !envoyer_fr);
+        }
+        VERIFIER(visible(e, "4 Buchstaben") && !visible(e, "4 lettres") && visible(e, "Franken") && !visible(e, "francs"));
+        VERIFIER(choix(e) && choix(e)->currentText() == "Deutsch");
+        VERIFIER(nom(e) && nom(e)->text() == "Ana");   // point 1 : la saisie reste
+        t = table(e);
+        VERIFIER(t && t->horizontalHeaderItem(0) && t->horizontalHeaderItem(0)->text() == "Nummer");
+        VERIFIER(attendre([&] {   // les cellules arrivent après, dans la nouvelle langue ; la seconde ligne reste choisie
+            QTableWidget *x = table(e);
+            return x && x->currentRow() >= 0 && x->item(x->currentRow(), 0)
+                   && x->item(x->currentRow(), 0)->data(Qt::UserRole).toInt() == 1 && x->item(x->currentRow(), 1)
+                   && x->item(x->currentRow(), 1)->text() == "offen";
+        }));
+        {   // les valeurs permises de la zone (des boutons radio), dans la nouvelle langue, la valeur choisie gardée
+            QRadioButton *bezahlt = nullptr;
+            for (QRadioButton *r : e.findChildren<QRadioButton *>()) if (r->isVisible() && r->text() == "bezahlt") bezahlt = r;
+            VERIFIER(bezahlt && bezahlt->isChecked());
+        }
+        // le bouton cliqué par son nom traduit fait le geste du programme ; la saisie y est arrivée
+        if (QPushButton *b = bouton(e, "Speichern")) b->click();
+        VERIFIER(attendre([&] { return e.findChild<QTextBrowser *>()->toPlainText().contains("nom :Ana"); }));
+        // point 2 : un écran par-dessus, en allemand ; y choisir « Français » redessine aussi celui du dessous
+        VERIFIER(attendre([&] { return pret(e); }));
+        if (QPushButton *b = bouton(e, "Autre")) b->click();
+        VERIFIER(attendre([&] { return titre(e) == "Anderer Bildschirm" && pret(e); }));
+        choisir(choix(e), QString::fromUtf8("Français"));
+        VERIFIER(attendre([&] { return titre(e) == QString::fromUtf8("Autre écran") && pret(e); }));
+        if (QPushButton *b = bouton(e, "Fermer")) b->click();
+        VERIFIER(attendre([&] { return titre(e) == "Saisie" && pret(e); }));
+        VERIFIER(bouton(e, "Enregistrer") && visible(e, "4 lettres") && nom(e) && nom(e)->text() == "Ana");
+        VERIFIER(choix(e) && choix(e)->currentText() == QString::fromUtf8("Français"));
+        // point 5 : la langue en cours, choisie : rien ne change
+        choisir(choix(e), QString::fromUtf8("Français"));
+        VERIFIER(attendre([&] { return pret(e); }) && bouton(e, "Enregistrer"));
+        {   // un choix arrivé pendant le travail, quand l'écran change avant qu'il parte : il est jeté, et le menu de l'écran
+            // recouvert redit la langue en cours (il montrait « Deutsch » alors que la session reste en français)
+            QComboBox *cx = choix(e);
+            VERIFIER(cx != nullptr);
+            if (cx) {
+                if (QPushButton *b = bouton(e, "Autre")) b->click();   // la machine travaille : le choix suivant est gardé
+                choisir(cx, "Deutsch");
+                VERIFIER(attendre([&] { return titre(e) == QString::fromUtf8("Autre écran") && pret(e); }));
+                VERIFIER(cx->currentText() == QString::fromUtf8("Français"));
+                VERIFIER(choix(e) && choix(e)->currentText() == QString::fromUtf8("Français"));
+                if (QPushButton *b = bouton(e, "Fermer")) b->click();
+                VERIFIER(attendre([&] { return titre(e) == "Saisie" && pret(e); }));
+                VERIFIER(choix(e) && choix(e)->currentText() == QString::fromUtf8("Français") && bouton(e, "Enregistrer"));
+            }
+        }
+        // l'allemand, puis l'application se ferme : la langue est rangée dans sa base
+        choisir(choix(e), "Deutsch");
+        VERIFIER(attendre([&] { return bouton(e, "Speichern") && pret(e); }));
+        if (QPushButton *b = bouton(e, QString::fromUtf8("Schließen"))) b->click();
+        attendre([] { return false; }, 500);
+    }
+    {   // relancé : en allemand d'emblée
+        Execution e(prog);
+        e.resize(1000, 800);
+        e.show();
+        e.demarrer();
+        VERIFIER(attendre([&] { return bouton(e, "Speichern") && pret(e); }));
+        VERIFIER(titre(e) == "Eingabe" && choix(e) && choix(e)->currentText() == "Deutsch");
+        if (QPushButton *b = bouton(e, QString::fromUtf8("Schließen"))) b->click();
+        attendre([] { return false; }, 500);
+    }
+    // L'aperçu de l'onglet Écrans (§ 9.4) : son propre choix de langue ; en allemand, le bouton traduit, et rien d'écrit
+    {
+        auto instantane = [&] {
+            QMap<QString, QByteArray> r;
+            QDirIterator it(dossier.path(), QDir::Files | QDir::Hidden, QDirIterator::Subdirectories);
+            while (it.hasNext()) {
+                const QString f = it.next();
+                QFile x(f);
+                r.insert(f, x.open(QIODevice::ReadOnly) ? x.readAll() : QByteArray("?"));
+            }
+            return r;
+        };
+        OngletEcrans o;
+        o.resize(1000, 700);
+        o.show();
+        QString resultat = "pas de geste";
+        QObject::connect(&o, &OngletEcrans::geste, [&](const std::function<QString(Geste *)> &) { resultat = "geste"; });
+        o.montrer(dossier.path());
+        o.choisir_ecran("x");
+        QApplication::processEvents();
+        const QMap<QString, QByteArray> avant = instantane();
+        QComboBox *langue = o.findChild<QComboBox *>("langue-apercu");
+        VERIFIER(langue && langue->isVisible() && langue->count() == 2 && langue->currentIndex() == 0);
+        int k_enregistrer = -1, k_choix = -1;
+        const auto &els = o.ecrans().value(0).elements;
+        for (int k = 0; k < els.size(); k++) {
+            if (els[k].sorte == ELEMENT_BOUTON && els[k].texte == "Enregistrer") k_enregistrer = k;
+            if (els[k].sorte == ELEMENT_LANGUE) k_choix = k;
+        }
+        VERIFIER(k_enregistrer >= 0 && k_choix >= 0);
+        auto texte_bouton = [&]() {
+            auto *b = qobject_cast<QPushButton *>(o.controle(k_enregistrer));
+            return b ? b->text() : QString();
+        };
+        VERIFIER(texte_bouton() == "Enregistrer");
+        {   // le choix de langue posé sur l'écran : ses langues, chacune dans sa langue
+            auto *cc = qobject_cast<QComboBox *>(o.controle(k_choix));
+            VERIFIER(cc && cc->count() == 2 && cc->itemText(1) == "Deutsch");
+        }
+        if (langue) choisir(langue, "Allemand");
+        QApplication::processEvents();
+        VERIFIER(texte_bouton() == "Speichern");
+        VERIFIER(titre(o) == "Eingabe" && visible(o, "4 Buchstaben") && visible(o, "Franken"));
+        if (auto *cc = qobject_cast<QComboBox *>(o.controle(k_choix))) VERIFIER(cc->currentText() == "Deutsch");
+        VERIFIER(o.ecrans().value(0).elements.value(k_enregistrer).texte == "Enregistrer");   // le programme, lui, ne change pas
+        o.montrer(dossier.path());   // relu (un geste, un autre onglet) : la langue de l'aperçu reste
+        VERIFIER(texte_bouton() == "Speichern");
+        VERIFIER(resultat == "pas de geste");
+        VERIFIER(instantane() == avant);   // rien sur le disque : ni le programme, ni le tableau, ni la base
+        if (langue) choisir(langue, QString::fromUtf8("Français"));
+        QApplication::processEvents();
+        VERIFIER(texte_bouton() == "Enregistrer");
+    }
+    {   // un programme qui ne se compile plus (ici : le fichier a disparu) : l'aperçu retombe en français, et le menu, le choix
+        // de langue dessiné et le chrome le disent aussi, au lieu de rester sur « Allemand »
+        QTemporaryDir d2;
+        const QString p2 = d2.filePath("a.grym");
+        ecrire(p2, "L'application parle français et allemand.\nL'écran x montre :\n    un choix de langue,\n    un bouton « Enregistrer ».\n"
+                   "Quand on clique sur « Enregistrer » dans l'écran x :\n    Fermer l'écran.\n");
+        OngletEcrans o;
+        o.resize(1000, 700);
+        o.show();
+        o.montrer(d2.path());
+        o.choisir_ecran("x");
+        QApplication::processEvents();
+        QComboBox *langue = o.findChild<QComboBox *>("langue-apercu");
+        VERIFIER(langue && langue->isVisible());
+        QFile::remove(p2);
+        if (langue) choisir(langue, "Allemand");
+        QApplication::processEvents();
+        VERIFIER(langue && langue->currentText() == QString::fromUtf8("Français"));
+        VERIFIER(langue_du_chrome() == LANGUE_FRANCAIS);
+        bool menu_francais = false;
+        for (QComboBox *c : o.findChildren<QComboBox *>("choix-langue")) menu_francais = menu_francais || c->currentText() == QString::fromUtf8("Français");
+        VERIFIER(menu_francais);
+    }
+    {   // le catalogue de l'aperçu ne se garde pas au-delà de ses sources : un fichier utilisé, ou le tableau des traductions,
+        // modifié seul (par un tableur, par le volet) change l'aperçu allemand au dessin suivant
+        auto apercu_allemand = [&](const QString &dossier_essai, const QByteArray &autre_fichier, const QString &nom_autre,
+                                   const QByteArray &principal, const QByteArray &autre2, const QString &nom_autre2) {
+            ecrire(dossier_essai + "/a.grym", principal);
+            ecrire(dossier_essai + "/" + nom_autre, autre_fichier);
+            OngletEcrans o;
+            o.resize(1000, 700);
+            o.show();
+            o.montrer(dossier_essai);
+            o.choisir_ecran("x");
+            QApplication::processEvents();
+            QComboBox *langue = o.findChild<QComboBox *>("langue-apercu");
+            int k = -1;
+            const auto &els = o.ecrans().value(0).elements;
+            for (int q = 0; q < els.size(); q++) if (els[q].sorte == ELEMENT_BOUTON && els[q].texte == "Enregistrer") k = q;
+            auto texte = [&]() {
+                auto *b = qobject_cast<QPushButton *>(o.controle(k));
+                return b ? b->text() : QString();
+            };
+            VERIFIER(langue && k >= 0);
+            if (!langue || k < 0) { std::printf("DBG %s langue=%d k=%d n=%d\n", qPrintable(nom_autre), langue != nullptr, k, (int)o.ecrans().size()); return; }
+            choisir(langue, "Allemand");
+            QApplication::processEvents();
+            VERIFIER(texte() == "Speichern");
+            ecrire(dossier_essai + "/" + nom_autre2, autre2);   // seul l'autre fichier change
+            choisir(langue, QString::fromUtf8("Français"));
+            choisir(langue, "Allemand");
+            QApplication::processEvents();
+            VERIFIER(texte() == "Sichern");
+        };
+        QTemporaryDir d3;   // un fichier utilisé : un fichier de déclarations ne porte pas de traductions, mais s'il ne se compile plus,
+                            // l'aperçu allemand ne peut plus venir du catalogue gardé
+        {
+            ecrire(d3.path() + "/t.grym", QString::fromUtf8("Une facture, conservée, a :\n    un numéro (texte).\n").toUtf8());
+            ecrire(d3.path() + "/a.grym", QString::fromUtf8("Utiliser « t ».\nL'application parle français et allemand.\n"
+                                                           "En allemand, « Enregistrer » se dit « Speichern ».\n"
+                                                           "L'écran x montre :\n    un bouton « Enregistrer ».\n"
+                                                           "Quand on clique sur « Enregistrer » dans l'écran x :\n    Fermer l'écran.\nOuvrir l'écran x.\n").toUtf8());
+            VERIFIER(refus_de_compilation(d3.path() + "/a.grym").isEmpty());
+            OngletEcrans o;
+            o.resize(1000, 700);
+            o.show();
+            o.montrer(d3.path());
+            o.choisir_ecran("x");
+            QApplication::processEvents();
+            QComboBox *langue = o.findChild<QComboBox *>("langue-apercu");
+            VERIFIER(langue != nullptr);
+            if (langue) {
+                choisir(langue, "Allemand");
+                QApplication::processEvents();
+                VERIFIER(langue->currentText() == "Allemand");
+                ecrire(d3.path() + "/t.grym", QString::fromUtf8("Une facture, conservée, a :\n    un numéro (texte)\n    n'importe quoi.\n").toUtf8());   // seul t.grym change
+                choisir(langue, QString::fromUtf8("Français"));
+                choisir(langue, "Allemand");
+                QApplication::processEvents();
+                VERIFIER(langue->currentText() == QString::fromUtf8("Français"));   // la compilation a échoué : l'aperçu est revenu en français
+            }
+        }
+        QTemporaryDir d4;
+        apercu_allemand(d4.path(), QString::fromUtf8("Français;Allemand;Où\nEnregistrer;Speichern;\n").toUtf8(), "traductions.csv",
+                        QString::fromUtf8("L'application parle français et allemand.\nLes traductions se lisent dans « traductions.csv ».\n"
+                                          "L'écran x montre :\n    un bouton « Enregistrer ».\n"
+                                          "Quand on clique sur « Enregistrer » dans l'écran x :\n    Fermer l'écran.\nOuvrir l'écran x.\n").toUtf8(),
+                        QString::fromUtf8("Français;Allemand;Où\nEnregistrer;Sichern;\n").toUtf8(), "traductions.csv");
+    }
+    {   // sans « L'application parle … » : pas de choix de langue sur l'aperçu
+        QTemporaryDir d2;
+        ecrire(d2.filePath("a.grym"), "L'écran x montre :\n    un bouton « Enregistrer ».\n"
+                                      "Quand on clique sur « Enregistrer » dans l'écran x :\n    Fermer l'écran.\n");
+        OngletEcrans o;
+        o.show();
+        o.montrer(d2.path());
+        QComboBox *langue = o.findChild<QComboBox *>("langue-apercu");
+        VERIFIER(!langue || !langue->isVisible());
+    }
+    // « Choix de langue » dans la palette : il écrit « un choix de langue » ; sans langues déclarées, le refus de la grammaire
+    {
+        QTemporaryDir d2;
+        const QString p2 = d2.filePath("a.grym");
+        const QByteArray avant = "L'application parle français et allemand.\nL'écran x montre :\n    un bouton « Enregistrer ».\n"
+                                 "Quand on clique sur « Enregistrer » dans l'écran x :\n    Fermer l'écran.\n";
+        ecrire(p2, avant);
+        OngletEcrans o;
+        o.show();
+        QString resultat = "pas de geste";
+        Geste g;
+        QObject::connect(&o, &OngletEcrans::geste, [&](const std::function<QString(Geste *)> &faire) { resultat = faire(&g); });
+        o.montrer(d2.path());
+        QPushButton *poser = nullptr;
+        for (QPushButton *b : o.findChildren<QPushButton *>()) if (b->text() == "Choix de langue") poser = b;
+        VERIFIER(poser != nullptr);
+        if (poser) poser->click();
+        VERIFIER(resultat.isEmpty());
+        QFile f(p2);
+        VERIFIER(f.open(QIODevice::ReadOnly));
+        const QString ecrit = QString::fromUtf8(f.readAll());
+        f.close();
+        VERIFIER(ecrit.contains(QString::fromUtf8("    un bouton « Enregistrer »,\n    un choix de langue.\n")));
+        if (!ecrit.contains(QString::fromUtf8("un choix de langue"))) std::printf("écrit :\n%s\n", qPrintable(ecrit));
+        VERIFIER(!ecrit.contains(QString::fromUtf8("Quand on clique sur « un choix")));
+        VERIFIER(refus_de_compilation(p2).isEmpty());
+        VERIFIER(annuler_geste(g).isEmpty());
+        QFile f2(p2);
+        VERIFIER(f2.open(QIODevice::ReadOnly) && f2.readAll() == avant);
+        QByteArray sans = avant;
+        sans.replace("L'application parle français et allemand.\n", "");
+        ecrire(p2, sans);
+        o.montrer(d2.path());
+        resultat = "pas de geste";
+        if (poser) poser->click();
+        VERIFIER(resultat.contains(QString::fromUtf8("« un choix de langue » demande « L'application parle … » en tête du programme.")));
+        if (!resultat.contains("demande")) std::printf("résultat : %s\n", qPrintable(resultat));
+        QFile f3(p2);
+        VERIFIER(f3.open(QIODevice::ReadOnly) && f3.readAll() == sans);
     }
 }
 
@@ -1879,6 +2493,16 @@ int main(int argc, char **argv) {
         std::printf("%d/%d tests réussis\n", total - echecs, total);
         return echecs ? 1 : 0;
     }
+    if (qgetenv("GRYM_ESSAI_SEUL") == "langue") {   // GRYM_ESSAI_SEUL=langue : le choix de langue (1.138)
+        essai_du_choix_de_langue();
+        std::printf("%d/%d tests réussis\n", total - echecs, total);
+        return echecs ? 1 : 0;
+    }
+    if (qgetenv("GRYM_ESSAI_SEUL") == "qr") {   // GRYM_ESSAI_SEUL=qr : le PDF d'une QR-facture dans sa langue (1.143)
+        essai_de_la_qr_facture();
+        std::printf("%d/%d tests réussis\n", total - echecs, total);
+        return echecs ? 1 : 0;
+    }
     if (qgetenv("GRYM_ESSAI_SEUL") == "film") {   // un seul essai, pour le mettre au point : GRYM_ESSAI_SEUL=film
         essai_du_film();
         std::printf("%d/%d tests réussis\n", total - echecs, total);
@@ -1900,6 +2524,72 @@ int main(int argc, char **argv) {
         VueEcran v = dessiner_ecran("Séance", el);
         VERIFIER(v.boutons.size() == 2 && v.boutons[0]->property("role").toString() == "principal"
                  && !v.boutons[1]->property("role").isValid());
+        delete v.vue;
+    }
+    // Atelier 1.138 (3.143) : le choix de langue se dessine (seul, ou dans un menu) ; retraduire_ecran change les textes d'un
+    // écran dessiné sans le refaire : la saisie, l'onglet, le choix gardés
+    {
+        auto el_ = [](int sorte, const QString &texte) { ElementVue x; x.sorte = sorte; x.texte = texte; return x; };
+        QVector<ElementVue> el = {el_(ELEMENT_MENU, "Fichier"), el_(ELEMENT_BOUTON, "Ouvrir"), el_(ELEMENT_LANGUE, "fr"),
+                                  el_(ELEMENT_FIN_DE_BLOC, ""), el_(ELEMENT_ONGLETS, ""), el_(ELEMENT_ONGLET, "Identité"),
+                                  el_(ELEMENT_GROUPE, "Adresse"), el_(ELEMENT_ZONE, "Ville"), el_(ELEMENT_ZONE, "Statut"),
+                                  el_(ELEMENT_FIN_DE_BLOC, ""), el_(ELEMENT_FIN_DE_BLOC, ""), el_(ELEMENT_FIN_DE_BLOC, ""),
+                                  el_(ELEMENT_LANGUE, "fr"), el_(ELEMENT_BOUTON, "Enregistrer")};
+        el[2].choix = el[12].choix = QStringList{"fr", "de"};
+        el[7].type = "texte";
+        el[7].indication = "En toutes lettres";
+        el[8].type = "texte";
+        el[8].choix = QStringList{"actif", "suspendu", "retiré", "parti", "mort"};   // cinq : un menu
+        VueEcran v = dessiner_ecran("Membre", el);
+        auto *seul = qobject_cast<QComboBox *>(v.controles[12]);
+        VERIFIER(seul && seul->objectName() == "choix-langue" && seul->count() == 2 && seul->itemText(0) == QString::fromUtf8("Français")
+                 && seul->itemData(1).toString() == "de" && seul->currentIndex() == 0 && seul->accessibleName() == "Langue");
+        auto *cache = qobject_cast<QComboBox *>(v.controles[2]);
+        auto *sous = cache ? qobject_cast<QMenu *>(cache->property("menu-langue").value<QObject *>()) : nullptr;
+        VERIFIER(sous && sous->title() == "Langue" && sous->actions().size() == 2 && sous->actions()[0]->isChecked()
+                 && sous->actions()[1]->text() == "Deutsch");
+        int active = -1;
+        if (cache) QObject::connect(cache, &QComboBox::activated, [&](int i) { active = i; });
+        if (sous) sous->actions()[1]->trigger();   // l'action du menu choisit dans le menu des langues caché
+        VERIFIER(active == 1);
+        auto *ville = qobject_cast<QLineEdit *>(v.zones[7]);
+        if (ville) ville->setText("Bulle");
+        auto *statut = qobject_cast<QComboBox *>(v.zones[8]);
+        if (statut) statut->setCurrentIndex(2);
+        QVector<ElementVue> de = el;
+        de[0].texte = "Datei";
+        de[1].texte = "Öffnen";
+        de[1].source = "Ouvrir";
+        de[2].texte = de[12].texte = "de";
+        de[5].texte = "Identität";
+        de[6].texte = "Anschrift";
+        de[7].texte = "Ort";
+        de[7].indication = "Ausgeschrieben";
+        de[8].texte = "Status";
+        de[8].choix = QStringList{"aktiv", "ausgesetzt", "ausgetreten", "gegangen", "tot"};
+        de[13].texte = "Speichern";
+        retraduire_ecran(v.vue, v.controles, v.tables, v.zones, "Mitglied", de);
+        VERIFIER(v.titre->text() == "Mitglied");
+        auto *barre = v.vue->findChild<QMenuBar *>();
+        VERIFIER(barre && barre->actions().value(0) && barre->actions()[0]->text() == "Datei");
+        auto *ouvrir = qobject_cast<QPushButton *>(v.controles[1]);
+        auto *action = ouvrir ? qobject_cast<QAction *>(ouvrir->property("action").value<QObject *>()) : nullptr;
+        VERIFIER(ouvrir && ouvrir->text() == QString::fromUtf8("Öffnen") && action && action->text() == QString::fromUtf8("Öffnen")
+                 && ouvrir->property("source").toString() == "Ouvrir");
+        VERIFIER(sous && sous->title() == "Sprache" && sous->actions()[1]->isChecked());
+        VERIFIER(seul && seul->currentIndex() == 1 && seul->property("langue").toString() == "de" && seul->accessibleName() == "Sprache");
+        auto *onglets = qobject_cast<QTabWidget *>(v.controles[4]);
+        VERIFIER(onglets && onglets->tabText(0) == QString::fromUtf8("Identität"));
+        auto *groupe = qobject_cast<QGroupBox *>(v.controles[6]);
+        VERIFIER(groupe && groupe->title() == "Anschrift");
+        bool libelle = false, indication = false;
+        for (QLabel *l : v.controles[7]->findChildren<QLabel *>()) {
+            libelle |= l->text() == "Ort *";   // l'astérisque d'une zone à remplir reste
+            indication |= l->objectName() == "indication" && l->text() == "Ausgeschrieben";
+        }
+        VERIFIER(libelle && indication && ville && ville->text() == "Bulle");
+        VERIFIER(statut && statut->currentIndex() == 2 && statut->currentText() == "ausgesetzt");
+        VERIFIER(qobject_cast<QPushButton *>(v.controles[13]) && qobject_cast<QPushButton *>(v.controles[13])->text() == "Speichern");
         delete v.vue;
     }
     // 3.64 : le registre des sigles (§ 2.4) est à chaque fil. L'éditeur (fil de l'interface) et une exécution (son fil)
@@ -2121,6 +2811,63 @@ int main(int argc, char **argv) {
         VERIFIER(avant("999,95", "1'234,50") && avant("−3", "2"));
         VERIFIER(avant("15.09.2025", "01.03.2026") && avant("9:30", "14:05"));
         VERIFIER(avant("", "70") && avant("Anne", "Bruno") && avant("élodie", "Fabien"));
+    }
+    // 3.143 : le chrome suit la langue de session : « Keine Angabe », « Pflichtfeld », le calendrier de_CH, le tri allemand ; à la
+    // bascule (retraduire_ecran), les info-bulles changent sans que l'écran soit refait
+    {
+        auto el_ = [](int sorte, const QString &texte) { ElementVue x; x.sorte = sorte; x.texte = texte; return x; };
+        QVector<ElementVue> el = {el_(ELEMENT_ZONE, "Statut"), el_(ELEMENT_ZONE, "Naissance"), el_(ELEMENT_ZONE, "Dossier")};
+        el[0].type = "texte";
+        el[0].choix = QStringList{"actif", "retraité"};
+        el[0].facultatif = true;   // des boutons radio, « — » pour l'absence
+        el[1].type = "date";
+        el[2].type = "texte";
+        el[2].dossier = true;   // obligatoire (ni facultatif ni lecture seule), avec l'icône du dossier
+        definir_langue_chrome("fr");
+        VERIFIER(texte_chrome(CH_AUCUNE_VALEUR) == "Aucune valeur" && locale_du_chrome().name() == "fr_CH");
+        VueEcran v = dessiner_ecran("Membre", el);
+        auto aucune = [&]() -> QString {
+            for (QAbstractButton *b : v.zones[0]->findChildren<QAbstractButton *>())
+                if (b->property("valeur").toString().isEmpty()) return b->toolTip();
+            return QString("?");
+        };
+        auto calendrier = [&]() -> QString {
+            const auto l = v.zones[1]->findChildren<QAction *>("calendrier");
+            return l.isEmpty() ? QString("?") : l[0]->toolTip();
+        };
+        auto dossier = [&]() -> QString {
+            const auto l = v.zones[2]->findChildren<QAction *>("choix-dossier");
+            return l.isEmpty() ? QString("?") : l[0]->toolTip();
+        };
+        auto obligatoire = [&]() -> QString {
+            for (QLabel *l : v.vue->findChildren<QLabel *>())
+                if (l->property("niveau").toString() == "etiquette" && l->text().startsWith("Dossier")) return l->toolTip();
+            return QString("?");
+        };
+        VERIFIER(aucune() == "Aucune valeur" && calendrier() == "Choisir dans le calendrier");
+        VERIFIER(dossier() == "Choisir un dossier" && obligatoire() == "Obligatoire");
+        definir_langue_chrome("de");   // ce que la machine dit à « Passer l'application en allemand »
+        VERIFIER(langue_du_chrome() == LANGUE_ALLEMAND && texte_chrome(CH_AUCUNE_VALEUR) == "Keine Angabe");
+        VERIFIER(texte_chrome(CH_OBLIGATOIRE) == "Pflichtfeld" && locale_du_chrome().name() == "de_CH");
+        retraduire_ecran(v.vue, v.controles, v.tables, v.zones, "Mitglied", el);
+        VERIFIER(aucune() == "Keine Angabe" && calendrier() == "Im Kalender wählen");
+        VERIFIER(dossier() == QString::fromUtf8("Ordner wählen") && obligatoire() == "Pflichtfeld");
+        VERIFIER(texte_chrome(CH_ARRETER) == "Anhalten" && texte_chrome(CH_EN_COURS) == QString::fromUtf8("Läuft…"));   // la fenêtre d'exécution
+        auto avant = [](const char *a, const char *b) {
+            return CelluleTriable(QString::fromUtf8(a)) < CelluleTriable(QString::fromUtf8(b));
+        };
+        VERIFIER(avant("Äpfel", "Birne") && !avant("Birne", "Äpfel") && avant("Anne", "Bruno"));   // « ä » avec « a »
+        delete v.vue;
+        VueEcran w = dessiner_ecran("Mitglied", el);   // un écran ouvert en allemand : dès le dessin
+        VERIFIER(w.zones[1] && !w.zones[1]->findChildren<QAction *>("calendrier").isEmpty()
+                 && w.zones[1]->findChildren<QAction *>("calendrier")[0]->toolTip() == "Im Kalender wählen");
+        delete w.vue;
+        definir_langue_chrome("it");
+        VERIFIER(locale_du_chrome().name() == "it_CH" && texte_chrome(CH_OUVRIR) == "Apri ");
+        definir_langue_chrome("en");
+        VERIFIER(locale_du_chrome().name() == "en_GB" && texte_chrome(CH_ECRIRE_A) == "Write to ");
+        definir_langue_chrome("fr");   // sans « L'application parle … » : le français, comme avant
+        VERIFIER(texte_chrome(CH_ECRIRE_A) == QString::fromUtf8("Écrire à "));
     }
     // « suivi » après « de » : un mot de nom, sans couleur ; « suivi de », l'opérateur (§ 4.4)
     VERIFIER(dessin("Le x vaut le tarif de suivi du s suivi de « a ».") == "mm...mmmm.mm.......mm.......mm...mmmmm.mm.ttttto");
@@ -3580,6 +4327,8 @@ int main(int argc, char **argv) {
     essai_du_film();
     essai_des_boutons_mobiles();
     essai_de_la_traduction();
+    essai_du_choix_de_langue();
+    essai_de_la_qr_facture();
 
     // Un ensemble envoyé (2.79) : une liste JSON, comme DeepL la veut (« "text": ["…"] ») ; son 456 (quota épuisé) se rattrape
     {
@@ -6535,6 +7284,50 @@ int main(int argc, char **argv) {
         }));
         bouton("Fermer")->click();
         VERIFIER(attendre([&] { return e.findChild<QTextBrowser *>()->toPlainText().contains("après") && !table(); }));
+        e.close();
+    }
+    // 3.148 : en allemand, une erreur de programmation s'affiche enveloppée dans la fenêtre (l'écran, puis la fin) ;
+    // un message de la machine traduit, non
+    {
+        QTemporaryDir dossier;
+        const QString prog = dossier.filePath("de.grym");
+        QFile f(prog);
+        VERIFIER(f.open(QIODevice::WriteOnly));
+        f.write("L'application parle français et allemand.\nPasser l'application en allemand.\n"
+                "L'écran x montre :\n    un bouton « Teilen »,\n    un bouton « Lesen »,\n    un bouton « Ende ».\n"
+                "Quand on clique sur « Teilen » dans l'écran x :\n    Afficher 1 ÷ 0.\n"
+                "Quand on clique sur « Lesen » dans l'écran x :\n    Afficher « abc » en nombre.\n"
+                "Quand on clique sur « Ende » dans l'écran x :\n    Fermer l'écran.\n"
+                "Ouvrir l'écran x.\nAfficher 1 ÷ 0.\n");
+        f.close();
+        Execution e(prog);
+        e.show();
+        e.demarrer();
+        QElapsedTimer montre;
+        montre.start();
+        auto attendre = [&](const std::function<bool()> &cond) {
+            while (montre.elapsed() < 10000 && !cond()) QApplication::processEvents(QEventLoop::AllEvents, 20);
+            return cond();
+        };
+        auto bouton = [&](const QString &t) -> QPushButton * {
+            for (QPushButton *b : e.findChildren<QPushButton *>()) if (b->text() == t) return b;
+            return nullptr;
+        };
+        auto etiquette = [&](const QString &t) {
+            for (QLabel *l : e.findChildren<QLabel *>()) if (l->text() == t && l->isVisible()) return true;
+            return false;
+        };
+        VERIFIER(attendre([&] { return bouton("Teilen") && bouton("Teilen")->isEnabled(); }));
+        bouton("Teilen")->click();
+        VERIFIER(attendre([&] { return etiquette(QString::fromUtf8("Fehler im Programm (Meldung für den Entwickler): Division par zéro."))
+                                       && bouton("Lesen")->isEnabled(); }));
+        bouton("Lesen")->click();
+        VERIFIER(attendre([&] { return etiquette(QString::fromUtf8("„abc“ ist keine Zahl.")) && bouton("Ende")->isEnabled(); }));
+        bouton("Ende")->click();
+        VERIFIER(attendre([&] {
+            return e.findChild<QTextBrowser *>()->toPlainText().contains(
+                QString::fromUtf8("Fehler im Programm (Meldung für den Entwickler): Division par zéro."));
+        }));
         e.close();
     }
 

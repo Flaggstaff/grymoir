@@ -13,7 +13,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-typedef enum { O_SI, O_BOUCLE, O_SELON, O_FORMULE, O_CLASSE, O_INIT, O_ESSAI, O_ECRAN, O_BLOC, O_ENVOI, O_XML, O_CALENDRIER } Ouverture;
+typedef enum { O_SI, O_BOUCLE, O_SELON, O_FORMULE, O_CLASSE, O_INIT, O_ESSAI, O_ECRAN, O_BLOC, O_ENVOI, O_XML, O_CALENDRIER,
+               O_LANGUE } Ouverture;
 
 typedef struct {
     Ouverture type;
@@ -259,6 +260,17 @@ static void expression(Reecriture *r, size_t d, size_t f) {
             mot(r, "courriel", t);
             mot(r, "reçu", t);
             k += 4;
+            continue;
+        }
+        if (t->type == J_PAR_OUV && k + 1 < f && est_cle(&r->e[k + 1], "traduction")) {
+            /* « (_traduction « … » _avec a ; b) » (3.163) : les parenthèses que l'imprimeur met autour de la liste, pour que
+             * « ; » ne se lise pas comme celui de « _afficher a ; b » ; synthétiques, sans nœud de groupe dans l'arbre */
+            const size_t fin = fermante(r, k, f);
+            if (fin == f) { echouer(r, t, grym_dupliquer("Parenthèse fermante manquante.")); return; }
+            emettre(r, J_PAR_OUV, NULL, t, 1);
+            expression(r, k + 1, fin);
+            emettre(r, J_PAR_FERM, NULL, &r->e[fin], 1);
+            k = fin;
             continue;
         }
         if (est_cle(t, "les") && k + 1 < f && r->e[k + 1].type == J_CROCHETS) {   /* _les genres _de o : « les genres de o » (3.19) */
@@ -512,6 +524,97 @@ static void expression(Reecriture *r, size_t d, size_t f) {
             if (!(k > 0 && est_cle(&r->e[k - 1], "parmi"))) mot(r, "les", t);
             mot(r, "documents", t);
             mot(r, "sortis", t);
+            continue;
+        }
+        if (est_cle(t, "en")) {   /* … _en allemand → …, en allemand (3.158) : la langue d'un document, d'un courriel, d'un export */
+            const Jeton *x = k + 1 < f ? &r->e[k + 1] : NULL;
+            if (!x || (x->type != J_MOT && x->type != J_CROCHETS) || !x->valeur) {
+                echouer(r, t, grym_dupliquer("Forme attendue : « _en allemand » : le nom d'une langue."));
+                return;
+            }
+            emettre(r, J_VIRGULE, NULL, t, 1);
+            mot(r, "en", t);
+            char *bas = texte_minuscules(x->valeur);
+            emettre(r, J_MOT, bas, x, 1);
+            free(bas);
+            k++;
+            continue;
+        }
+        if (est_cle(t, "dans_langue")) {   /* … _dans_langue x → …, dans la langue de x (3.158) ; la suite est x */
+            if (k + 1 >= f) {
+                echouer(r, t, grym_dupliquer("Forme attendue : « _dans_langue patient » : un texte qui nomme une langue, ou un "
+                                             "objet qui en a une."));
+                return;
+            }
+            emettre(r, J_VIRGULE, NULL, t, 1);
+            mot(r, "dans", t);
+            mot(r, "la", t);
+            mot(r, "langue", t);
+            mot(r, "de", t);
+            continue;
+        }
+        if (est_cle(t, "traduction")) {
+            /* _traduction « , en {1}. » _avec a ; b ; c → la traduction de « , en {1}. » avec a, b et c (3.163). Les valeurs
+             * vont jusqu'à la fin de l'expression, une parenthèse qui ferme, ou, au même niveau, « _suivi », « _et », « _ou »,
+             * une comparaison : une valeur qui en contient s'écrit entre parenthèses. */
+            if (k + 1 >= f || r->e[k + 1].type != J_TEXTE) {
+                echouer(r, t, grym_dupliquer("Forme attendue : « _traduction « , en {1}. » _avec moyen » : un texte écrit entre "
+                                             "guillemets."));
+                return;
+            }
+            mot(r, "la", t);
+            mot(r, "traduction", t);
+            mot(r, "de", t);
+            copier(r, &r->e[k + 1]);
+            k++;
+            if (k + 1 < f && est_cle(&r->e[k + 1], "avec")) {
+                const size_t avec = k + 1;
+                size_t fin = avec + 1;
+                int p = 0;
+                for (; fin < f; fin++) {
+                    const Jeton *x = &r->e[fin];
+                    if (x->type == J_PAR_OUV) p++;
+                    else if (x->type == J_PAR_FERM && --p < 0) break;
+                    else if (p == 0 && ((x->type == J_MOT_CLE && (!strcmp(x->valeur, "suivi") || !strcmp(x->valeur, "et")
+                                                                  || !strcmp(x->valeur, "ou")))
+                                        || x->type == J_EGAL || x->type == J_DIFFERENT || x->type == J_INFERIEUR
+                                        || x->type == J_SUPERIEUR || x->type == J_INF_EGAL || x->type == J_SUP_EGAL)) break;
+                }
+                if (fin == avec + 1) {
+                    echouer(r, &r->e[avec], grym_dupliquer("Forme attendue : « _traduction « , en {1}. » _avec moyen » : une "
+                                                           "valeur après « _avec »."));
+                    return;
+                }
+                size_t nb = 1;
+                p = 0;
+                for (size_t q = avec + 1; q < fin; q++) {
+                    if (r->e[q].type == J_PAR_OUV) p++;
+                    else if (r->e[q].type == J_PAR_FERM) p--;
+                    else if (p == 0 && r->e[q].type == J_POINT_VIRGULE) nb++;
+                }
+                mot(r, "avec", &r->e[avec]);
+                size_t debut = avec + 1, i = 0;
+                p = 0;
+                for (size_t q = avec + 1; q <= fin && !r->echec; q++) {
+                    if (q < fin) {
+                        if (r->e[q].type == J_PAR_OUV) p++;
+                        else if (r->e[q].type == J_PAR_FERM) p--;
+                        if (!(p == 0 && r->e[q].type == J_POINT_VIRGULE)) continue;
+                    }
+                    if (q == debut) {
+                        echouer(r, q < fin ? &r->e[q] : &r->e[avec], grym_dupliquer("Valeur vide entre « ; »."));
+                        return;
+                    }
+                    if (i) {
+                        if (i + 1 == nb) mot(r, "et", &r->e[debut]);
+                        else emettre(r, J_VIRGULE, NULL, &r->e[debut], 1);
+                    }
+                    expression(r, debut, q);
+                    debut = q + 1;
+                    i++;
+                }
+                k = fin - 1;
+            }
             continue;
         }
         if (est_cle(t, "langue_de_application")) {   /* _langue_de_application → la langue de l'application (3.128) */
@@ -2260,6 +2363,13 @@ static void instruction(Reecriture *r, size_t d, size_t f) {
             mot(r, "la", t);
             mot(r, "partie", t);
             copier(r, &r->e[d + 1]);
+        } else if (est_cle(t, "choix_langue") && (f == d + 1 || est_etat(&r->e[d + 1]))) {
+            /* _choix_langue → un choix de langue (3.143) */
+            mot(r, "un", t);
+            mot(r, "choix", t);
+            mot(r, "de", t);
+            mot(r, "langue", t);
+            if (!etats_compacts(r, d + 1, f, 0, 0)) return;
         } else if ((est_cle(t, "bouton") || est_cle(t, "texte")) && f >= d + 2 && r->e[d + 1].type == J_TEXTE
             && (f == d + 2 || est_etat(&r->e[d + 2]))) {
             mot(r, est_cle(t, "bouton") ? "un" : "le", t);
@@ -3067,9 +3177,13 @@ static void instruction(Reecriture *r, size_t d, size_t f) {
             mot(r, "ouvrir", t);
             mot(r, "le", &r->e[d + 1]);
             mot(r, "document", &r->e[d + 1]);
-            const size_t pour = chercher(r, d + 2, f, "pour");   /* _ouvrir _document de_feuille _pour x (3.32) */
+            /* … _en allemand, … _dans_langue x (3.158) : la langue du document, à la fin */
+            const size_t en = chercher(r, d + 2, f, "en"), dl = chercher(r, d + 2, f, "dans_langue");
+            const size_t portee = en < dl ? en : dl;
+            const size_t pour = chercher(r, d + 2, portee, "pour");   /* _ouvrir _document de_feuille _pour x (3.32) */
             for (size_t k = d + 2; k < pour; k++) copier(r, &r->e[k]);
-            if (pour < f) { mot(r, "pour", &r->e[pour]); expression(r, pour + 1, f); }
+            if (pour < portee) { mot(r, "pour", &r->e[pour]); expression(r, pour + 1, portee); }
+            if (portee < f) expression(r, portee, f);
             point(r, f);
             fixer_retrait(r, premier, prof);
             return;
@@ -3620,6 +3734,19 @@ static void instruction(Reecriture *r, size_t d, size_t f) {
                 else copier(r, &r->e[q]);
             }
             point(r, f);
+        } else if (!strcmp(c, "langue_de")) {   /* _langue_de x … _fin → Dans la langue de x : (3.163) ; x comme _dans_langue */
+            if (d + 1 >= f) {
+                echouer(r, t, grym_dupliquer("Forme attendue : « _langue_de patient », puis le bloc et « _fin » : un texte qui "
+                                             "nomme une langue, ou un objet qui en a une."));
+                return;
+            }
+            mot(r, "dans", t);
+            mot(r, "la", t);
+            mot(r, "langue", t);
+            mot(r, "de", t);
+            expression(r, d + 1, f);
+            emettre(r, J_DEUX_POINTS, NULL, &r->e[f - 1], 1);
+            ouvrir(r, O_LANGUE, prof, t);
         } else if (!strcmp(c, "essayer")) {   /* _essayer → Essayer : (§ 18) */
             if (d + 1 != f) { echouer(r, t, grym_dupliquer("« _essayer » s'écrit seul sur sa ligne.")); return; }
             mot(r, "essayer", t);
@@ -4728,6 +4855,28 @@ static void instruction(Reecriture *r, size_t d, size_t f) {
             emettre(r, J_ELISION, "d", t, 1);
             mot(r, "annuler", t);
             point(r, f);
+        } else if (!strcmp(c, "on_choisit_langue")) {   /* _on_choisit_langue allemand _écran d'accueil (3.143) */
+            const size_t ke = chercher(r, d + 1, f, "écran");
+            if (ke != d + 2 || ke + 2 != f || (r->e[d + 1].type != J_MOT && r->e[d + 1].type != J_CROCHETS)
+                || r->e[ke + 1].type != J_CROCHETS) {
+                echouer(r, t, grym_dupliquer("Forme attendue : « _on_choisit_langue allemand _écran d'accueil »."));
+                return;
+            }
+            mot(r, "on", t);
+            mot(r, "choisit", t);
+            if (strcmp(r->e[d + 1].valeur, "français") == 0) mot(r, "le", &r->e[d + 1]);
+            else emettre(r, J_ELISION, "l", &r->e[d + 1], 1);
+            mot(r, r->e[d + 1].valeur, &r->e[d + 1]);
+            mot(r, "dans", &r->e[ke]);
+            mot(r, "le", &r->e[ke]);
+            mot(r, "choix", &r->e[ke]);
+            mot(r, "de", &r->e[ke]);
+            mot(r, "langue", &r->e[ke]);
+            mot(r, "de", &r->e[ke]);
+            emettre(r, J_ELISION, "l", &r->e[ke], 1);
+            mot(r, "écran", &r->e[ke]);
+            copier(r, &r->e[ke + 1]);
+            point(r, f);
         } else if (!strcmp(c, "on_annule") || !strcmp(c, "on_refait")) {   /* _on_annule _écran du_montage (3.67) */
             const size_t ke = chercher(r, d + 1, f, "écran");
             if (ke != d + 1 || ke + 2 != f || r->e[ke + 1].type != J_CROCHETS) {
@@ -4821,6 +4970,7 @@ static void instruction(Reecriture *r, size_t d, size_t f) {
                 mot(r, "le", &r->e[champ]);
                 emettre(r, J_MOINS, NULL, &r->e[champ], 0);
                 mot(r, "champ", &r->e[champ]);
+                if (champ + 1 < f) expression(r, champ + 1, f);   /* … _sur_le_champ _en allemand (3.158) */
             }
             point(r, f);
         } else if (!strcmp(c, "rendre")) {

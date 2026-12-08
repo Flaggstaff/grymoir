@@ -286,6 +286,52 @@ int main(void) {
     COMP("L'application parle français et allemand.\nPasser l'application en allemand.\nAfficher la langue de l'application.",
          "_langues français allemand\n_passer_langue allemand\n_afficher _langue_de_application\n");
     FIXE("L'application parle français et allemand.\nPasser l'application en allemand.\n");
+    /* 3.158 : la langue d'un document, d'un courriel, d'un export ; « en » et « dans la langue de », toujours ainsi */
+#define PORTEE_LITT "L'application parle français et allemand.\nUn patient, conservé, a :\n    un nom (texte),\n    une langue (texte).\n" \
+    "Le document de reçu montre :\n    le texte « Merci ».\nLe m vaut 1.\nLe p vaut un nouveau patient.\nLe x vaut « de ».\n"
+#define PORTEE_COMP "_langues français allemand\n_classe _un patient _conservé\n    _un nom (texte)\n    _une langue (texte)\n_fin\n" \
+    "_document de_reçu\n    _texte « Merci »\n_fin\n_le m << 1\n_le p << _nouveau patient\n_le x << « de »\n"
+    LITT(PORTEE_LITT "Ouvrir le document de reçu, en Allemand.\nOuvrir le document de reçu, dans la langue du p.\n"
+         "Le d vaut le document de reçu, dans la langue de x.\nEnregistrer le document de reçu dans « r.pdf », en allemand.\n"
+         "Envoyer un courriel à « a@b.ch », avec l'objet « o », depuis m, et le texte « t », en allemand.\n"
+         "Envoyer un courriel à « a@b.ch », avec l'objet « o », depuis m, dans la langue du p, et le texte suivant :\n    Bonjour.\n"
+         "Exporter les patients conservés dans « p.csv », dans la langue de x.",
+         PORTEE_LITT "Ouvrir le document de reçu, en allemand.\nOuvrir le document de reçu, dans la langue du p.\n"
+         "Le d vaut le document de reçu, dans la langue de x.\nEnregistrer le document de reçu dans « r.pdf », en allemand.\n"
+         "Envoyer un courriel à « a@b.ch », avec l'objet « o », depuis m, et le texte « t », en allemand.\n"
+         "Envoyer un courriel à « a@b.ch », avec l'objet « o », depuis m, dans la langue du p, et le texte suivant :\n    Bonjour.\n"
+         "Exporter les patients conservés dans « p.csv », dans la langue de x.\n");
+    COMP(PORTEE_LITT "Ouvrir le document de reçu, en allemand.\nOuvrir le document de reçu, dans la langue du p.\n"
+         "Le d vaut le document de reçu, dans la langue de x.\nEnregistrer le document de reçu dans « r.pdf », en allemand.\n"
+         "Envoyer un courriel à « a@b.ch », avec l'objet « o », depuis m, et le texte « t », en allemand.\n"
+         "Envoyer un courriel à « a@b.ch », avec l'objet « o », depuis m, dans la langue du p, et le texte suivant :\n    Bonjour.\n"
+         "Exporter les patients conservés dans « p.csv », dans la langue de x.",
+         PORTEE_COMP "_ouvrir _document de_reçu _en allemand\n_ouvrir _document de_reçu _dans_langue p\n"
+         "_le d << _document de_reçu _dans_langue _nu x\n_enregistrer _document de_reçu _dans « r.pdf » _en allemand\n"
+         "_envoyer_courriel _à « a@b.ch » _objet « o » _depuis _nu m _texte « t » _en allemand\n"
+         "_envoyer_courriel _à « a@b.ch » _objet « o » _depuis _nu m _dans_langue p _texte_suivant\n    Bonjour.\n"
+         "_exporter patient _conservé _dans « p.csv » _dans_langue _nu x\n");
+    FIXE(PORTEE_LITT "Ouvrir le document de reçu, en italien.\nLe d vaut le document de reçu, en allemand.\n");
+#undef PORTEE_LITT
+#undef PORTEE_COMP
+    /* 3.163 : le bloc « Dans la langue de x : » ; « _langue_de x … _fin » ; « dans la langue de », toujours ainsi */
+    LITT("L'application parle français et allemand.\nUn patient a : une langue.\nLe p vaut un nouveau patient.\n"
+         "Dans  la langue du p :\n    Afficher 1.\n    Dans la langue d'« allemand » :\n        Afficher 2.\nAfficher 3.",
+         "L'application parle français et allemand.\nUn patient a :\n    une langue.\nLe p vaut un nouveau patient.\n"
+         "Dans la langue du p :\n    Afficher 1.\n    Dans la langue de « allemand » :\n        Afficher 2.\nAfficher 3.\n");
+    COMP("L'application parle français et allemand.\nUn patient a : une langue.\nLe p vaut un nouveau patient.\n"
+         "Dans la langue du p :\n    Afficher 1.\n    Dans la langue de « allemand » :\n        Afficher 2.\nAfficher 3.",
+         "_langues français allemand\n_classe _un patient\n    _une langue\n_fin\n_le p << _nouveau patient\n"
+         "_langue_de p\n    _afficher 1\n    _langue_de « allemand »\n        _afficher 2\n    _fin\n_fin\n_afficher 3\n");
+    FIXE("L'application parle français et allemand.\nLe x vaut « de ».\nDans la langue de x :\n    Afficher 1.\n"
+         "    Si x = « de », afficher 2.\n");
+    /* 3.163 : la traduction de « … » avec a, b et c ; « _traduction « … » _avec a ; b ; c » */
+    LITT("L'application parle français et allemand.\nLe m vaut « x ».\nAfficher la traduction de « {1}, {2}, {3} » avec 1,m et (m suivi de « ! »).",
+         "L'application parle français et allemand.\nLe m vaut « x ».\nAfficher la traduction de « {1}, {2}, {3} » avec 1, m et (m suivi de « ! »).\n");
+    COMP("L'application parle français et allemand.\nLe m vaut « x ».\nAfficher la traduction de « {1}, {2}, {3} » avec 1, m et (m suivi de « ! »).",
+         "_langues français allemand\n_le m << « x »\n_afficher (_traduction « {1}, {2}, {3} » _avec 1 ; _nu m ; (_nu m _suivi « ! »))\n");
+    FIXE("L'application parle français et allemand.\nAfficher la traduction de « Bonjour ».\nAfficher la traduction de « {1} » avec 2.\n"
+         "Afficher la traduction de « {1}{2} » avec 2 et 3 puis 4.\nAfficher (la traduction de « {1} » avec 2) suivi de « ! ».\n");
     /* 3.133 : le catalogue des traductions */
     LITT("L'application parle français et allemand.\nEn ALLEMAND, « Facture » se dit « Rechnung ».\n"
          "Les traductions se lisent dans « traductions.csv ».",
@@ -295,6 +341,17 @@ int main(void) {
          "Les traductions se lisent dans « traductions.csv ».",
          "_langues français allemand\n_en_allemand « Facture » « Rechnung »\n_traductions « traductions.csv »\n");
     FIXE("L'application parle français et allemand.\nEn allemand, « Facture » se dit « Rechnung ».\n");
+    /* 3.143 : « un choix de langue », dans un écran et dans un menu ; le geste d'un scénario */
+    FIXE("L'application parle français et allemand.\nL'écran x montre :\n    un choix de langue, visible si vrai,\n"
+         "    le menu « Réglages » :\n        un choix de langue.\n");
+    COMP("L'application parle français et allemand.\nL'écran x montre :\n    un choix de langue,\n    le texte « t ».",
+         "_langues français allemand\n_écran x\n    _choix_langue\n    _texte « t »\n_fin\n");
+    FIXE("L'application parle français et allemand.\nL'écran x montre :\n    un choix de langue.\n"
+         "Scénario « s » :\n    On choisit l'allemand dans le choix de langue de l'écran x.\n"
+         "    On choisit le français dans le choix de langue de l'écran x.\n");
+    COMP("L'application parle français et allemand.\nL'écran x montre :\n    un choix de langue.\n"
+         "Scénario « s » :\n    On choisit l'allemand dans le choix de langue de l'écran x.",
+         "_langues français allemand\n_écran x\n    _choix_langue\n_fin\n_scénario « s »\n    _on_choisit_langue allemand _écran x\n_fin\n");
     essais_plans_dessines();   /* 3.136 */
     /* --- Forme littéraire canonique (§ 12) : présentation normalisée, programme conservé --- */
     LITT("le  TOTAL   vaut 1\u00a0000.   Afficher \"x\" puis TOTAL.\n\n\n\nsi total > 3 :\n      afficher \" a \".\n"

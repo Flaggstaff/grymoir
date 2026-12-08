@@ -36,6 +36,14 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
  * (3.133) ; NULL sans écran. L'atelier en fait la clé du rangement des boutons (3.118), la même dans toutes les langues. */
 const char *machine_ecran_titre_source(const Machine *m);
 char *ecran_titre_defaut(const char *nom);   /* le titre d'un écran sans titre dit, alloué (3.133) */
+/* Un mot que GrymoiR écrit lui-même (« Affichage »), dans la langue de session (3.138, § 26.2) : le catalogue du
+ * développeur, puis la table livrée (libelles.c), puis le français lui-même. Le texte rendu vit autant que la machine. */
+const char *machine_libelle_affiche(const Machine *m, const char *francais);
+/* Le motif d'un échec que le programme n'a pas rattrapé, tel que l'interface le montre (grammaire 3.148, § 26) : tel quel
+ * en français ou s'il a été traduit (un message de la machine, grym_dire) ; sinon, dans la langue de session, sous
+ * l'enveloppe « Fehler im Programm (Meldung für den Entwickler): … ». motif est le diag.message de la dernière exécution.
+ * Alloué. */
+char *machine_motif_affiche(const Machine *m, const char *motif);
 
 /* Objets encore vivants après le dernier ramassage (pour les tests). */
 size_t machine_objets_vivants(const Machine *m);
@@ -188,6 +196,10 @@ const char *machine_echeance_manque(const Machine *m, const Module *module, size
 /* À l'ouverture (grym lancer) : les échecs d'échéances que la base n'a pas encore montrés passent à montrer, un texte
  * chacun, avant que le programme s'exécute ; ils sont alors notés montrés, dans sa transaction. */
 void machine_montrer_echecs(Machine *m, void (*montrer)(void *contexte, const char *texte), void *contexte);
+
+/* Le journal de l'hôte (3.143) : ce qui rate en arrière-plan sans arrêter le programme (le choix de langue qui ne se range
+ * pas dans la base) y est dit, une ligne ; NULL : rien n'est dit. */
+void machine_journal(Machine *m, void (*noter)(void *contexte, const char *texte), void *contexte);
 
 /* Après une exécution ratée : ce qui a été annulé, à dire à l'utilisateur (§ 3.3), ou NULL
  * s'il n'y a rien à dire. À libérer. */

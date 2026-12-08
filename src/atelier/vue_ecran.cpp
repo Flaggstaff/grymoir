@@ -7,11 +7,14 @@
 #include "son.h"
 extern "C" {
 #include "chemins.h"
+#include "langues.h"
 }
+#include <atomic>
 #include <QFontInfo>
 #include <QAction>
 #include <QMenu>
 #include <QMenuBar>
+#include <QActionGroup>
 
 #include <QLocale>
 
@@ -300,6 +303,67 @@ private:
 };
 }  // namespace
 
+// La langue du chrome : posée par l'exécution (un autre fil que celui de l'écran), lue au dessin
+static std::atomic<int> langue_chrome_courante{LANGUE_FRANCAIS};
+
+void definir_langue_chrome(const QString &code) {
+    const QByteArray c = code.toUtf8();
+    const Langue l = langue_par_nom(c.constData());
+    langue_chrome_courante = l == LANGUE_AUCUNE ? (int)LANGUE_FRANCAIS : (int)l;
+}
+
+Langue langue_du_chrome() { return (Langue)langue_chrome_courante.load(); }
+
+QString texte_chrome(ChromeId id) { return QString::fromUtf8(chrome(langue_du_chrome(), id)); }
+
+QLocale locale_du_chrome() { return QLocale(QString::fromLatin1(langue_locale(langue_du_chrome()))); }
+
+// Une valeur de fiche (§ 22.3) dans son libellé : le libellé, puis la valeur en étiquette (§ 16.15) ou en lien (§ 22.13).
+// Au dessin, et à la bascule de langue (3.143), qui change le libellé.
+void montrer_valeur_de_fiche(QLabel *l, const ElementVue &e) {
+    const QString valeur = e.texte.mid(e.valeur_depuis);
+    QString h = e.texte.left(e.valeur_depuis).toHtmlEscaped();
+    const auto p = teinte_etiquette(e.etiquette);
+    const QString lien = lien_html(valeur, e.lien);
+    if (!p.first.isEmpty())   // le texte riche de QLabel n'arrondit pas : un fond pâle, entouré d'espaces fines
+        h += "<span style=\"background-color:" + p.first + ";color:" + p.second + ";font-weight:600\">&#8201;"
+             + valeur.toHtmlEscaped() + "&#8201;</span>";
+    else if (!lien.isEmpty()) {
+        h += lien;
+        l->setOpenExternalLinks(true);   // le logiciel de courriel, le navigateur du système
+        l->setTextInteractionFlags(Qt::TextBrowserInteraction);
+        l->setToolTip(e.lien == LIEN_COURRIEL ? texte_chrome(CH_ECRIRE_A) + valeur : texte_chrome(CH_OUVRIR) + valeur);
+    } else h += valeur.toHtmlEscaped();
+    l->setText(h);
+}
+
+namespace {
+// « un choix de langue » (3.143) : le nom du menu pour un lecteur d'écran (et le titre du sous-menu, dans un menu), dans la
+// langue en cours, comme le navigateur le dit (src/serveur.c)
+QString nom_du_choix_de_langue(const QString &code) {
+    const QByteArray c = code.toUtf8();
+    const Langue l = langue_par_nom(c.constData());
+    return QString::fromUtf8(chrome(l, CH_NOM_CHOIX_LANGUE));
+}
+
+// Le menu des langues : chacune dans sa propre langue (« Deutsch »), son code en donnée ; la langue en cours choisie, et
+// gardée dans la propriété « langue » (choisir la langue en cours ne fait rien, point 5 de l'étape 4).
+QComboBox *choix_de_langue(const ElementVue &e) {
+    auto *c = new QComboBox;
+    c->setObjectName("choix-langue");
+    for (const QString &code : e.choix) {
+        const QByteArray o = code.toUtf8();
+        const char *nom = langue_autonyme(langue_par_nom(o.constData()));
+        c->addItem(nom ? QString::fromUtf8(nom) : code, code);
+    }
+    c->setCurrentIndex(qMax(0, c->findData(e.texte)));
+    c->setProperty("langue", e.texte);
+    c->setAccessibleName(nom_du_choix_de_langue(e.texte));
+    c->setSizeAdjustPolicy(QComboBox::AdjustToContents);
+    return c;
+}
+}  // namespace
+
 // La hauteur en trop d'un écran va sous son dernier élément : les zones restent serrées les unes sous les autres, sauf
 // si une zone haute peut grandir (24 octobre 2026). À l'exécution seulement : l'aperçu de l'onglet Écrans garde sa grille.
 void serrer_ecran(QWidget *vue) {
@@ -390,9 +454,11 @@ VueEcran dessiner_ecran(const QString &titre, const QVector<ElementVue> &element
     QMenu *menu_ouvert = nullptr;
     for (int k = 0; k < n; k++) {
         const ElementVue &e = elements[k];
-        if (e.sorte != ELEMENT_BOUTON || niveaux.last().toile || e.tuile || e.a_cote_du_titre) rangee = nullptr;
-        if (e.sorte != ELEMENT_BOUTON || niveaux.last().toile || e.tuile || e.a_cote_du_titre) flux = nullptr;
-        if (e.sorte != ELEMENT_BOUTON && e.sorte != ELEMENT_FIN_DE_BLOC) rangee_finale = nullptr;   // un élément après : plus la fin
+        // le choix de langue (3.143) se range comme un bouton : dans la rangée des boutons, sans la couper
+        const bool en_rangee = e.sorte == ELEMENT_BOUTON || e.sorte == ELEMENT_LANGUE;
+        if (!en_rangee || niveaux.last().toile || e.tuile || e.a_cote_du_titre) rangee = nullptr;
+        if (!en_rangee || niveaux.last().toile || e.tuile || e.a_cote_du_titre) flux = nullptr;
+        if (!en_rangee && e.sorte != ELEMENT_FIN_DE_BLOC) rangee_finale = nullptr;   // un élément après : plus la fin
         if (e.sorte != ELEMENT_BOUTON || !e.tuile) grille = nullptr;   // une grille de tuiles s'arrête au premier autre élément
         if (e.sorte == ELEMENT_MENU) {   // « le menu « Membres » : » : un menu de la barre, en tête de l'écran (§ 22.12)
             if (!barre) {
@@ -404,6 +470,36 @@ VueEcran dessiner_ecran(const QString &titre, const QVector<ElementVue> &element
             continue;
         }
         if (e.sorte == ELEMENT_FIN_DE_BLOC && menu_ouvert) { menu_ouvert = nullptr; continue; }
+        if (e.sorte == ELEMENT_LANGUE && menu_ouvert) {
+            // 3.143 : le choix de langue dans un menu (§ 22.12) : un sous-menu des langues, cochées ; un menu des langues
+            // invisible, qui reçoit les états et que l'exécution câble comme l'autre
+            QMenu *sous = menu_ouvert->addMenu(nom_du_choix_de_langue(e.texte));
+            QComboBox *c = choix_de_langue(e);
+            c->setParent(barre);
+            c->setFixedSize(0, 0);
+            c->setFocusPolicy(Qt::NoFocus);   // invisible : Tab ne s'y arrête pas
+            c->setProperty("element-de-menu", true);
+            c->setProperty("menu-langue", QVariant::fromValue<QObject *>(sous));
+            auto *groupe = new QActionGroup(sous);
+            groupe->setExclusive(true);
+            for (int i = 0; i < c->count(); i++) {
+                QAction *a = sous->addAction(c->itemText(i));
+                a->setCheckable(true);
+                a->setChecked(i == c->currentIndex());
+                groupe->addAction(a);
+                QObject::connect(a, &QAction::triggered, c, [c, i] {
+                    c->setCurrentIndex(i);
+                    emit c->activated(i);
+                });
+            }
+            QObject::connect(c, &QComboBox::currentIndexChanged, sous, [sous](int i) {
+                const QList<QAction *> l = sous->actions();
+                if (i >= 0 && i < l.size()) l[i]->setChecked(true);
+            });
+            c->installEventFilter(new MiroirDAction(sous->menuAction(), c));
+            r.controles[k] = c;
+            continue;
+        }
         if (e.sorte == ELEMENT_BOUTON && menu_ouvert) {
             // un élément de menu : une action, et un bouton invisible qu'elle clique. Le bouton garde le câblage d'un
             // bouton (son événement) et reçoit les états (actif si, visible si), que l'action reflète.
@@ -411,6 +507,7 @@ VueEcran dessiner_ecran(const QString &titre, const QVector<ElementVue> &element
             auto *b = new QPushButton(e.texte, barre);
             b->setFixedSize(0, 0);
             b->setProperty("element-de-menu", true);
+            b->setProperty("action", QVariant::fromValue<QObject *>(action));   // 3.143 : la bascule de langue la renomme
             QObject::connect(action, &QAction::triggered, b, &QPushButton::click);
             b->installEventFilter(new MiroirDAction(action, b));
             r.boutons << b;
@@ -489,7 +586,36 @@ VueEcran dessiner_ecran(const QString &titre, const QVector<ElementVue> &element
         QWidget *const toile = niveaux.last().toile;
         auto poser_ici = [&](QWidget *w, int etirement = 0) { poser(w, e, etirement); };
 #define poser poser_ici
-        if (e.sorte == ELEMENT_ECOUTES) {   // « les écoutes des postes conservés » (2.70) : un bandeau par poste, à l'exécution
+        // Un bouton (ou le choix de langue) à la suite des précédents : la rangée en bas à droite, ou sa place (§ 22.9)
+        auto ranger_en_bouton = [&](QWidget *b) {
+            // Dans un bloc « côte à côte », les boutons d'un groupe passent à la ligne selon la place (5 décembre 2026) : dix
+            // boutons d'affilée rendaient le banc de montage plus large que la fenêtre, et tout l'écran défilait de côté
+            if (!toile) {
+                bool cote_a_cote = false;
+                for (const auto &niv : niveaux)
+                    if (qobject_cast<QHBoxLayout *>(niv.boite)) cote_a_cote = true;
+                if (cote_a_cote) {
+                    if (!flux) {
+                        flux = new RangeesDeBoutons(t.mesure("espace-2"));
+                        ici->addLayout(flux);
+                    }
+                    flux->addWidget(b);
+                    return;
+                }
+            }
+            if (!rangee && !toile) {
+                rangee = new QHBoxLayout;
+                rangee->setSpacing(t.mesure("espace-2"));
+                rangee->addStretch(1);
+                ici->addLayout(rangee);
+            }
+            if (toile) poser(b); else { rangee->addWidget(b); rangee_finale = rangee; }   // en position libre : chaque bouton à sa place (§ 22.9)
+        };
+        if (e.sorte == ELEMENT_LANGUE) {   // « un choix de langue » (3.143) : un menu des langues, rangé comme un bouton
+            QComboBox *c = choix_de_langue(e);
+            r.controles[k] = c;
+            ranger_en_bouton(c);
+        } else if (e.sorte == ELEMENT_ECOUTES) {   // « les écoutes des postes conservés » (2.70) : un bandeau par poste, à l'exécution
             auto *cadre = new QWidget;
             cadre->setObjectName("ecoutes");
             auto *pile = new QVBoxLayout(cadre);
@@ -547,23 +673,10 @@ VueEcran dessiner_ecran(const QString &titre, const QVector<ElementVue> &element
             r.controles[k] = boite;
         } else if (e.sorte == ELEMENT_TEXTE && e.valeur_depuis > 0 && e.valeur_depuis <= e.texte.size()) {
             // une valeur de fiche (§ 22.3) : le libellé, puis la valeur en étiquette (§ 16.15) ou en lien (§ 22.13)
-            const QString valeur = e.texte.mid(e.valeur_depuis);
             auto *l = new QLabel;
             l->setWordWrap(true);
             l->setTextFormat(Qt::RichText);
-            QString h = e.texte.left(e.valeur_depuis).toHtmlEscaped();
-            const auto p = teinte_etiquette(e.etiquette);
-            const QString lien = lien_html(valeur, e.lien);
-            if (!p.first.isEmpty())   // le texte riche de QLabel n'arrondit pas : un fond pâle, entouré d'espaces fines
-                h += "<span style=\"background-color:" + p.first + ";color:" + p.second + ";font-weight:600\">&#8201;"
-                     + valeur.toHtmlEscaped() + "&#8201;</span>";
-            else if (!lien.isEmpty()) {
-                h += lien;
-                l->setOpenExternalLinks(true);   // le logiciel de courriel, le navigateur du système
-                l->setTextInteractionFlags(Qt::TextBrowserInteraction);
-                l->setToolTip(e.lien == LIEN_COURRIEL ? QString::fromUtf8("Écrire à ") + valeur : QString("Ouvrir ") + valeur);
-            } else h += valeur.toHtmlEscaped();
-            l->setText(h);
+            montrer_valeur_de_fiche(l, e);
             poser(l);
             r.controles[k] = l;
         } else if (e.sorte == ELEMENT_TEXTE) {
@@ -598,7 +711,7 @@ VueEcran dessiner_ecran(const QString &titre, const QVector<ElementVue> &element
             else if (e.type == "vrai ou faux" && e.interrupteur) w = new Interrupteur(e.texte);   // § 22.6
             else if (e.type == "vrai ou faux") w = new QCheckBox(e.texte);   // la case porte son libellé : un clic dessus la coche
             else if (e.type == "fichier" || e.type == "image" || e.type == "son") {   // une zone de fichier, d'image ou de son : choisir un fichier
-                auto *b = new QPushButton(QString::fromUtf8("Choisir un fichier…"));
+                auto *b = new QPushButton(texte_chrome(CH_CHOISIR_FICHIER));
                 b->setProperty("fichier", true);
                 b->setProperty("image", e.type == "image");
                 b->setProperty("son", e.type == "son");   // l'exécution y ajoute « Écouter » et « Enregistrer » (§ 15.7)
@@ -617,7 +730,7 @@ VueEcran dessiner_ecran(const QString &titre, const QVector<ElementVue> &element
                 for (const QString &v : valeurs) {
                     auto *b = new QRadioButton(v.isEmpty() ? QString::fromUtf8("—") : v);
                     b->setProperty("valeur", v);
-                    if (v.isEmpty()) b->setToolTip("Aucune valeur");
+                    if (v.isEmpty()) b->setToolTip(texte_chrome(CH_AUCUNE_VALEUR));
                     groupe->addButton(b);
                     rang->addWidget(b);
                 }
@@ -640,7 +753,7 @@ VueEcran dessiner_ecran(const QString &titre, const QVector<ElementVue> &element
                     completion->setCaseSensitivity(Qt::CaseInsensitive);
                     completion->setMaxVisibleItems(12);
                     m->setCompleter(completion);
-                    m->lineEdit()->setPlaceholderText(QString::fromUtf8("Tape pour chercher…"));
+                    m->lineEdit()->setPlaceholderText(texte_chrome(CH_TAPE_POUR_CHERCHER));
                     m->setProperty("recherche", true);
                 }
                 w = m;
@@ -670,7 +783,8 @@ VueEcran dessiner_ecran(const QString &titre, const QVector<ElementVue> &element
                 const bool requise = !e.facultatif && !e.lecture_seule;
                 auto *libelle = new QLabel(requise ? e.texte + QString::fromUtf8(" *") : e.texte);
                 libelle->setTextFormat(Qt::PlainText);
-                if (requise) libelle->setToolTip("Obligatoire");
+                if (requise) libelle->setToolTip(texte_chrome(CH_OBLIGATOIRE));
+                libelle->setProperty("requise", requise);   // 3.143 : l'astérisque reste à la bascule de langue
                 libelle->setProperty("niveau", "etiquette");
                 libelle->setBuddy(w);
                 // le libellé reste collé à son champ : la place en trop va au champ, jamais au libellé (24 octobre 2026)
@@ -998,28 +1112,7 @@ VueEcran dessiner_ecran(const QString &titre, const QVector<ElementVue> &element
                 if (ligne_titre) { ligne_titre->addWidget(b, 0, Qt::AlignVCenter); continue; }
             }
             if (!toile && !fermer && (e.source.isEmpty() ? e.texte : e.source) == QString::fromUtf8("Fermer")) { fermer = b; continue; }   // posé à la fin
-            // Dans un bloc « côte à côte », les boutons d'un groupe passent à la ligne selon la place (5 décembre 2026) : dix
-            // boutons d'affilée rendaient le banc de montage plus large que la fenêtre, et tout l'écran défilait de côté
-            if (!toile) {
-                bool cote_a_cote = false;
-                for (const auto &niv : niveaux)
-                    if (qobject_cast<QHBoxLayout *>(niv.boite)) cote_a_cote = true;
-                if (cote_a_cote) {
-                    if (!flux) {
-                        flux = new RangeesDeBoutons(t.mesure("espace-2"));
-                        ici->addLayout(flux);
-                    }
-                    flux->addWidget(b);
-                    continue;
-                }
-            }
-            if (!rangee && !toile) {
-                rangee = new QHBoxLayout;
-                rangee->setSpacing(t.mesure("espace-2"));
-                rangee->addStretch(1);
-                ici->addLayout(rangee);
-            }
-            if (toile) poser(b); else { rangee->addWidget(b); rangee_finale = rangee; }   // en position libre : chaque bouton à sa place (§ 22.9)
+            ranger_en_bouton(b);
         }
     }
 #undef poser
@@ -1039,6 +1132,116 @@ VueEcran dessiner_ecran(const QString &titre, const QVector<ElementVue> &element
     r.erreur->hide();
     pile->insertWidget(1, r.erreur);   // sous le titre : l'utilisateur le voit avant de chercher ce qui a raté
     return r;
+}
+
+void retraduire_ecran(QWidget *vue, const QVector<QWidget *> &controles, const QVector<QTableWidget *> &tables,
+                      const QVector<QWidget *> &zones, const QString &titre, const QVector<ElementVue> &elements) {
+    if (!vue) return;
+    if (auto *l = vue->findChild<QLabel *>("titre-ecran")) l->setText(titre);
+    QMenuBar *barre = vue->findChild<QMenuBar *>();
+    int menus = 0;   // le rang du menu dans la barre (§ 22.12)
+    for (int k = 0; k < elements.size(); k++) {
+        const ElementVue &e = elements[k];
+        QWidget *w = controles.value(k);
+        if (e.sorte == ELEMENT_MENU) {
+            const QList<QAction *> l = barre ? barre->actions() : QList<QAction *>();
+            if (menus < l.size()) l[menus]->setText(e.texte);
+            menus++;
+            continue;
+        }
+        if (!w) continue;
+        switch (e.sorte) {
+        case ELEMENT_BOUTON: {
+            auto *b = qobject_cast<QPushButton *>(w);
+            if (!b) break;
+            if (!e.source.isEmpty()) b->setProperty("source", e.source);   // le français, que les gestes visent, ne change pas
+            if (b->property("confirmation").isValid()) {   // la question d'un bouton « à confirmer » (2.65), lue au clic
+                b->setProperty("confirmation", e.confirmation);
+                b->setProperty("confirmation_mot", e.confirmation_mot);
+            }
+            if (b->property("role").toString().startsWith("tuile")) {   // une tuile (2.15) : son titre et sa description
+                b->setAccessibleName(e.texte);
+                for (QLabel *l : b->findChildren<QLabel *>()) {
+                    if (l->property("niveau").toString() == "tuile") l->setText(e.texte);
+                    else if (l->property("niveau").toString() == "tuile-description") l->setText(e.indication);
+                }
+                break;
+            }
+            b->setText(e.texte);
+            if (auto *a = qobject_cast<QAction *>(b->property("action").value<QObject *>())) a->setText(e.texte);   // dans un menu
+            break;
+        }
+        case ELEMENT_TEXTE:
+            if (auto *l = qobject_cast<QLabel *>(w)) {
+                if (e.valeur_depuis > 0 && e.valeur_depuis <= e.texte.size()) montrer_valeur_de_fiche(l, e);
+                else l->setText(e.texte);
+            }
+            break;
+        case ELEMENT_GROUPE:
+            if (auto *g = qobject_cast<QGroupBox *>(w)) g->setTitle(e.texte);
+            break;
+        case ELEMENT_ONGLET:   // la page d'un onglet : son titre est celui de l'onglet qui la montre
+            for (QWidget *p = w->parentWidget(); p; p = p->parentWidget())
+                if (auto *tw = qobject_cast<QTabWidget *>(p)) {
+                    tw->setTabText(tw->indexOf(w), e.texte);
+                    break;
+                }
+            break;
+        case ELEMENT_LISTE:
+            if (QTableWidget *t = tables.value(k); t && t->columnCount() == e.colonnes.size()) t->setHorizontalHeaderLabels(e.colonnes);
+            break;
+        case ELEMENT_LANGUE:
+            if (auto *c = qobject_cast<QComboBox *>(w)) {
+                const QSignalBlocker silence(c);
+                c->setCurrentIndex(qMax(0, c->findData(e.texte)));
+                c->setProperty("langue", e.texte);
+                c->setAccessibleName(nom_du_choix_de_langue(e.texte));
+                if (auto *sous = qobject_cast<QMenu *>(c->property("menu-langue").value<QObject *>())) {
+                    sous->setTitle(nom_du_choix_de_langue(e.texte));
+                    const QList<QAction *> l = sous->actions();
+                    if (c->currentIndex() < l.size()) l[c->currentIndex()]->setChecked(true);
+                }
+            }
+            break;
+        case ELEMENT_ZONE: {
+            QWidget *z = zones.value(k);
+            for (QLabel *l : w->findChildren<QLabel *>()) {   // le libellé, l'indication, l'unité, chacun à sa place
+                if (l->property("niveau").toString() == "etiquette") {
+                    l->setText(l->property("requise").toBool() ? e.texte + QString::fromUtf8(" *") : e.texte);
+                    if (l->property("requise").toBool()) l->setToolTip(texte_chrome(CH_OBLIGATOIRE));   // 3.143 : le chrome aussi
+                }
+                else if (l->objectName() == "indication") l->setText(e.indication);
+                else if (l->objectName() == "unite") l->setText(e.unite);
+            }
+            if (!z) break;
+            // 3.143 : le chrome de la zone suit la langue : icônes du dossier et du calendrier, invite de la recherche
+            for (QAction *a : z->findChildren<QAction *>("choix-dossier")) a->setToolTip(texte_chrome(CH_CHOISIR_DOSSIER));
+            for (QAction *a : z->findChildren<QAction *>("calendrier")) a->setToolTip(texte_chrome(CH_CHOISIR_CALENDRIER));
+            if (auto *rech = qobject_cast<QComboBox *>(z); rech && rech->property("recherche").toBool() && rech->lineEdit())
+                rech->lineEdit()->setPlaceholderText(texte_chrome(CH_TAPE_POUR_CHERCHER));
+            if (auto *c = qobject_cast<QCheckBox *>(z)) c->setText(e.texte);   // une case porte son libellé (et l'interrupteur)
+            else if (auto *m = qobject_cast<QComboBox *>(z); m && !e.objets && m->count() == e.choix.size() + 1) {
+                // les valeurs permises, dans la nouvelle langue ; la valeur choisie garde son rang
+                const QSignalBlocker silence(m);
+                for (int i = 0; i < e.choix.size(); i++) m->setItemText(i + 1, e.choix[i]);
+            } else if (z->property("radios").toBool()) {   // les boutons radio (§ 22.7) : chacun garde son rang, et son état
+                QStringList valeurs = e.choix;
+                if (e.facultatif) valeurs.prepend(QString());
+                if (auto *g = z->findChild<QButtonGroup *>()) {
+                    const QList<QAbstractButton *> l = g->buttons();
+                    for (int i = 0; i < l.size() && i < valeurs.size(); i++) {
+                        l[i]->setText(valeurs[i].isEmpty() ? QString::fromUtf8("—") : valeurs[i]);
+                        l[i]->setProperty("valeur", valeurs[i]);
+                        if (valeurs[i].isEmpty()) l[i]->setToolTip(texte_chrome(CH_AUCUNE_VALEUR));
+                    }
+                }
+            }
+            break;
+        }
+        default:
+            break;
+        }
+    }
 }
 
 void epingler_total(QTableWidget *t) {
@@ -1083,8 +1286,12 @@ bool CelluleTriable::operator<(const QTableWidgetItem &autre) const {
     if (ka >= 0 && ka == kb) return a < b;
     if (ka != kb && (ka < 0 || kb < 0) && (text().trimmed().isEmpty() || autre.text().trimmed().isEmpty()))
         return text().trimmed().isEmpty() && !autre.text().trimmed().isEmpty();   // une case vide d'abord
-    static const QCollator francais(QLocale(QLocale::French, QLocale::Switzerland));   // « élodie » avant « Fabien »
-    return francais.compare(text(), autre.text()) < 0;
+    // « élodie » avant « Fabien » ; « ä » avec « a » en allemand : le collateur de la langue de session (3.143)
+    static const QCollator collateurs[4] = {QCollator(QLocale(QString::fromLatin1(langue_locale(LANGUE_FRANCAIS)))),
+                                            QCollator(QLocale(QString::fromLatin1(langue_locale(LANGUE_ALLEMAND)))),
+                                            QCollator(QLocale(QString::fromLatin1(langue_locale(LANGUE_ITALIEN)))),
+                                            QCollator(QLocale(QString::fromLatin1(langue_locale(LANGUE_ANGLAIS))))};
+    return collateurs[langue_du_chrome()].compare(text(), autre.text()) < 0;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -1117,14 +1324,14 @@ static QString depuis_maison(const QString &ecrit) {
 
 void ajouter_choix_dossier(QLineEdit *champ) {
     QAction *ouvrir = champ->addAction(icone_lucide("folder-open"), QLineEdit::TrailingPosition);
-    ouvrir->setToolTip(QString::fromUtf8("Choisir un dossier"));
+    ouvrir->setToolTip(texte_chrome(CH_CHOISIR_DOSSIER));
     ouvrir->setObjectName("choix-dossier");
     QObject::connect(ouvrir, &QAction::triggered, champ, [champ] {
         if (!champ->isEnabled() || champ->isReadOnly()) return;
         QString depart = champ->text().trimmed();
         depart = depuis_maison(depart);   // « ~/Documents » : le vrai dossier, même déplacé par OneDrive (3.78)
         if (depart.isEmpty() || !QDir(depart).exists()) depart = QDir::homePath();
-        const QString d = QFileDialog::getExistingDirectory(champ->window(), QString::fromUtf8("Choisir un dossier"), depart);
+        const QString d = QFileDialog::getExistingDirectory(champ->window(), texte_chrome(CH_CHOISIR_DOSSIER), depart);
         if (d.isEmpty()) return;   // annulé : rien ne change
         champ->setText(QDir::toNativeSeparators(d));
         champ->setModified(true);
@@ -1229,7 +1436,7 @@ void accepter_fichiers_deposes(QWidget *zone) {
 
 void ajouter_calendrier(QLineEdit *champ) {
     QAction *ouvrir = champ->addAction(icone_lucide("calendar"), QLineEdit::TrailingPosition);
-    ouvrir->setToolTip(QString::fromUtf8("Choisir dans le calendrier"));
+    ouvrir->setToolTip(texte_chrome(CH_CHOISIR_CALENDRIER));
     ouvrir->setObjectName("calendrier");
     QObject::connect(ouvrir, &QAction::triggered, champ, [champ] {
         if (!champ->isEnabled() || champ->isReadOnly()) return;
@@ -1240,7 +1447,7 @@ void ajouter_calendrier(QLineEdit *champ) {
         pile->setContentsMargins(4, 4, 4, 4);
         auto *cal = new QCalendarWidget;
         cal->setObjectName("calendrier");
-        cal->setLocale(QLocale(QLocale::French, QLocale::Switzerland));
+        cal->setLocale(locale_du_chrome());   // 3.143 : de_CH, it_CH, en_GB, fr_CH
         cal->setFirstDayOfWeek(Qt::Monday);
         cal->setGridVisible(false);
         cal->setVerticalHeaderFormat(QCalendarWidget::NoVerticalHeader);

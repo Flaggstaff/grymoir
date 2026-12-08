@@ -291,6 +291,9 @@ Fenetre::Fenetre() {
             }
         }
     });
+    connect(schema, &VueSchema::geste, this, [this](const std::function<QString(Geste *)> &faire) {
+        appliquer(faire, entite_choisie);   // 1.133 : « Traduire… » d'un champ ; défait par « Annuler le dernier geste »
+    });
     connect(panneau, &PanneauEntite::renommer, this, [this](const QString &a, const QString &n) {
         appliquer([=](Geste *g) { return renommer_entite(projet, a, n, g); }, n);
     });
@@ -655,6 +658,9 @@ void Fenetre::ouvrir_projet(const QString &dossier) {
         projet_fichier.programme_principal = QDir(dossier).relativeFilePath(ancien);
         projet_fichier.ecrire();
     }
+    // 1.133 : jamais le programme principal du projet d'avant, même si l'onglet Données ne se relit pas maintenant
+    schema->programme_traduit(projet_fichier.programme_principal.isEmpty() ? QString()
+                                                                           : QDir(dossier).absoluteFilePath(projet_fichier.programme_principal));
     if (onglets->currentIndex() == 1) rafraichir_schema();
     mettre_a_jour_titre();
 }
@@ -873,8 +879,11 @@ void Fenetre::choisir_principal() {
         if (!ok) return;
     }
     projet_fichier.programme_principal = choix;   // dans projet.grymatelier : une information du projet
+    // 1.133 : « Traduire… » de l'onglet Données lit ce programme dès maintenant ; l'onglet ouvert se relit (sa migration)
+    schema->programme_traduit(QDir(projet).absoluteFilePath(choix));
+    if (onglets->currentIndex() == 1) rafraichir_schema();
     if (!projet_fichier.ecrire()) statusBar()->showMessage("projet.grymatelier n'a pas pu être écrit.", 5000);
-    statusBar()->showMessage(QString("Programme principal : « %1 ».").arg(choix), 4000);
+    else statusBar()->showMessage(QString("Programme principal : « %1 ».").arg(choix), 4000);
 }
 
 void Fenetre::arreter() {
@@ -917,6 +926,9 @@ void Fenetre::rafraichir_schema() {
     QStringList problemes;
     const QVector<EntiteSchema> entites = lire_schema(projet, &problemes);
     const QString garder = entite_choisie;
+    // 1.133 : « Traduire… » d'un champ lit et écrit pour le programme principal
+    schema->programme_traduit(projet_fichier.programme_principal.isEmpty() ? QString()
+                                                                           : QDir(projet).absoluteFilePath(projet_fichier.programme_principal));
     schema->montrer(entites, projet_fichier.positions);
     schema->choisir(garder);
     entite_choisie = garder;
@@ -1026,6 +1038,8 @@ void Fenetre::annuler_dernier_geste() {
     apres_geste(g.avant.keys(), entite_choisie);
     statusBar()->showMessage(erreur.isEmpty() ? "Annulé : " + g.description + "." : erreur, 5000);
 }
+
+void Fenetre::montrer_les_donnees() { onglets->setCurrentIndex(1); }
 
 void Fenetre::montrer_choisie() {
     const EntiteSchema *choisie = nullptr;

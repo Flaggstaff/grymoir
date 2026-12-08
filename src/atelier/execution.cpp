@@ -299,6 +299,53 @@ static void iface_ecran_ouvrir(void *contexte, Chaine *sortie, const char *titre
     emit t->ecran_ouvert(QString::fromUtf8(titre), sortes, textes, colonnes);
 }
 
+// La bascule de langue (3.143, atelier 1.138) : les textes de l'écran à cette profondeur, copiés (la machine ne les prête
+// que pendant l'appel) ; la fenêtre les pose sur l'écran déjà dessiné (retraduire_ecran), sans le refaire. Les choix d'une
+// zone, que la fenêtre relit à chaque changement des clés (ecran_choix), suivent dans la description gardée.
+// 3.128, 3.143 : la langue de session (« de »…), dite avant tout dessin et à chaque bascule : le chrome des écrans la suit. La
+// machine tourne sur son fil : on ne fait que poser la langue.
+static void iface_langue(void *contexte, const char *code) {
+    definir_langue_chrome(QString::fromUtf8(code));
+    emit static_cast<Travail *>(contexte)->langue_dite();
+}
+
+static void iface_ecran_redessiner(void *contexte, size_t profondeur, const char *titre, const ElementEcran *el, size_t n) {
+    auto *t = static_cast<Travail *>(contexte);
+    QVector<ElementVue> v((int)n);
+    auto texte = [](const char *x) { return QString::fromUtf8(x ? x : ""); };
+    for (size_t k = 0; k < n; k++) {
+        ElementVue &e = v[(int)k];
+        e.sorte = (int)el[k].sorte;
+        e.texte = texte(el[k].texte);
+        e.source = texte(el[k].source);
+        for (size_t q = 0; q < el[k].nb_colonnes; q++) e.colonnes << texte(el[k].colonnes[q]);
+        for (size_t q = 0; q < el[k].nb_choix; q++) e.choix << texte(el[k].choix[q]);
+        e.indication = texte(el[k].indication);
+        e.unite = texte(el[k].unite);
+        e.unite_devant = el[k].unite_devant;
+        e.confirmation = texte(el[k].confirmation);
+        e.confirmation_mot = texte(el[k].confirmation_mot);
+        e.facultatif = el[k].facultatif;
+        e.objets = el[k].objets;
+        e.type = texte(el[k].type);
+        // le rang de la valeur d'une fiche, en caractères Qt (la machine le donne en octets UTF-8), comme à l'ouverture
+        if (el[k].sorte == ELEMENT_TEXTE && el[k].valeur_depuis && el[k].texte && el[k].valeur_depuis <= strlen(el[k].texte)) {
+            e.valeur_depuis = (int)QString::fromUtf8(el[k].texte, (qsizetype)el[k].valeur_depuis).size();
+            e.etiquette = el[k].etiquette ? QChar((unsigned char)el[k].etiquette) : QChar();
+            e.lien = el[k].lien;
+        }
+    }
+    if (profondeur == 0) {
+        for (int k = 0; k < v.size() && k < t->choix_zones.size(); k++)
+            if (v[k].sorte == ELEMENT_ZONE && !v[k].objets) t->choix_zones[k] = v[k].choix;
+    } else if (profondeur <= (size_t)t->dessous.size()) {
+        auto &d = t->dessous[t->dessous.size() - (int)profondeur];
+        for (int k = 0; k < v.size() && k < d.choix_zones.size(); k++)
+            if (v[k].sorte == ELEMENT_ZONE && !v[k].objets) d.choix_zones[k] = v[k].choix;
+    }
+    emit t->ecran_redessine((int)profondeur, texte(titre), v);
+}
+
 static void iface_ecran_lignes(void *contexte, size_t element, const char *const *cellules, size_t nb_lignes) {
     auto *t = static_cast<Travail *>(contexte);
     // le nombre de colonnes se déduit du total ; la fenêtre connaît les titres
@@ -978,15 +1025,17 @@ void Travail::run() {
                 break;
             }
     portee_detruire(portee);
-    auto signaler = [&](const Diagnostic &e) {
+    // motif : ce que la fenêtre montre (3.148 : enveloppé hors du français s'il n'est pas traduit) ; nullptr : le motif nu
+    auto signaler = [&](const Diagnostic &e, const char *motif = nullptr) {
         // la même ligne que grym lancer : l'atelier la lit pour mener à l'erreur
         const QByteArray ou = e.fichier ? QByteArray(e.fichier) : chemin.toUtf8();   // un fichier utilisé, peut-être
         if (e.ligne) std::fprintf(stderr, "%s:%d:%d : erreur : %s\n", ou.constData(), e.ligne, e.colonne, e.message);
         else std::fprintf(stderr, "%s : erreur : %s\n", ou.constData(), e.message);
         std::fflush(stderr);
         const QString dans = e.fichier ? QString(" dans « %1 »").arg(QFileInfo(QString::fromUtf8(e.fichier)).fileName()) : QString();
-        return e.ligne ? QString("Erreur%1, ligne %2 : %3").arg(dans).arg(e.ligne).arg(QString::fromUtf8(e.message))
-                       : QString("Erreur%1 : %2").arg(dans, QString::fromUtf8(e.message));
+        const QString texte = QString::fromUtf8(motif ? motif : e.message);
+        return e.ligne ? QString("Erreur%1, ligne %2 : %3").arg(dans).arg(e.ligne).arg(texte)
+                       : QString("Erreur%1 : %2").arg(dans, texte);
     };
     if (!module) {
         const QString message = signaler(d);
@@ -1013,8 +1062,16 @@ void Travail::run() {
                    iface_copier,                // 3.73
                    iface_ecran_son,             // atelier 1.32
                    iface_duree_son,             // 3.115 : « la durée du mémo »
-                   nullptr};                    // 3.128, atelier 1.123 : la langue, dont l'atelier ne fait rien
+                   iface_langue,                // 3.128, 3.143 : la langue de session, pour le chrome des écrans
+                   iface_ecran_redessiner};     // 3.143, atelier 1.138 : la bascule de langue
     machine_interface(m, &i);
+    // 3.143 : le journal de l'hôte (un choix de langue qui ne se range pas dans la base) : le terminal, comme grym servir,
+    // et le fil d'exécution (Ctrl+J)
+    machine_journal(m, [](void *contexte, const char *texte) {
+        std::fprintf(stderr, "%s\n", texte);
+        std::fflush(stderr);
+        emit static_cast<Travail *>(contexte)->journal(QString::fromUtf8(texte));
+    }, this);
     machine_demande_mot_de_passe(m, atelier_demander_mot_de_passe, nullptr);   // « La base est chiffrée. » (2.37)
     // 3.64 : les échecs d'échéances que la base n'a pas encore montrés, chacun dans une fenêtre, à l'ouverture
     machine_montrer_echecs(m, [](void *contexte, const char *texte) {
@@ -1029,7 +1086,9 @@ void Travail::run() {
     std::free(sortie.d);
     QString message, annulation;
     if (!ok) {
-        message = signaler(d);
+        char *motif = machine_motif_affiche(m, d.message);
+        message = signaler(d, motif);
+        std::free(motif);
         diagnostic_liberer(&d);
         char *a = machine_annulation(m, 0);   // ce qui s'est affiché reste, rien de ce qui a été écrit (§ 3.3)
         if (a) annulation = QString::fromUtf8(a);
@@ -1046,6 +1105,7 @@ void Travail::run() {
 // --------------------------------------------------------------------------------------------
 
 Execution::Execution(const QString &chemin) : travail(chemin) {
+    definir_langue_chrome("fr");   // 3.143 : une exécution part du français ; « L'application parle … » dira la sienne
     setWindowTitle(QFileInfo(chemin).fileName() + " – exécution");
     fil = new QTextBrowser;
     fil->setOpenLinks(false);
@@ -1064,11 +1124,11 @@ Execution::Execution(const QString &chemin) : travail(chemin) {
     defilement->setWidget(zone);
     defilement->setWidgetResizable(true);
 
-    bouton_envoyer = new QPushButton("Envoyer");
+    bouton_envoyer = new QPushButton(texte_chrome(CH_ENVOYER));
     bouton_envoyer->setProperty("role", "principal");
-    bouton_annuler = new QPushButton("Annuler");
-    bouton_arreter = new QPushButton("Arrêter");
-    etat = new QLabel("En cours…");
+    bouton_annuler = new QPushButton(texte_chrome(CH_ANNULER));
+    bouton_arreter = new QPushButton(texte_chrome(CH_ARRETER));
+    etat = new QLabel(texte_chrome(CH_EN_COURS));
     connect(bouton_envoyer, &QPushButton::clicked, this, [this] { envoyer(0); });
     connect(bouton_annuler, &QPushButton::clicked, this, [this] { envoyer(1); });
     connect(bouton_arreter, &QPushButton::clicked, this, &Execution::arreter);
@@ -1213,6 +1273,32 @@ Execution::Execution(const QString &chemin) : travail(chemin) {
             QDesktopServices::openUrl(u);
     });
     connect(&travail, &Travail::ecran_ouvert, this, &Execution::montrer_ecran);
+    connect(&travail, &Travail::langue_dite, this, [this] {   // 3.143 : « Envoyer », « Annuler », « Arrêter » dans la langue de session
+        bouton_envoyer->setText(texte_chrome(CH_ENVOYER));
+        bouton_annuler->setText(texte_chrome(CH_ANNULER));
+        bouton_arreter->setText(texte_chrome(CH_ARRETER));
+        for (int l = LANGUE_FRANCAIS; l <= LANGUE_ANGLAIS; l++)   // « En cours… » seulement s'il est affiché (pas « Terminé. »)
+            if (etat->text() == QString::fromUtf8(chrome((Langue)l, CH_EN_COURS))) etat->setText(texte_chrome(CH_EN_COURS));
+        if (arrangement) arrangement->retraduire();
+    });
+    // 3.143 (atelier 1.138) : la bascule de langue. L'écran ouvert, ou un écran recouvert, garde ses contrôles et prend ses
+    // nouveaux textes : ce qui est tapé, la ligne choisie, l'onglet, le focus restent. Les lignes de l'écran du dessus
+    // suivent (ecran_lignes) : la ligne choisie y garde son rang, ses cellules venant d'une autre langue.
+    connect(&travail, &Travail::ecran_redessine, this, [this](int profondeur, const QString &titre, const QVector<ElementVue> &v) {
+        if (profondeur < 0 || profondeur > recouverts.size()) return;
+        const bool dessus = profondeur == 0;
+        EcranMontre *r = dessus ? nullptr : &recouverts[recouverts.size() - profondeur];
+        const QVector<QWidget *> &ctl = dessus ? controles_ecran : r->controles;
+        const QVector<QTableWidget *> &tab = dessus ? tables : r->tables;
+        if (ctl.size() != v.size()) return;   // pas l'écran décrit : rien
+        for (QTableWidget *t : tab)
+            if (t && t->currentRow() >= 0 && t->item(t->currentRow(), 0))
+                t->setProperty("rang-garde", t->item(t->currentRow(), 0)->data(Qt::UserRole).toInt());
+        retraduire_ecran(dessus ? vue_ecran : r->vue, ctl, tab, dessus ? zones : r->zones, titre, v);
+        if (dessus) setWindowTitle(titre);
+        else r->titre = titre;
+    });
+    connect(&travail, &Travail::journal, this, [this](const QString &t) { ecrire(t + "\n", true); });
     connect(&travail, &Travail::apparence, this, [this](int couleur, const QByteArray &octets) {
         // L'accent dans la palette de cinq (§ 22.5 ; même ordre que « _ordre » des jetons), pour ce processus seul :
         // l'atelier qui a lancé le programme garde le sien.
@@ -1322,6 +1408,12 @@ Execution::Execution(const QString &chemin) : travail(chemin) {
         const int col = t->property("tri").isValid() ? t->property("tri").toInt() : -1;
         if (col >= 0) t->sortItems(col, (Qt::SortOrder)t->property("ordre").toInt());
         epingler_total(t);
+        if (t->property("rang-garde").isValid()) {   // 3.143 : après une bascule de langue, la ligne choisie, par son rang
+            const int rang = t->property("rang-garde").toInt();
+            t->setProperty("rang-garde", QVariant());
+            for (int r = 0; r < t->rowCount(); r++)
+                if (t->item(r, 0) && t->item(r, 0)->data(Qt::UserRole).toInt() == rang) { t->setCurrentCell(r, t->currentColumn() >= 0 ? t->currentColumn() : 0); break; }
+        }
         if (auto *jeu = qobject_cast<QWidget *>(t->property("cartes").value<QObject *>())) {
             // les cartes (2.19) : la première colonne en grand, les étiquettes à droite, la deuxième dessous, les autres
             // jointes par « · » ; un clic choisit la ligne, comme un double-clic dans une liste
@@ -1371,7 +1463,7 @@ Execution::Execution(const QString &chemin) : travail(chemin) {
                 n++;
             }
             if (!n && g) {
-                auto *vide = new QLabel(QString::fromUtf8("Rien pour l'instant."), jeu);
+                auto *vide = new QLabel(texte_chrome(CH_RIEN_POUR_LINSTANT), jeu);
                 vide->setProperty("niveau", "carte-detail");
                 g->addWidget(vide, 0, 0, 1, 3);
             }
@@ -1430,7 +1522,7 @@ Execution::Execution(const QString &chemin) : travail(chemin) {
                 // masqué : la valeur de la machine ne s'y réécrit pas, sauf pour vider le champ quand elle l'est
             }
             else if (auto *bf = qobject_cast<QPushButton *>(z); bf && bf->property("fichier").toBool()) {   // le fichier actuel
-                bf->setText(v[k].isEmpty() ? QString::fromUtf8("Choisir un fichier…") : v[k] + QString::fromUtf8(" (changer…)"));
+                bf->setText(v[k].isEmpty() ? texte_chrome(CH_CHOISIR_FICHIER) : v[k] + texte_chrome(CH_CHANGER_FICHIER));
                 bf->setProperty("valeur-recue", v[k]);   // atelier 1.32 : ecran_son, qui suit, la reconnaît pour sienne
                 // La machine décrit le son à sa façon (« un fichier de 44 octets ») : la première valeur après un envoi
                 // est celle du son envoyé ; une autre ensuite (vidé, ou venu d'un objet) n'est plus le son connu ici.
@@ -1533,10 +1625,18 @@ Execution::Execution(const QString &chemin) : travail(chemin) {
         }
         while (!changements_en_attente.isEmpty()) {   // une zone changée pendant le travail : son événement, maintenant
             const ChangementGarde c = changements_en_attente.takeFirst();
-            if (!vue_ecran || vue_ecran != c.ecran) continue;   // un autre écran : le changement n'a plus de sens
+            if (!vue_ecran || vue_ecran != c.ecran) {   // un autre écran : le changement n'a plus de sens
+                remettre_menu_langue(c.menu);   // le menu de l'écran recouvert ne doit pas montrer une langue qui n'est pas prise
+                continue;
+            }
             texte_envoye = c.texte;
             envoyer_evenement(EVENEMENT_CHANGEMENT, c.element, 0);
             return;
+        }
+        if (focus_a_rendre) {   // 3.143 : après la bascule de langue, le contrôle qui avait le focus le retrouve (point 1)
+            QWidget *f = focus_a_rendre;
+            focus_a_rendre = nullptr;
+            if (vue_ecran && vue_ecran->isAncestorOf(f) && f->isVisible() && f->isEnabled()) f->setFocus(Qt::OtherFocusReason);
         }
         if (travail.transcriptions_en_cours == 0 && clic_apres_transcription >= 0) {   // le clic retenu, maintenant que tout est là
             const int k = clic_apres_transcription;
@@ -1583,7 +1683,7 @@ Execution::Execution(const QString &chemin) : travail(chemin) {
         auto *pile = new QVBoxLayout(occupe);
         pile->setContentsMargins(0, 0, 0, 0);
         pile->setSpacing(4);
-        auto *mot = new QLabel(QString::fromUtf8("Un instant : le travail est en cours…"), occupe);
+        auto *mot = new QLabel(texte_chrome(CH_TRAVAIL_EN_COURS), occupe);
         mot->setProperty("message", "occupe");   // habillé comme un signalement, sans en être un
         mot->setAlignment(Qt::AlignCenter);
         auto *barre = new QProgressBar(occupe);
@@ -1858,7 +1958,7 @@ void Execution::poser() {
                 };
             }
             connect(choisir, &QPushButton::clicked, this, [this, k, nom, image, son, lecteur] {
-                const QString c = QFileDialog::getOpenFileName(this, "Choisir un fichier", QString(),
+                const QString c = QFileDialog::getOpenFileName(this, texte_chrome(CH_CHOISIR_FICHIER).remove(QChar(0x2026)), QString(),
                                                                image ? "Images (*.png *.jpg *.jpeg *.gif *.webp)"
                                                                : son ? filtre_sons() : QString());
                 if (c.isEmpty()) return;
@@ -1989,7 +2089,7 @@ void Execution::envoyer(int issue) {
     bouton_envoyer->setEnabled(false);
     bouton_annuler->setEnabled(false);
     for (QWidget *w : controles) if (w) w->setEnabled(false);
-    etat->setText("En cours…");
+    etat->setText(texte_chrome(CH_EN_COURS));
     travail.issue = issue;
     travail.reponse.release();
 }
@@ -2103,6 +2203,11 @@ void Execution::montrer_ecran(const QString &titre, const QVector<int> &sortes, 
     boutons_ecran = v.boutons;
     setWindowTitle(titre);
     for (int k = 0; k < sortes.size(); k++) {   // les événements, branchés sur les contrôles dessinés
+        if (sortes[k] == ELEMENT_LANGUE) {   // 3.143 : choisir une langue ; la machine fait le geste seule
+            if (auto *c = qobject_cast<QComboBox *>(v.controles[k]))
+                connect(c, &QComboBox::activated, this, [this, k, c](int i) { changer_langue(k, c->itemData(i).toString()); });
+            continue;
+        }
         if (sortes[k] == ELEMENT_ECOUTE && v.controles[k] && v.controles[k]->layout()) {   // 2.69 : le vrai bandeau
             QWidget *cadre = v.controles[k];
             if (auto *apercu = cadre->findChild<QLabel *>("ecoute-apercu")) apercu->deleteLater();
@@ -2291,7 +2396,7 @@ void Execution::montrer_ecran(const QString &titre, const QVector<int> &sortes, 
                     };
                 }
                 connect(bf, &QPushButton::clicked, this, [this, k, bf, lecteur] {
-                    const QString f = QFileDialog::getOpenFileName(this, "Choisir un fichier", QString(),
+                    const QString f = QFileDialog::getOpenFileName(this, texte_chrome(CH_CHOISIR_FICHIER).remove(QChar(0x2026)), QString(),
                                                                    bf->property("image").toBool()
                                                                        ? "Images (*.png *.jpg *.jpeg *.gif *.webp)"
                                                                    : lecteur ? filtre_sons()
@@ -2370,11 +2475,11 @@ void Execution::montrer_ecran(const QString &titre, const QVector<int> &sortes, 
                 });
             }
         } else if (auto *b = qobject_cast<QPushButton *>(v.controles[k])) {
-            const QString question = elements[k].confirmation, mot = elements[k].confirmation_mot;
             const bool si_modifie = elements[k].confirmation_si_modifie;
             // la croix de la fenêtre retrouve la question du bouton « Fermer » par ces propriétés (31 octobre 2026)
-            b->setProperty("confirmation", question);
-            b->setProperty("confirmation_mot", mot);
+            // 3.143 : la question et le mot se lisent au clic, dans la langue du moment (la bascule les change)
+            b->setProperty("confirmation", elements[k].confirmation);
+            b->setProperty("confirmation_mot", elements[k].confirmation_mot);
             b->setProperty("confirmation_si_modifie", si_modifie);
             b->setProperty("indice", k);
             if (const char r = elements[k].raccourci; r && !isalnum((unsigned char)r)) {
@@ -2403,7 +2508,8 @@ void Execution::montrer_ecran(const QString &titre, const QVector<int> &sortes, 
                 b->setToolTip(b->toolTip().isEmpty() ? QString(QChar(t)) : b->toolTip() + ", " + QChar(t));
             }
             const int zone_des_fichiers = elements[k].coupe - 1;   // 3.112 : −1 pour un bouton ordinaire
-            connect(b, &QPushButton::clicked, this, [this, k, question, mot, b, si_modifie, zone_des_fichiers] {
+            connect(b, &QPushButton::clicked, this, [this, k, b, si_modifie, zone_des_fichiers] {
+                const QString question = b->property("confirmation").toString(), mot = b->property("confirmation_mot").toString();
                 // « , qui choisit des fichiers pour le dépôt de fichiers » (3.112) : le sélecteur du système d'abord ; les
                 // chemins choisis s'ajoutent à la zone, qui part, et le clic la suit (un seul geste). Rien de choisi : rien.
                 if (const int z = zone_des_fichiers; z >= 0 && z < zones.size()) {
@@ -2416,7 +2522,7 @@ void Execution::montrer_ecran(const QString &titre, const QVector<int> &sortes, 
                         static QString dernier_dossier;
                         if (dernier_dossier.isEmpty() || !QDir(dernier_dossier).exists())
                             dernier_dossier = QStandardPaths::writableLocation(QStandardPaths::MoviesLocation);
-                        fichiers = QFileDialog::getOpenFileNames(this, QString::fromUtf8("Choisir des fichiers"), dernier_dossier,
+                        fichiers = QFileDialog::getOpenFileNames(this, texte_chrome(CH_CHOISIR_FICHIERS), dernier_dossier,
                             QString::fromUtf8("Vidéos, images et sons (*.mp4 *.mov *.mkv *.webm *.m4v *.avi *.mts *.mxf *.png *.jpg *.jpeg "
                                               "*.webp *.gif *.tif *.tiff *.wav *.mp3 *.m4a *.aac *.flac *.ogg);;Tous les fichiers (*)"));
                         if (!fichiers.isEmpty()) dernier_dossier = QFileInfo(fichiers.first()).absolutePath();
@@ -2571,7 +2677,7 @@ void Execution::confirmer(int k, QWidget *bouton, const QString &question, const
     pile->addWidget(q);
     QLineEdit *saisie = nullptr;
     if (!mot.isEmpty()) {
-        auto *consigne = new QLabel(QString::fromUtf8("Ce qui suit ne se rattrape pas. Pour confirmer, tape « %1 ».").arg(mot));
+        auto *consigne = new QLabel(texte_chrome(CH_CONFIRMER_AVANT) + mot + texte_chrome(CH_CONFIRMER_APRES));
         consigne->setWordWrap(true);
         pile->addWidget(consigne);
         saisie = new QLineEdit;
@@ -2579,9 +2685,9 @@ void Execution::confirmer(int k, QWidget *bouton, const QString &question, const
         pile->addWidget(saisie);
     }
     auto *boutons = new QDialogButtonBox;
-    QPushButton *annuler = boutons->addButton(QString::fromUtf8("Annuler"), QDialogButtonBox::RejectRole);
+    QPushButton *annuler = boutons->addButton(texte_chrome(CH_ANNULER), QDialogButtonBox::RejectRole);
     const QString libelle = qobject_cast<QPushButton *>(bouton) ? qobject_cast<QPushButton *>(bouton)->text() : QString();
-    QPushButton *oui = boutons->addButton(libelle.isEmpty() ? QString::fromUtf8("Confirmer") : libelle, QDialogButtonBox::AcceptRole);
+    QPushButton *oui = boutons->addButton(libelle.isEmpty() ? texte_chrome(CH_CONFIRMER) : libelle, QDialogButtonBox::AcceptRole);
     oui->setObjectName("confirmer");
     oui->setProperty("role", "danger");
     annuler->setDefault(true);   // Entrée annule : confirmer demande un geste voulu
@@ -2654,6 +2760,49 @@ void Execution::cliquer(int k) {
     envoyer_evenement(EVENEMENT_CLIC, k, 0);
 }
 
+// Le menu des langues montre la langue de la session (sa propriété `langue`), pas un choix jeté
+void Execution::remettre_menu_langue(QWidget *menu) {
+    auto *c = qobject_cast<QComboBox *>(menu);
+    if (!c) return;
+    const int i = c->findData(c->property("langue").toString());
+    if (i < 0) return;
+    const QSignalBlocker bloc(c);
+    c->setCurrentIndex(i);
+}
+
+void Execution::changer_langue(int k, const QString &code) {
+    auto *c = qobject_cast<QComboBox *>(controles_ecran.value(k));
+    if (!c || c->property("langue").toString() == code) return;   // point 5 : la langue en cours, rien
+    focus_a_rendre = QApplication::focusWidget();
+    if (focus_a_rendre == c) focus_a_rendre = nullptr;   // le menu des langues lui-même garde le sien
+    const QByteArray texte = code.toUtf8();
+    auto garder = [&] {   // le choix part quand l'écran attend de nouveau, après la saisie
+        for (int q = changements_en_attente.size() - 1; q >= 0; q--)
+            if (changements_en_attente[q].element == k) changements_en_attente.remove(q);
+        changements_en_attente.push_back({k, texte, vue_ecran, c});
+    };
+    if (!attente_ecran) { garder(); return; }
+    // une zone tapée mais pas encore envoyée : elle d'abord, comme avant un clic ; la machine relit l'écran après le choix,
+    // et une saisie qu'elle n'aurait pas reçue s'effacerait (point 1)
+    for (int q = 0; q < zones.size(); q++) {
+        QWidget *z = zones[q];
+        if (!z || !z->isEnabled()) continue;
+        if (auto *l = qobject_cast<QLineEdit *>(z); l && l->isModified() && !l->isReadOnly()) {
+            l->setModified(false);
+            texte_envoye = l->text().toUtf8();
+        } else if (auto *p = qobject_cast<QPlainTextEdit *>(z); p && p->document()->isModified() && !p->isReadOnly()) {
+            p->document()->setModified(false);
+            texte_envoye = p->toPlainText().toUtf8();
+        } else
+            continue;
+        envoyer_evenement(EVENEMENT_CHANGEMENT, q, 0);
+        garder();
+        return;
+    }
+    texte_envoye = texte;
+    envoyer_evenement(EVENEMENT_CHANGEMENT, k, 0);
+}
+
 void Execution::annuler_geste() { if (attente_ecran) envoyer_evenement(EVENEMENT_ANNULER, 0, 0); }
 void Execution::refaire_geste() { if (attente_ecran) envoyer_evenement(EVENEMENT_REFAIRE, 0, 0); }
 
@@ -2666,7 +2815,7 @@ void Execution::envoyer_evenement(SorteEvenement sorte, int element, int ligne) 
         if (sorte == EVENEMENT_CHANGEMENT && vue_ecran && !fichier_envoye) {   // le dernier état d'une zone suffit
             for (int q = changements_en_attente.size() - 1; q >= 0; q--)
                 if (changements_en_attente[q].element == element) changements_en_attente.remove(q);
-            changements_en_attente.push_back({element, texte_envoye, vue_ecran});
+            changements_en_attente.push_back({element, texte_envoye, vue_ecran, nullptr});
         }
         return;
     }
@@ -2680,7 +2829,7 @@ void Execution::envoyer_evenement(SorteEvenement sorte, int element, int ligne) 
     if (occupe_minuterie) occupe_minuterie->start(500);   // atelier 1.94 : s'il dure, il se verra
     if (vue_ecran) vue_ecran->setEnabled(false);
     if (erreur_ecran) erreur_ecran->hide();
-    etat->setText("En cours…");
+    etat->setText(texte_chrome(CH_EN_COURS));
     // la ligne sélectionnée de chaque liste accompagne l'événement : « le compositeur choisi de l'écran »
     lignes_choisies = QVector<long>(tables.size(), -1);
     for (int k = 0; k < tables.size(); k++)

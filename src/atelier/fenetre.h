@@ -94,6 +94,12 @@ private:
     void annuler_dernier_geste();
     void apres_geste(const QStringList &touches, const QString &choisir_ensuite);
 public:
+    // Les essais (atelier 1.133) : le schéma des données, le choix du programme principal (sans question s'il n'y en a
+    // qu'un), « Annuler le dernier geste »
+    VueSchema *vue_schema() const { return schema; }
+    void choisir_le_principal() { choisir_principal(); }
+    void montrer_les_donnees();   // l'onglet Données, comme un clic sur lui
+    void annuler_le_dernier_geste() { annuler_dernier_geste(); }
     // Le menu Édition (1er novembre 2026) : chercher, remplacer, aller à la ligne, mettre en forme, taille du code
     BarreRecherche *barre_recherche = nullptr;
     RechercheProjet *recherche_projet = nullptr;

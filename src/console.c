@@ -5,6 +5,7 @@
  * Spécification : docs/vm.md (révision 1.32), § 13 ; grammaire, § 4.3, § 17 à 19.
  */
 #include "interface.h"
+#include "chrome.h"
 
 #include <stdlib.h>
 #if !defined(_WIN32) && !defined(__wasi__)
@@ -19,11 +20,14 @@
 #endif
 #include <string.h>
 
-char *champ_invite(const Champ *c) {
+/* La forme console d'un champ dans la langue de session (3.143) : « (- pour vider) » est du chrome. */
+static char *champ_invite_langue(const Champ *c, Langue l) {
     if (c->question) return grym_dupliquer(c->libelle);
-    if (c->valeur) return grym_formater("%s [%s]%s ?", c->libelle, c->valeur, c->videable ? " (- pour vider)" : "");
+    if (c->valeur) return grym_formater("%s [%s]%s ?", c->libelle, c->valeur, c->videable ? chrome(l, CH_CONSOLE_VIDER) : "");
     return grym_formater("%s ?", c->libelle);
 }
+
+char *champ_invite(const Champ *c) { return champ_invite_langue(c, LANGUE_FRANCAIS); }
 
 /* La ligne, sans espaces ni tabulations autour, est-elle exactement s ? */
 static int seule(const char *ligne, const char *s) {
@@ -44,7 +48,7 @@ static Issue console_formulaire(void *contexte, Chaine *sortie, Champ *champs, s
     Console *c = contexte;
     for (size_t k = 0; k < n; k++) {
         for (;;) {
-            char *invite = champ_invite(&champs[k]);
+            char *invite = champ_invite_langue(&champs[k], c->langue);
             const int masque = champs[k].type && strcmp(champs[k].type, "mot de passe") == 0 && c->lire_masque;
             char *ligne = masque ? c->lire_masque(c->contexte, sortie, invite) : c->lire(c->contexte, sortie, invite);
             free(invite);
@@ -61,7 +65,7 @@ static Issue console_formulaire(void *contexte, Chaine *sortie, Champ *champs, s
             chaine_ajouter(sortie, message ? message : "");
             free(message);
             if (!c->annonce) {
-                chaine_ajouter(sortie, " Tape « . » seul pour annuler.");
+                chaine_ajouter(sortie, chrome(c->langue, CH_CONSOLE_ANNULER));
                 c->annonce = 1;
             }
             chaine_ajouter(sortie, "\n");
@@ -75,6 +79,12 @@ static void console_effacer(void *contexte, Chaine *sortie) {
     if (((Console *)contexte)->terminal) chaine_ajouter(sortie, "\033[2J\033[H");
 }
 
+/* La langue de session (3.143) : la machine la dit (« fr », « de »…), la console y écrit ses mots fixes. */
+static void console_langue(void *contexte, const char *code) {
+    const Langue l = langue_par_nom(code);
+    ((Console *)contexte)->langue = l == LANGUE_AUCUNE ? LANGUE_FRANCAIS : l;
+}
+
 Interface console_interface(Console *c) {
     Interface i = { c, console_disponible, console_formulaire, console_effacer, 0, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL, NULL, NULL, NULL, NULL, console_commande,
                     NULL, NULL, NULL, NULL,   /* NULL : ni segments, ni voix, ni écoute, ni MP3 en console (3.39 à 3.43) */
@@ -82,7 +92,8 @@ Interface console_interface(Console *c) {
                     NULL,         /* NULL : la console n'ouvre pas d'écran, rien ne s'y annule (3.67) */
                     NULL,         /* NULL : pas de presse-papiers en console (3.73) */
                     NULL, NULL,   /* duree_son : NULL (3.115) ; NULL : pas d'écran en console (atelier 1.32) */
-                    NULL };       /* 3.128 : langue */
+                    console_langue,   /* 3.128 : langue ; 3.143 : la console y écrit ses mots fixes */
+                    NULL };       /* 3.143 : ecran_redessiner ; la console n'ouvre pas d'écran, ni de choix de langue */
     return i;
 }
 

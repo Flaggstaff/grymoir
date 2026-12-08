@@ -8,6 +8,7 @@ typedef enum { LANGUE_FRANCAIS = 0, LANGUE_ALLEMAND = 1, LANGUE_ITALIEN = 2, LAN
 Langue langue_par_nom(const char *nom);           /* « allemand » ou « de », insensible à la casse ; LANGUE_AUCUNE sinon */
 const char *langue_nom(Langue l);                 /* « allemand » */
 const char *langue_code(Langue l);                /* « de » */
+const char *langue_autonyme(Langue l);            /* « Deutsch » : son nom dans sa propre langue, pour le choix de langue (3.143) */
 const char *langue_mois(Langue l, int mois);      /* 1 à 12 ; NULL hors de cet intervalle */
 const char *langue_jour(Langue l, int jour);      /* 0 = lundi … 6 = dimanche, comme jour_semaine() ; NULL sinon */
 

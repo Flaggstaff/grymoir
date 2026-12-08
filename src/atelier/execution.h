@@ -15,6 +15,8 @@
 #include <QMap>
 #include <atomic>
 
+#include "vue_ecran.h"
+
 extern "C" {
 #include "interface.h"
 }
@@ -73,6 +75,7 @@ signals:
     // les images de la fiche, désignées « image:K » ; ses sons, « son:K » (§ 15.7) : nom, puis octets, deux par son
     void fiche(const QString &html, const QList<QByteArray> &images, const QList<QByteArray> &sons);
     void question();
+    void langue_dite();   // 3.143 : la langue de session a été dite ou a changé : le chrome de la fenêtre la suit
     // Écrans (grammaire, § 22) : chaque élément en (sorte, texte, colonnes)
     void ecran_ouvert(const QString &titre, const QVector<int> &sortes, const QStringList &textes,
                       const QVector<QStringList> &colonnes);
@@ -89,6 +92,9 @@ signals:
     void ecran_texte(int element, const QString &texte);       // un texte calculé, relu avant chaque attente (2.24)
     void ecran_erreurs_zones(const QVector<int> &elements, const QStringList &messages);   // les zones en faute (§ 22.6)
     void ecran_ferme();
+    // 3.143 : la bascule de langue ; l'écran à cette profondeur (0 : celui du dessus) prend ces textes (retraduire_ecran)
+    void ecran_redessine(int profondeur, const QString &titre, const QVector<ElementVue> &elements);
+    void journal(const QString &texte);   // 3.143 : ce que la machine dit à l'hôte (machine_journal), une ligne
     void apparence(int couleur, const QByteArray &logo);   // « Les écrans ont … » (grammaire, § 22.5)
     // le thème libre (2.13) : noms, valeurs claires, sombres (vides : celles du thème), le clair imposé, la police
     void theme(const QStringList &noms, const QStringList &clair, const QStringList &sombre, int clair_impose,
@@ -251,11 +257,16 @@ private:
     int clic_en_attente = -1;
     // les changements de zone arrivés pendant que la machine travaillait (un menu choisi pendant un passage capté) :
     // gardés dans l'ordre, ils partent quand elle attend ; ils se perdaient en silence (3 novembre 2026)
-    struct ChangementGarde { int element; QByteArray texte; QWidget *ecran; };
+    struct ChangementGarde { int element; QByteArray texte; QWidget *ecran; QPointer<QWidget> menu; };   // menu : le choix de langue, s'il en est un
     QVector<ChangementGarde> changements_en_attente;
     // Un clic : d'abord la valeur d'une zone encore modifiée (sous macOS, un bouton ne prend pas le focus : la zone
     // n'envoie rien d'elle-même), puis le clic, quand l'écran attend de nouveau (21 octobre 2026)
     void cliquer(int k);
+    // 3.143 : le choix de langue k change pour `code` : une zone tapée part d'abord (comme avant un clic), puis le choix ;
+    // la langue en cours, choisie de nouveau, ne fait rien (point 5)
+    void changer_langue(int k, const QString &code);
+    void remettre_menu_langue(QWidget *menu);
+    QPointer<QWidget> focus_a_rendre;   // le contrôle qui avait le focus avant la bascule, rendu quand l'écran attend
     // un bouton « à confirmer » (2.65) : la question dans une fenêtre, Annuler d'abord ; le clic part si on confirme,
     // et, avec un mot à taper, le bouton ne s'active qu'une fois le mot écrit
     void confirmer(int k, QWidget *bouton, const QString &question, const QString &mot, bool par_la_croix = false);

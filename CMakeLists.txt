@@ -110,7 +110,7 @@ endif()
 # Le cœur, tel que le Makefile le compile (variables ANALYSEUR et EXECUTION) : l'atelier l'appelle directement.
 add_library(grym_coeur STATIC
     src/chemins.c src/analyseur.c src/compact.c src/arbre.c src/imprimeur.c src/site.c src/decimal.c
-    src/lexeur.c src/langues.c src/date.c src/texte.c src/teinte.c
+    src/lexeur.c src/langues.c src/libelles.c src/messages.c src/chrome.c src/date.c src/texte.c src/teinte.c
     src/natif.c src/json.c src/morse.c src/video.c src/serie.c src/qr.c vendor/qrcodegen/qrcodegen.c src/coffre.c vendor/monocypher/monocypher.c
     src/echeances.c src/mime.c src/textes.c src/compilateur.c src/vm.c src/console.c src/base.c src/bytecode.c src/empreinte.c
     src/veilleur.c)   # 3.64 : l'application joue ses échéances (grym-atelier veiller)
@@ -220,7 +220,7 @@ endif()
 
 # Essais de l'atelier, sans fenêtre (QT_QPA_PLATFORM=offscreen) : ctest --test-dir construction
 enable_testing()
-add_executable(test_atelier tests/test_atelier.cpp src/atelier/coloration.cpp src/atelier/editeur.cpp
+add_executable(test_atelier tests/test_atelier.cpp src/atelier/fenetre.cpp src/atelier/coloration.cpp src/atelier/editeur.cpp
     src/atelier/execution.cpp src/atelier/aide.cpp src/atelier/projet.cpp src/atelier/schema.cpp src/atelier/reecriture.cpp src/atelier/panneau.cpp src/atelier/lien.cpp src/atelier/vue_ecran.cpp src/atelier/arrangement.cpp src/atelier/onglet_ecrans.cpp src/atelier/theme.cpp src/atelier/fabrication.cpp src/atelier/contenu.cpp src/atelier/importation.cpp src/atelier/rapport.cpp src/atelier/transcription.cpp src/atelier/voix.cpp src/atelier/relecture.cpp src/atelier/son.cpp src/atelier/video_son.cpp src/atelier/secours.cpp src/atelier/ecoute.cpp src/atelier/recherche.cpp src/atelier/agenda.cpp src/atelier/ligne_temps.cpp src/atelier/dessins.cpp src/atelier/apercu.cpp src/atelier/courriel.cpp src/atelier/releve.cpp src/atelier/traduction.cpp)
 qt_add_resources(test_atelier "documentation_essais" PREFIX "/documentation" BASE docs FILES docs/grammaire.md docs/guide.md)
 target_include_directories(test_atelier PRIVATE src/atelier)
@@ -252,13 +252,13 @@ endif()
 # Le client SMTP des courriels (§ 22.27), seul, contre un faux serveur local en TLS (tests/courriel, tests/faux_smtp.py)
 add_executable(test_courriel tests/test_courriel.cpp src/atelier/courriel.cpp)
 target_include_directories(test_courriel PRIVATE src/atelier)
-target_link_libraries(test_courriel PRIVATE Qt6::Network)
-add_test(NAME courriel COMMAND sh ${CMAKE_SOURCE_DIR}/tests/courriel)
+target_link_libraries(test_courriel PRIVATE grym_coeur Qt6::Network)   # 3.158 : un programme envoie par la machine
+add_test(NAME courriel COMMAND sh ${CMAKE_SOURCE_DIR}/tests/courriel $<TARGET_FILE:test_courriel> $<TARGET_FILE:grym-atelier>)   # 3.163 : le veilleur
 # Le client IMAP de la relève (3.65, § 25.3), seul, contre un faux serveur local en TLS (tests/releve, tests/faux_imap.py)
 add_executable(test_releve tests/test_releve.cpp src/atelier/releve.cpp)
 target_include_directories(test_releve PRIVATE src/atelier)
 target_link_libraries(test_releve PRIVATE Qt6::Network)
-add_test(NAME releve COMMAND sh ${CMAKE_SOURCE_DIR}/tests/releve)
+add_test(NAME releve COMMAND sh ${CMAKE_SOURCE_DIR}/tests/releve $<TARGET_FILE:test_releve> $<TARGET_FILE:grym-atelier>)
 # un essai bloqué échoue au bout de vingt minutes au lieu d'arrêter « ./appliquer » pour de bon (dix jusqu'au 6 décembre
 # 2026) ; son guetteur l'arrête avant, au bout de quatre minutes sans vérification, et dit la dernière ligne vérifiée
 set_tests_properties(atelier PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;GRYMOIR_ESSAIS=1;GRYMOIR_SANS_APERCU=1" TIMEOUT 1200)

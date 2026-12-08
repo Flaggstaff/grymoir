@@ -15,6 +15,7 @@ extern "C" {
 
 #include <QCheckBox>
 #include <QComboBox>
+#include <QCryptographicHash>
 #include <QDirIterator>
 #include <QFormLayout>
 #include <QInputDialog>
@@ -64,7 +65,10 @@ extern "C" {
 
 extern "C" {
 #include "analyseur.h"
+#include "compilateur.h"
 #include "interface.h"
+#include "langues.h"
+#include "libelles.h"
 #include "teinte.h"
 
 // Un bloc, qui s'ouvre et se ferme par une fin de bloc : pas un élément. Le graphique et le menu, venus après les blocs
@@ -77,14 +81,16 @@ static const int SON_PALETTE = 103;               // « un mémo (son) » (§ 15
 // Ce que la palette et le clic droit proposent, dans cet ordre.
 static const std::initializer_list<int> SORTES_PALETTE = {ELEMENT_BOUTON, ELEMENT_TEXTE, ELEMENT_ZONE, INTERRUPTEUR_PALETTE,
                                                           CHOIX_MULTIPLES_PALETTE, FICHIER_PALETTE, SON_PALETTE, ELEMENT_LISTE,
-                                                          ELEMENT_GRAPHIQUE, ELEMENT_IMAGE, ELEMENT_ONGLETS, ELEMENT_MENU};
+                                                          ELEMENT_GRAPHIQUE, ELEMENT_IMAGE, ELEMENT_ONGLETS, ELEMENT_MENU,
+                                                          ELEMENT_LANGUE};   // 3.143
 static QString nom_palette(int sorte) {
     return sorte == ELEMENT_BOUTON ? "Bouton" : sorte == ELEMENT_TEXTE ? "Texte" : sorte == ELEMENT_ZONE ? "Zone"
          : sorte == INTERRUPTEUR_PALETTE ? "Interrupteur" : sorte == CHOIX_MULTIPLES_PALETTE ? "Choix multiples"
          : sorte == FICHIER_PALETTE ? "Fichier" : sorte == SON_PALETTE ? "Son" : sorte == ELEMENT_LISTE ? "Liste"
          : sorte == ELEMENT_GRAPHIQUE ? "Graphique"
          : sorte == ELEMENT_IMAGE ? "Image" : sorte == ELEMENT_ONGLETS ? "Onglets"
-         : sorte == ELEMENT_ECOUTE ? QString::fromUtf8("Écoute") : sorte == ELEMENT_ECOUTES ? QString::fromUtf8("Écoutes") : "Menu";
+         : sorte == ELEMENT_ECOUTE ? QString::fromUtf8("Écoute") : sorte == ELEMENT_ECOUTES ? QString::fromUtf8("Écoutes")
+         : sorte == ELEMENT_LANGUE ? "Choix de langue" : "Menu";
 }
 
 static bool est_bloc(int s) {
@@ -166,6 +172,11 @@ QVector<EcranLu> lire_ecrans(const QString &dossier, QStringList *problemes) {
             const int nl = textes_langues(&p, ls);
             for (int k = 0; k < nl; k++) langues_ici << ls[k];
         }
+        QVector<int> parlees_ici;   // 3.143 : toutes, français compris, dans l'ordre écrit (la première est celle de départ)
+        for (size_t i = 0; i < p.nb; i++)
+            if (p.phrases[i]->type == P_LANGUES)
+                for (int j = 0; j < p.phrases[i]->nb_langues; j++)
+                    if (!parlees_ici.contains((int)p.phrases[i]->langues[j])) parlees_ici << (int)p.phrases[i]->langues[j];
         auto extrait = [&](const Noeud *n) {   // le texte de l'élément dans son propre fichier
             const int a = utf16.value((int)qMin(n->debut, (size_t)utf16.size() - 1));
             const int b = utf16.value((int)qMin(n->fin, (size_t)utf16.size() - 1));
@@ -196,6 +207,7 @@ QVector<EcranLu> lire_ecrans(const QString &dossier, QStringList *problemes) {
                     if (q >= 0 && r[q].langues.isEmpty() && !langues_ici.isEmpty()) {
                         r[q].programme = chemin;
                         r[q].langues = langues_ici;
+                        r[q].parlees = parlees_ici;
                     }
                     continue;
                 }
@@ -204,6 +216,7 @@ QVector<EcranLu> lire_ecrans(const QString &dossier, QStringList *problemes) {
                 EcranLu e;
                 e.programme = chemin;
                 e.langues = langues_ici;
+                e.parlees = parlees_ici;
                 for (size_t q = 0; q < n->nb_enfants; q++)   // un élément écrit ailleurs que dans l'écran : venu d'une partie
                     if (n->enfants[q]->debut < n->debut || n->enfants[q]->debut > n->fin) e.avec_partie = true;
                 e.nom = QString::fromUtf8(n->texte);
@@ -242,6 +255,8 @@ QVector<EcranLu> lire_ecrans(const QString &dossier, QStringList *problemes) {
                         x.destructif = el->destructif != 0;   // 2.72
                         if (el->indication) x.indication = QString::fromUtf8(el->indication);
                         if (el->texte2) x.image_tuile = QString::fromUtf8(el->texte2);
+                    } else if (el->type == N_CHOIX_LANGUE) {   // 3.143 : le choix de langue ; son dessin vient avec l'atelier 1.138
+                        x.sorte = ELEMENT_LANGUE;
                     } else if (el->type == N_ECOUTE) {   // « une écoute « Stryker » » (2.69) : montrée, modifiée dans le code
                         x.sorte = ELEMENT_ECOUTE;
                         x.texte = QString::fromUtf8(el->texte);
@@ -406,6 +421,18 @@ OngletEcrans::OngletEcrans(QWidget *parent) : QWidget(parent) {
         pp->addWidget(b);
     }
     pp->addStretch(1);
+    // § 9.4 (atelier 1.138) : l'aperçu dans une autre langue déclarée, pour voir un bouton qui déborde avant de fabriquer ;
+    // rien ne s'écrit. Caché pour un programme qui ne parle qu'une langue.
+    langue_apercu_titre = new QLabel(QString::fromUtf8("Aperçu en :"));
+    langue_apercu = new QComboBox;
+    langue_apercu->setObjectName("langue-apercu");
+    langue_apercu->setToolTip(QString::fromUtf8("L'écran tel que l'application le montre dans cette langue ; rien n'est écrit."));
+    pp->addWidget(langue_apercu_titre);
+    pp->addWidget(langue_apercu);
+    connect(langue_apercu, &QComboBox::activated, this, [this](int i) {
+        langue_vue = langue_apercu->itemData(i).toInt();
+        dessiner();
+    });
     auto *milieu = new QWidget;
     auto *pm = new QVBoxLayout(milieu);
     pm->setContentsMargins(0, 0, 0, 0);
@@ -471,9 +498,96 @@ void OngletEcrans::choisir_ecran(const QString &nom) {
         if (lus[k].nom == nom) liste->setCurrentRow(k);
 }
 
+// § 9.4 (atelier 1.138) : l'aperçu dans la langue l, comme la machine traduit à l'ouverture d'un écran (ecran_traduire,
+// src/vm.c) : le programme compilé en mémoire donne son catalogue (les phrases « En allemand, … » et le tableau) ; les
+// libellés que GrymoiR montre (boutons, textes, zones, colonnes, valeurs permises) cherchent ensuite la table livrée ; le
+// titre, les indications et les unités, le catalogue seul. Ce que rien ne traduit reste en français. Rien ne s'écrit. Rend
+// faux si le programme ne se compile pas : l'aperçu reste alors en français.
+static bool traduire_apercu(const QString &programme, Langue l, QString *titre, QVector<ElementVue> &el) {
+    QFile f(programme);
+    if (!f.open(QIODevice::ReadOnly)) return false;
+    const QByteArray source = f.readAll(), c = programme.toUtf8();
+    f.close();
+    // Le catalogue compilé se garde. La clé couvre tout ce que la compilation lit : le programme (chemin et hash du texte) et,
+    // dans son dossier et ses sous-dossiers, chaque fichier .grym, .grymc ou .csv (les fichiers qu'il utilise, le catalogue
+    // « Les traductions se lisent dans … ») par son chemin, sa taille et sa date : une modification faite ailleurs (un
+    // tableur, le volet des traductions, un autre onglet) se voit au dessin suivant. Seule une compilation réussie se garde.
+    static QByteArray cle_gardee;
+    static CatalogueLu *k_garde = nullptr;
+    QCryptographicHash empreinte(QCryptographicHash::Sha1);
+    empreinte.addData(c);
+    empreinte.addData(source);
+    QDirIterator parcours(QFileInfo(programme).absolutePath(), {"*.grym", "*.grymc", "*.csv"}, QDir::Files, QDirIterator::Subdirectories);
+    QStringList fichiers_lus;
+    while (parcours.hasNext()) fichiers_lus << parcours.next();
+    fichiers_lus.sort();
+    for (const QString &chemin : fichiers_lus) {
+        const QFileInfo i(chemin);
+        empreinte.addData((chemin + QChar(0x1f) + QString::number(i.size()) + QChar(0x1f)
+                           + QString::number(i.lastModified().toMSecsSinceEpoch()) + QChar('\n')).toUtf8());
+    }
+    const QByteArray cle = empreinte.result();
+    if (cle != cle_gardee) {
+        Portee *portee = portee_creer();
+        portee_fichier(portee, c.constData());
+        Programme p = {};
+        Diagnostic d = {};
+        const int ok = programme.endsWith(".grymc", Qt::CaseInsensitive)
+                           ? analyser_compact(source.constData(), (size_t)source.size(), portee, &p, &d)
+                           : analyser(source.constData(), (size_t)source.size(), portee, 0, &p, &d);
+        portee_detruire(portee);
+        Module *m = ok ? compiler(&p, &d) : nullptr;
+        if (ok) programme_liberer(&p);
+        diagnostic_liberer(&d);
+        if (!m) return false;
+        textes_catalogue_liberer(k_garde);
+        k_garde = textes_catalogue_lire(m);
+        module_detruire(m);
+        cle_gardee = cle;
+    }
+    CatalogueLu *k = k_garde;
+    auto traduit = [&](const QString &t) -> QString {
+        if (t.isEmpty() || !k) return t;
+        const QByteArray o = t.normalized(QString::NormalizationForm_C).toUtf8();
+        const char *x = textes_traduction(k, o.constData(), l);
+        return x && *x ? QString::fromUtf8(x) : t;
+    };
+    auto affiche = [&](const QString &t) -> QString {
+        const QString x = traduit(t);
+        if (x != t || t.isEmpty()) return x;
+        const QByteArray o = t.toUtf8();
+        const char *livre = libelle_livre(l, o.constData());
+        return livre ? QString::fromUtf8(livre) : t;
+    };
+    *titre = traduit(*titre);
+    for (ElementVue &e : el) {
+        switch (e.sorte) {
+        case ELEMENT_BOUTON: case ELEMENT_TEXTE: case ELEMENT_ONGLET: case ELEMENT_GROUPE: case ELEMENT_MENU:
+            if (e.sorte == ELEMENT_BOUTON && e.source.isEmpty() && affiche(e.texte) != e.texte) e.source = e.texte;
+            e.texte = affiche(e.texte);
+            e.indication = traduit(e.indication);   // la description d'une tuile (2.15)
+            break;
+        case ELEMENT_ZONE:
+            e.texte = affiche(e.texte);
+            e.indication = traduit(e.indication);
+            e.unite = traduit(e.unite);
+            for (QString &x : e.choix) x = affiche(x);
+            break;
+        case ELEMENT_LISTE:
+            for (QString &x : e.colonnes) x = affiche(x);
+            break;
+        default:
+            break;
+        }
+    }
+    return true;
+}
+
 void OngletEcrans::dessiner() {
     if (courant < 0 || courant >= lus.size()) {
         centre->setWidget(new QLabel("Aucun écran à montrer."));
+        langue_apercu->hide();
+        langue_apercu_titre->hide();
         vue = VueEcran();
         choisir_element(-1);
         return;
@@ -530,6 +644,41 @@ void OngletEcrans::dessiner() {
         el[k].largeur = e.elements[k].largeur;
         el[k].hauteur = e.elements[k].hauteur;
     }
+    // § 9.4 (atelier 1.138) : le choix de langue de l'aperçu, le français (la source) d'abord, puis les langues déclarées ;
+    // caché pour un programme d'une seule langue. La langue choisie se garde d'un écran et d'une relecture à l'autre.
+    QString titre = e.titre;
+    {
+        const bool plusieurs = e.parlees.size() >= 2;
+        QVector<int> offertes = {LANGUE_FRANCAIS};
+        for (int l : e.parlees) if (!offertes.contains(l)) offertes << l;
+        const int langue = plusieurs && offertes.contains(langue_vue) ? langue_vue : LANGUE_FRANCAIS;
+        const QSignalBlocker silence(langue_apercu);
+        langue_apercu->clear();
+        for (int l : offertes) {
+            QString nom = QString::fromUtf8(langue_nom((Langue)l));
+            if (!nom.isEmpty()) nom[0] = nom[0].toUpper();
+            langue_apercu->addItem(nom, l);
+        }
+        langue_apercu->setCurrentIndex(qMax(0, langue_apercu->findData(langue)));
+        langue_apercu->setVisible(plusieurs);
+        langue_apercu_titre->setVisible(plusieurs);
+        QStringList codes;   // « un choix de langue » (3.143) : ses langues, chacune dans sa langue, celle de l'aperçu choisie
+        for (int l : e.parlees) codes << QString::fromUtf8(langue_code((Langue)l));
+        for (int k = 0; k < e.elements.size(); k++)
+            if (e.elements[k].sorte == ELEMENT_LANGUE) {
+                el[k].choix = codes;
+                el[k].texte = QString::fromUtf8(langue_code((Langue)langue));
+            }
+        definir_langue_chrome(QString::fromUtf8(langue_code((Langue)langue)));   // 3.143 : le chrome de l'aperçu, dans cette langue
+        if (langue != LANGUE_FRANCAIS && !traduire_apercu(e.programme, (Langue)langue, &titre, el)) {
+            etat->setText(QString::fromUtf8("Le programme ne se compile pas : l'aperçu reste en français."));
+            // l'aperçu est en français : le menu, le choix de langue dessiné et le chrome le disent aussi (le choix gardé reste)
+            langue_apercu->setCurrentIndex(qMax(0, langue_apercu->findData(LANGUE_FRANCAIS)));
+            for (int k = 0; k < e.elements.size(); k++)
+                if (e.elements[k].sorte == ELEMENT_LANGUE) el[k].texte = QString::fromUtf8(langue_code(LANGUE_FRANCAIS));
+            definir_langue_chrome(QString::fromUtf8(langue_code(LANGUE_FRANCAIS)));
+        }
+    }
     // L'apparence du programme (§ 22.5) : son accent sur l'aperçu seul, pas sur l'atelier ; son logo, grand
     // sur l'écran d'accueil, petit sur les autres, comme à l'exécution.
     const Theme &th = Theme::courant();
@@ -560,7 +709,7 @@ void OngletEcrans::dessiner() {
             signature = QPixmap::fromImage(image);
         }
     }
-    vue = dessiner_ecran(e.titre, el, signature.isNull() ? logo : QPixmap(), th.mesure(e.accueil ? "logo-accueil" : "logo-titre"));   // le même dessin que l'exécution
+    vue = dessiner_ecran(titre, el, signature.isNull() ? logo : QPixmap(), th.mesure(e.accueil ? "logo-accueil" : "logo-titre"));   // le même dessin que l'exécution
     // un agenda (2.74) : sans données, la semaine en cours, du lundi au vendredi, de 8 h à 12 h et de 13 h 30 à 18 h, pour
     // qu'on voie sa forme ; la vraie grille vient du programme, à l'exécution
     for (QTableWidget *tab : vue.tables)
@@ -869,21 +1018,24 @@ QMenu *OngletEcrans::menu_du_titre() {
     return menu;
 }
 
-void OngletEcrans::ajouter_traduire(QMenu *menu, const QStringList &textes) {
+void OngletEcrans::ajouter_traduire(QMenu *menu, const QStringList &textes, const QString &zone) {
     QAction *a = menu->addAction(QString::fromUtf8("Traduire…"));
     menu->setToolTipsVisible(true);   // l'infobulle d'une action grisée dit pourquoi
-    const ProgrammeTraduit p = lire_programme_traduit(lus[courant].programme);
+    const ProgrammeTraduit p = lire_programme_traduit(lus[courant].programme, zone.isEmpty() ? QStringList() : QStringList{zone});
     if (p.langues.isEmpty()) {
         a->setEnabled(false);
         a->setToolTip(infobulle_sans_langues());
         return;
     }
+    QStringList candidats = textes;   // 1.133 : une zone sans texte écrit se traduit par son libellé déduit
+    if (!zone.isEmpty()) candidats << p.libelles.value(zone);
     QString cle;   // le premier texte que la machine traduit, tel que « grym textes » le voit
-    for (const QString &t : textes)
+    for (const QString &t : candidats)
         if (cle.isEmpty() && p.ou.contains(t.normalized(QString::NormalizationForm_C))) cle = t.normalized(QString::NormalizationForm_C);
     if (cle.isEmpty()) {
         a->setEnabled(false);
-        a->setToolTip(QString::fromUtf8("Rien à traduire ici : seuls les textes écrits entre guillemets que l'écran montre se traduisent."));
+        a->setToolTip(QString::fromUtf8("Rien à traduire ici : seuls les textes écrits entre guillemets que l'écran montre, et les "
+                                        "libellés que GrymoiR déduit des noms, se traduisent."));
         return;
     }
     const QString programme = p.chemin;
@@ -912,7 +1064,7 @@ QMenu *OngletEcrans::menu_des_champs(QPoint global, int sur) {
         if (x.sorte == ELEMENT_BOUTON || x.sorte == ELEMENT_TEXTE || x.sorte == ELEMENT_GROUPE || x.sorte == ELEMENT_ONGLET
             || x.sorte == ELEMENT_MENU) textes << x.texte;
         textes << x.indication << x.unite;
-        ajouter_traduire(menu, textes);
+        ajouter_traduire(menu, textes, x.sorte == ELEMENT_ZONE ? x.texte : QString());   // 1.133 : le libellé d'une zone
     }
     const QString ecran = lus[courant].nom;
     QWidget *toile = nullptr;
@@ -1493,7 +1645,7 @@ void OngletEcrans::choisir_element(int k) {
     }
     static const char *const noms[] = {"Liste", "Bouton", "Texte", "Zone de saisie", "Côte à côte", "L'un sous l'autre",
                                        "Fin de bloc", "Groupe", "Image", "En position libre", "Onglets", "Onglet", "Graphique", "Menu"};
-    h = QString("<p><b>%1</b></p><table>").arg(noms[qBound(0, x.sorte, 13)]);
+    h = QString("<p><b>%1</b></p><table>").arg(x.sorte == ELEMENT_LANGUE ? "Choix de langue" : noms[qBound(0, x.sorte, 13)]);
     if (x.place) h += ligne("Place", QString("%1 de la gauche, %2 du haut").arg(x.gauche).arg(x.haut))
                     + ligne("Taille", QString("%1 × %2").arg(x.largeur ? QString::number(x.largeur) : QString("naturelle"),
                                                              x.hauteur ? QString::number(x.hauteur) : QString("naturelle")));
@@ -1908,6 +2060,10 @@ void OngletEcrans::ajouter(int sorte) {
     ElementNouveau n;
     n.sorte = sorte;
     bool ok = false;
+    if (sorte == ELEMENT_LANGUE) {   // « un choix de langue » (3.143) : rien à demander ; la grammaire dit ce qui manque
+        proposer([=](Geste *g) { return ecran_ajouter(dossier, ecran, n, g, dans, ou); });
+        return;
+    }
     if (sorte == CHOIX_MULTIPLES_PALETTE) {   // « des genres (genre) » : l'entité, puis le nom au pluriel (§ 22.1)
         QStringList entites;
         const auto schema = lire_schema(dossier);

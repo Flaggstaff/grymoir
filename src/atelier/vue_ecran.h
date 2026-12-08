@@ -8,9 +8,13 @@
 #include <QList>
 #include <QPaintEvent>
 #include <QByteArray>
+#include <QLocale>
 #include <QString>
 #include <QStringList>
 #include <QVector>
+extern "C" {
+#include "chrome.h"
+}
 
 class QWidget;
 class QLabel;
@@ -71,6 +75,15 @@ private:
     QList<QLayoutItem *> m_items;
     int m_espace;
 };
+
+// Le chrome de l'atelier et de l'application fabriquée (« Aucune valeur », « Obligatoire »…) suit la langue de session
+// (conception 7, § 4.5, 3.143) : l'exécution la dit à chaque « L'application parle … » et « Passer l'application en … »
+// (le code « de », « fr »…), l'aperçu de l'onglet Écrans pose celle de son choix. Le français tant que rien n'est dit.
+void definir_langue_chrome(const QString &code);
+Langue langue_du_chrome();
+QString texte_chrome(ChromeId id);   // le texte de src/chrome.c dans cette langue
+// Le tri des listes et le calendrier : la locale de la langue (fr_CH, de_CH, it_CH, en_GB)
+QLocale locale_du_chrome();
 
 // Un élément à dessiner ; `sorte` reprend SorteElement (src/interface.h).
 // « , en curseur » (3.141) : place le curseur d'un champ sur sa valeur, sans rien envoyer (la machine pose les valeurs en
@@ -189,6 +202,16 @@ VueEcran dessiner_ecran(const QString &titre, const QVector<ElementVue> &element
                         int taille_logo);
 VueEcran dessiner_ecran(const QString &titre, const QVector<ElementVue> &elements);
 void serrer_ecran(QWidget *vue);   // à l'exécution : la place en trop sous le dernier élément (24 octobre 2026)
+
+// La bascule de langue (3.143, atelier 1.138) : un écran déjà dessiné (vue, et ce que dessiner_ecran en a rendu) prend le
+// titre et les textes de `elements`, de même rang et de même sorte qu'au dessin : boutons (tuiles et menus compris), textes,
+// groupes, onglets, menus, titres des colonnes, libellés, indications et unités des zones, valeurs permises, choix de
+// langue. Rien n'est refait : ce qui est tapé, la ligne choisie, l'onglet ouvert, le focus restent. Les cellules d'une liste
+// arrivent ensuite, comme à chaque relecture.
+void retraduire_ecran(QWidget *vue, const QVector<QWidget *> &controles, const QVector<QTableWidget *> &tables,
+                      const QVector<QWidget *> &zones, const QString &titre, const QVector<ElementVue> &elements);
+// Une valeur de fiche (§ 22.3) : le libellé, puis la valeur en étiquette ou en lien, dans le QLabel (texte riche).
+void montrer_valeur_de_fiche(QLabel *l, const ElementVue &e);
 
 // Une ligne de total (§ 22.3, src/interface.h) : sa première cellule porte ce drapeau. Elle reste la dernière ligne quel
 // que soit le tri à l'écran ; ni choisie ni sélectionnée.

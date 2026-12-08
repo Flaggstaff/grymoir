@@ -187,10 +187,20 @@ static void sur_interruption(int signal_recu) {
     signal(SIGINT, sur_interruption);   /* certains systèmes réinstallent le gestionnaire par défaut */
 }
 
-static void signaler(const char *fichier, const Diagnostic *d) {
+static void signaler_motif(const char *fichier, const Diagnostic *d, const char *motif) {
     if (d->fichier) fichier = d->fichier;   /* l'erreur est dans un fichier utilisé (grammaire, § 21) */
-    if (d->ligne) fprintf(stderr, "%s:%d:%d : erreur : %s\n", fichier, d->ligne, d->colonne, d->message);
-    else          fprintf(stderr, "%s : erreur : %s\n", fichier, d->message);
+    if (d->ligne) fprintf(stderr, "%s:%d:%d : erreur : %s\n", fichier, d->ligne, d->colonne, motif);
+    else          fprintf(stderr, "%s : erreur : %s\n", fichier, motif);
+}
+
+static void signaler(const char *fichier, const Diagnostic *d) { signaler_motif(fichier, d, d->message); }
+
+/* L'échec qui arrête une application lancée (grym lancer) : son motif tel que la personne le voit (3.148), enveloppé
+ * hors du français s'il n'est pas un message de la machine traduit. */
+static void signaler_execution(const char *fichier, const Machine *m, const Diagnostic *d) {
+    char *motif = machine_motif_affiche(m, d->message);
+    signaler_motif(fichier, d, motif);
+    free(motif);
 }
 
 static int est_compact(const char *chemin) {
@@ -363,7 +373,7 @@ static int lancer(const char *chemin) {
     free(sortie.d);
     if (!ok) {
         fflush(stdout);
-        signaler(chemin, &d);
+        signaler_execution(chemin, m, &d);
         diagnostic_liberer(&d);
         /* ce qui s'est affiché reste, mais rien de ce qui a été écrit (§ 3.3, § 16.6) */
         char *annule = machine_annulation(m, 0);
@@ -404,12 +414,12 @@ static int verifier(const char *chemin, int langues_completes) {
             fflush(stdout);
             for (int i = 0; i < nl; i++) {
                 size_t sans = 0;
-                for (size_t r = 0; r < n; r++) sans += textes_traduction(k, t[r].francais, langues[i]) == NULL;
+                for (size_t r = 0; r < n; r++) sans += !textes_traduit(k, &t[r], langues[i]);   /* 3.138 : la table livrée aussi */
                 if (!sans) continue;
                 fprintf(stderr, "« %s » : %lu texte%s sans traduction en %s.\n", chemin, (unsigned long)sans, sans > 1 ? "s" : "",
                         langue_nom(langues[i]));
                 for (size_t r = 0; r < n; r++)
-                    if (!textes_traduction(k, t[r].francais, langues[i])) fprintf(stderr, "  « %s » (%s)\n", t[r].francais, t[r].ou);
+                    if (!textes_traduit(k, &t[r], langues[i])) fprintf(stderr, "  « %s » (%s)\n", t[r].francais, t[r].ou);
                 manquants += sans;
                 avertissements_dits++;
             }
@@ -1012,6 +1022,12 @@ static void sur_arret(int signal_recu) {
 }
 
 /* grym servir : l'application dans le navigateur (docs/v2.md). */
+/* Le journal de grym servir (3.143) : le terminal, comme ses autres messages. */
+static void noter_au_terminal(void *contexte, const char *texte) {
+    (void)contexte;
+    fprintf(stderr, "%s\n", texte);
+}
+
 static int servir(const char *grym, const char *chemin, int port, int navigateur, const char *base, const char *ecriture) {
     Module *b = charger(chemin);
     if (!b) return EXIT_FAILURE;
@@ -1040,8 +1056,10 @@ static int servir(const char *grym, const char *chemin, int port, int navigateur
     Machine *m = machine_creer();
     Interface i = serveur_interface(s);
     machine_interface(m, &i);
+    serveur_machine(s, m);   /* 3.138 : « Affichage » par le catalogue du développeur */
     machine_demande_mot_de_passe(m, serveur_demander_mot_de_passe, s);   /* une base chiffrée (2.37) */
     machine_montrer_echecs(m, serveur_montrer_echec, s);   /* 3.64 : les échecs d'échéances, sur la première page */
+    machine_journal(m, noter_au_terminal, NULL);   /* 3.143 : un choix de langue qui ne se range pas */
     situer(m, chemin);
     /* --base, --ecriture (8 novembre 2026) : la base et le dossier d'une application fabriquée, pour la servir à
      * plusieurs postes sans la déplacer (docs/v2.md, § 11) */
@@ -1054,8 +1072,10 @@ static int servir(const char *grym, const char *chemin, int port, int navigateur
     char *message = NULL, *annule = NULL;
     int interrompu = !ok && strcmp(d.message, "Interrompu (Ctrl+C).") == 0;
     if (!ok) {
-        signaler(chemin, &d);
-        message = d.ligne ? grym_formater("Erreur, ligne %d : %s", d.ligne, d.message) : grym_formater("Erreur : %s", d.message);
+        signaler(chemin, &d);   /* le terminal du développeur : le motif tel quel */
+        char *motif = machine_motif_affiche(m, d.message);   /* la page : tel que la personne le voit (3.148) */
+        message = d.ligne ? grym_formater("Erreur, ligne %d : %s", d.ligne, motif) : grym_formater("Erreur : %s", motif);
+        free(motif);
         annule = machine_annulation(m, 0);
         if (annule) fprintf(stderr, "%s\n", annule);
         diagnostic_liberer(&d);

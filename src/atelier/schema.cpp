@@ -2,6 +2,7 @@
 #include "schema.h"
 #include "theme.h"
 #include "execution.h"
+#include "traduction.h"
 
 #include <QDirIterator>
 #include <QFile>
@@ -17,6 +18,7 @@
 #include <QSet>
 #include <QtMath>
 
+#include <cmath>
 #include <cstdlib>
 #include <functional>
 
@@ -179,6 +181,13 @@ QString apercu_migration(const QString &programme, bool *refusee) {
 // Dessin
 // ---------------------------------------------------------------------------------------------
 
+int champ_a_la_hauteur(qreal y, int hauteur_titre, int hauteur_ligne, bool adopte, int nb_champs) {
+    const qreal haut = hauteur_titre + 4;   // la première ligne, comme paint() la pose
+    if (y < haut || hauteur_ligne <= 0) return -1;
+    const int k = (int)std::floor((y - haut) / hauteur_ligne) - (adopte ? 1 : 0);
+    return k >= 0 && k < nb_champs ? k : -1;
+}
+
 namespace {
 
 const int LARGEUR_MIN = 180, MARGE = 8;
@@ -222,6 +231,12 @@ public:
     }
 
     QRectF boundingRect() const override { return QRectF(0, 0, largeur, hauteur); }
+
+    // Le champ dessiné à cette hauteur (dans la boîte), ou −1 (le titre, la ligne « adopte », le bas)
+    int champ_a(qreal y) const {
+        const QFontMetrics fm((QFont()));
+        return champ_a_la_hauteur(y, hauteur_titre, fm.height() + 2, !entite.aptitudes.isEmpty(), (int)entite.champs.size());
+    }
 
     void paint(QPainter *p, const QStyleOptionGraphicsItem *, QWidget *) override {
         const QRectF r = boundingRect();
@@ -471,15 +486,65 @@ int VueSchema::nombre_de_liens() const {
     return n;
 }
 
+QMenu *VueSchema::menu_du_champ(const QString &entite, const QString &champ) {
+    auto *menu = new QMenu(this);
+    QMenu *vers = menu->addMenu(QString("Lier « %1 » à").arg(entite));
+    for (const auto &x : entites) {
+        const QString de = entite, cible = x.nom;
+        vers->addAction(cible, this, [this, de, cible] { emit lier(de, cible); });
+    }
+    const ChampSchema *c = nullptr;
+    for (const auto &x : entites)
+        if (x.nom == entite)
+            for (const auto &y : x.champs)
+                if (y.nom == champ) c = &y;
+    if (!c) return menu;
+    // atelier 1.133 (grammaire 3.138) : son libellé, tel que GrymoiR le déduit et l'affiche, et ses valeurs permises
+    const ProgrammeTraduit p = lire_programme_traduit(programme_, {champ});
+    QString libelle = p.libelles.value(champ);
+    if (libelle.isEmpty()) libelle = champ.left(1).toUpper() + champ.mid(1);   // sans programme : pour le nom de l'action
+    menu->addSection(QString::fromUtf8("« %1 »").arg(champ));
+    menu->setToolTipsVisible(true);   // l'infobulle d'une action grisée dit pourquoi
+    QStringList cles{libelle};
+    for (const QString &v : c->valeurs) cles << v.normalized(QString::NormalizationForm_C);
+    for (const QString &cle : cles) {
+        QAction *a = menu->addAction(QString::fromUtf8("Traduire « %1 »…").arg(cle));
+        if (programme_.isEmpty() || !p.lu) {
+            a->setEnabled(false);
+            a->setToolTip(QString::fromUtf8("Choisis d'abord le programme principal (menu « Programme ») : c'est lui qui déclare ses langues."));
+            continue;
+        }
+        if (p.langues.isEmpty()) {
+            a->setEnabled(false);
+            a->setToolTip(infobulle_sans_langues());
+            continue;
+        }
+        if (!p.ou.contains(cle)) {
+            a->setEnabled(false);
+            a->setToolTip(QString::fromUtf8("Le programme principal ne montre pas ce texte : « grym textes » ne le liste pas."));
+            continue;
+        }
+        const QString programme = p.chemin;
+        const QVector<int> langues = p.langues;
+        connect(a, &QAction::triggered, this, [this, cle, programme, langues] {
+            auto *v = new VoletTraduction(cle, programme, langues, this);
+            v->setAttribute(Qt::WA_DeleteOnClose);
+            connect(v, &VoletTraduction::geste, this, &VueSchema::geste);
+            v->open();
+        });
+    }
+    return menu;
+}
+
 void VueSchema::contextMenuEvent(QContextMenuEvent *e) {
     const QPointF p = mapToScene(e->pos());
     QMenu menu;
     if (Boite *b = boite_sous(scene_, p)) {
-        QMenu *vers = menu.addMenu(QString("Lier « %1 » à").arg(b->entite.nom));
-        for (const auto &x : entites) {
-            const QString de = b->entite.nom, cible = x.nom;
-            vers->addAction(cible, this, [this, de, cible] { emit lier(de, cible); });
-        }
+        const int k = b->champ_a(b->mapFromScene(p).y());
+        QMenu *m = menu_du_champ(b->entite.nom, k >= 0 ? b->entite.champs[k].nom : QString());
+        m->exec(e->globalPos());
+        delete m;
+        return;
     } else if (Fleche *f = fleche_sous(scene_, p)) {
         const QString de = static_cast<Boite *>(f->a)->entite.nom, champ = f->champ;
         menu.addAction(QString("Modifier le lien « %1 »…").arg(champ), this, [this, de, champ] { emit lien_choisi(de, champ, false); });

@@ -18,6 +18,10 @@ typedef struct Base Base;
 
 /* chemin NULL : base en mémoire. NULL et *erreur si la base ne s'ouvre pas. */
 Base *base_ouvrir(const char *chemin, char **erreur);
+/* Les messages de l'enregistrement (unicité, lien, champ sans valeur) dans la langue de session (grammaire 3.148) :
+ * *langue est lue au moment de chaque message (la machine y garde sa langue de session) ; nommer rend, alloué, le nom
+ * affiché d'un champ cité (grym_nom), appelé seulement hors du français. Sans cet appel : le français, octet pour octet. */
+void base_parler(Base *b, const Langue *langue, char *(*nommer)(const void *contexte, const char *champ), const void *contexte);
 
 /* La base chiffrée (grammaire, § 16.18) : ouverte avec son mot de passe, qui sort sa clé du fichier « chemin.clés » ;
  * sans ce fichier, une clé neuve naît, enveloppée sous `mdp`, et une base en clair se chiffre sur place. Une
@@ -197,11 +201,14 @@ int base_echeance_prendre(Base *b, const char *cle, const char *occurrence, cons
 int base_echeance_noter(Base *b, const char *cle, const char *occurrence, const char *issue, char **erreur);
 /* Dans la transaction en cours (la seconde, après l'annulation de celle de l'échéance) : seulement si la base n'a pas
  * fait cette occurrence ou une plus récente entre-temps, elle est notée faite (« échouée ») et l'échec s'écrit
- * (*ecrit = 1) ; sinon rien (*ecrit = 0). */
-int base_echeance_echec(Base *b, const char *cle, const char *occurrence, const char *motif, const char *sorte,
+ * (*ecrit = 1) ; sinon rien (*ecrit = 0). traduit (3.148), comme la sorte, voyage avec l'échec : son motif est un message
+ * de la machine traduit, l'affichage ne l'enveloppera pas (colonne « traduit » de grym_echec, ajoutée par le premier échec
+ * traduit ; sans elle, ou avant, un échec vaut 0). De même pour les arrivées et les courriels. */
+int base_echeance_echec(Base *b, const char *cle, const char *occurrence, const char *motif, const char *sorte, int traduit,
                         const char *fichier, long ligne, const char *poste, int *ecrit, char **erreur);
-/* Les échecs pas encore montrés, du plus ancien au plus récent : pour chacun, six textes (identifiant, clé, occurrence,
- * motif, fichier, ligne ; NULL pour une valeur absente). Sans table, aucun ; rien ne se crée. */
+/* Les échecs pas encore montrés, du plus ancien au plus récent : pour chacun, sept textes (identifiant, clé, occurrence,
+ * motif, fichier, ligne ; NULL pour une valeur absente ; puis « 1 » si le motif est un message de la machine traduit, « 0 »
+ * sinon, 3.148). Sans table, aucun ; rien ne se crée. */
 int base_echecs_a_montrer(Base *b, char ****lignes, size_t *n, char **erreur);
 /* Dans la transaction en cours : les échecs jusqu'à l'identifiant jusqua sont montrés. Ce changement ne compte pas comme
  * une écriture des entités (les règles ne se revérifient pas pour lui). */
@@ -225,7 +232,7 @@ int base_arrivee_noter(Base *b, const char *cle, const char *nom, long long tail
 /* Dans la transaction en cours (la seconde, après l'annulation de celle de l'arrivée) : seulement si le fichier n'est pas
  * déjà noté (un autre exécutant l'a traité entre-temps), il est noté « échoué » et l'échec s'écrit (*ecrit = 1). */
 int base_arrivee_echec(Base *b, const char *cle, const char *nom, long long taille, const char *modifie, const char *motif,
-                       const char *sorte, const char *fichier, long ligne, int *ecrit, char **erreur);
+                       const char *sorte, int traduit, const char *fichier, long ligne, int *ecrit, char **erreur);
 /* La relève d'une messagerie (3.65, grammaire § 25.3). Une table interne de plus, née au premier besoin :
  *   grym_courriel (cle TEXT NOT NULL, uidvalidite INTEGER NOT NULL, uid INTEGER NOT NULL, moment TEXT NOT NULL, issue TEXT
  *     NOT NULL, PRIMARY KEY (cle, uidvalidite, uid)) : chaque courriel qu'une relève (la clé de son échéance) a vu dans la
@@ -243,18 +250,26 @@ int base_courriel_noter(Base *b, const char *cle, long long uidvalidite, long lo
 /* Dans la transaction en cours, la seconde : seulement si le courriel n'est pas déjà noté, il est noté « échoué » et l'échec
  * s'écrit (*ecrit = 1), avec sa désignation. */
 int base_courriel_echec(Base *b, const char *cle, long long uidvalidite, long long uid, const char *designation,
-                        const char *motif, const char *sorte, const char *fichier, long ligne, int *ecrit, char **erreur);
+                        const char *motif, const char *sorte, int traduit,
+                        const char *fichier, long ligne, int *ecrit, char **erreur);
+/* Les réglages de l'application (3.143) : grym_reglage (cle TEXT PRIMARY KEY, valeur TEXT NOT NULL), hors du schéma. Lire : la
+ * valeur de la clé (allouée), ou *valeur NULL si rien n'est rangé, sans rien créer. Écrire : la table naît au besoin ; ce
+ * n'est pas une écriture des entités (base_modifiee ne la compte pas). */
+int base_reglage_lire(Base *b, const char *cle, char **valeur, char **erreur);
+int base_reglage_ecrire(Base *b, const char *cle, const char *valeur, char **erreur);
 /* Comme base_arrivee_echec_apres_validation (3.64), pour un courriel. */
 int base_courriel_echec_apres_validation(Base *b, const char *cle, long long uidvalidite, long long uid, const char *designation,
-                                         const char *motif, const char *sorte, const char *fichier, long ligne, char **erreur);
+                                         const char *motif, const char *sorte, int traduit,
+                                         const char *fichier, long ligne, char **erreur);
 
 /* 3.64 : l'échéance ou l'arrivée qui échoue avait déjà validé sa marque à mi-chemin, avec ce qui précédait un envoi
  * (§ 22.18) : l'échec s'écrit sans condition, la marque devient « échouée » si elle est encore la sienne. Dans la
  * transaction en cours. */
 int base_echeance_echec_apres_validation(Base *b, const char *cle, const char *occurrence, const char *motif, const char *sorte,
-                                         const char *fichier, long ligne, char **erreur);
+                                         int traduit, const char *fichier, long ligne, char **erreur);
 int base_arrivee_echec_apres_validation(Base *b, const char *cle, const char *nom, long long taille, const char *modifie,
-                                        const char *motif, const char *sorte, const char *fichier, long ligne, char **erreur);
+                                        const char *motif, const char *sorte, int traduit,
+                                        const char *fichier, long ligne, char **erreur);
 
 /* Le veilleur (3.53, grammaire § 23.7). base_occupee : la dernière base_commencer a échoué parce qu'un autre programme
  * tenait la base (SQLITE_BUSY), ce qui se réessaie plus tard. base_annoncer_echeance, base_retirer_annonce : pendant

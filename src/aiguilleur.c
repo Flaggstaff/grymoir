@@ -24,6 +24,7 @@
 #include "veilleur.h"
 #include "empreinte.h"
 #include "texte.h"
+#include "chrome.h"
 #include "tls.h"
 
 #include <stdio.h>
@@ -790,7 +791,8 @@ static int placer(Aiguilleur *a, Flux *f, uint32_t ip) {
     }
     if (!s) {
         if (a->pub) repondre_plein(f);
-        else repondre_simple(f, "503 Service Unavailable", NULL, "Trop de sessions ouvertes : réessaie plus tard.");
+        else /* l'aiguilleur n'a pas encore de session, donc pas de langue de session : la langue de départ de l'interface, le français */
+        repondre_simple(f, "503 Service Unavailable", NULL, chrome(LANGUE_FRANCAIS, CH_TROP_DE_SESSIONS));
         return 0;
     }
     if (!hex_aleatoire(s->visiteur)) { s->visiteur[0] = 0; refuser(f, "Aucun générateur aléatoire."); return 0; }

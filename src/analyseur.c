@@ -10,6 +10,7 @@
 #include "compact.h"
 #include "lexeur.h"
 #include "langues.h"
+#include "messages.h"
 #include "texte.h"
 #include "types.h"
 
@@ -151,6 +152,7 @@ typedef struct EcranConnu {
     size_t nb_fondus;
     char **cles;       /* et celles dont elle dit « , les images clés par … » (3.151) */
     size_t nb_cles;
+    int choix_langue;  /* l'écran a « un choix de langue » (3.143) */
 } EcranConnu;
 
 static void ecran_liberer(EcranConnu *e) {
@@ -377,7 +379,7 @@ static void portee_copier(Portee *dst, const Portee *src) {
                                        e->objet ? grym_dupliquer(e->objet) : NULL, e->annulable,
                                        copier_noms(e->temps, e->nb_temps), e->nb_temps,
                                        copier_noms(e->fondus, e->nb_fondus), e->nb_fondus,
-                                       copier_noms(e->cles, e->nb_cles), e->nb_cles };
+                                       copier_noms(e->cles, e->nb_cles), e->nb_cles, e->choix_langue };
     }
     dst->nb_types = src->nb_types;   /* § 16.16 */
     dst->types = src->nb_types ? grym_allouer(src->nb_types * sizeof *dst->types) : NULL;
@@ -1024,7 +1026,7 @@ static const char *type_statique(const Noeud *n) {
     case N_COLLAGE: case N_ELISION: case N_SANS: case N_REMPLACER: return "texte";   /* N_SANS : 2.64 ; N_REMPLACER : 2.81 */
     case N_EXTRAIRE: return n->forme == 9 ? "nombre entier" : n->forme == 10 ? NULL : "texte";   /* § 4.6 */
     case N_REPONSE: return n->texte2;
-    case N_MOTIF: case N_SORTE: case N_GABARIT: case N_JSON_ECRIT: case N_COMMANDE: return "texte";
+    case N_MOTIF: case N_SORTE: case N_GABARIT: case N_JSON_ECRIT: case N_COMMANDE: case N_TRADUCTION_DE: return "texte";
     case N_POSTES: return "vrai ou faux";   /* 3.18 */
     case N_COURRIEL_RECU:   /* 3.65 : les pièces jointes, une liste de fichiers */
         return n->forme == COURRIEL_DATE ? "date" : n->forme == COURRIEL_HEURE ? "heure" : n->forme == COURRIEL_PIECES ? NULL : "texte";
@@ -1035,6 +1037,7 @@ static const char *type_statique(const Noeud *n) {
     case N_ENVOI: case N_CHAMP_JSON: return "texte";   /* 2.42 */
     case N_XML: return "fichier";   /* 2.46 */
     case N_GROUPE: case N_NEGATION: return type_statique(n->enfants[0]);
+    case N_PORTEE_LANGUE: return type_statique(n->enfants[0]);   /* 3.158 : le document dans une langue */
     default: return NULL;
     }
 }
@@ -2883,6 +2886,17 @@ static Noeud *nouveau(Analyse *a) {
 
 static EcranConnu *document_nomme(Analyse *a, size_t d, size_t *f, char **nom);
 
+/* « , en allemand », « , dans la langue de x » lus (3.158) : voir portee_lire. */
+typedef struct {
+    int forme;      /* 0 « en allemand », 1 « dans la langue de x » */
+    Langue langue;  /* forme 0 */
+    Noeud *x;       /* forme 1 : le texte qui nomme la langue, ou l'objet qui a un champ « langue » */
+    size_t fin;     /* la fin de la portée écrite */
+} PorteeLue;
+static int portee_lire(Analyse *a, PorteeLue *pl);
+static Noeud *portee_envelopper(Noeud *n, PorteeLue *pl);
+static Noeud *bloc_langue(Analyse *a, int colonne);
+
 static int premier_de_ligne(const Analyse *a, size_t k);
 
 /* Un bloc d'un envoi (2.42, 2.43), une ligne par élément, alignées, séparées par des virgules : des paires « « clé » :
@@ -3310,6 +3324,103 @@ static int tranche_en(Analyse *a, size_t k) {
     return -1;
 }
 
+static Noeud *expression_simple(Analyse *a);
+static Noeud *cadrer(Analyse *a, Noeud *g);
+
+/* « avec a, b et c » (3.163) : la virgule courante continue-t-elle la liste des valeurs ? Seulement si un « et » la finit
+ * plus loin dans la phrase, au même niveau de parenthèses, et que rien de ce qui suit d'ordinaire une virgule (« , sans
+ * passer à la ligne », « , en allemand », « , dans la langue de x », « , depuis m », « , et le texte … ») ne vient après
+ * elle. Une valeur qui contiendrait ces mots s'écrit entre parenthèses. */
+static int mot_de_construction(const Jeton *t);
+
+static int liste_de_valeurs_continue(Analyse *a) {
+    static const char *const APRES[] = { "sans", "en", "dans", "depuis", "avec", "et", "sur", "à", "puis", "pour" };
+    const Jeton *x = voir(a, 1);
+    for (size_t k = 0; k < sizeof APRES / sizeof *APRES; k++)
+        if (est_mot(x, APRES[k])) return 0;
+    /* la virgule qui ferme la condition d'un « Si » en forme courte : un verbe la suit (« , afficher … », « , refuser … »),
+     * ou le nom d'une action déclarée (« , relancer x ») */
+    if (mot_de_construction(x)) return 0;
+    if (x->type == J_MOT && x->valeur) {
+        const size_t l = strlen(x->valeur);
+        for (size_t i = 0; i < a->portee->n; i++) {
+            const Symbole *sy = &a->portee->s[i];
+            if (sy->sorte == S_ACTION && strncmp(sy->nom, x->valeur, l) == 0 && (sy->nom[l] == '\0' || sy->nom[l] == ' '))
+                return 0;
+        }
+    }
+    int p = 0;
+    for (size_t k = a->i + 1; k < a->n; k++) {
+        const Jeton *j = &a->j[k];
+        if (j->type == J_FIN || j->type == J_POINT || j->type == J_DEUX_POINTS || j->type == J_GABARIT_DEBUT
+            || j->type == J_POINT_VIRGULE) return 0;
+        if (j->type == J_PAR_OUV) p++;
+        else if (j->type == J_PAR_FERM && --p < 0) return 0;
+        else if (p == 0 && (est_mot(j, "vaut") || est_mot(j, "valent") || est_mot(j, "devient") || est_mot(j, "deviennent")))
+            return 0;   /* « , le y vaut … et … » : une phrase, pas une valeur */
+        else if (p == 0 && est_mot(j, "et")) return a->j[k - 1].type != J_VIRGULE;
+    }
+    return 0;
+}
+
+/* « la traduction de « , en {1}. » avec a et b » (3.163, conception 7, § 3.2) : t, « la » (ou le nom, l'article déjà lu
+ * quand m0 vaut 0), dans une application qui déclare ses langues. Un texte écrit entre guillemets, seul : il est la clé du
+ * catalogue, trous compris ; ses trous se numérotent de {1} au nombre de trous, sans en sauter, et « avec » donne autant de
+ * valeurs, dans l'ordre. */
+static Noeud *traduction_de(Analyse *a, const Jeton *t, int m0) {
+    const Jeton *td = voir(a, m0 + 1), *tt = voir(a, m0 + 2);
+    if (!de_ou_d(td) || tt->type != J_TEXTE)   /* « de « … » », « d'« … » » */
+        return erreur(a, de_ou_d(td) ? tt : td,
+                      grym_dupliquer("« la traduction de » attend un texte écrit entre guillemets : un texte calculé ne se donne "
+                                     "pas au traducteur."));
+    Noeud *n = noeud_creer(N_TRADUCTION_DE, t->ligne, t->colonne, t->debut);
+    n->texte = grym_dupliquer(tt->valeur ? tt->valeur : "");
+    a->article_force = ART_AUCUN;
+    for (int k = 0; k < m0 + 3; k++) avancer(a);
+    n->fin = fin_jeton(tt);
+    if (est_mot(cour(a), "avec")) {
+        avancer(a);
+        for (;;) {
+            Noeud *x = cadrer(a, expression_simple(a));
+            if (!x) { noeud_liberer(n); return NULL; }
+            noeud_ajouter(n, x);
+            n->fin = x->fin;
+            if (cour(a)->type == J_VIRGULE && liste_de_valeurs_continue(a)) { avancer(a); continue; }
+            if (!est_mot(cour(a), "et")) break;
+            avancer(a);
+            x = cadrer(a, expression_simple(a));
+            if (!x) { noeud_liberer(n); return NULL; }
+            noeud_ajouter(n, x);
+            n->fin = x->fin;
+            break;
+        }
+    }
+    long *trous;
+    const size_t nb = message_trous(n->texte, &trous);
+    char *refus = NULL;
+    for (size_t k = 0; k < nb && !refus; k++)   /* {1}, {2}… sans en sauter : trous[k] doit valoir k + 1 */
+        if (trous[k] != (long)k + 1)
+            refus = trous[k] == 0 ? grym_formater("« %s » écrit {0} : ses trous se numérotent à partir de {1}, sans en sauter.", n->texte)
+                                  : grym_formater("« %s » n'a pas de trou {%lu} : ses trous se numérotent à partir de {1}, sans en "
+                                                  "sauter.", n->texte, (unsigned long)k + 1);
+    free(trous);
+    if (!refus && nb != n->nb_enfants) {
+        char *ts = nb == 0 ? grym_dupliquer("n'a aucun trou") : grym_formater("a %lu trou%s", (unsigned long)nb, nb > 1 ? "s" : "");
+        char *vs = n->nb_enfants == 0 ? grym_dupliquer("aucune valeur n'est donnée")
+                   : n->nb_enfants == 1 ? grym_dupliquer("1 valeur est donnée")
+                                        : grym_formater("%lu valeurs sont données", (unsigned long)n->nb_enfants);
+        refus = grym_formater("« %s » %s : %s.", n->texte, ts, vs);
+        free(ts);
+        free(vs);
+    }
+    if (refus) {
+        noeud_liberer(n);
+        return erreur(a, tt, refus);
+    }
+    n->entier = (long)nb;
+    return n;
+}
+
 static Noeud *base(Analyse *a) {
     Jeton *t = cour(a);
     {
@@ -3551,6 +3662,22 @@ static Noeud *base(Analyse *a) {
         }
     }
     {
+        /* « la traduction de « … » avec … » (3.163) : seulement dans une application qui déclare ses langues ; sans
+         * « L'application parle … », tout se lit comme avant (un calcul, un nom, un champ « traduction », ou rien).
+         * Suivie d'un texte entre guillemets, le gabarit (aucun champ ne se lit d'un texte écrit), sauf si un calcul
+         * « traduction » visible l'emporte (charte, art. 13.2) ; autrement, un nom ou un champ « traduction » déclaré
+         * l'emporte (Calepin : « la traduction du f ») ; sans eux, le refus du texte calculé */
+        const int m0 = est_mot(t, "la") ? 1 : a->article_force == ART_LA ? 0 : -1;
+        const Jeton *td = m0 >= 0 ? voir(a, m0 + 1) : NULL;
+        if (a->langues_declarees && m0 >= 0 && est_mot(voir(a, m0), "traduction")
+            && (de_ou_d(td) || est_mot(td, "du") || est_mot(td, "des"))) {
+            const Symbole *s = visible(a, "traduction");
+            if ((de_ou_d(td) && voir(a, m0 + 2)->type == J_TEXTE) ? !(s && s->sorte == S_CALCUL)
+                                                                  : (!s && !champ_connu(a->portee, "traduction", NULL)))
+                return traduction_de(a, t, m0);
+        }
+    }
+    {
         /* « la langue de l'application » (3.128) : la langue de session, son nom. Un nom « application » déclaré l'emporte. */
         const int m0 = est_mot(t, "la") ? 1 : a->article_force == ART_LA ? 0 : -1;
         const Jeton *te = m0 >= 0 ? voir(a, m0 + 2) : NULL;
@@ -3666,7 +3793,10 @@ static Noeud *base(Analyse *a) {
             n->texte = nd;
             a->i = f;
             n->fin = fin_jeton(&a->j[a->i - 1]);
-            return n;
+            PorteeLue pl;   /* « le document de quittance, en allemand » (3.158) */
+            const int lu = portee_lire(a, &pl);
+            if (lu < 0) { noeud_liberer(n); return NULL; }
+            return lu ? portee_envelopper(n, &pl) : n;
         }
     }
     if (t->type == J_ELISION && est_mot(voir(a, 1), "écran") && !est_mot(voir(a, 2), "montre")) {
@@ -5602,6 +5732,11 @@ static Noeud *comparaison_lue(Analyse *a) {
  * calcul (avant le 20 octobre 2026, la comparaison du « dont » en faisait un groupe logique, et le « + » était refusé). */
 static int groupe_logique(Analyse *a) {
     int profondeur = 0;
+    /* « (_traduction « … » _avec a ; b) » de la forme compacte (3.163) : des parenthèses synthétiques autour d'un gabarit ;
+     * le « et » de sa liste n'est pas celui d'une condition */
+    if (a->i + 3 < a->n && a->j[a->i].type == J_PAR_OUV && a->j[a->i].synthetique && est_mot(&a->j[a->i + 1], "la")
+        && est_mot(&a->j[a->i + 2], "traduction") && est_mot(&a->j[a->i + 3], "de"))
+        return 0;
     for (size_t k = a->i; k < a->n; k++) {
         const Jeton *t = &a->j[k];
         if (t->type == J_PAR_OUV) profondeur++;
@@ -10111,13 +10246,15 @@ static void ajouter_nom(char ***t, size_t *n, const char *nom) {
 /* Aide à la saisie dans un écran (§ 8, § 22) : les débuts d'un élément, selon le bloc ouvert (0 : l'écran lui-même ;
  * 5 : les onglets, qui n'ont que des onglets ; 7 : un menu, qui n'a que des boutons ; le menu, au premier niveau seulement). */
 static void attendre_elements_ecran(Analyse *a, int forme_ouverte) {
-    static const char *const debuts[] = {"un bouton «", "le texte «", "un", "une", "la liste des", "le graphique des", "l'image «",
-                                         "l'image de", "côte à côte :", "l'un sous l'autre :", "le groupe «", "en position libre :",
-                                         "les onglets :", "le menu «", "l'onglet «"};
+    static const char *const debuts[] = {"un bouton «", "un choix de langue", "le texte «", "un", "une", "la liste des",
+                                         "le graphique des", "l'image «", "l'image de", "côte à côte :", "l'un sous l'autre :",
+                                         "le groupe «", "en position libre :", "les onglets :", "le menu «", "l'onglet «"};
     for (size_t k = 0; k < sizeof debuts / sizeof *debuts; k++) {
         const char *d = debuts[k];
         const int onglet = strcmp(d, "l'onglet «") == 0, menu = strcmp(d, "le menu «") == 0;
-        if (forme_ouverte == 5 ? !onglet : forme_ouverte == 7 ? strcmp(d, "un bouton «") != 0 : onglet) continue;
+        const int langue = strcmp(d, "un choix de langue") == 0;   /* 3.143 : seulement quand il y a de quoi choisir */
+        if (langue && a->nb_langues_parlees < 2) continue;
+        if (forme_ouverte == 5 ? !onglet : forme_ouverte == 7 ? strcmp(d, "un bouton «") != 0 && !langue : onglet) continue;
         if (menu && forme_ouverte != 0) continue;   /* le menu, au premier niveau seulement (§ 22.12) */
         attendre_ici(a, d);
         /* le premier mot déjà écrit (« le », « l' », « un »…) : la suite de la tournure, à la position suivante */
@@ -10150,7 +10287,7 @@ static void attendre_etats_ecran(Analyse *a, const Noeud *el, Genre g, int zone)
         if (lie && lie->conserve) attendre_mot(a, pos, "avec recherche", strlen("avec recherche"));
     }
     if (el->type == N_BOUTON && !(el->entier & 256)) attendre_mot(a, pos, "principal", strlen("principal"));
-    if (zone || el->type == N_BOUTON) attendre_mot(a, pos, fem ? "active si" : "actif si", strlen(fem ? "active si" : "actif si"));
+    if (zone || el->type == N_BOUTON || el->type == N_CHOIX_LANGUE) attendre_mot(a, pos, fem ? "active si" : "actif si", strlen(fem ? "active si" : "actif si"));
     attendre_mot(a, pos, "visible si", strlen("visible si"));
 }
 
@@ -10618,7 +10755,7 @@ static int etat_element(Analyse *a, Noeud *el, Genre g, int zone, int *vus_) {
         }
         const int actif = est_mot(x, "actif") || est_mot(x, "active");
         if (!(actif || est_mot(x, "visible")) || !est_mot(voir(a, 2), "si")) return 0;
-        if (actif && !zone && el->type != N_BOUTON)
+        if (actif && !zone && el->type != N_BOUTON && el->type != N_CHOIX_LANGUE)   /* 3.143 : le choix de langue, comme un bouton */
             return erreur(a, x, grym_dupliquer(el->type == N_IMAGE_ECRAN ? "Une image ne se clique pas : « visible si » seulement."
                                                                          : "Un texte fixe ne se clique pas : « visible si » seulement.") ), -1;
         if (actif && est_mot(x, g == GENRE_FEMININ ? "actif" : "active"))
@@ -11174,7 +11311,7 @@ static Noeud *declaration_ecran(Analyse *a, const Jeton *t) {
     n->op = document ? 'D' : partie ? 'P' : 0;
     a->document = document || partie;   /* une partie se vérifie là où elle sert ; seule, elle a les libertés d'un document */
     n->taille_titre = taille_titre;
-    EcranConnu e = { grym_dupliquer(nom), NULL, 0, NULL, 0, t->ligne, NULL, 0, NULL, 0, NULL, 0, NULL, 0, NULL, 0, NULL, 0, NULL, 0 };
+    EcranConnu e = { grym_dupliquer(nom), NULL, 0, NULL, 0, t->ligne, NULL, 0, NULL, 0, NULL, 0, NULL, 0, NULL, 0, NULL, 0, NULL, 0, 0 };
     /* Un écran est un objet : sa classe porte ses zones de saisie et la ligne choisie de chaque liste (§ 22.1) */
     char *classe = grym_formater("écran %s", nom);
     ajouter_classe(a->portee, classe, GENRE_MASCULIN, NULL);
@@ -12130,6 +12267,26 @@ static Noeud *declaration_ecran(Analyse *a, const Jeton *t) {
             if (lu < 0) { noeud_liberer(el); break; }
             ajouter_nom(&e.ecoutes, &e.nb_ecoutes, nom_e);
             el->fin = fin_jeton(&a->j[a->i - 1]);
+        } else if (est_mot(u, "un") && est_mot(voir(a, 1), "choix") && est_mot(voir(a, 2), "de") && est_mot(voir(a, 3), "langue")
+                   && voir(a, 4)->type != J_PAR_OUV) {
+            /* « un choix de langue » (3.143, conception 7, § 9.2) : les langues de « L'application parle … », chacune écrite
+             * dans sa langue ; il se place et se range comme un bouton, aussi dans un menu. Une zone « un choix de langue
+             * (texte) » garde son sens : la parenthèse la dit. */
+            if (!a->langues_declarees) {
+                erreur(a, u, grym_dupliquer("« un choix de langue » demande « L'application parle … » en tête du programme."));
+                break;
+            }
+            if (a->nb_langues_parlees < 2) {
+                erreur(a, u, grym_dupliquer("« un choix de langue » n'a rien à choisir : l'application ne parle qu'une langue."));
+                break;
+            }
+            el = noeud_creer(N_CHOIX_LANGUE, u->ligne, u->colonne, u->debut);
+            a->i += 4;
+            int vus = 0, lu;
+            while ((lu = etat_element(a, el, GENRE_MASCULIN, 0, &vus)) > 0) {}
+            if (lu < 0) { noeud_liberer(el); break; }
+            e.choix_langue = 1;
+            el->fin = fin_jeton(&a->j[a->i - 1]);
         } else if ((est_mot(u, "un") || est_mot(u, "une")) && !est_mot(voir(a, 1), "bouton")) {
             /* zone de saisie : « un pays (texte), « Suisse » au départ, facultatif » (§ 22.1) */
             Genre g = est_mot(u, "une") ? GENRE_FEMININ : GENRE_MASCULIN;
@@ -12418,7 +12575,7 @@ static Noeud *declaration_ecran(Analyse *a, const Jeton *t) {
             break;
         }
         }   /* fin de « l'aperçu » (3.76) */
-        if (a->menu && el->type != N_BOUTON) {   /* § 22.12 */
+        if (a->menu && el->type != N_BOUTON && el->type != N_CHOIX_LANGUE) {   /* § 22.12 ; le choix de langue aussi (3.143) */
             noeud_liberer(el);
             erreur(a, u, grym_dupliquer("Un menu ne contient que des boutons."));
             break;
@@ -12433,7 +12590,8 @@ static Noeud *declaration_ecran(Analyse *a, const Jeton *t) {
             erreur(a, u, grym_dupliquer("La section paiement d'une QR-facture va dans un document, pas dans un écran."));
             break;
         }
-        if (n->op == 'D' && (el->type == N_BOUTON || el->type == N_NOM || el->type == N_ECOUTE || el->ecoutes)) {   /* 2.25 : le papier ne se clique pas */
+        if (n->op == 'D' && (el->type == N_BOUTON || el->type == N_NOM || el->type == N_ECOUTE || el->ecoutes
+                             || el->type == N_CHOIX_LANGUE)) {   /* 2.25 : le papier ne se clique pas */
             noeud_liberer(el);
             erreur(a, u, grym_dupliquer("Un document se lit sur papier : des textes, des images et des listes, ni bouton ni zone."));
             break;
@@ -13235,6 +13393,92 @@ static EcranConnu *document_nomme(Analyse *a, size_t d, size_t *f, char **nom) {
     return trouve;
 }
 
+/* « , en allemand », « , dans la langue de x » (3.158, conception 7, § 3.3) : la langue de rendu d'un document (valeur,
+ * « Ouvrir », « Enregistrer »), d'un courriel, d'un export, écrite à la fin, par position (aucun mot réservé). Le nom
+ * d'une langue en toutes lettres, comme dans « Passer l'application en … » ; une langue connue que l'application ne
+ * parle pas s'analyse, et échoue à l'exécution (sorte langue). x : un texte qui nomme une langue (son nom ou son code),
+ * ou un objet qui a un champ « langue » (« dans la langue du patient de la séance »). Rend 0 sans portée (rien de lu),
+ * 1 si lue (pl rempli), −1 sur une erreur. Demande « L'application parle … » plus haut. */
+static int portee_lire(Analyse *a, PorteeLue *pl) {
+    const Jeton *v = cour(a);
+    if (v->type != J_VIRGULE) return 0;
+    const int en = est_mot(voir(a, 1), "en") && voir(a, 2)->type == J_MOT;
+    const int dans = est_mot(voir(a, 1), "dans") && est_mot(voir(a, 2), "la") && est_mot(voir(a, 3), "langue")
+                     && (de_ou_d(voir(a, 4)) || est_mot(voir(a, 4), "du"));
+    if (!en && !dans) return 0;
+    if (!a->langues_declarees) {
+        erreur(a, v, grym_dupliquer(en ? "« , en allemand » demande « L'application parle … » en tête du programme."
+                                       : "« , dans la langue de … » demande « L'application parle … » en tête du programme."));
+        return -1;
+    }
+    pl->x = NULL;
+    pl->langue = LANGUE_AUCUNE;
+    if (en) {
+        const Jeton *tl = voir(a, 2);
+        Langue l = langue_par_nom(tl->valeur);
+        if (l != LANGUE_AUCUNE && strcmp(langue_nom(l), tl->valeur) != 0) l = LANGUE_AUCUNE;   /* les codes (« de ») ne s'écrivent pas ici */
+        if (l == LANGUE_AUCUNE) {
+            erreur(a, tl, grym_formater("« %s » n'est pas une langue connue (français, allemand, italien ou anglais).", tl->valeur));
+            return -1;
+        }
+        pl->forme = 0;
+        pl->langue = l;
+        a->i += 3;
+        pl->fin = fin_jeton(&a->j[a->i - 1]);
+        return 1;
+    }
+    const Jeton *de = voir(a, 4);
+    a->i += 5;
+    if (est_mot(de, "du")) { a->article_force = ART_LE; a->jeton_force = de; }
+    pl->x = expression(a);
+    a->article_force = ART_AUCUN;
+    if (!pl->x) return -1;
+    pl->forme = 1;
+    pl->fin = fin_jeton(&a->j[a->i - 1]);
+    return 1;
+}
+
+/* « Dans la langue de x : » (3.163, conception 7, § 3.5, étape 8) : le bloc, une portée de langue autour d'une suite de
+ * phrases, avec les mêmes règles que « , dans la langue de x » (registre de l'étape 8, ruling 7) ; x comme dans portee_lire.
+ * Un N_PORTEE_LANGUE de forme 1 dont la phrase est le N_BLOC. Fin par retrait, comme les autres blocs. */
+static Noeud *bloc_langue(Analyse *a, int colonne) {
+    const Jeton *t = cour(a);
+    if (!a->langues_declarees)
+        return erreur(a, t, grym_dupliquer("« Dans la langue de … » demande « L'application parle … » en tête du programme."));
+    const Jeton *de = voir(a, 3);
+    a->i += 4;
+    if (est_mot(de, "du")) { a->article_force = ART_LE; a->jeton_force = de; }
+    Noeud *x = expression(a);
+    a->article_force = ART_AUCUN;
+    if (!x) return NULL;
+    if (cour(a)->type != J_DEUX_POINTS) {
+        noeud_liberer(x);
+        return erreur(a, cour(a), grym_dupliquer("« Dans la langue de x » ouvre un bloc : écris « Dans la langue du patient : », "
+                                                 "puis les phrases sur les lignes suivantes, indentées."));
+    }
+    int forme = 0;
+    Noeud *corps = branche(a, colonne, "Dans la langue de …", &forme);
+    if (!corps) { noeud_liberer(x); return NULL; }
+    Noeud *n = noeud_creer(N_PORTEE_LANGUE, t->ligne, t->colonne, t->debut);
+    n->forme = 1;
+    noeud_ajouter(n, corps);
+    noeud_ajouter(n, x);
+    n->fin = corps->fin;
+    return n;
+}
+
+/* La portée lue autour de n (une valeur ou une phrase) : un N_PORTEE_LANGUE, qui finit avec le dernier des deux. */
+static Noeud *portee_envelopper(Noeud *n, PorteeLue *pl) {
+    Noeud *p = noeud_creer(N_PORTEE_LANGUE, n->ligne, n->colonne, n->debut);
+    p->forme = pl->forme;
+    if (pl->forme == 0) { p->langues[0] = pl->langue; p->nb_langues = 1; }
+    noeud_ajouter(p, n);
+    if (pl->forme == 1) noeud_ajouter(p, pl->x);
+    pl->x = NULL;
+    p->fin = n->fin > pl->fin ? n->fin : pl->fin;
+    return p;
+}
+
 /* « x » est la classe « y » ou en hérite (3.25). */
 static int est_sous_classe(Portee *p, const char *x, const char *y) {
     for (const Classe *c = classe_de(p, x); c; c = c->parent ? classe_de(p, c->parent) : NULL)
@@ -13295,13 +13539,16 @@ static Noeud *ouvrir_ecran(Analyse *a, const Jeton *t) {
                 return r;
             }
         }
-        if (!fin_phrase(a, 0)) { free(nd); noeud_liberer(pour_objet); return NULL; }
+        PorteeLue pl;   /* « Ouvrir le document de quittance, en allemand. » (3.158) */
+        const int lu = portee_lire(a, &pl);
+        if (lu < 0) { free(nd); noeud_liberer(pour_objet); return NULL; }
+        if (!fin_phrase(a, 0)) { free(nd); noeud_liberer(pour_objet); if (lu) noeud_liberer(pl.x); return NULL; }
         Noeud *n = noeud_creer(P_OUVRIR, t->ligne, t->colonne, t->debut);
         n->forme = 2;
         n->texte = nd;
         if (pour_objet) { noeud_ajouter(n, pour_objet); n->local = a->nb_locaux++; }
         n->fin = fin_jeton(&a->j[a->i - 1]);
-        return n;
+        return lu ? portee_envelopper(n, &pl) : n;
     }
     if (!(voir(a, 1)->type == J_ELISION && est_mot(voir(a, 2), "écran"))) {
         /* « Ouvrir le justificatif du frais. » (2.26) : un fichier, montré par le système (Aperçu, une visionneuse) */
@@ -14073,6 +14320,12 @@ static Noeud *utiliser(Analyse *a, const Jeton *t) {
     p->lus[rang - 1] = 1;
     if (interne) p->bib_de[rang - 1] = -p->bib_de[rang - 1];   /* ses formules se cachent hors de la bibliothèque (2.62) */
     n->entier = (int)rang;
+    for (size_t k = 0; eprouve && k < prog.nb; k++)   /* 3.143 : les langues du programme éprouvé valent pour ses scénarios */
+        if (prog.phrases[k]->type == P_LANGUES && !a->langues_declarees) {
+            a->langues_declarees = 1;
+            memcpy(a->langues_parlees, prog.phrases[k]->langues, sizeof a->langues_parlees);
+            a->nb_langues_parlees = prog.phrases[k]->nb_langues;
+        }
     for (size_t k = 0; k < prog.nb; k++) noeud_ajouter(n, prog.phrases[k]);
     free(prog.phrases);
     prog.phrases = NULL;
@@ -14216,14 +14469,21 @@ static Noeud *exporter(Analyse *a, const Jeton *t) {
     avancer(a);
     Noeud *chemin = valeur(a);
     if (!chemin) { free(titre_rapport); free(chaine_rendre(&totaux)); noeud_liberer(el); return NULL; }
-    if (!fin_phrase(a, 0)) { free(titre_rapport); free(chaine_rendre(&totaux)); noeud_liberer(el); noeud_liberer(chemin); return NULL; }
+    PorteeLue pl;   /* « Exporter … dans « s.csv », dans la langue du patient. » (3.158) */
+    const int lu = portee_lire(a, &pl);
+    if (lu < 0) { free(titre_rapport); free(chaine_rendre(&totaux)); noeud_liberer(el); noeud_liberer(chemin); return NULL; }
+    if (!fin_phrase(a, 0)) {
+        free(titre_rapport); free(chaine_rendre(&totaux)); noeud_liberer(el); noeud_liberer(chemin);
+        if (lu) noeud_liberer(pl.x);
+        return NULL;
+    }
     Noeud *n = noeud_creer(P_EXPORTER, t->ligne, t->colonne, t->debut);
     n->texte = titre_rapport;
     n->texte2 = totaux.n ? chaine_rendre(&totaux) : (free(chaine_rendre(&totaux)), NULL);
     noeud_ajouter(n, el);
     noeud_ajouter(n, chemin);
     n->fin = chemin->fin;
-    return n;
+    return lu ? portee_envelopper(n, &pl) : n;
 }
 
 /* « Envoyer un courriel à a, avec l'objet o, depuis m, et le texte t. », ou « et le texte suivant : » et son bloc
@@ -14251,18 +14511,25 @@ static Noeud *phrase_courriel(Analyse *a, const Jeton *t) {
     a->i += 2;
     if (!(x = expression(a))) { noeud_liberer(n); return NULL; }
     noeud_ajouter(n, x);
+    /* 3.158 : « , dans la langue du patient » avant « , et le texte suivant : » ; avec « et le texte t », à la fin */
+    PorteeLue pl;
+    int lu = portee_lire(a, &pl);
+    if (lu < 0) { noeud_liberer(n); return NULL; }
     if (!(cour(a)->type == J_VIRGULE && est_mot(voir(a, 1), "et") && est_mot(voir(a, 2), "le") && est_mot(voir(a, 3), "texte"))) {
         noeud_liberer(n);
+        if (lu) noeud_liberer(pl.x);
         return erreur(a, cour(a), grym_dupliquer(FORME));
     }
     a->i += 2;   /* « , et » : « le texte suivant : » se lit en entier ; sinon « le texte » puis la valeur */
-    if (est_mot(voir(a, 2), "suivant") && voir(a, 3)->type == J_DEUX_POINTS) x = base(a);
+    const int suivant = est_mot(voir(a, 2), "suivant") && voir(a, 3)->type == J_DEUX_POINTS;
+    if (suivant) x = base(a);
     else { a->i += 2; x = expression(a); }
-    if (!x) { noeud_liberer(n); return NULL; }
+    if (!x) { noeud_liberer(n); if (lu) noeud_liberer(pl.x); return NULL; }
     noeud_ajouter(n, x);
     n->fin = x->fin;
-    if (!fin_phrase(a, 0)) { noeud_liberer(n); return NULL; }
-    return n;
+    if (!suivant && !lu && (lu = portee_lire(a, &pl)) < 0) { noeud_liberer(n); return NULL; }
+    if (!fin_phrase(a, 0)) { noeud_liberer(n); if (lu) noeud_liberer(pl.x); return NULL; }
+    return lu ? portee_envelopper(n, &pl) : n;
 }
 
 /* « Dans les compteurs, « CQ » vaut 0. » crée une clé ; « devient » modifie sa valeur (§ 13.11). */
@@ -14669,6 +14936,49 @@ static Noeud *scenario(Analyse *a, const Jeton *t, int colonne) {
 /* Un geste d'un scénario (3.08) : « On écrit « Ana » dans le nom de l'écran de saisie. », « On choisit « Suisse » dans le
  * pays de l'écran de saisie. », « On choisit le p dans l'écran de saisie. », « On clique sur « OK » dans l'écran de
  * saisie. », « On ferme l'écran de saisie. » Préparé avant « Ouvrir », joué par l'écran simulé. */
+/* « On choisit l'allemand dans le choix de langue de l'écran d'accueil. » (3.143, conception 7, § 9.2) : un P_GESTE de forme
+ * 21, texte : le nom de la langue. Une langue que l'application parle, un écran qui a un choix de langue. */
+static Noeud *geste_langue(Analyse *a, const Jeton *t) {
+    const Jeton *tl = voir(a, 3);
+    Langue l = tl->type == J_MOT ? langue_par_nom(tl->valeur) : LANGUE_AUCUNE;
+    if (l != LANGUE_AUCUNE && strcmp(langue_nom(l), tl->valeur) != 0) l = LANGUE_AUCUNE;   /* les noms, pas les codes */
+    if (l == LANGUE_AUCUNE)
+        return erreur(a, tl, grym_formater("« %s » n'est pas une langue connue (français, allemand, italien ou anglais).", tl->valeur));
+    int parlee = 0;
+    for (int k = 0; k < a->nb_langues_parlees; k++) parlee |= a->langues_parlees[k] == l;
+    if (!parlee) {
+        if (!a->langues_declarees)
+            return erreur(a, t, grym_dupliquer("« un choix de langue » demande « L'application parle … » en tête du programme."));
+        Chaine noms = {0};
+        for (int k = 0; k < a->nb_langues_parlees; k++) {
+            if (k) chaine_ajouter(&noms, k == a->nb_langues_parlees - 1 ? " et " : ", ");
+            chaine_ajouter(&noms, langue_nom(a->langues_parlees[k]));
+        }
+        char *liste = chaine_rendre(&noms);
+        Noeud *x = erreur(a, tl, grym_formater("L'application ne parle pas %s : elle parle %s.", langue_nom(l), liste));
+        free(liste);
+        return x;
+    }
+    a->i += 10;   /* on choisit l' allemand dans le choix de langue de */
+    size_t f;
+    char *nom = NULL;
+    EcranConnu *e = ecran_nomme(a, a->i, &f, &nom);
+    if (!e) { free(nom); return NULL; }
+    if (!e->choix_langue) {
+        Noeud *x = erreur(a, t, grym_formater("L'écran %s n'a pas de choix de langue.", nom));
+        free(nom);
+        return x;
+    }
+    Noeud *n = noeud_creer(P_GESTE, t->ligne, t->colonne, t->debut);
+    n->forme = 22;
+    n->texte = grym_dupliquer(langue_nom(l));
+    n->texte3 = nom;
+    a->i = f;
+    if (!fin_phrase(a, 0)) { noeud_liberer(n); return NULL; }
+    n->fin = fin_jeton(&a->j[a->i - 1]);
+    return n;
+}
+
 static Noeud *geste(Analyse *a, const Jeton *t) {
     if (!a->scenario) return erreur(a, t, grym_dupliquer("Un geste (« On clique sur … ») s'écrit dans un scénario (§ 9.7)."));
     const Jeton *verbe = voir(a, 1);
@@ -14686,6 +14996,10 @@ static Noeud *geste(Analyse *a, const Jeton *t) {
                     : est_mot(verbe, "écrit") ? 1
                     : est_mot(verbe, "choisit") ? 2 : est_mot(verbe, "clique") ? 3 : est_mot(verbe, "ferme") ? 4
                     : est_mot(verbe, "confirme") ? 5 : 6;
+    if (forme == 2 && (voir(a, 2)->type == J_ELISION || est_mot(voir(a, 2), "le")) && est_mot(voir(a, 4), "dans")
+        && est_mot(voir(a, 5), "le") && est_mot(voir(a, 6), "choix") && est_mot(voir(a, 7), "de") && est_mot(voir(a, 8), "langue")
+        && est_mot(voir(a, 9), "de"))
+        return geste_langue(a, t);
     Noeud *n = noeud_creer(P_GESTE, t->ligne, t->colonne, t->debut);
     n->forme = forme;
     a->i += 2;
@@ -15542,6 +15856,9 @@ static Noeud *phrase(Analyse *a, int colonne) {
         n->fin = c->fin;
         return n;
     }
+    if (est_mot(t, "dans") && est_mot(voir(a, 1), "la") && est_mot(voir(a, 2), "langue")
+        && (de_ou_d(voir(a, 3)) || est_mot(voir(a, 3), "du")))
+        return bloc_langue(a, colonne);   /* 3.163 */
     if (est_mot(t, "dans")) return phrase_dans(a, t);   /* § 13.11 */
     if (est_mot(t, "envoyer") && est_mot(voir(a, 1), "un") && est_mot(voir(a, 2), "courriel") && est_mot(voir(a, 3), "à")
         && !visible(a, "envoyer un courriel"))
@@ -15712,26 +16029,29 @@ static Noeud *phrase(Analyse *a, int colonne) {
         Noeud *chemin = valeur(a);
         if (!chemin) { noeud_liberer(v); return NULL; }
         int sur_le_champ = 0;   /* « , sur-le-champ » (3.115) : écrit à cette phrase, pas à la fin de l'exécution */
-        if (cour(a)->type == J_VIRGULE) {
-            if (est_mot(voir(a, 1), "sur") && voir(a, 2)->type == J_MOINS && est_mot(voir(a, 3), "le")
-                && voir(a, 4)->type == J_MOINS && est_mot(voir(a, 5), "champ")) {
-                for (int q = 0; q < 6; q++) avancer(a);
-                sur_le_champ = 1;
-            } else {
-                Noeud *r = erreur(a, voir(a, 1), grym_dupliquer("Après le chemin, seul « , sur-le-champ » se dit : « Enregistrer la "
-                    "photo dans « copie.jpg », sur-le-champ. » écrit le fichier à cette phrase, pas à la fin de l'exécution."));
-                noeud_liberer(v);
-                noeud_liberer(chemin);
-                return r;
-            }
+        if (cour(a)->type == J_VIRGULE && est_mot(voir(a, 1), "sur") && voir(a, 2)->type == J_MOINS && est_mot(voir(a, 3), "le")
+            && voir(a, 4)->type == J_MOINS && est_mot(voir(a, 5), "champ")) {
+            for (int q = 0; q < 6; q++) avancer(a);
+            sur_le_champ = 1;
         }
-        if (!fin_phrase(a, 0)) { noeud_liberer(v); noeud_liberer(chemin); return NULL; }
+        PorteeLue pl;   /* « Enregistrer le document de quittance dans « q.pdf », en allemand. » (3.158) */
+        const int lu = v->type == N_DOCUMENT ? portee_lire(a, &pl) : 0;
+        if (lu < 0) { noeud_liberer(v); noeud_liberer(chemin); return NULL; }
+        if (cour(a)->type == J_VIRGULE) {
+            Noeud *r = erreur(a, voir(a, 1), grym_dupliquer("Après le chemin, seul « , sur-le-champ » se dit : « Enregistrer la "
+                "photo dans « copie.jpg », sur-le-champ. » écrit le fichier à cette phrase, pas à la fin de l'exécution."));
+            noeud_liberer(v);
+            noeud_liberer(chemin);
+            if (lu) noeud_liberer(pl.x);
+            return r;
+        }
+        if (!fin_phrase(a, 0)) { noeud_liberer(v); noeud_liberer(chemin); if (lu) noeud_liberer(pl.x); return NULL; }
         Noeud *n = noeud_creer(P_ENREGISTRER, t->ligne, t->colonne, t->debut);
         if (sur_le_champ) n->forme = 2;
         noeud_ajouter(n, v);
         noeud_ajouter(n, chemin);
         n->fin = chemin->fin;
-        return n;
+        return lu ? portee_envelopper(n, &pl) : n;
     }
     if (est_mot(t, "si") || s_il(a, a->i)) return si(a, colonne, 0);
     if (est_mot(t, "essayer")) return essayer(a, colonne);

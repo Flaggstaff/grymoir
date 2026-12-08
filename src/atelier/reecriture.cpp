@@ -598,7 +598,9 @@ QString ajouter_importation(const QString &dossier, const QString &fichier, cons
     QString bloc = code;
     while (bloc.endsWith('\n')) bloc.chop(1);
     for (size_t k = 0; k < f->p.nb; k++) {
-        const int t = f->p.phrases[k]->type;
+        const Noeud *ph = f->p.phrases[k];
+        // 3.158 : « Ouvrir le document …, en allemand. », un export dans une langue : la phrase dans sa portée
+        const int t = ph->type == N_PORTEE_LANGUE ? ph->enfants[0]->type : ph->type;
         if (t != P_OUVRIR && t != P_AFFICHAGE && t != P_FICHE && t != P_EFFACER && t != P_EXPORTER) continue;
         const int debut = f->etendue(k).first;
         ch.remplacer(*f, debut, debut, bloc + "\n\n");
@@ -790,6 +792,7 @@ Noeud *nouvel_element(const ElementNouveau &e, const QString &dossier, QString *
         if (!x.isEmpty()) { *erreur = x; noeud_liberer(n); return nullptr; }
         return n;
     }
+    if (e.sorte == ELEMENT_LANGUE) return noeud_creer(N_CHOIX_LANGUE, 0, 0, 0);   // « un choix de langue » (3.143), sans texte
     if (e.sorte == ELEMENT_ECOUTES) { *erreur = QString::fromUtf8("Les écoutes d'une entité se modifient dans le code."); return nullptr; }   // 2.70
     if (e.texte.trimmed().isEmpty()) { *erreur = "Donne un libellé, un texte ou un nom."; return nullptr; }
     if (e.sorte == ELEMENT_ECOUTE) {   // « une écoute « Stryker » » (2.69) ; son silence se règle dans le code

@@ -112,8 +112,10 @@ La mention du moyen d'une pièce :
 Un utilisateur, conservé, a :
     un nom (texte), unique,
     un mot de passe (mot de passe),
-    une langue (« français », « allemand » ou « italien »), « français » au départ.
+    une langue (« français », « allemand » ou « italien »), facultative.
 ```
+
+   *(Amendement de l'étape 6, grammaire 3.153 : les autres champs d'un utilisateur sont facultatifs (§ 16.20), une valeur de départ y est refusée ; un utilisateur sans langue a la langue de départ.)*
 
    Après la connexion, la langue de session est celle de `la langue de l'utilisateur connecté`, si l'application la parle ; sinon, la langue de départ, sans refuser la connexion (se faire refuser l'entrée pour une langue serait pire que le français). Les questions de la connexion elle-même (« Nom d'utilisateur ? ») se posent dans la langue de départ : on ne connaît pas encore l'utilisateur.
 3. **Par document** : la langue du **destinataire**, pas celle de l'employé qui clique.

@@ -5,6 +5,8 @@
 
 #include <QGraphicsView>
 #include <QMap>
+
+#include <functional>
 #include <QStringList>
 #include <QVector>
 
@@ -32,7 +34,14 @@ QVector<EntiteSchema> lire_schema(const QString &dossier, QStringList *problemes
 // changement. *refusee reçoit vrai si la base refusera la migration ; le texte dit alors pourquoi.
 QString apercu_migration(const QString &programme, bool *refusee);
 
+// Le rang du champ dont la ligne est à la hauteur y d'une boîte du schéma (atelier 1.133), ou −1 : au-dessus de la
+// première ligne (le titre), sur la ligne « adopte : … » quand la boîte en a une, ou sous le dernier champ. Les lignes
+// commencent à hauteur_titre + 4 et mesurent hauteur_ligne chacune, comme la boîte les dessine.
+int champ_a_la_hauteur(qreal y, int hauteur_titre, int hauteur_ligne, bool adopte, int nb_champs);
+
 class QGraphicsScene;
+class QMenu;
+struct Geste;
 
 class VueSchema : public QGraphicsView {
     Q_OBJECT
@@ -44,6 +53,12 @@ public:
     int nombre_de_boites() const;
     int nombre_de_liens() const;
     void choisir(const QString &entite);   // sélectionne la boîte, sans rien émettre de plus que « choisie »
+    // Atelier 1.133 : le programme principal, dont « Traduire… » lit les langues et écrit le tableau des traductions.
+    void programme_traduit(const QString &programme) { programme_ = programme; }
+    // Le menu du clic droit sur un champ d'une boîte (à libérer) : « Lier « entité » à », puis « Traduire « Libellé »… » et
+    // « Traduire « valeur »… » pour chacune de ses valeurs permises (atelier 1.133), grisés avec une infobulle sans
+    // programme principal ou sans « L'application parle … ». `champ` vide : le menu de la boîte seule.
+    QMenu *menu_du_champ(const QString &entite, const QString &champ);
 
 signals:
     void deplacee();                                        // une boîte a bougé : la disposition est à garder
@@ -51,6 +66,7 @@ signals:
     void choisie(const QString &entite);                     // la boîte choisie (vide : aucune)
     void lier(const QString &de, const QString &vers);       // Maj+glisser d'une boîte à l'autre, ou menu « Lier à »
     void lien_choisi(const QString &de, const QString &champ, bool supprimer);   // double-clic ou menu sur une flèche
+    void geste(const std::function<QString(Geste *)> &faire);   // 1.133 : « Traduire… » enregistré ; la fenêtre l'applique
 
 private:
     void relier();
@@ -64,6 +80,7 @@ private:
     QGraphicsScene *scene_;
     bool en_construction = false;   // pendant montrer(), les boîtes qui se placent ne comptent pas comme déplacées
     QVector<EntiteSchema> entites;
+    QString programme_;   // le programme principal (1.133), vide s'il n'est pas choisi
 };
 
 #endif

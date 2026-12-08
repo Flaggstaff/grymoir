@@ -8,6 +8,7 @@
 #include "date.h"
 #include "echeances.h"
 #include "texte.h"
+#include "messages.h"
 
 /* Les gestes qu'on défait (3.67, § 22.30) s'appuient sur l'extension « session » de SQLite, compilée avec SQLite par
  * SQLITE_ENABLE_SESSION et SQLITE_ENABLE_PREUPDATE_HOOK (Makefile, CMakeLists.txt). La page pour apprendre (WebAssembly)
@@ -75,7 +76,28 @@ struct Base {
     int occupee;                    /* la dernière base_commencer a trouvé la base prise par un autre programme (3.53) */
     char *fichier;                  /* le chemin du fichier, NULL en mémoire : l'annonce d'une échéance en cours (3.53) */
     int lecture_seule;              /* la publication (3.56) : ouverte par base_ouvrir_lecture, rien ne s'y écrit */
+    const Langue *langue;           /* 3.148 : la langue de session des messages de l'enregistrement (base_parler) */
+    char *(*nommer)(const void *contexte, const char *champ);   /* le nom affiché d'un champ cité (grym_nom), alloué */
+    const void *contexte_nom;
 };
+
+void base_parler(Base *b, const Langue *langue, char *(*nommer)(const void *contexte, const char *champ), const void *contexte) {
+    b->langue = langue;
+    b->nommer = nommer;
+    b->contexte_nom = contexte;
+}
+
+/* La langue des messages de l'enregistrement : celle que la machine a donnée, lue au moment du message ; le français sans
+ * base_parler. */
+static Langue langue_de(const Base *b) {
+    return b->langue && *b->langue > LANGUE_FRANCAIS && *b->langue <= LANGUE_ANGLAIS ? *b->langue : LANGUE_FRANCAIS;
+}
+
+/* Le nom d'un champ cité dans un message (3.148) : en français, tel quel ; sinon son libellé affiché (grym_nom). Alloué. */
+static char *nom_de(const Base *b, const char *champ) {
+    if (langue_de(b) == LANGUE_FRANCAIS || !b->nommer) return grym_dupliquer(champ ? champ : "");
+    return b->nommer(b->contexte_nom, champ ? champ : "");
+}
 
 static int refuser_ecriture(const Base *b, char **erreur);   /* la publication (3.56) */
 
@@ -1517,7 +1539,8 @@ int base_geste_appliquer(Base *b, const unsigned char *octets, int taille, int a
  * journal des modifications, se défait avec le geste. */
 static int geste_suit_la_table(void *contexte, const char *table) {
     (void)contexte;
-    static const char *const HORS[] = { "grym_schema", "grym_echeance", "grym_echec", "grym_arrivee", "grym_courriel", NULL };
+    static const char *const HORS[] = { "grym_schema", "grym_echeance", "grym_echec", "grym_arrivee", "grym_courriel",
+                                        "grym_reglage", NULL };   /* 3.143 : le réglage de la langue */
     if (!table || strncmp(table, "sqlite_", 7) == 0) return 0;
     for (size_t k = 0; HORS[k]; k++)
         if (strcmp(table, HORS[k]) == 0) return 0;
@@ -2752,16 +2775,20 @@ static int lier(Base *b, sqlite3_stmt *st, int i, const char *type, const char *
         sqlite3_bind_int64(st, i, (sqlite3_int64)id_soi);
     } else {
         if (!v->objet->id) {
-            char *qui = un(v->objet->classe);
-            *erreur = grym_echec("lien", "Le champ « %s » désigne %s qui n'est pas conservé%s : conserve-%s d'abord.", champ,
-                                    qui, v->objet->classe->feminin ? "e" : "", v->objet->classe->feminin ? "la" : "le");
+            char *qui = un(v->objet->classe), *nom = nom_de(b, champ);
+            *erreur = grym_echec_dire(langue_de(b), "lien", "Le champ « %s » désigne %s qui n'est pas conservé%s : conserve-%s "
+                                      "d'abord.", nom, qui, v->objet->classe->feminin ? "e" : "",
+                                      v->objet->classe->feminin ? "la" : "le");
             free(qui);
+            free(nom);
             return 0;
         }
         if (base_est_supprime(b, v->objet->id)) {   /* règle 3 : pas de nouveau lien vers la corbeille (§ 16.12) */
             const ClasseVM *c = v->objet->classe;
-            *erreur = grym_echec("lien", "Le champ « %s » désignerait %s %s supprimé%s : rétablis-%s d'abord.", champ,
-                                    c->feminin ? "une" : "un", c->nom, c->feminin ? "e" : "", c->feminin ? "la" : "le");
+            char *nom = nom_de(b, champ);
+            *erreur = grym_echec_dire(langue_de(b), "lien", "Le champ « %s » désignerait %s %s supprimé%s : rétablis-%s d'abord.",
+                                      nom, c->feminin ? "une" : "un", c->nom, c->feminin ? "e" : "", c->feminin ? "la" : "le");
+            free(nom);
             return 0;
         }
         sqlite3_bind_int64(st, i, (sqlite3_int64)v->objet->id);
@@ -2781,7 +2808,7 @@ static char *message_contrainte(Base *b, const Objet *o) {
         for (size_t k = 0; k < c->nb_champs && !valeur; k++) {
             if (strcmp(c->champs[k], p + 3) != 0 || !o->definis[k]) continue;
             const Valeur *v = &o->champs[k];
-            valeur = v->type == V_TEXTE ? grym_formater("« %s »", v->texte)
+            valeur = v->type == V_TEXTE ? message_citer(langue_de(b), v->texte)   /* telle qu'écrite (3.148, point 4) */
                    : v->type == V_NOMBRE ? dec_afficher(&v->nombre)
                    : v->type == V_DATE ? date_suisse(v->jours) : grym_dupliquer("cette valeur");
         }
@@ -2806,18 +2833,27 @@ static char *message_contrainte(Base *b, const Objet *o) {
             rendre(b, st);
             free(texte);
         }
+        /* sans valeur à citer (« cette valeur ») : des phrases à elles, pour que la traduction n'insère jamais du français */
+        const int citee = valeur && strcmp(valeur, "cette valeur") != 0;
+        const Langue l = langue_de(b);
+        char *nom = nom_de(b, p + 3);
         char *r = dans_corbeille
-            ? grym_echec("unicité", "« %s » est unique : %s appartient à %s %s supprimé%s. Rétablis-%s, ou supprime-%s "
-                            "définitivement.", p + 3, valeur ? valeur : "cette valeur", c->feminin ? "une" : "un", c->nom,
+            ? (citee ? grym_echec_dire(l, "unicité", "« %s » est unique : %s appartient à %s %s supprimé%s. Rétablis-%s, ou "
+                            "supprime-%s définitivement.", nom, valeur, c->feminin ? "une" : "un", c->nom,
                             c->feminin ? "e" : "", c->feminin ? "la" : "le", c->feminin ? "la" : "le")
-            : grym_echec("unicité", "« %s » est unique : %s %s conservé%s a déjà %s.", p + 3,
-                            c->feminin ? "une autre" : "un autre", c->nom, c->feminin ? "e" : "",
-                            valeur ? valeur : "cette valeur");
+                     : grym_echec_dire(l, "unicité", "« %s » est unique : cette valeur appartient à %s %s supprimé%s. "
+                            "Rétablis-%s, ou supprime-%s définitivement.", nom, c->feminin ? "une" : "un", c->nom,
+                            c->feminin ? "e" : "", c->feminin ? "la" : "le", c->feminin ? "la" : "le"))
+            : (citee ? grym_echec_dire(l, "unicité", "« %s » est unique : %s %s conservé%s a déjà %s.", nom,
+                            c->feminin ? "une autre" : "un autre", c->nom, c->feminin ? "e" : "", valeur)
+                     : grym_echec_dire(l, "unicité", "« %s » est unique : %s %s conservé%s a déjà cette valeur.", nom,
+                            c->feminin ? "une autre" : "un autre", c->nom, c->feminin ? "e" : ""));
         free(valeur);
+        free(nom);
         return r;
     }
     if (code == SQLITE_CONSTRAINT_FOREIGNKEY)
-        return grym_echec("lien", "Un lien désigne un objet qui n'est plus conservé.");
+        return grym_echec_dire(langue_de(b), "lien", "Un lien désigne un objet qui n'est plus conservé.");
     return grym_formater("Base « %s » : %s.", b->chemin, m);
 }
 
@@ -2833,10 +2869,11 @@ int base_conserver(Base *b, const Objet *o, long *id, char **erreur) {
     const ClasseVM *c = o->classe;
     for (size_t k = 0; k < c->nb_champs; k++)
         if (!o->definis[k] && !(c->uniques[k] & 2) && !multiple(c, k)) {
-            char *qui = un(c);
-            *erreur = grym_formater("Le champ « %s » n'a pas de valeur : %s %s ne se conserve pas.",
-                                    c->champs[k], qui, c->feminin ? "incomplète" : "incomplet");
+            char *qui = un(c), *nom = nom_de(b, c->champs[k]);
+            *erreur = grym_dire(langue_de(b), "Le champ « %s » n'a pas de valeur : %s %s ne se conserve pas.",
+                                nom, qui, c->feminin ? "incomplète" : "incomplet");
             free(qui);
+            free(nom);
             return 0;
         }
     sqlite3_stmt *st = NULL;
@@ -2923,12 +2960,14 @@ static int fichier_unique(Base *b, const Objet *o, size_t k, long id, char **err
     rendre(b, st);
     if (!ok) return 0;
     if (!pris) return 1;
+    char *nom = nom_de(b, c->champs[k]);
     *erreur = corbeille
-        ? grym_echec("unicité", "« %s » est unique : ce fichier appartient à %s %s supprimé%s. Rétablis-%s, ou supprime-%s "
-                        "définitivement.", c->champs[k], c->feminin ? "une" : "un", c->nom, c->feminin ? "e" : "",
+        ? grym_echec_dire(langue_de(b), "unicité", "« %s » est unique : ce fichier appartient à %s %s supprimé%s. Rétablis-%s, "
+                        "ou supprime-%s définitivement.", nom, c->feminin ? "une" : "un", c->nom, c->feminin ? "e" : "",
                         c->feminin ? "la" : "le", c->feminin ? "la" : "le")
-        : grym_echec("unicité", "« %s » est unique : %s %s conservé%s a déjà ce fichier.", c->champs[k],
+        : grym_echec_dire(langue_de(b), "unicité", "« %s » est unique : %s %s conservé%s a déjà ce fichier.", nom,
                         c->feminin ? "une autre" : "un autre", c->nom, c->feminin ? "e" : "");
+    free(nom);
     return 0;
 }
 
@@ -3214,17 +3253,24 @@ int base_supprimer(Base *b, struct Machine *m, const Objet *o, ClasseVM *const *
                 if (!dehors) continue;
                 char *qui = dehors > 1 ? pluriel(x) : un(x);
                 /* s'ils sont tous dans la corbeille, le dire : on ne les voit plus */
-                const char *suite = en_corbeille == dehors
-                    ? (dehors > 1 ? (x->feminin ? " supprimées : supprime-les définitivement d'abord"
-                                                : " supprimés : supprime-les définitivement d'abord")
-                                  : (x->feminin ? " supprimée : supprime-la définitivement d'abord"
-                                                : " supprimé : supprime-le définitivement d'abord"))
-                    : "";
+                const int corbeille = en_corbeille == dehors;
+                const char *e_ = c->feminin ? "e" : "", *f_ = x->feminin ? "e" : "";
+                const char *pron = dehors > 1 ? "les" : x->feminin ? "la" : "le";
+                /* chaque phrase finale est un seul fmt (la traduction de la corbeille garde le fait qu'on ne les voit plus) */
+                const Langue l = langue_de(b);
+                char *nom = nom_de(b, x->champs[k]);
                 *erreur = dehors > 1
-                    ? grym_echec("lien", "%s %s est encore désigné%s par le champ « %s » de %ld %s%s.", ce(c), c->nom,
-                                    c->feminin ? "e" : "", x->champs[k], dehors, qui, suite)
-                    : grym_echec("lien", "%s %s est encore désigné%s par le champ « %s » d'%s%s.", ce(c), c->nom,
-                                    c->feminin ? "e" : "", x->champs[k], qui, suite);
+                    ? (corbeille
+                        ? grym_echec_dire(l, "lien", "%s %s est encore désigné%s par le champ « %s » de %ld %s supprimé%ss : "
+                                        "supprime-%s définitivement d'abord.", ce(c), c->nom, e_, nom, dehors, qui, f_, pron)
+                        : grym_echec_dire(l, "lien", "%s %s est encore désigné%s par le champ « %s » de %ld %s.", ce(c), c->nom,
+                                        e_, nom, dehors, qui))
+                    : (corbeille
+                        ? grym_echec_dire(l, "lien", "%s %s est encore désigné%s par le champ « %s » d'%s supprimé%s : "
+                                        "supprime-%s définitivement d'abord.", ce(c), c->nom, e_, nom, qui, f_, pron)
+                        : grym_echec_dire(l, "lien", "%s %s est encore désigné%s par le champ « %s » d'%s.", ce(c), c->nom,
+                                        e_, nom, qui));
+                free(nom);
                 free(qui);
                 ens_liberer(&e);
                 return 0;
@@ -4464,6 +4510,16 @@ static int table_existe(Base *b, const char *nom) {
     return n > 0;
 }
 
+/* grym_echec a-t-elle la colonne « traduit » (3.148) ? */
+static int echecs_ont_traduit(Base *b) {
+    sqlite3_stmt *st = NULL;
+    int oui = 0;
+    if (preparer(b, "SELECT count(*) FROM pragma_table_info('grym_echec') WHERE name = 'traduit'", &st) == SQLITE_OK
+        && sqlite3_step(st) == SQLITE_ROW) oui = sqlite3_column_int(st, 0) > 0;
+    rendre(b, st);
+    return oui;
+}
+
 /* Les tables des échéances, nées dans la transaction en cours : elles s'annulent avec elle. */
 static int tables_echeances(Base *b, int echecs, char **erreur) {
     if (!b->transaction) {
@@ -4531,11 +4587,18 @@ int base_echeance_noter(Base *b, const char *cle, const char *occurrence, const 
 }
 
 /* Une ligne de grym_echec, dans la transaction en cours (la table existe). */
-static int inserer_echec(Base *b, const char *cle, const char *occurrence, const char *motif, const char *sorte,
+static int inserer_echec(Base *b, const char *cle, const char *occurrence, const char *motif, const char *sorte, int traduit,
                          const char *fichier, long ligne, char **erreur) {
+    /* 3.148 : la colonne « traduit » naît avec le premier échec traduit (seule une application qui déclare ses langues
+       en range un) ; sans elle, un échec compte non traduit : la base d'une application sans langues ne change pas */
+    if (traduit && !echecs_ont_traduit(b)
+        && !executer(b, "ALTER TABLE grym_echec ADD COLUMN traduit INTEGER NOT NULL DEFAULT 0;", erreur))
+        return 0;
     sqlite3_stmt *st = NULL;
-    if (preparer(b, "INSERT INTO grym_echec (moment, cle, prevue, motif, sorte, fichier, ligne) "
-                    "VALUES (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), ?, ?, ?, ?, ?, ?)", &st) != SQLITE_OK) {
+    if (preparer(b, traduit ? "INSERT INTO grym_echec (moment, cle, prevue, motif, sorte, fichier, ligne, traduit) "
+                              "VALUES (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), ?, ?, ?, ?, ?, ?, 1)"
+                            : "INSERT INTO grym_echec (moment, cle, prevue, motif, sorte, fichier, ligne) "
+                              "VALUES (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), ?, ?, ?, ?, ?, ?)", &st) != SQLITE_OK) {
         rendre(b, st);
         return erreur_sql(b, erreur);
     }
@@ -4552,13 +4615,13 @@ static int inserer_echec(Base *b, const char *cle, const char *occurrence, const
     return 1;
 }
 
-int base_echeance_echec(Base *b, const char *cle, const char *occurrence, const char *motif, const char *sorte,
+int base_echeance_echec(Base *b, const char *cle, const char *occurrence, const char *motif, const char *sorte, int traduit,
                         const char *fichier, long ligne, const char *poste, int *ecrit, char **erreur) {
     if (refuser_ecriture(b, erreur)) return 0;   /* la publication (3.56) */
     *ecrit = 0;
     if (!tables_echeances(b, 1, erreur) || !ecrire_marque(b, cle, occurrence, poste, "échouée", 1, ecrit, erreur)) return 0;
     if (!*ecrit) return 1;   /* un autre exécutant l'a faite entre-temps : pas d'échec à dire */
-    if (!inserer_echec(b, cle, occurrence, motif, sorte, fichier, ligne, erreur)) { *ecrit = 0; return 0; }
+    if (!inserer_echec(b, cle, occurrence, motif, sorte, traduit, fichier, ligne, erreur)) { *ecrit = 0; return 0; }
     return 1;
 }
 
@@ -4615,12 +4678,12 @@ int base_arrivee_noter(Base *b, const char *cle, const char *nom, long long tail
 }
 
 int base_arrivee_echec(Base *b, const char *cle, const char *nom, long long taille, const char *modifie, const char *motif,
-                       const char *sorte, const char *fichier, long ligne, int *ecrit, char **erreur) {
+                       const char *sorte, int traduit, const char *fichier, long ligne, int *ecrit, char **erreur) {
     if (refuser_ecriture(b, erreur)) return 0;   /* la publication (3.56) */
     *ecrit = 0;
     if (!tables_echeances(b, 1, erreur) || !base_arrivee_noter(b, cle, nom, taille, modifie, "échoué", ecrit, erreur)) return 0;
     if (!*ecrit) return 1;   /* un autre exécutant l'a traité entre-temps : pas d'échec à dire */
-    if (!inserer_echec(b, cle, nom, motif, sorte, fichier, ligne, erreur)) { *ecrit = 0; return 0; }
+    if (!inserer_echec(b, cle, nom, motif, sorte, traduit, fichier, ligne, erreur)) { *ecrit = 0; return 0; }
     return 1;
 }
 
@@ -4718,17 +4781,19 @@ int base_courriel_noter(Base *b, const char *cle, long long uidvalidite, long lo
 }
 
 int base_courriel_echec(Base *b, const char *cle, long long uidvalidite, long long uid, const char *designation,
-                        const char *motif, const char *sorte, const char *fichier, long ligne, int *ecrit, char **erreur) {
+                        const char *motif, const char *sorte, int traduit,
+                        const char *fichier, long ligne, int *ecrit, char **erreur) {
     if (refuser_ecriture(b, erreur)) return 0;
     *ecrit = 0;
     if (!tables_echeances(b, 1, erreur) || !base_courriel_noter(b, cle, uidvalidite, uid, "échoué", ecrit, erreur)) return 0;
     if (!*ecrit) return 1;   /* un autre exécutant l'a traité entre-temps */
-    if (!inserer_echec(b, cle, designation, motif, sorte, fichier, ligne, erreur)) { *ecrit = 0; return 0; }
+    if (!inserer_echec(b, cle, designation, motif, sorte, traduit, fichier, ligne, erreur)) { *ecrit = 0; return 0; }
     return 1;
 }
 
 int base_courriel_echec_apres_validation(Base *b, const char *cle, long long uidvalidite, long long uid, const char *designation,
-                                         const char *motif, const char *sorte, const char *fichier, long ligne, char **erreur) {
+                                         const char *motif, const char *sorte, int traduit,
+                                         const char *fichier, long ligne, char **erreur) {
     if (refuser_ecriture(b, erreur)) return 0;
     if (!tables_echeances(b, 1, erreur)) return 0;
     sqlite3_stmt *st = NULL;
@@ -4742,14 +4807,14 @@ int base_courriel_echec_apres_validation(Base *b, const char *cle, long long uid
     const int rc = sqlite3_step(st);
     rendre(b, st);
     if (rc != SQLITE_DONE) return erreur_sql(b, erreur);
-    return inserer_echec(b, cle, designation, motif, sorte, fichier, ligne, erreur);
+    return inserer_echec(b, cle, designation, motif, sorte, traduit, fichier, ligne, erreur);
 }
 
 /* 3.64 : l'échéance (ou l'arrivée) avait déjà validé sa marque à mi-chemin, avec ce qui précédait un envoi (§ 22.18). La
  * condition « si personne ne l'a faite depuis » n'a plus de sens : c'est elle qui l'a faite. L'échec s'écrit toujours, et
  * la marque dit « échouée » si elle est encore la sienne. */
 int base_echeance_echec_apres_validation(Base *b, const char *cle, const char *occurrence, const char *motif, const char *sorte,
-                                         const char *fichier, long ligne, char **erreur) {
+                                         int traduit, const char *fichier, long ligne, char **erreur) {
     if (refuser_ecriture(b, erreur)) return 0;
     if (!tables_echeances(b, 1, erreur)) return 0;
     sqlite3_stmt *st = NULL;
@@ -4762,11 +4827,12 @@ int base_echeance_echec_apres_validation(Base *b, const char *cle, const char *o
     const int rc = sqlite3_step(st);
     rendre(b, st);
     if (rc != SQLITE_DONE) return erreur_sql(b, erreur);
-    return inserer_echec(b, cle, occurrence, motif, sorte, fichier, ligne, erreur);
+    return inserer_echec(b, cle, occurrence, motif, sorte, traduit, fichier, ligne, erreur);
 }
 
 int base_arrivee_echec_apres_validation(Base *b, const char *cle, const char *nom, long long taille, const char *modifie,
-                                        const char *motif, const char *sorte, const char *fichier, long ligne, char **erreur) {
+                                        const char *motif, const char *sorte, int traduit,
+                                        const char *fichier, long ligne, char **erreur) {
     if (refuser_ecriture(b, erreur)) return 0;
     if (!tables_echeances(b, 1, erreur)) return 0;
     sqlite3_stmt *st = NULL;
@@ -4781,7 +4847,7 @@ int base_arrivee_echec_apres_validation(Base *b, const char *cle, const char *no
     const int rc = sqlite3_step(st);
     rendre(b, st);
     if (rc != SQLITE_DONE) return erreur_sql(b, erreur);
-    return inserer_echec(b, cle, nom, motif, sorte, fichier, ligne, erreur);
+    return inserer_echec(b, cle, nom, motif, sorte, traduit, fichier, ligne, erreur);
 }
 
 int base_echecs_a_montrer(Base *b, char ****lignes, size_t *n, char **erreur) {
@@ -4789,7 +4855,11 @@ int base_echecs_a_montrer(Base *b, char ****lignes, size_t *n, char **erreur) {
     *n = 0;
     if (!table_existe(b, "grym_echec")) return 1;
     sqlite3_stmt *st = NULL;
-    if (preparer(b, "SELECT id, cle, prevue, motif, fichier, ligne FROM grym_echec WHERE montre = 0 ORDER BY id", &st) != SQLITE_OK) {
+    /* une table d'avant 3.148, que rien n'a encore écrite : sans la colonne, ses échecs ne sont pas traduits */
+    const char *sql = echecs_ont_traduit(b)
+        ? "SELECT id, cle, prevue, motif, fichier, ligne, traduit FROM grym_echec WHERE montre = 0 ORDER BY id"
+        : "SELECT id, cle, prevue, motif, fichier, ligne, 0 FROM grym_echec WHERE montre = 0 ORDER BY id";
+    if (preparer(b, sql, &st) != SQLITE_OK) {
         rendre(b, st);
         return erreur_sql(b, erreur);
     }
@@ -4799,8 +4869,8 @@ int base_echecs_a_montrer(Base *b, char ****lignes, size_t *n, char **erreur) {
         if (*n) memcpy(t, *lignes, *n * sizeof *t);
         free(*lignes);
         *lignes = t;
-        char **l = grym_allouer(6 * sizeof *l);
-        for (int k = 0; k < 6; k++) {
+        char **l = grym_allouer(7 * sizeof *l);
+        for (int k = 0; k < 7; k++) {
             const unsigned char *x = sqlite3_column_text(st, k);
             l[k] = x ? grym_dupliquer((const char *)x) : NULL;
         }
@@ -4824,6 +4894,42 @@ int base_echecs_montres(Base *b, long jusqua, char **erreur) {
     rendre(b, st);
     if (rc != SQLITE_DONE) return erreur_sql(b, erreur);
     /* ce n'est pas une écriture des entités : « la base a-t-elle changé ? » (les règles, § 16.14) n'en tient pas compte */
+    b->changements += sqlite3_total_changes(b->db) - avant;
+    return 1;
+}
+
+/* Les réglages de l'application (3.143, conception 7, § 9.3) : grym_reglage, une valeur par clé, rangée par la machine ; le
+ * développeur n'écrit rien. La clé « langue » : le nom de la langue choisie (« allemand »). Hors du schéma, comme
+ * grym_echeance : un geste ne la défait pas. */
+int base_reglage_lire(Base *b, const char *cle, char **valeur, char **erreur) {
+    *valeur = NULL;
+    if (!table_existe(b, "grym_reglage")) return 1;
+    sqlite3_stmt *st = NULL;
+    if (preparer(b, "SELECT valeur FROM grym_reglage WHERE cle = ?", &st) != SQLITE_OK) { rendre(b, st); return erreur_sql(b, erreur); }
+    sqlite3_bind_text(st, 1, cle, -1, SQLITE_TRANSIENT);
+    const int rc = sqlite3_step(st);
+    if (rc == SQLITE_ROW && sqlite3_column_text(st, 0)) *valeur = grym_dupliquer((const char *)sqlite3_column_text(st, 0));
+    rendre(b, st);
+    if (rc != SQLITE_ROW && rc != SQLITE_DONE) return erreur_sql(b, erreur);
+    return 1;
+}
+
+int base_reglage_ecrire(Base *b, const char *cle, const char *valeur, char **erreur) {
+    if (refuser_ecriture(b, erreur)) return 0;   /* la publication (3.56) */
+    const int avant = sqlite3_total_changes(b->db);
+    if (!executer(b, "CREATE TABLE IF NOT EXISTS grym_reglage (cle TEXT PRIMARY KEY, valeur TEXT NOT NULL);", erreur)) return 0;
+    sqlite3_stmt *st = NULL;
+    if (preparer(b, "INSERT INTO grym_reglage (cle, valeur) VALUES (?1, ?2) ON CONFLICT (cle) DO UPDATE SET valeur = ?2", &st)
+        != SQLITE_OK) {
+        rendre(b, st);
+        return erreur_sql(b, erreur);
+    }
+    sqlite3_bind_text(st, 1, cle, -1, SQLITE_TRANSIENT);
+    sqlite3_bind_text(st, 2, valeur, -1, SQLITE_TRANSIENT);
+    const int rc = sqlite3_step(st);
+    rendre(b, st);
+    if (rc != SQLITE_DONE) return erreur_sql(b, erreur);
+    /* un réglage n'est pas une écriture des entités : « l'écran est-il modifié ? », les règles n'en tiennent pas compte */
     b->changements += sqlite3_total_changes(b->db) - avant;
     return 1;
 }

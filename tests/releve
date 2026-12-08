@@ -1,11 +1,18 @@
 #!/bin/sh
 # La relève (3.65, grammaire § 25.3) : le client IMAP de l'atelier, contre un faux serveur local en TLS (tests/faux_imap.py),
 # avec un certificat fait maison ; une boîte listée et lue sans rien y changer, puis un compte refusé.
-# Sans test_releve construit, sans python3 ou sans openssl, l'essai se dit sauté.
+# Sans test_releve construit (lancé sans argument), sans python3 ou sans openssl, l'essai se dit sauté.
 racine=$(cd "$(dirname "$0")/.." && pwd)
-essai="$racine/construction/test_releve"
-[ -x "$essai" ] || essai="$racine/test_releve"
-if [ ! -x "$essai" ]; then echo "releve : sauté (test_releve absent)"; exit 0; fi
+# ctest passe le binaire construit (CMakeLists.txt, $<TARGET_FILE:test_releve>) : nommé et absent, l'essai échoue, jamais
+# sauté en silence. Lancé à la main sans argument, il le cherche dans construction/ ou la racine.
+if [ $# -gt 0 ]; then
+    essai=$1
+    [ -x "$essai" ] || { echo "ÉCHEC : releve : test_releve introuvable ($essai)"; exit 1; }
+else
+    essai="$racine/construction/test_releve"
+    [ -x "$essai" ] || essai="$racine/test_releve"
+    if [ ! -x "$essai" ]; then echo "releve : sauté (test_releve absent)"; exit 0; fi
+fi
 command -v python3 >/dev/null 2>&1 && command -v openssl >/dev/null 2>&1 || { echo "releve : sauté (python3 ou openssl absent)"; exit 0; }
 d=$(mktemp -d)
 serveur=""
@@ -34,8 +41,14 @@ QT_QPA_PLATFORM=offscreen "$essai" "$port" "$d/recu.txt" refus_login > "$d/sorti
 cat "$d/sortie.txt"
 attendre_serveur
 # ---- Le veilleur de l'application relève (grym-atelier veiller) : la naissance, un courriel traité, un échec ----
-A="$racine/construction/grym-atelier"
-[ -x "$A" ] || A="$racine/construction/grym-atelier.app/Contents/MacOS/grym-atelier"
+# ctest passe aussi l'atelier construit (deuxième argument) ; essai_echeance et grym viennent de make, à la racine
+if [ -n "$2" ]; then
+    A=$2
+    [ -x "$A" ] || { echo "ÉCHEC : releve : grym-atelier introuvable ($A)"; exit 1; }
+else
+    A="$racine/construction/grym-atelier"
+    [ -x "$A" ] || A="$racine/construction/grym-atelier.app/Contents/MacOS/grym-atelier"
+fi
 E="$racine/essai_echeance"
 total=0; ko=0
 egal() { total=$((total + 1)); if [ "$2" != "$3" ]; then ko=$((ko + 1)); printf 'ÉCHEC : %s\n  attendu : %s\n  obtenu  : %s\n' "$1" "$2" "$3"; fi; }

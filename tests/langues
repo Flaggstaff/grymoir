@@ -109,5 +109,132 @@ xvrai21.09.2026" "vrai affiché seul en allemand, collé inchangé"
 printf '%s\n' "Le t vaut vrai." "Afficher t." > w.grym
 verifier "$(GRYM_LANGUE=allemand "$grym" lancer w.grym 2>&1)" "vrai" "sans déclaration, GRYM_LANGUE est sans effet"
 
+# 3.143 : un fichier de scénarios séparé reçoit les langues et le catalogue du programme qu'il éprouve ; le geste
+# « On choisit l'allemand dans le choix de langue de l'écran … » passe l'application en allemand, et le clic vise toujours
+# le bouton par son nom français
+mkdir sep && cd sep || exit 1
+printf '%s\n' "L'application parle français et allemand." "En allemand, « Enregistré » se dit « Gespeichert »." \
+    "En allemand, « Enregistrer » se dit « Speichern »." \
+    "L'écran d'accueil montre :" "    un choix de langue," "    un bouton « Enregistrer »." \
+    "Quand on clique sur « Enregistrer » dans l'écran d'accueil :" "    Afficher « Enregistré »." \
+    "    Afficher la langue de l'application." "    Fermer l'écran." "Ouvrir l'écran d'accueil." > m.grym
+printf '%s\n' "Ces scénarios éprouvent « m »." "Scénario « en allemand » :" \
+    "    On choisit l'allemand dans le choix de langue de l'écran d'accueil." \
+    "    On clique sur « Enregistrer » dans l'écran d'accueil." "    Ouvrir l'écran d'accueil." \
+    "    Vérifier que la langue de l'application = « allemand »." \
+    "Scénario « passer » :" "    Passer l'application en allemand." "    Afficher la langue de l'application." > s.grym
+r=$("$grym" scenarios s.grym 2>&1)
+contient "$r" "Gespeichert
+allemand" "scénarios séparés : le catalogue et la langue du programme éprouvé"
+contient "$r" "2 scénarios, 2 réussis" "scénarios séparés : le geste du choix de langue, « Passer l'application »"
+printf '%s\n' "L'application parle français et allemand." "L'écran d'accueil montre :" "    un choix de langue, visible si faux," \
+    "    le texte « t »." "Scénario « caché » :" "    On choisit l'allemand dans le choix de langue de l'écran d'accueil." \
+    "    Ouvrir l'écran d'accueil." > c.grym
+contient "$("$grym" scenarios c.grym 2>&1)" "Le choix de langue est caché dans l'écran d'accueil : le geste ne peut pas se faire." \
+    "un choix de langue caché ne se choisit pas"
+cd .. || exit 1
+
+# 3.143 : le passage ne se défait pas, sa mémoire non plus : un « Passer » rattrapé par « Essayer », ou dans une exécution
+# qui échoue, se range hors de la transaction du programme, et le lancement suivant part dans la langue choisie
+mkdir rangee && cd rangee || exit 1
+printf '%s\n' "L'application parle français et allemand." "Une note, conservée, a : un texte (texte)." \
+    "Afficher la langue de l'application." "Essayer :" "    Passer l'application en allemand." "    Afficher 1 / 0." \
+    "En cas d'échec :" "    Afficher « rattrapé »." > e.grym
+verifier "$("$grym" lancer e.grym 2>&1)" "français
+rattrapé" "Essayer rattrapé : premier lancement"
+verifier "$("$grym" lancer e.grym 2>&1)" "allemand
+rattrapé" "Essayer rattrapé : la langue rangée revient"
+printf '%s\n' "L'application parle français et allemand." "Une note, conservée, a : un texte (texte)." \
+    "Afficher la langue de l'application." "Passer l'application en allemand." "Afficher 1 / 0." > f.grym
+contient "$("$grym" lancer f.grym 2>&1)" "français" "exécution qui échoue : premier lancement"
+contient "$("$grym" lancer f.grym 2>&1)" "allemand" "exécution qui échoue : la langue choisie revient quand même"
+cd .. || exit 1
+
+# les colonnes écrites d'une liste (« avec le numéro et l'état ») : leur libellé, une fois, sans le chemin collé derrière
+# (« Numéro␝numéro », vu en revue le 7 décembre 2026)
+printf '%s\n' "L'application parle français et allemand." "Une facture, conservée, a :" "    un numéro (texte), unique," \
+    "    un état (texte)." "L'écran x montre :" "    la liste des factures conservées, avec le numéro et l'état." \
+    "Ouvrir l'écran x." > col.grym
+tx=$("$grym" textes col.grym 2>&1)
+verifier "$(printf '%s\n' "$tx" | grep -c '^Numéro;')" "1" "grym textes : une seule ligne « Numéro »"
+verifier "$(printf '%s\n' "$tx" | tr -d '\035' | grep -c 'Numéronuméro')" "0" "grym textes : pas de libellé doublé"
+verifier "$(printf '%s\n' "$tx" | grep -c "$(printf '\035')")" "0" "grym textes : pas de séparateur dans un libellé"
+
+# 3.143 : sans « L'application parle … », le bytecode d'un écran ne change pas : ni réglage ni choix
+printf '%s\n' "L'écran x montre :" "    un bouton « OK »." "Ouvrir l'écran x." > n.grym
+absent "$("$grym" desassembler n.grym 2>&1)" "LANGUES" "sans déclaration, un écran sans LANGUES"
+
+# 3.158 : la langue d'un export (« , en allemand », « , dans la langue de x ») : les en-têtes et les valeurs permises
+# traduits, les nombres au style de la langue ; sans portée, la langue de session et le style d'avant
+mkdir export && cd export || exit 1
+printf '%s\n' "L'application parle français et allemand." "En allemand, « Nom » se dit « Name »." \
+    "En allemand, « à payer » se dit « zu bezahlen »." \
+    "Une facture, conservée, a : un nom (texte), un montant (nombre), un paiement (« à payer » ou « payée »)." \
+    "La f vaut une nouvelle facture :" "    Le nom vaut « Ana »." "    Le montant vaut 1234,50." "    Le paiement vaut « à payer »." \
+    "Conserver f." "Le x vaut « de »." \
+    "Exporter les factures conservées dans « de.csv », en allemand." \
+    "Exporter les factures conservées, avec le nom et le paiement, dans « x.csv », dans la langue de x." \
+    "Exporter les factures conservées dans « fr.csv »." "Afficher « x » suivi de 1234,50." > e.grym
+verifier "$("$grym" lancer e.grym 2>&1)" "x1'234,50" "export : le programme, après les portées"
+verifier "$(LC_ALL=C tr -d '\357\273\277\r' < de.csv)" "Name;Montant;Paiement
+Ana;1234.50;zu bezahlen" "export en allemand : en-têtes, valeur permise, nombre"
+verifier "$(LC_ALL=C tr -d '\357\273\277\r' < x.csv)" "Name;Paiement
+Ana;zu bezahlen" "export dans la langue de x : les colonnes écrites"
+verifier "$(LC_ALL=C tr -d '\357\273\277\r' < fr.csv)" "Nom;Montant;Paiement
+Ana;1234,50;à payer" "export sans portée : comme avant"
+# une langue que l'application ne parle pas : échec de sorte langue, rien d'écrit
+printf '%s\n' "L'application parle français et allemand." "Une facture, conservée, a : un nom (texte)." \
+    "Essayer :" "    Exporter les factures conservées dans « it.csv », en italien." \
+    "En cas d'échec de langue :" "    Afficher le motif de l'échec." > i.grym
+verifier "$("$grym" lancer i.grym 2>&1)" "L'application ne parle pas italien : elle parle français et allemand." "export en italien : refusé"
+verifier "$([ -e it.csv ] && echo écrit || echo rien)" "rien" "export en italien : rien d'écrit"
+# sans portée, un export reste en français, quelle que soit la langue de session (un fichier exporté se relit)
+printf '%s\n' "L'application parle français et allemand." "En allemand, « Nom » se dit « Name »." \
+    "En allemand, « à payer » se dit « zu bezahlen »." \
+    "Une facture, conservée, a : un nom (texte), un montant (nombre), un paiement (« à payer » ou « payée »)." \
+    "La f vaut une nouvelle facture :" "    Le nom vaut « Ana »." "    Le montant vaut 1234,50." "    Le paiement vaut « à payer »." \
+    "Conserver f." "Passer l'application en allemand." \
+    "Exporter les factures conservées, avec le nom, le montant et le paiement, avec le total du montant, dans « sess.csv »." > sess.grym
+"$grym" lancer sess.grym > /dev/null 2>&1
+verifier "$(LC_ALL=C tr -d '\357\273\277\r' < sess.csv)" "Nom;Montant;Paiement
+Ana;1234,50;à payer
+Total;1234,50;" "export en session allemande, sans portée : en français"
+# 1.143 : l'export HTML (un rapport A4) écrit « lang » et « Édité le » dans la langue de rendu : le français sans portée,
+# même en session allemande ; l'allemand dans une portée
+printf '%s\n' "L'application parle français et allemand." "Une facture, conservée, a : un nom (texte)." \
+    "La f vaut une nouvelle facture :" "    Le nom vaut « Ana »." "Conserver f." "Passer l'application en allemand." \
+    "Exporter les factures conservées dans « sess.html »." \
+    "Exporter les factures conservées dans « de.html », en allemand." > h.grym
+"$grym" lancer h.grym > /dev/null 2>&1
+contient "$(cat sess.html)" '<html lang="fr">' "export HTML en session allemande, sans portée : lang fr"
+contient "$(cat sess.html)" '<p class="edite">Édité le ' "export HTML sans portée : « Édité le »"
+contient "$(cat de.html)" '<html lang="de">' "export HTML en allemand : lang de"
+contient "$(cat de.html)" '<p class="edite">Erstellt am ' "export HTML en allemand : « Erstellt am »"
+absent "$(cat de.html)" "Édité" "export HTML en allemand : rien de français au pied"
+# règle de sûreté : dans une portée, « suivi de », les clés et les chemins restent au style français ; le nom du fichier
+# exporté est celui que donnerait la même phrase sans portée
+printf '%s\n' "L'application parle français et allemand." "Une facture, conservée, a : un nom (texte)." \
+    "La f vaut une nouvelle facture :" "    Le nom vaut « Ana »." "Conserver f." "Les tarifs valent la table où « T1,5 » vaut 3." \
+    "Exporter les factures conservées dans (« e » suivi de 1,5 suivi de « - » suivi de (16.10.2026 en toutes lettres) suivi de « .csv »), en allemand." \
+    "Exporter les factures conservées dans (« t » suivi de (la valeur de (« T » suivi de 1,5) dans les tarifs) suivi de « .csv »), en allemand." \
+    "Afficher « fait »." > k.grym
+verifier "$("$grym" lancer k.grym 2>&1)" "fait" "portée : la clé « T1,5 » se trouve"
+verifier "$([ -e 'e1,5-vendredi 16 octobre 2026.csv' ] && echo oui || echo non)" "oui" "portée : le nom du fichier exporté au style français"
+verifier "$([ -e 't3.csv' ] && echo oui || echo non)" "oui" "portée : un chemin bâti sur une clé"
+# le bytecode : LANGUE_RENDU … LANGUE_FIN autour de la phrase
+desp=$("$grym" desassembler e.grym 2>&1)
+contient "$desp" "LANGUE_RENDU" "LANGUE_RENDU désassemblé"
+contient "$desp" "LANGUE_FIN" "LANGUE_FIN désassemblé"
+# sans « L'application parle … », la portée se refuse à l'analyse
+printf '%s\n' "Une facture, conservée, a : un nom (texte)." "Exporter les factures conservées dans « de.csv », en allemand." > s.grym
+contient "$("$grym" lancer s.grym 2>&1)" "« , en allemand » demande « L'application parle … » en tête du programme." "sans déclaration : refusé"
+# la forme canonique et la compacte, l'aller-retour
+"$grym" formater e.grym > e2.grym 2>&1
+contient "$(cat e2.grym)" "Exporter les factures conservées dans « de.csv », en allemand." "export : la phrase se réimprime"
+"$grym" traduire e2.grym > /dev/null 2>&1
+contient "$(cat e2.grymc 2>/dev/null)" "_dans « de.csv » _en allemand" "export : la forme compacte"
+contient "$(cat e2.grymc 2>/dev/null)" "_dans_langue _nu x" "export : la forme compacte de « dans la langue de x »"
+cd .. || exit 1
+
 echo "$((total - echecs))/$total tests réussis"
 [ "$echecs" = 0 ]

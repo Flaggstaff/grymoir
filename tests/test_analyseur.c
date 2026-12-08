@@ -733,6 +733,159 @@ static void essais_langues(void) {
        "« de » n'est pas une langue connue (français, allemand, italien ou anglais).");   /* les noms, pas les codes */
     VE("L'application parle français.\nPasser l'application en.", 2, 24, "Langue attendue");
     VE("L'application parle français.\nPasser l'application en allemand et italien.", 2, 34, "attendu");
+    /* 3.158 : « , en allemand », « , dans la langue de x » à la fin d'un document (valeur, Ouvrir, Enregistrer), d'un
+     * courriel (avant « et le texte suivant : »), d'un export ; une portée de langue autour */
+#define PORTEE_SOURCE "L'application parle français et allemand.\nUn patient, conservé, a : un nom (texte), une langue (texte).\n" \
+    "Le document de reçu montre :\n    le texte « Merci ».\n"
+#define PORTEE_ARBRE "(langues français allemand)\n(entité [patient] [nom : texte] [langue : texte])\n(écran [document de reçu] (texte « Merci »))\n"
+    V(PORTEE_SOURCE "Ouvrir le document de reçu, en allemand.", PORTEE_ARBRE "(dans-la-langue allemand (ouvrir [document de reçu]))");
+    V(PORTEE_SOURCE "Ouvrir le document de reçu, en Allemand.", PORTEE_ARBRE "(dans-la-langue allemand (ouvrir [document de reçu]))");
+    V(PORTEE_SOURCE "Ouvrir le document de reçu, en italien.",   /* une langue non parlée échoue à l'exécution, sorte langue */
+      PORTEE_ARBRE "(dans-la-langue italien (ouvrir [document de reçu]))");
+    V(PORTEE_SOURCE "Le x vaut « de ».\nOuvrir le document de reçu, dans la langue de x.",
+      PORTEE_ARBRE "(créer [x] «de»)\n(dans-la-langue [x] (ouvrir [document de reçu]))");
+    V(PORTEE_SOURCE "Le p vaut un nouveau patient.\nOuvrir le document de reçu, dans la langue du p.",
+      PORTEE_ARBRE "(créer [p] (nouveau [patient]))\n(dans-la-langue [p] (ouvrir [document de reçu]))");
+    V(PORTEE_SOURCE "Le d vaut le document de reçu, en allemand.",
+      PORTEE_ARBRE "(créer [d] (dans-la-langue allemand (document « document de reçu »)))");
+    V(PORTEE_SOURCE "Enregistrer le document de reçu dans « r.pdf », en allemand.",
+      PORTEE_ARBRE "(dans-la-langue allemand (enregistrer (document « document de reçu ») «r.pdf»))");
+    V(PORTEE_SOURCE "Le m vaut 1.\nEnvoyer un courriel à « a@b.ch », avec l'objet « o », depuis m, et le texte « t », en allemand.",
+      PORTEE_ARBRE "(créer [m] 1)\n(dans-la-langue allemand (courriel «a@b.ch» «o» [m] «t»))");
+    V(PORTEE_SOURCE "Le m vaut 1.\nLe x vaut « de ».\nEnvoyer un courriel à « a@b.ch », avec l'objet « o », depuis m, dans la langue de x, "
+      "et le texte suivant :\n    Bonjour.",
+      PORTEE_ARBRE "(créer [m] 1)\n(créer [x] «de»)\n(dans-la-langue [x] (courriel «a@b.ch» «o» [m] (gabarit «Bonjour.»)))");
+    V(PORTEE_SOURCE "Exporter les patients conservés dans « p.csv », en allemand.",
+      PORTEE_ARBRE "(dans-la-langue allemand (exporter (conservés [patient]) «p.csv»))");
+    VE("Le document de reçu montre :\n    le texte « Merci ».\nOuvrir le document de reçu, en allemand.", 3, 27,
+       "« , en allemand » demande « L'application parle … » en tête du programme.");
+    VE("Le document de reçu montre :\n    le texte « Merci ».\nLe x vaut « de ».\nOuvrir le document de reçu, dans la langue de x.", 4, 27,
+       "« , dans la langue de … » demande « L'application parle … » en tête du programme.");
+    VE(PORTEE_SOURCE "Ouvrir le document de reçu, en klingon.", 5, 32,
+       "« klingon » n'est pas une langue connue (français, allemand, italien ou anglais).");
+    VE(PORTEE_SOURCE "Ouvrir le document de reçu, en de.", 5, 32,
+       "« de » n'est pas une langue connue (français, allemand, italien ou anglais).");   /* les noms, pas les codes */
+#undef PORTEE_SOURCE
+#undef PORTEE_ARBRE
+    /* 3.163 : « la traduction de « … » avec … », un gabarit à trous ; un texte écrit entre guillemets, seul ; autant de valeurs
+     * que de trous, numérotés de {1} sans en sauter ; un nom ou un champ « traduction » déclaré l'emporte */
+#define GAB "L'application parle français et allemand.\n"
+    V(GAB "Afficher la traduction de « Bonjour ».", "(langues français allemand)\n(afficher (traduction «Bonjour»))");
+    V(GAB "Le m vaut « espèces ».\nAfficher la traduction de « , en {1}. » avec m.",
+      "(langues français allemand)\n(créer [m] «espèces»)\n(afficher (traduction «, en {1}.» [m]))");
+    V(GAB "Afficher la traduction de « {2} a payé {1} » avec 12 et « Ana ».",
+      "(langues français allemand)\n(afficher (traduction «{2} a payé {1}» 12 «Ana»))");
+    V(GAB "Afficher la traduction de « {1}, {2}, {3} » avec 1, 2 + 3 et « x ».",
+      "(langues français allemand)\n(afficher (traduction «{1}, {2}, {3}» 1 (+ 2 3) «x»))");
+    V(GAB "Afficher la traduction de « {1} {1} » avec 1.", "(langues français allemand)\n(afficher (traduction «{1} {1}» 1))");
+    V(GAB "Afficher la traduction de « {1} » avec 1 suivi de « ! ».",   /* « suivi de » colle au gabarit, pas à la valeur */
+      "(langues français allemand)\n(afficher (suivi (traduction «{1}» 1) «!»))");
+    V(GAB "Afficher la traduction de « {1} » avec 1, sans passer à la ligne.",
+      "(langues français allemand)\n(afficher-sans-ligne (traduction «{1}» 1))");
+    V(GAB "Si la traduction de « {1} » avec 1 = « 1 », afficher 2.",
+      "(langues français allemand)\n(si (= (traduction «{1}» 1) «1») (bloc (afficher 2)))");
+    /* revue, fix 1 : la virgule qui ferme un « Si » en forme courte n'est pas celle de la liste */
+    V(GAB "Le t vaut « a ».\nLe x vaut 1.\nLe y vaut 2.\n"
+          "Si t = la traduction de « {1} » avec x, afficher la traduction de « {1} et {2} » avec x et y.",
+      "(langues français allemand)\n(créer [t] «a»)\n(créer [x] 1)\n(créer [y] 2)\n"
+      "(si (= [t] (traduction «{1}» [x])) (bloc (afficher (traduction «{1} et {2}» [x] [y]))))");
+    /* « refuser « a » et « b » » n'est pas une phrase (sans gabarit non plus) : le refus est celui de « refuser », plus
+       « « refuser » inconnu » */
+    VE(GAB "Le t vaut « a ».\nLe x vaut 1.\nSi t ≠ la traduction de « {1} » avec x, refuser « a » et « b ».", 4, 55,
+       "« et » relie deux conditions : ce qui précède n'est ni vrai ni faux.");
+    V(GAB "Le t vaut « a ».\nLe x vaut 1.\nSi t ≠ la traduction de « {1} » avec x, refuser « a ».",
+      "(langues français allemand)\n(créer [t] «a»)\n(créer [x] 1)\n(si (≠ [t] (traduction «{1}» [x])) (bloc (refuser «a»)))");
+    V(GAB "Le t vaut « a ».\nLe x vaut 1.\nLe y vaut 2.\nLe z vaut 3.\n"
+          "Si t = « a », afficher la traduction de « {1}, {2} ou {3} » avec x, y + 1 et z.",
+      "(langues français allemand)\n(créer [t] «a»)\n(créer [x] 1)\n(créer [y] 2)\n(créer [z] 3)\n"
+      "(si (= [t] «a») (bloc (afficher (traduction «{1}, {2} ou {3}» [x] (+ [y] 1) [z]))))");
+    V(GAB "Le x vaut 1.\nLe y vaut 2.\nPour relancer :\n    Afficher 1.\nSi la traduction de « {1} » avec x ≠ « 1 », relancer.",
+      "(langues français allemand)\n(créer [x] 1)\n(créer [y] 2)\n(action [relancer] () (bloc (afficher 1)))\n"
+      "(si (≠ (traduction «{1}» [x]) «1») (bloc (action-appel [relancer])))");
+    V(GAB "Le t vaut « a ».\nLe x vaut 1.\nLe y vaut 2.\nPour relancer un a et un b :\n    Afficher a.\n"
+          "Si t = la traduction de « {1} » avec x, relancer x et y.",   /* « , relancer … et … » : une action déclarée */
+      "(langues français allemand)\n(créer [t] «a»)\n(créer [x] 1)\n(créer [y] 2)\n(action [relancer] ([a] [b]) (bloc (afficher [a])))\n"
+      "(si (= [t] (traduction «{1}» [x])) (bloc (action-appel [relancer] [x] [y])))");
+    /* « d'« … » » : l'élision devant le guillemet */
+    V(GAB "Afficher la traduction d'« Ouvrir ».", "(langues français allemand)\n(afficher (traduction «Ouvrir»))");
+    /* revue, fix 3 : un champ « traduction » se lit toujours ; suivie d'un texte entre guillemets, c'est le gabarit */
+    V(GAB "Un mot a : une traduction.\nLe m vaut un nouveau mot.\nAfficher la traduction du m.\n"
+          "Afficher la traduction de « {1} » avec la traduction du m.",
+      "(langues français allemand)\n(classe [mot] [traduction])\n(créer [m] (nouveau [mot]))\n(afficher (champ [traduction] [m]))\n"
+      "(afficher (traduction «{1}» (champ [traduction] [m])))");
+    V("Un mot a : une traduction.\nLe m vaut un nouveau mot.\nAfficher la traduction du m.",   /* le champ l'emporte */
+      "(classe [mot] [traduction])\n(créer [m] (nouveau [mot]))\n(afficher (champ [traduction] [m]))");
+    VE(GAB "Le m vaut « x ».\nAfficher la traduction de m.", 3, 27,
+       "« la traduction de » attend un texte écrit entre guillemets : un texte calculé ne se donne pas au traducteur.");
+    VE(GAB "Le m vaut « x ».\nAfficher la traduction du m.", 3, 24,
+       "« la traduction de » attend un texte écrit entre guillemets : un texte calculé ne se donne pas au traducteur.");
+    VE(GAB "Afficher la traduction de (« a » suivi de « b »).", 2, 27,
+       "« la traduction de » attend un texte écrit entre guillemets : un texte calculé ne se donne pas au traducteur.");
+    VE(GAB "Afficher la traduction de « , en {1}. » avec 1 et 2.", 2, 27, "« , en {1}. » a 1 trou : 2 valeurs sont données.");
+    VE(GAB "Afficher la traduction de « , en {1}. ».", 2, 27, "« , en {1}. » a 1 trou : aucune valeur n'est donnée.");
+    VE(GAB "Afficher la traduction de « Bonjour » avec 1.", 2, 27, "« Bonjour » n'a aucun trou : 1 valeur est donnée.");
+    VE(GAB "Afficher la traduction de « {1} {2} » avec 1, 2 et 3.", 2, 27, "« {1} {2} » a 2 trous : 3 valeurs sont données.");
+    VE(GAB "Afficher la traduction de « {1} {3} » avec 1 et 2.", 2, 27,
+       "« {1} {3} » n'a pas de trou {2} : ses trous se numérotent à partir de {1}, sans en sauter.");
+    VE(GAB "Afficher la traduction de « {0} » avec 1.", 2, 27,
+       "« {0} » écrit {0} : ses trous se numérotent à partir de {1}, sans en sauter.");
+    /* revue finale, ruling : sans « L'application parle … », tout se lit comme avant (anti-but) ; un calcul « traduction »
+     * visible l'emporte sur le gabarit (charte, art. 13.2) */
+    VE("Afficher la traduction de « Bonjour ».", 1, 13, "« traduction de » inconnu.");
+    V("La traduction d'un texte vaut le texte suivi de « ! ».\nAfficher la traduction de « mot ».",
+      "(calcul [traduction] ([texte]) (suivi [texte] «!»))\n(afficher (appel [traduction] «mot»))");
+    V(GAB "La traduction d'un texte vaut le texte suivi de « ! ».\nAfficher la traduction de « mot ».",
+      "(langues français allemand)\n(calcul [traduction] ([texte]) (suivi [texte] «!»))\n(afficher (appel [traduction] «mot»))");
+    /* 3.163 : le bloc « Dans la langue de x : », une portée de langue autour d'une suite de phrases (« du », « d' », « de ») ;
+     * « Dans les v, … » reste l'écriture dans une table (§ 13.11, essais plus bas) */
+    V(GAB "Le x vaut « de ».\nDans la langue de x :\n    Afficher 1.\n    Afficher 2.\nAfficher 3.",
+      "(langues français allemand)\n(créer [x] «de»)\n(dans-la-langue [x] (bloc (afficher 1) (afficher 2)))\n(afficher 3)");
+    V(GAB "Un patient a : une langue.\nLe p vaut un nouveau patient.\nDans la langue du p :\n    Afficher 1.",
+      "(langues français allemand)\n(classe [patient] [langue])\n(créer [p] (nouveau [patient]))\n"
+      "(dans-la-langue [p] (bloc (afficher 1)))");
+    V(GAB "Dans la langue d'« allemand » :\n    Dans la langue de « français » :\n        Afficher 1.\n    Afficher 2.",
+      "(langues français allemand)\n(dans-la-langue «allemand» (bloc (dans-la-langue «français» (bloc (afficher 1))) (afficher 2)))");
+    VE("Le x vaut « de ».\nDans la langue de x :\n    Afficher 1.", 2, 1,
+       "« Dans la langue de … » demande « L'application parle … » en tête du programme.");
+    VE(GAB "Le x vaut « de ».\nDans la langue de x, afficher 1.", 3, 20,
+       "« Dans la langue de x » ouvre un bloc : écris « Dans la langue du patient : », puis les phrases sur les lignes "
+       "suivantes, indentées.");
+    VE(GAB "Le x vaut « de ».\nDans la langue de x :\nAfficher 1.", 4, 1, "Bloc vide");
+#undef GAB
+    /* 3.143 : « un choix de langue », un élément d'écran sans texte ; il demande au moins deux langues déclarées plus haut */
+    V("L'application parle français et allemand.\nL'écran x montre :\n    un choix de langue,\n    le texte « t ».",
+      "(langues français allemand)\n(écran [x] (choix-langue) (texte « t »))");
+    V("L'application parle français et allemand.\nL'écran x montre :\n    un choix de langue, visible si vrai.",
+      "(langues français allemand)\n(écran [x] (choix-langue (visible-si vrai)))");
+    V("L'application parle français et allemand.\nL'écran x montre :\n    le menu « Réglages » :\n        un choix de langue,\n"
+      "        un bouton « OK ».\nQuand on clique sur « OK » dans l'écran x :\n    Fermer l'écran.",
+      "(langues français allemand)\n(écran [x] (fin-bloc)) (choix-langue) (bouton « OK ») (fin-bloc))\n"
+      "(quand clic « OK » [x] (bloc (fermer-écran)))");   /* le menu se décrit ainsi depuis 2.x */
+    V("L'application parle français et allemand.\nL'écran x montre :\n    en position libre :\n"
+      "        un choix de langue, à 10 de la gauche et 20 du haut.",
+      "(langues français allemand)\n(écran [x] (position-libre) (choix-langue @10,20) (fin-bloc))");
+    VE("L'écran x montre :\n    un choix de langue.", 2, 5,
+       "« un choix de langue » demande « L'application parle … » en tête du programme.");
+    VE("L'application parle français.\nL'écran x montre :\n    un choix de langue.", 3, 5,
+       "« un choix de langue » n'a rien à choisir : l'application ne parle qu'une langue.");
+    V("L'application parle français et allemand.\nL'écran x montre :\n    un choix de langue, actif si vrai.",
+      "(langues français allemand)\n(écran [x] (choix-langue (actif-si vrai)))");
+    VE("L'application parle français et allemand.\nLe document de reçu montre :\n    un choix de langue.", 3, 5,
+       "Un document se lit sur papier");
+    VS("L'application parle français et allemand.\nL'écran x montre :\n    le menu « M » :\n        ", "un bouton « | un choix de langue");
+    /* 3.143 : le geste d'un scénario, « On choisit l'allemand dans le choix de langue de l'écran X. » */
+    V("L'application parle français et allemand.\nL'écran x montre :\n    un choix de langue.\n"
+      "Scénario « s » :\n    On choisit l'allemand dans le choix de langue de l'écran x.",
+      "(langues français allemand)\n(écran [x] (choix-langue))\n(scénario «s» (bloc (geste langue [allemand] x)))");
+    V("L'application parle français et allemand.\nL'écran x montre :\n    un choix de langue.\n"
+      "Scénario « s » :\n    On choisit le français dans le choix de langue de l'écran x.",
+      "(langues français allemand)\n(écran [x] (choix-langue))\n(scénario «s» (bloc (geste langue [français] x)))");
+    VE("L'application parle français et allemand.\nL'écran x montre :\n    un choix de langue.\n"
+       "Scénario « s » :\n    On choisit l'italien dans le choix de langue de l'écran x.", 5, 18,
+       "L'application ne parle pas italien : elle parle français et allemand.");
+    VE("L'application parle français et allemand.\nL'écran x montre :\n    le texte « t ».\n"
+       "Scénario « s » :\n    On choisit l'allemand dans le choix de langue de l'écran x.", 5, 5,
+       "L'écran x n'a pas de choix de langue.");
     /* passer reste la sortie de boucle ailleurs */
     V("Pour chaque i de 1 à 3 :\n    Si i = 2, passer au tour suivant.",
       "(pour-chaque [i] 1 3 (bloc (si (= [i] 2) (bloc (passer)))))");

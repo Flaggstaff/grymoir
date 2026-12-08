@@ -24,6 +24,25 @@ for p in "$@"; do set -- "$@" "$(cd "$(dirname "$p")" && pwd)/$(basename "$p")";
 shift "$n"
 cd "$depot"
 
+# Un seul « appliquer » à la fois dans ce dépôt (6 décembre 2026) : deux lancements en parallèle se défont l'un l'autre
+# (le « git reset --hard » de l'un efface les fichiers que l'autre est en train d'essayer). Le verrou est un dossier, créé
+# d'un seul geste ; il garde le numéro du processus, pour qu'un verrou laissé par un lancement interrompu (fenêtre fermée,
+# ordinateur éteint) ne bloque pas le suivant.
+verrou=.git/appliquer.verrou
+if ! mkdir "$verrou" 2>/dev/null; then
+    autre="$(cat "$verrou/pid" 2>/dev/null || true)"
+    if [ -n "$autre" ] && kill -0 "$autre" 2>/dev/null; then
+        echo "Un autre « appliquer » tourne déjà dans ce dépôt (processus $autre) : attends qu'il ait fini, puis relance." >&2
+        exit 1
+    fi
+    echo "Un lancement précédent s'était interrompu : je reprends son verrou."
+    rm -rf "$verrou"
+    mkdir "$verrou" || { echo "Le verrou « $verrou » ne se crée pas : rien n'a changé." >&2; exit 1; }
+fi
+echo $$ > "$verrou/pid"
+trap 'rm -rf "$depot/$verrou"' EXIT
+trap 'exit 1' INT TERM HUP
+
 if [ -d .git/rebase-apply ]; then
     echo "Un patch précédent était resté à moitié appliqué : je l'abandonne."
     git am --abort
@@ -88,4 +107,6 @@ if ! git push -q; then
     exit 1
 fi
 echo "Publié : $(git log --oneline -1 | cut -c1-90)"
+rm -rf "$depot/$verrou"   # « exec » remplace le shell : son « trap EXIT » ne jouerait pas
+trap - EXIT
 exec "$depot/atelier"

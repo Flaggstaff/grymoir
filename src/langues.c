@@ -71,6 +71,10 @@ Langue langue_par_nom(const char *nom) {
 const char *langue_nom(Langue l) { return valide(l) ? NOMS[l] : NULL; }
 const char *langue_code(Langue l) { return valide(l) ? CODES[l] : NULL; }
 
+/* 3.143 : chacune écrite dans sa langue, pour qu'on retrouve la sienne sans la lire dans une autre (conception 7, § 9.2). */
+static const char *const AUTONYMES[4] = { "Français", "Deutsch", "Italiano", "English" };
+const char *langue_autonyme(Langue l) { return valide(l) ? AUTONYMES[l] : NULL; }
+
 const char *langue_mois(Langue l, int mois) {
     return valide(l) && mois >= 1 && mois <= 12 ? MOIS[l][mois - 1] : NULL;
 }

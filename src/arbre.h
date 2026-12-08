@@ -141,7 +141,8 @@ typedef enum {
                         bouton, ou NULL ; texte3 : l'écran ; article : celui de la zone ; enfants[0] : la valeur (écrire, choisir).
                         Forme 10 « On est le D [à H] » : enfants : la date, l'heure (3.52) ; 11 « On attend jusqu'au D à H »,
                         12 « On rallume l'ordinateur le D à H » : la date, l'heure ; 13 « On voit l'échec « … » » : texte (3.52) ;
-                        14 « On dépose le fichier « f » dans « d » » : texte le fichier, texte3 le dossier normalisé (3.54) */
+                        14 « On dépose le fichier « f » dans « d » » : texte le fichier, texte3 le dossier normalisé (3.54) ;
+                        22 « On choisit l'allemand dans le choix de langue de l'écran E » : texte, le nom de la langue (3.143) */
     P_CONTRAT,       /* « Une chose payable doit savoir : le montant dû d'une chose payable. » (§ 13.7 bis) : texte : la formule ;
                         texte2 : l'aptitude ; forme : 1 calcul, 2 action ; article : celui du calcul ; enfants[0] : les
                         paramètres (N_BLOC). Une version abstraite : aucun code */
@@ -292,8 +293,19 @@ typedef enum {
                         compilateur range dans le catalogue (CATALOGUE) */
     P_CATALOGUE,     /* « Les traductions se lisent dans « traductions.csv ». » (3.133) : texte, le nom tel qu'écrit ; texte2, le
                         chemin, du dossier du programme ; le compilateur lit le tableau et le range dans le catalogue */
-    N_COURRIEL_RECU  /* « l'objet du courriel reçu » (3.65, § 25.3), seulement dans « Quand un courriel arrive dans … » : forme, la
+    N_COURRIEL_RECU, /* « l'objet du courriel reçu » (3.65, § 25.3), seulement dans « Quand un courriel arrive dans … » : forme, la
                         partie (COURRIEL_EXPEDITEUR … COURRIEL_PIECES) ; texte : son nom (« expéditeur annoncé ») */
+    N_CHOIX_LANGUE,  /* élément d'écran « un choix de langue » (3.143, conception 7, § 9.2) : sans texte ; il propose les langues
+                        de « L'application parle … » ; enfants : ses états (N_SI_ECRAN, « visible si ») ; sa place (§ 22.9) */
+    N_PORTEE_LANGUE, /* « , en allemand », « , dans la langue de x » (3.158, conception 7, § 3.3) : une valeur (le document) ou une
+                        phrase (« Ouvrir le document … », « Enregistrer le document … », « Envoyer un courriel … », « Exporter … »)
+                        rendue dans une langue ; enfants[0] : la valeur ou la phrase ; forme 0 « en » : langues[0], la langue,
+                        nb_langues = 1 ; forme 1 « dans la langue de » : enfants[1], un texte qui nomme une langue ou un objet
+                        qui a un champ « langue » */
+    N_TRADUCTION_DE  /* « la traduction de « , en {1}. » avec a et b » (3.163, conception 7, § 3.2) : un texte, le gabarit traduit
+                        dans la langue de rendu, ses trous remplis ; texte : la clé, le texte entre guillemets tel qu'écrit (NFC),
+                        trous compris ; enfants : les valeurs, dans l'ordre (aucune sans « avec ») ; entier : le nombre de trous,
+                        égal au nombre de valeurs */
 } TypeNoeud;
 
 /* Les parties du courriel reçu (N_COURRIEL_RECU, I_COURRIEL_RECU), dans cet ordre (3.65). */

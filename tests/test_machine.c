@@ -3,6 +3,7 @@
 #include "bytecode.h"
 #include "compilateur.h"
 #include "vm.h"
+#include "interface.h"
 #include "empreinte.h"
 #include "coffre.h"
 #include "base.h"
@@ -304,7 +305,7 @@ static void page_effacer(void *contexte, Chaine *sortie) { (void)sortie; ((Page 
 /* Exécute src avec l'interface page ; rend la sortie suivie du journal (à libérer). */
 static char *avec_page(const char *src, const char *const *reponses, size_t n, int *effacements) {
     Page pg = { reponses, n, 0, {0}, 0 };
-    Interface i = { &pg, page_disponible, page_formulaire, page_effacer, 0, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL , NULL, NULL /* duree_son, 3.128 : langue */ };
+    Interface i = { &pg, page_disponible, page_formulaire, page_effacer, 0, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL , NULL, NULL /* duree_son, 3.128 : langue */, NULL /* 3.143 */ };
     Portee *p = portee_creer();
     Machine *m = machine_creer();
     machine_interface(m, &i);
@@ -1411,6 +1412,8 @@ static char *scene_transcrire(void *contexte, const unsigned char *octets, size_
     return grym_formater("bonjour (%lu octets)", (unsigned long)taille);
 }
 
+static unsigned char *(*rendre_pdf_essai)(void *, const char *, size_t *, char **);
+static void montrer_document_essai(void *c, const unsigned char *o, size_t t, const char *nom) { (void)c; (void)o; (void)t; (void)nom; }
 static char *avec_ecrans(const char *src, const char *const *ev, size_t nev, const char *const *rep, size_t nrep) {
     Scene sc = { { rep, nrep, 0, {0}, 0 }, ev, nev, 0, NULL, 0, {0}, {0}, 0, 0 };
     Interface i = { &sc, page_disponible, page_formulaire, page_effacer, 0, NULL, NULL,
@@ -1418,11 +1421,12 @@ static char *avec_ecrans(const char *src, const char *const *ev, size_t nev, con
                     scene_apparence, scene_etats, scene_image, NULL, NULL, NULL, NULL, scene_theme, scene_signature,
                     NULL, NULL, NULL, NULL, NULL, 1, scene_signaler, scene_amorcer, NULL, NULL, scene_minuterie, NULL, NULL, NULL, NULL, NULL,
                     NULL, NULL, NULL, NULL, NULL,
-                    NULL, NULL /* duree_son, 3.128 : langue */ };
+                    NULL, NULL /* duree_son, 3.128 : langue */, NULL /* 3.143 */ };
     Portee *p = portee_creer();
     Machine *m = machine_creer();
     if (transcrire_vraiment) i.transcrire = scene_transcrire;
     i.copier = scene_copier;   /* 3.73 */
+    if (rendre_pdf_essai) { i.rendre_pdf = rendre_pdf_essai; i.montrer_document = montrer_document_essai; }   /* 3.138 */
     i.ecran_son = scene_son;   /* atelier 1.32 */
     machine_interface(m, &i);
     char *r = executer_source(p, m, src, 0);
@@ -2034,6 +2038,23 @@ static void essais_echeances_base(void) {
     const char *jour = "chaque jour à 07:00", *quart = "toutes les 15 minutes";
     JOUER(b, src, jour, "2027-03-15T07:00", "jouée");
     SQL_TEXTE(b, "SELECT \"c texte\", \"c date\", \"c heure\" FROM \"e rappel\"", "matin|2027-03-15|07:00");
+    {   /* 3.143 : une échéance (grym veiller) joue dans la langue de départ, pas dans la langue rangée, et n'en range aucune */
+        const char *bl = "_essai_echeance_langue.grymd";
+        remove(bl);
+        const char *sl = "L'application parle français et allemand.\nUne note, conservée, a : un texte (texte).\n"
+                         "Chaque jour à 7:00 :\n    Si la langue de l'application = « allemand », refuser « en allemand ».\n"
+                         "    Passer l'application en allemand.\n";
+        sql_direct(bl, "CREATE TABLE grym_reglage (cle TEXT PRIMARY KEY, valeur TEXT NOT NULL);"
+                       "INSERT INTO grym_reglage VALUES ('langue', 'italien');");
+        JOUER(bl, sl, jour, "2027-03-15T07:00", "jouée");
+        sql_direct(bl, "UPDATE grym_reglage SET valeur = 'allemand';");
+        JOUER(bl, sl, jour, "2027-03-16T07:00", "jouée");
+        SQL_TEXTE(bl, "SELECT valeur FROM grym_reglage", "allemand");   /* « Passer » dans l'échéance ne range rien */
+        sql_direct(bl, "UPDATE grym_reglage SET valeur = 'français';");
+        JOUER(bl, sl, jour, "2027-03-17T07:00", "jouée");
+        SQL_TEXTE(bl, "SELECT valeur FROM grym_reglage", "français");
+        remove(bl);
+    }
     SQL_TEXTE(b, "SELECT cle, faite, issue FROM grym_echeance", "chaque jour à 07:00|2027-03-15T07:00|faite");
     JOUER(b, src, jour, "2027-03-15T07:00", "déjà faite");   /* une seule fois */
     JOUER(b, src, jour, "2027-03-14T07:00", "déjà faite");   /* ni une plus ancienne */
@@ -2043,6 +2064,18 @@ static void essais_echeances_base(void) {
     SQL_TEXTE(b, "SELECT count(*) FROM \"e rappel\"", "1");
     SQL_TEXTE(b, "SELECT cle, faite, issue FROM grym_echeance ORDER BY cle",
               "chaque jour à 07:00|2027-03-15T07:00|faite;toutes les 15 minutes|2027-03-15T07:15|échouée");
+    /* 3.148, anti-but : sans « L'application parle … », la table est exactement celle d'avant (aucune colonne « traduit ») */
+    SQL_TEXTE(b, "SELECT sql FROM sqlite_master WHERE name = 'grym_echec'",
+              "CREATE TABLE grym_echec (id INTEGER PRIMARY KEY AUTOINCREMENT, moment TEXT NOT NULL, cle TEXT, prevue TEXT, "
+              "motif TEXT, sorte TEXT, fichier TEXT, ligne INTEGER, montre INTEGER NOT NULL DEFAULT 0)");
+    {   /* un refus voulu, sans déclaration : la table reste celle d'avant */
+        const char *br = "_essai_echeance_refus.grymd";
+        remove(br);
+        const char *sr = "Une note, conservée, a : un texte (texte).\nToutes les 15 minutes :\n    Refuser « non ».\n";
+        JOUER(br, sr, "toutes les 15 minutes", "2027-03-15T07:15", "échouée : non");
+        SQL_TEXTE(br, "SELECT count(*) FROM pragma_table_info('grym_echec') WHERE name = 'traduit'", "0");
+        remove(br);
+    }
     SQL_TEXTE(b, "SELECT id, cle, prevue, motif, sorte, fichier, ligne, montre, length(moment) FROM grym_echec",
               "1|toutes les 15 minutes|2027-03-15T07:15|Division par zéro.|division|∅|14|0|20");
     JOUER(b, src, quart, "2027-03-15T07:15", "déjà faite");   /* consommée : elle ne se retente pas */
@@ -2894,12 +2927,30 @@ static void vue_noter(const char *t) {
     chaine_ajouter(&vues, "\n");
 }
 
+/* Un texte de fiche (3.138) : « § Genre : § femme » est un libellé, puis une valeur ; « § Patients : » un libellé seul. */
+static void vue_noter_fiche(const char *t) {
+    if (!t) return;
+    const char *d = strstr(t, " : ");
+    const size_t l = strlen(t);
+    if (!d && l >= 2 && strcmp(t + l - 2, " :") == 0) d = t + l - 2;
+    if (!d) { vue_noter(t); return; }
+    char *gauche = grym_formater("%.*s", (int)(d - t), t);
+    vue_noter(gauche);
+    free(gauche);
+    if (d[2]) vue_noter_fiche(d + 3);
+}
+
+static size_t vue_colonnes[64];   /* le nombre de colonnes de chaque élément de l'écran ouvert */
+
 static void vue_ecran_ouvrir(void *contexte, Chaine *sortie, const char *titre, const ElementEcran *el, size_t n) {
     (void)contexte; (void)sortie;
     vue_noter(titre);
     for (size_t k = 0; k < n; k++) {
+        if (k < 64) vue_colonnes[k] = el[k].nb_colonnes;
         if (el[k].sorte == ELEMENT_BOUTON || el[k].sorte == ELEMENT_TEXTE || el[k].sorte == ELEMENT_GROUPE
-            || el[k].sorte == ELEMENT_ONGLET || el[k].sorte == ELEMENT_MENU) vue_noter(el[k].texte);
+            || el[k].sorte == ELEMENT_ONGLET || el[k].sorte == ELEMENT_MENU || el[k].sorte == ELEMENT_ZONE) vue_noter_fiche(el[k].texte);
+        for (size_t c = 0; c < el[k].nb_colonnes; c++) vue_noter(el[k].colonnes[c]);   /* 3.138 : les titres des colonnes */
+        for (size_t c = 0; c < el[k].nb_choix; c++) vue_noter(el[k].choix[c]);         /* 3.138 : un menu de valeurs permises */
         vue_noter(el[k].indication);
         vue_noter(el[k].unite);
         vue_noter(el[k].confirmation);
@@ -2910,6 +2961,22 @@ static void vue_ecran_ouvrir(void *contexte, Chaine *sortie, const char *titre, 
 static void vue_ecran_rien(void *contexte, Chaine *sortie) { (void)contexte; (void)sortie; }
 static void vue_ecran_lignes(void *contexte, size_t element, const char *const *cellules, size_t nb) {
     (void)contexte; (void)element; (void)cellules; (void)nb;
+    /* 3.138 : une valeur permise dans une cellule */
+    for (size_t k = 0; element < 64 && k < nb * vue_colonnes[element]; k++) vue_noter(cellules[k]);
+}
+/* « Afficher la fiche de p » (3.138) : le titre « § Patient Ana » (le nom de l'entité, puis la clé d'un mot), les libellés
+ * et les valeurs */
+static void vue_fiche(void *contexte, Chaine *sortie, const char *titre, const LigneFiche *lignes, size_t n) {
+    (void)contexte; (void)sortie;
+    char *t = grym_dupliquer(titre);
+    char *espace = strrchr(t, ' ');
+    if (espace) *espace = '\0';
+    vue_noter(t);
+    free(t);
+    for (size_t k = 0; k < n; k++) {
+        vue_noter(lignes[k].libelle);
+        vue_noter(lignes[k].texte);
+    }
 }
 static void vue_ecran_valeurs(void *contexte, const char *const *v, size_t n) { (void)contexte; (void)v; (void)n; }
 static void vue_ecran_erreur(void *contexte, Chaine *sortie, const char *message) { (void)contexte; (void)sortie; (void)message; }
@@ -2957,7 +3024,10 @@ static char *lignes_triees(const char *t) {
  * ensembles de clés doivent être les mêmes : textes_extraire ne sait pas plus, ne sait pas moins que la machine. */
 static void essai_textes_visibles(void) {
     static const char *const corps =
+        "Un patient, conservé, a : un nom (texte), unique, un numéro RCC (texte), facultatif, un genre (« femme » ou « homme »).\n"
+        "Une séance, conservée, a : un motif (texte), unique, un patient (patient).\n"
         "Afficher « Bonjour ».\nAfficher « Bon » suivi de « soir ».\nLe t vaut « Valeur ».\nAfficher t.\n"
+        "Afficher la traduction de « Salut ».\n"   /* 3.163 : un gabarit, sans trou (la sortie « § Salut » dit sa clé) */
         "Signaler « Attention ».\nEssayer :\n    Refuser « Non ».\nEn cas d'échec :\n    Afficher le motif de l'échec.\n"
         "L'écran des factures montre :\n    un bouton « Fermer ».\n"
         "Quand on clique sur « Fermer » dans l'écran des factures :\n    Fermer l'écran.\n"
@@ -2971,7 +3041,13 @@ static void essai_textes_visibles(void) {
         "Quand on clique sur « Quitter » dans l'écran x :\n    Fermer l'écran.\n"
         "Quand on clique sur « Lire » dans l'écran x :\n    Fermer l'écran.\n"
         "Quand on clique sur « Effacer » dans l'écran x :\n    Fermer l'écran.\n"
-        "Ouvrir l'écran des factures.\nOuvrir l'écran x.\n";
+        "L'écran des patients, « Liste », montre :\n    la liste des patients conservés, par nom,\n    un bouton « Fin ».\n"
+        "Quand on clique sur « Fin » dans l'écran des patients :\n    Fermer l'écran.\n"
+        "Le p vaut un nouveau patient :\n    Le nom vaut « Ana ».\n    Le genre vaut « femme ».\nConserver p.\n"
+        "Le q vaut un nouveau patient :\n    Le nom vaut « Bob ».\n    Le genre vaut « homme ».\nConserver q.\n"
+        "Le s vaut une nouvelle séance :\n    Le patient vaut p.\n    Le motif vaut « Massage ».\nConserver s.\n"
+        "Ouvrir l'écran des factures.\nOuvrir l'écran x.\nOuvrir l'écran des patients.\nOuvrir la fiche de p.\n"
+        "Ouvrir la fiche de s.\nAfficher la fiche de p.\nAfficher la fiche de s.\n";
     const char *entete = "L'application parle français et allemand.\nPasser l'application en allemand.\n";
     char *src1 = grym_formater("%s%s", entete, corps);
     /* les candidats : TOUS les textes entre guillemets du programme (visibles ou non : « Bon », « soir », « Valeur », le texte
@@ -2979,6 +3055,10 @@ static void essai_textes_visibles(void) {
        désigner exactement ceux-là */
     Chaine candidats = {0};
     chaine_ajouter(&candidats, "Factures\n");
+    /* 3.138 : les libellés déduits (zones, champs), les noms d'entité (titre d'une fiche affichée), les phrases de la fiche ;
+       les valeurs permises sont entre guillemets */
+    chaine_ajouter(&candidats, "Nom\nMontant\nLieu\nMémo\nNuméro RCC\nGenre\nPatient\nMotif\nSéance\nSéances\n"
+                               "Nouvelle séance\nPatients\nNouveau patient\n");
     for (const char *q = corps; (q = strstr(q, "«")) != NULL;) {
         q += strlen("«");
         while (*q == ' ') q++;
@@ -3017,6 +3097,7 @@ static void essai_textes_visibles(void) {
     i.ecran_lignes = vue_ecran_lignes;
     i.ecran_valeurs = vue_ecran_valeurs;
     i.ecran_erreur = vue_ecran_erreur;
+    i.afficher_fiche = vue_fiche;
     Portee *p2 = portee_creer();
     Machine *m = machine_creer();
     machine_interface(m, &i);
@@ -3062,7 +3143,10 @@ static void essai_textes_visibles(void) {
     }
     total++;
     if (strstr(attendu, "Quitter") == NULL || strstr(attendu, "Information") == NULL || strstr(attendu, "Factures") == NULL
-        || strstr(attendu, "Bon\n") != NULL || strstr(attendu, "Valeur") != NULL || strstr(attendu, "Total :") == NULL)
+        || strstr(attendu, "Bon\n") != NULL || strstr(attendu, "Valeur") != NULL || strstr(attendu, "Total :") == NULL
+        || strstr(attendu, "Numéro RCC\n") == NULL || strstr(attendu, "Mémo\n") == NULL || strstr(attendu, "Nouvelle séance\n") == NULL
+        || strstr(attendu, "Séances\n") == NULL || strstr(attendu, "homme\n") == NULL || strstr(attendu, "Séance\n") == NULL
+        || strstr(attendu, "Patients\n") != NULL || strstr(attendu, "Ana\n") != NULL || strstr(attendu, "Salut\n") == NULL)
         signaler(__LINE__, src1, "les clés attendues", attendu);
     free(attendu);
     free(vu);
@@ -3074,6 +3158,1074 @@ static void essai_textes_visibles(void) {
     free(vues.d);
 }
 
+/* 3.138 (revue de l'étape 3, M4) : une coupe ou un aperçu se lie à sa zone par le libellé français, jamais par sa
+ * traduction : deux zones traduites par le même mot gardent chacune son lien. */
+static long lien_tete[2];   /* la tête du bouton qui choisit des fichiers, puis celle de l'aperçu ; −2 : non vus */
+static void lien_ecran_ouvrir(void *contexte, Chaine *sortie, const char *titre, const ElementEcran *el, size_t n) {
+    (void)contexte; (void)sortie; (void)titre;
+    for (size_t k = 0; k < n; k++) {
+        if (el[k].sorte == ELEMENT_BOUTON && el[k].choisit) lien_tete[0] = el[k].tete;
+        if (el[k].apercu) lien_tete[1] = el[k].tete;
+    }
+}
+
+static void essai_liens_de_zones_en_francais(void) {
+    static const char *const entetes[2] = {
+        "",   /* le français : la référence */
+        "L'application parle français et allemand.\nEn allemand, « Tas » se dit « Ablage ».\n"
+        "En allemand, « Dépôt » se dit « Ablage ».\nEn allemand, « Repère » se dit « Kopf ».\n"
+        "En allemand, « Tête » se dit « Kopf ».\nPasser l'application en allemand.\n",
+    };
+    const char *corps =
+        "Un plan, conservé, a :\n    un nom (texte),\n    une piste (nombre entier),\n    un début (nombre entier),\n"
+        "    une durée (nombre entier),\n    un chemin (texte),\n    une entrée (nombre entier).\n"
+        "L'écran x montre :\n    un dépôt (texte), facultatif, sur plusieurs lignes,\n"
+        "    un tas (texte), facultatif, sur plusieurs lignes,\n"
+        "    un bouton « Importer », qui choisit des fichiers pour le dépôt,\n"
+        "    la liste des plans conservés, avec la piste, le début, la durée et le nom, en ligne de temps,\n"
+        "    l'aperçu de la ligne de temps, avec le chemin et l'entrée, à la tête,\n"
+        "    une tête (nombre entier),\n    un repère (nombre entier),\n    un bouton « Fermer ».\n"
+        "Quand on clique sur « Importer » dans l'écran x :\n    Afficher le dépôt de l'écran.\n"
+        "Quand on clique sur « Fermer » dans l'écran x :\n    Fermer l'écran.\n"
+        "Ouvrir l'écran x.\n";
+    for (int l = 0; l < 2; l++) {
+        Interface i;
+        memset(&i, 0, sizeof i);
+        i.disponible = page_disponible;
+        i.formulaire = page_formulaire;
+        i.effacer = page_effacer;
+        i.ecran_ouvrir = lien_ecran_ouvrir;
+        i.ecran_attendre = vue_ecran_attendre;
+        i.ecran_fermer = vue_ecran_rien;
+        i.ecran_lignes = vue_ecran_lignes;
+        i.ecran_valeurs = vue_ecran_valeurs;
+        i.ecran_erreur = vue_ecran_erreur;
+        lien_tete[0] = lien_tete[1] = -2;
+        char *src = grym_formater("%s%s", entetes[l], corps);
+        Portee *po = portee_creer();
+        Machine *m = machine_creer();
+        machine_interface(m, &i);
+        char *sortie = executer_source(po, m, src, 0);
+        machine_detruire(m);
+        portee_detruire(po);
+        char *vu = grym_formater("%s|%ld|%ld", sortie, lien_tete[0], lien_tete[1]);
+        total++;
+        if (strcmp(vu, "|0|5") != 0) signaler(__LINE__, src, "|0|5 (le dépôt, élément 0 ; la tête, élément 5)", vu);
+        free(vu);
+        free(sortie);
+        free(src);
+    }
+}
+
+/* Le titre d'un document (3.138) : la page donnée à l'interface ; on n'en garde que le <title>. */
+static char *page_document;
+static unsigned char *capter_document(void *contexte, const char *html, size_t *taille, char **erreur) {
+    (void)contexte; (void)erreur;
+    const char *t = strstr(html, "<title>"), *f = t ? strstr(t, "</title>") : NULL;
+    free(page_document);
+    page_document = t && f ? grym_formater("%.*s", (int)(f - t - 7), t + 7) : grym_dupliquer("?");
+    *taille = 1;
+    unsigned char *pdf = malloc(1);
+    pdf[0] = '%';
+    return pdf;
+}
+static char *titre_de_document(const char *src) {
+    const char *ev[] = { "" };
+    const char *rep[] = { "" };
+    rendre_pdf_essai = capter_document;
+    char *r = avec_ecrans(src, ev, 0, rep, 0);
+    rendre_pdf_essai = NULL;
+    char *tout = grym_formater("%s|%s", page_document ? page_document : "", r);
+    free(page_document);
+    page_document = NULL;
+    free(r);
+    return tout;
+}
+
+/* Conception 7, étape 3 (grammaire 3.138, vm 2.78) : les libellés que GrymoiR déduit des noms et les mots qu'il écrit
+ * lui-même, dans la langue de session ; sans « L'application parle … », rien ne change d'un octet. */
+#define CABINET_CORPS \
+    "Un patient, conservé, a : un nom (texte), unique, un numéro RCC (texte).\n" \
+    "Une séance, conservée, a : un patient (patient), un motif (texte), un prix (nombre).\n" \
+    "Un cabinet, conservé, a : un nom (texte), unique, des patients (patient).\n" \
+    "Le p vaut un nouveau patient :\n    Le nom vaut « Ana ».\n    Le numéro RCC vaut « Z123 ».\nConserver p.\n" \
+    "Le s vaut une nouvelle séance :\n    Le patient vaut p.\n    Le motif vaut « Massage ».\n    Le prix vaut 120.\nConserver s.\n" \
+    "Le c vaut un nouveau cabinet :\n    Le nom vaut « Bulle ».\nConserver c.\n" \
+    "L'écran des patients montre :\n    la liste des patients conservés, par nom,\n    un bouton « Nouveau patient »,\n" \
+    "    un bouton « Supprimer »,\n    un bouton « Fermer ».\n" \
+    "L'écran de recherche montre :\n    un numéro RCC (texte), facultatif,\n    un bouton « Fermer ».\n" \
+    "Quand on choisit un patient dans l'écran des patients :\n    Ouvrir la fiche du patient.\n" \
+    "Quand on clique sur « Supprimer » dans l'écran des patients :\n    Afficher « supprimer ».\n" \
+    "Quand on clique sur « Nouveau patient » dans l'écran des patients :\n    Afficher « nouveau ».\n" \
+    "Quand on clique sur « Fermer » dans l'écran des patients :\n    Fermer l'écran.\n" \
+    "Quand on clique sur « Fermer » dans l'écran de recherche :\n    Fermer l'écran.\n" \
+    "Ouvrir l'écran des patients.\nOuvrir la fiche de c.\nOuvrir l'écran de recherche.\nAfficher la fiche de p.\n"
+#define CABINET_ALLEMAND \
+    "L'application parle français et allemand.\n" \
+    "En allemand, « Nom » se dit « Name ».\nEn allemand, « Numéro RCC » se dit « ZSR-Nummer ».\n" \
+    "En allemand, « Patients » se dit « Patienten ».\nEn allemand, « Nouveau patient » se dit « Neuer Patient ».\n" \
+    "En allemand, « Séances » se dit « Sitzungen ».\nEn allemand, « Nouvelle séance » se dit « Neue Sitzung ».\n" \
+    "En allemand, « Patient » se dit « Patient (de) ».\n"
+
+/* relevée avant le codage de l'étape 3, écrite en dur */
+#define CABINET_FRANCAIS_ATTENDU \
+    "[ouvrir Patients ; liste patient (Nom, Numéro RCC) ; bouton Nouveau patient ; bouton Supprimer ; bouton Fermer]\n" \
+    "[lignes Ana|Z123]\n[lignes Ana|Z123]\nsupprimer\n" \
+    "[ouvrir Ana ; texte Nom : Ana ; texte Numéro RCC : Z123 ; texte Séances ; liste séance (Motif, Prix) ; " \
+    "bouton Nouvelle séance ; bouton Modifier ; bouton Fermer]\n" \
+    "[lignes Massage|120 / \x1cTotal|120]\n[fermer]\n[lignes Ana|Z123]\n[lignes Ana|Z123]\n[fermer]\n" \
+    "[ouvrir Bulle ; texte Nom : Bulle ; texte Patients : aucun ; bouton Modifier ; bouton Fermer]\n[fermer]\n" \
+    "[ouvrir Recherche ; zone Numéro RCC (texte, facultatif) ; bouton Fermer]\n" \
+    "[valeurs Numéro RCC=]\n[valeurs Numéro RCC=]\n[fermer]\n" \
+    "Patient Ana\n  Nom         Ana\n  Numéro RCC  Z123"
+
+static void essais_libelles_deduits(void) {
+    {   /* sans déclaration : la sortie relevée avant le codage de l'étape 3 */
+        const char *ev[] = { "clic Supprimer", "choix 1", "clic Fermer", "clic Fermer", "clic Fermer", "clic Fermer" };
+        const char *rep[] = { "" };
+        ECRANS(CABINET_CORPS, ev, rep, CABINET_FRANCAIS_ATTENDU);
+        /* une application qui parle allemand, la session restée en français : la même sortie */
+        ECRANS(CABINET_ALLEMAND CABINET_CORPS, ev, rep, CABINET_FRANCAIS_ATTENDU);
+    }
+    {   /* en allemand : colonnes, zone, fiche, pluriel, « Nouvelle … », « Total », « … : aucun », boutons livrés */
+        const char *ev[] = { "clic Löschen", "choix 1", "clic Schließen", "clic Schließen", "clic Schließen", "clic Schließen" };
+        const char *rep[] = { "" };
+        ECRANS(CABINET_ALLEMAND "Passer l'application en allemand.\n" CABINET_CORPS, ev, rep,
+               "[ouvrir Patienten ; liste patient (Name, ZSR-Nummer) ; bouton Neuer Patient ; bouton Löschen ; bouton Schließen]\n"
+               "[lignes Ana|Z123]\n[lignes Ana|Z123]\nsupprimer\n"
+               "[ouvrir Ana ; texte Name : Ana ; texte ZSR-Nummer : Z123 ; texte Sitzungen ; liste séance (Motif, Prix) ; "
+               "bouton Neue Sitzung ; bouton Bearbeiten ; bouton Schließen]\n"
+               "[lignes Massage|120 / \x1cSumme|120]\n[fermer]\n[lignes Ana|Z123]\n[lignes Ana|Z123]\n[fermer]\n"
+               "[ouvrir Bulle ; texte Name : Bulle ; texte Patienten: keine ; bouton Bearbeiten ; bouton Schließen]\n[fermer]\n"
+               "[ouvrir Recherche ; zone ZSR-Nummer (texte, facultatif) ; bouton Schließen]\n"
+               "[valeurs ZSR-Nummer=]\n[valeurs ZSR-Nummer=]\n[fermer]\n"
+               "Patient (de) Ana\n  Name        Ana\n  ZSR-Nummer  Z123");
+        /* le développeur remplace un mot livré : son catalogue l'emporte sur la table de GrymoiR */
+        ECRANS(CABINET_ALLEMAND "En allemand, « Total » se dit « Gesamt ».\nPasser l'application en allemand.\n" CABINET_CORPS,
+               ev, rep,
+               "[ouvrir Patienten ; liste patient (Name, ZSR-Nummer) ; bouton Neuer Patient ; bouton Löschen ; bouton Schließen]\n"
+               "[lignes Ana|Z123]\n[lignes Ana|Z123]\nsupprimer\n"
+               "[ouvrir Ana ; texte Name : Ana ; texte ZSR-Nummer : Z123 ; texte Sitzungen ; liste séance (Motif, Prix) ; "
+               "bouton Neue Sitzung ; bouton Bearbeiten ; bouton Schließen]\n"
+               "[lignes Massage|120 / \x1cGesamt|120]\n[fermer]\n[lignes Ana|Z123]\n[lignes Ana|Z123]\n[fermer]\n"
+               "[ouvrir Bulle ; texte Name : Bulle ; texte Patienten: keine ; bouton Bearbeiten ; bouton Schließen]\n[fermer]\n"
+               "[ouvrir Recherche ; zone ZSR-Nummer (texte, facultatif) ; bouton Schließen]\n"
+               "[valeurs ZSR-Nummer=]\n[valeurs ZSR-Nummer=]\n[fermer]\n"
+               "Patient (de) Ana\n  Name        Ana\n  ZSR-Nummer  Z123");
+    }
+    {   /* la colonne « Nombre » d'un graphique compté : un mot livré (Anzahl) ; en français, la même qu'avant */
+        const char *corps = "Un état, conservé, a : un nom (texte), unique.\nUne tâche, conservée, a : un titre (texte), un état (état).\n"
+                            "L'écran x montre :\n    le graphique des tâches conservées, par état,\n    un bouton « OK ».\n"
+                            "Quand on clique sur « OK » dans l'écran x :\n    Fermer l'écran.\nOuvrir l'écran x.\n";
+        const char *ev[] = { "clic OK" };
+        const char *rep[] = { "" };
+        char *de = grym_formater("L'application parle français et allemand.\nPasser l'application en allemand.\n%s", corps);
+        char *r = avec_ecrans(de, ev, 1, rep, 1);
+        total++;
+        if (!strstr(r, "Anzahl)") || strstr(r, "Nombre)")) signaler(__LINE__, de, "… Anzahl) …", r);
+        free(r);
+        free(de);
+        r = avec_ecrans(corps, ev, 1, rep, 1);
+        total++;
+        if (!strstr(r, "Nombre)")) signaler(__LINE__, corps, "… Nombre) …", r);
+        free(r);
+    }
+    {   /* le titre d'un document en allemand : le titre déduit (« Document de reçu ») passe par le catalogue ; le repli
+           « Document » de document_html ne se voit pas d'un programme, ecran_lire donne toujours un titre */
+        const char *corps = "Le document de reçu montre :\n    le texte « Merci ».\nOuvrir le document de reçu.\nAfficher « fin ».\n";
+        char *de = grym_formater("L'application parle français et allemand.\nEn allemand, « Document de reçu » se dit « Quittung ».\n"
+                                 "Passer l'application en allemand.\n%s", corps);
+        char *r = titre_de_document(de);
+        total++;
+        if (strcmp(r, "Quittung|fin") != 0) signaler(__LINE__, de, "Quittung|fin", r);
+        free(r);
+        free(de);
+        r = titre_de_document(corps);
+        total++;
+        if (strcmp(r, "Document de reçu|fin") != 0) signaler(__LINE__, corps, "Document de reçu|fin", r);
+        free(r);
+    }
+}
+
+/* Conception 7, étape 3, tâche 2 (grammaire 3.138, § 26.2 ; vm 2.78) : une valeur permise s'affiche traduite (liste,
+ * étiquette, menu, fiche, « Afficher » d'une valeur nue) et revient en français ; la base, « Si », « dont », « suivi de »
+ * et l'ordre d'une liste triée ne voient que le français. */
+#define FACTURES_DECL \
+    "Une facture, conservée, a : un numéro (nombre entier), unique, un paiement (« à payer » ou « payée »), « à payer » au départ.\n"
+#define FACTURES_CORPS \
+    "Le f vaut une nouvelle facture :\n    Le numéro vaut 1.\n    Le paiement vaut « à payer ».\nConserver f.\n" \
+    "Le g vaut une nouvelle facture :\n    Le numéro vaut 2.\n    Le paiement vaut « payée ».\nConserver g.\n" \
+    "L'écran des factures montre :\n    la liste des factures conservées, par paiement,\n" \
+    "    un paiement (« à payer » ou « payée »), « à payer » au départ,\n    un bouton « Fermer ».\n" \
+    "Quand on change le paiement dans l'écran des factures :\n    Le paiement de f devient le paiement de l'écran.\n" \
+    "    Afficher le paiement de f suivi de « ».\n    Afficher le paiement de f.\n" \
+    "    Si le paiement de f = « payée » :\n        Afficher « égal ».\n" \
+    "Quand on clique sur « Fermer » dans l'écran des factures :\n    Fermer l'écran.\n" \
+    "Afficher le nombre de factures conservées dont le paiement est « à payer ».\n" \
+    "Ouvrir l'écran des factures.\nAfficher la fiche de g.\n" \
+    "Afficher le nombre de factures conservées dont le paiement est « à payer ».\n"
+#define FACTURES_ALLEMAND \
+    "L'application parle français et allemand.\n" \
+    "En allemand, « à payer » se dit « zu bezahlen ».\nEn allemand, « payée » se dit « bezahlt ».\n"
+
+static void essais_valeurs_permises_traduites(void) {
+    const char *rep[] = { "" };
+    {   /* sans déclaration, puis déclarée mais restée en français : la sortie relevée avant le codage */
+        const char *ev[] = { "change Paiement=payée", "clic Fermer" };
+        const char *fr =
+            "[ouvrir Factures ; liste facture (Numéro, Paiement) ; zone Paiement (texte : à payer|payée) ; bouton Fermer]\n"
+            "[lignes 1|à payer / 2|payée]\n[valeurs Paiement=à payer]\n1\n"
+            "[lignes 1|payée / 2|payée]\n[valeurs Paiement=payée]\npayée\npayée\négal\n"
+            "[lignes 1|payée / 2|payée]\n[valeurs Paiement=payée]\n[fermer]\n"
+            "Facture\n  Numéro    2\n  Paiement  payée\n0";
+        ECRANS(FACTURES_DECL FACTURES_CORPS, ev, rep, fr);
+        ECRANS(FACTURES_ALLEMAND FACTURES_DECL FACTURES_CORPS, ev, rep, fr);
+    }
+    {   /* en allemand : la liste, le menu, la zone, la fiche et la valeur nue traduits ; « bezahlt » choisi enregistre
+           « payée » (suivi de « », Si) ; la liste triée par paiement garde l'ordre du français ; « dont » trouve la même */
+        const char *ev[] = { "change Paiement=bezahlt", "clic Schließen" };
+        ECRANS(FACTURES_ALLEMAND "Passer l'application en allemand.\n" FACTURES_DECL FACTURES_CORPS, ev, rep,
+               "[ouvrir Factures ; liste facture (Numéro, Paiement) ; zone Paiement (texte : zu bezahlen|bezahlt) ; bouton Schließen]\n"
+               "[lignes 1|zu bezahlen / 2|bezahlt]\n[valeurs Paiement=zu bezahlen]\n1\n"
+               "[lignes 1|bezahlt / 2|bezahlt]\n[valeurs Paiement=bezahlt]\npayée\nbezahlt\négal\n"
+               "[lignes 1|bezahlt / 2|bezahlt]\n[valeurs Paiement=bezahlt]\n[fermer]\n"
+               "Facture\n  Numéro    2\n  Paiement  bezahlt\n0");
+        /* le français tapé dans l'écran allemand revient tel quel */
+        const char *ev2[] = { "change Paiement=payée", "clic Schließen" };
+        char *r = avec_ecrans(FACTURES_ALLEMAND "Passer l'application en allemand.\n" FACTURES_DECL FACTURES_CORPS, ev2, 2, rep, 1);
+        total++;
+        if (!strstr(r, "[valeurs Paiement=bezahlt]\npayée\nbezahlt\négal\n[lignes 1|bezahlt / 2|bezahlt]")) signaler(__LINE__, "français tapé", "… payée bezahlt égal …", r);
+        free(r);
+    }
+    {   /* l'étiquette colorée : la couleur suit le français, le texte la traduction */
+        const char *src = FACTURES_ALLEMAND "Passer l'application en allemand.\n"
+            "Une note, conservée, a : un numéro (nombre entier), unique, un paiement (« à payer » en orange ou « payée » en vert).\n"
+            "Le n vaut une nouvelle note :\n    Le numéro vaut 1.\n    Le paiement vaut « payée ».\nConserver n.\n"
+            "L'écran des notes montre :\n    la liste des notes conservées, par numéro,\n    un bouton « Fermer ».\n"
+            "Quand on clique sur « Fermer » dans l'écran des notes :\n    Fermer l'écran.\nOuvrir l'écran des notes.\n";
+        const char *ev[] = { "clic Schließen" };
+        ECRANS(src, ev, rep, "[ouvrir Notes ; liste note (Numéro, Paiement) ; bouton Schließen]\n"
+                             "[lignes 1|\x1dvbezahlt]\n[lignes 1|\x1dvbezahlt]\n[fermer]\n");
+    }
+    {   /* une valeur sans traduction s'affiche en français et revient en français (point 3) */
+        const char *src = FACTURES_ALLEMAND "Passer l'application en allemand.\n"
+            "L'écran x montre :\n    un état (« à payer », « payée » ou « fini »), « à payer » au départ,\n    un bouton « OK ».\n"
+            "Quand on change l'état dans l'écran x :\n    Afficher l'état de l'écran suivi de « ».\n    Afficher l'état de l'écran.\n"
+            "Quand on clique sur « OK » dans l'écran x :\n    Fermer l'écran.\nOuvrir l'écran x.\n";
+        const char *ev[] = { "change État=fini", "change État=bezahlt", "clic OK" };
+        ECRANS(src, ev, rep, "[ouvrir X ; zone État (texte : zu bezahlen|bezahlt|fini) ; bouton OK]\n"
+                             "[valeurs État=zu bezahlen]\n[valeurs État=fini]\nfini\nfini\n"
+                             "[valeurs État=bezahlt]\npayée\nbezahlt\n[valeurs État=bezahlt]\n[fermer]\n");
+    }
+    /* seul le champ montré seul se traduit : une valeur rangée dans un nom, ou un autre champ de même texte, restent */
+    PROG(FACTURES_ALLEMAND "Passer l'application en allemand.\n"
+         "Une note, conservée, a : un paiement (« à payer » ou « payée »), un mot (texte).\n"
+         "Le n vaut une nouvelle note :\n    Le paiement vaut « payée ».\n    Le mot vaut « payée ».\n"
+         "Le t vaut le paiement de n.\nAfficher le paiement de n.\nAfficher t.\nAfficher le mot de n.\n"
+         "Afficher le paiement de n puis le mot de n.\n",
+         "bezahlt\npayée\npayée\nbezahlt payée");
+    /* « Refuser » et « Signaler » d'un champ : le motif garde le français, il se compare et se range (revue, point 1) */
+    PROG(FACTURES_ALLEMAND "Passer l'application en allemand.\n"
+         "Une note, conservée, a : un numéro (nombre entier), unique, un paiement (« à payer » ou « payée »), un message (texte).\n"
+         "Le n vaut une nouvelle note :\n    Le numéro vaut 1.\n    Le paiement vaut « payée ».\n    Le message vaut « - ».\n"
+         "Conserver n.\n"
+         "Essayer :\n    Refuser le paiement de n.\nEn cas d'échec :\n"
+         "    Si le motif de l'échec = « payée » :\n        Afficher « motif français ».\n"
+         "    Le message de n devient le motif de l'échec.\n"
+         "Pour chaque note conservée, par numéro :\n    Afficher le message de la note suivi de « ».\n",
+         "motif français\npayée");
+    PROG(FACTURES_ALLEMAND "Passer l'application en allemand.\n"
+         "Une note, conservée, a : un paiement (« à payer » ou « payée »).\n"
+         "Le n vaut une nouvelle note :\n    Le paiement vaut « payée ».\nSignaler le paiement de n.\n", "payée");
+    /* un champ homonyme d'une autre entité : texte libre, ou d'autres valeurs permises, ne se traduit pas (point 2) */
+    PROG("L'application parle français et allemand.\n"
+         "En allemand, « fini » se dit « erledigt ».\nEn allemand, « payée » se dit « bezahlt ».\n"
+         "Passer l'application en allemand.\n"
+         "Une tâche, conservée, a : un état (« ouvert » ou « fini »).\n"
+         "Un dossier, conservé, a : un état (texte).\n"
+         "Une facture, conservée, a : un paiement (« à payer » ou « payée »).\n"
+         "Une note, conservée, a : un paiement (« payée » ou « fini »).\n"
+         "Un reçu, conservé, a : un paiement (« comptant » ou « carte »).\n"
+         "Le t vaut une nouvelle tâche :\n    L'état vaut « fini ».\n"
+         "Le d vaut un nouveau dossier :\n    L'état vaut « fini ».\n"
+         "Le n vaut une nouvelle note :\n    Le paiement vaut « fini ».\n"
+         "Le r vaut un nouveau reçu :\n    Le paiement vaut « carte ».\n"
+         "Afficher l'état de t.\nAfficher l'état de d.\nAfficher le paiement de n.\nAfficher le paiement de r.\n",
+         "erledigt\nfini\nerledigt\ncarte");
+    PROG("L'application parle français et allemand.\n"
+         "En allemand, « payée » se dit « bezahlt ».\nPasser l'application en allemand.\n"
+         "Une facture, conservée, a : un paiement (« à payer » ou « payée »).\n"
+         "Une note, conservée, a : un paiement (texte).\n"
+         "Le n vaut une nouvelle note :\n    Le paiement vaut « payée ».\nAfficher le paiement de n.\n", "payée");
+    /* sans déclaration, le bytecode ne change pas : pas de TRADUIRE après le champ */
+    PROG("Une note, conservée, a : un paiement (« à payer » ou « payée »).\n"
+         "Le n vaut une nouvelle note :\n    Le paiement vaut « payée ».\nAfficher le paiement de n.\n", "payée");
+    /* un scénario choisit une valeur permise par son nom français, quelle que soit la langue affichée */
+    SCENARIO(FACTURES_ALLEMAND
+             "L'écran x montre :\n    un état (« à payer » ou « payée »), « à payer » au départ,\n    un bouton « OK ».\n"
+             "Quand on change l'état dans l'écran x :\n    Afficher l'état de l'écran suivi de « ».\n"
+             "Quand on clique sur « OK » dans l'écran x :\n    Fermer l'écran.\n"
+             "Scénario « choisir » :\n    Passer l'application en allemand.\n"
+             "    On choisit « payée » dans l'état de l'écran x.\n    On clique sur « OK » dans l'écran x.\n"
+             "    Ouvrir l'écran x.\n    Afficher « fait ».\n", 1, "payée\nfait");
+    /* 3.143 : le geste du choix de langue ; ouvert en français, l'écran passe en allemand sur-le-champ : un texte du
+       programme s'y affiche traduit, le clic vise toujours le bouton par son nom français, la valeur permise aussi */
+    SCENARIO("L'application parle français et allemand.\nEn allemand, « Enregistrer » se dit « Speichern ».\n"
+             "En allemand, « fait » se dit « erledigt ».\nEn allemand, « payée » se dit « bezahlt ».\n"
+             "L'écran x montre :\n    un choix de langue,\n    un état (« à payer » ou « payée »), « à payer » au départ,\n"
+             "    un bouton « Enregistrer ».\n"
+             "Quand on clique sur « Enregistrer » dans l'écran x :\n    Afficher « fait ».\n    Afficher la langue de l'application.\n"
+             "    Afficher l'état de l'écran.\n    Fermer l'écran.\n"
+             "Scénario « s » :\n    On choisit l'allemand dans le choix de langue de l'écran x.\n"
+             "    On choisit « payée » dans l'état de l'écran x.\n"
+             "    On clique sur « Enregistrer » dans l'écran x.\n    Ouvrir l'écran x.\n", 1, "erledigt\nallemand\nbezahlt");
+    SCENARIO("L'application parle français et allemand.\n"
+             "L'écran x montre :\n    un choix de langue, actif si faux,\n    le texte « t ».\n"
+             "Scénario « s » :\n    On choisit l'allemand dans le choix de langue de l'écran x.\n    Ouvrir l'écran x.\n", 1,
+             "ERREUR 7:5 Geste de la ligne 6 : Le choix de langue est inactif dans l'écran x : le geste ne peut pas se faire.");
+    /* deux valeurs d'un champ de même traduction, ou une traduction égale au français d'une autre valeur : refusé */
+    PROG("L'application parle français et allemand.\n"
+         "En allemand, « espèces » se dit « bar ».\nEn allemand, « comptant » se dit « bar ».\n"
+         "Un paiement, conservé, a : un moyen (« espèces », « comptant » ou « carte »).\nAfficher 1.\n",
+         "ERREUR 4:28 « bar » traduit deux valeurs permises de « moyen » en allemand : « espèces » et « comptant ».");
+    PROG("L'application parle français et allemand.\n"
+         "En allemand, « fini » se dit « payée ».\n"
+         "Une facture, conservée, a : un état (« payée » ou « fini »).\nAfficher 1.\n",
+         "ERREUR 3:29 « payée » traduit deux valeurs permises de « état » en allemand : « payée » et « fini ».");
+    /* les mêmes valeurs traduites sans heurt : acceptées */
+    PROG("L'application parle français et allemand.\n"
+         "En allemand, « espèces » se dit « bar ».\nEn allemand, « comptant » se dit « sofort ».\n"
+         "Un paiement, conservé, a : un moyen (« espèces », « comptant » ou « carte »).\nAfficher 1.\n", "1");
+}
+
+/* Conception 7, étape 5 (grammaire 3.148, vm 2.88) : les messages de la machine dans la langue de session. Une erreur de
+ * programmation reste en français : l'interface l'enveloppe à l'affichage (machine_motif_affiche), jamais le motif. */
+static char *motif_affiche_de(const char *src) {
+    Portee *p = portee_creer();
+    Machine *m = machine_creer();
+    Programme pr;
+    Diagnostic d;
+    char *r = NULL;
+    if (!analyser(src, strlen(src), p, 0, &pr, &d)) {
+        r = grym_formater("ANALYSE %s", d.message);
+        diagnostic_liberer(&d);
+    } else {
+        Chaine s = {0};
+        Module *b = compiler(&pr, &d);
+        if (b && !machine_executer(m, b, &s, &d)) {
+            r = machine_motif_affiche(m, d.message);
+            diagnostic_liberer(&d);
+        } else r = grym_dupliquer("RÉUSSI");
+        free(s.d);
+        module_detruire(b);
+        programme_liberer(&pr);
+    }
+    machine_detruire(m);
+    portee_detruire(p);
+    return r;
+}
+#define MOTIF_AFFICHE(src, att) do { \
+        total++; \
+        char *r_ = motif_affiche_de(src); \
+        if (strcmp(r_, att) != 0) signaler(__LINE__, src, att, r_); \
+        free(r_); \
+    } while (0)
+
+#define ALLEMAND "L'application parle français et allemand.\nPasser l'application en allemand.\n"
+static void essais_messages_de_la_machine(void) {
+    /* point 1 : la même saisie ratée se rattrape par la même sorte, en français et en allemand ; le motif est traduit */
+    const char *lecture = "Essayer :\n    Afficher « abc » en nombre.\n"
+                          "En cas d'échec de lecture, afficher la sorte de l'échec puis le motif de l'échec.\n";
+    PROG(lecture, "lecture « abc » n'est pas un nombre.");
+    char *de = grym_formater(ALLEMAND "%s", lecture);
+    PROG(de, "lecture „abc“ ist keine Zahl.");
+    free(de);
+    PROG(ALLEMAND "Essayer :\n    Afficher « 2,5 » en nombre entier.\nEn cas d'échec de lecture, afficher le motif de l'échec.",
+         "„2,5“ ist keine ganze Zahl.");
+    PROG(ALLEMAND "Essayer :\n    Afficher « 1.2.3 » en date.\nEn cas d'échec de lecture, afficher le motif de l'échec.",
+         "„1.2.3“ ist kein Datum: Schreiben Sie Tag.Monat.Jahr (21.09.2026).");
+    /* une erreur de programmation : le motif reste le français nu, sans enveloppe (le programme le recopie tel quel) */
+    PROG(ALLEMAND "Essayer :\n    Afficher 1 ÷ 0.\nEn cas d'échec, afficher la sorte de l'échec puis le motif de l'échec.",
+         "division Division par zéro.");
+    PROG(ALLEMAND "Afficher 1 ÷ 0.", "ERREUR 3:12 Division par zéro.");
+    /* l'affichage d'un échec non rattrapé : enveloppé hors du français s'il n'est pas traduit */
+    MOTIF_AFFICHE(ALLEMAND "Afficher 1 ÷ 0.", "Fehler im Programm (Meldung für den Entwickler): Division par zéro.");
+    MOTIF_AFFICHE("L'application parle français et italien.\nPasser l'application en italien.\nAfficher 1 ÷ 0.",
+                  "Errore nel programma (messaggio per lo sviluppatore): Division par zéro.");
+    MOTIF_AFFICHE("Afficher 1 ÷ 0.", "Division par zéro.");
+    MOTIF_AFFICHE("L'application parle français et allemand.\nAfficher 1 ÷ 0.", "Division par zéro.");
+    MOTIF_AFFICHE(ALLEMAND "Afficher « abc » en nombre.", "„abc“ ist keine Zahl.");
+    /* un échec traduit qu'aucun bloc ne rattrape (une autre sorte) remonte traduit, comme sa sorte */
+    MOTIF_AFFICHE(ALLEMAND "Essayer :\n    Afficher « abc » en nombre.\nEn cas d'échec de division, afficher « non ».",
+                  "„abc“ ist keine Zahl.");
+    /* un refus voulu est écrit pour la personne : jamais enveloppé */
+    MOTIF_AFFICHE(ALLEMAND "Refuser « Nein. ».", "Nein.");
+    /* un échec rattrapé plus tôt (non traduit) ne change rien à celui qui arrête le programme */
+    MOTIF_AFFICHE(ALLEMAND "Essayer :\n    Afficher 1 ÷ 0.\nEn cas d'échec :\n    Afficher « rattrapé ».\nAfficher « abc » en nombre.",
+                  "„abc“ ist keine Zahl.");
+    /* l'enregistrement : le libellé du champ traduit (grym_nom), la valeur en double telle qu'écrite (point 4) */
+    const char *licences = "Un client, conservé, a : un nom (texte), une licence (texte), unique.\n"
+                           "Le a vaut un nouveau client :\n    Le nom vaut « Ana ».\n    La licence vaut « A-1 ».\nConserver a.\n"
+                           "Le b vaut un nouveau client :\n    Le nom vaut « Bo ».\n    La licence vaut « A-1 ».\n"
+                           "Essayer :\n    Conserver b.\nEn cas d'échec d'unicité, afficher le motif de l'échec.\n";
+    PROG(licences, "« licence » est unique : un autre client conservé a déjà « A-1 ».");
+    de = grym_formater(ALLEMAND "En allemand, « Licence » se dit « Lizenz ».\n%s", licences);
+    PROG(de, "„Lizenz“ ist eindeutig: Ein anderer Eintrag hat bereits „A-1“.");
+    free(de);
+    de = grym_formater(ALLEMAND "%s", licences);   /* sans traduction : le libellé tel qu'il s'affiche */
+    PROG(de, "„Licence“ ist eindeutig: Ein anderer Eintrag hat bereits „A-1“.");
+    free(de);
+    PROG(ALLEMAND "Un client, conservé, a : un nom (texte), un parrain (client), facultatif.\n"
+         "Le b vaut un nouveau client :\n    Le nom vaut « Bo ».\n"
+         "Le a vaut un nouveau client :\n    Le nom vaut « Ana ».\n    Le parrain vaut b.\nConserver a.",
+         "ERREUR 9:1 Das Feld „Parrain“ verweist auf einen Eintrag, der nicht gespeichert ist: Speichern Sie ihn zuerst.");
+    PROG(ALLEMAND "Un client, conservé, a : un nom (texte).\n"
+         "Le a vaut un nouveau client :\n    Le nom vaut « Ana ».\nConserver a.\nConserver a.",
+         "ERREUR 7:1 Dieser Eintrag ist bereits gespeichert und wird nicht zweimal gespeichert.");
+    /* une saisie à la console : la relance dans la langue de session, la même sorte */
+    {
+        static const char *const L[] = { "x", "2,5", "7" };
+        verifier_saisie(__LINE__, ALLEMAND "L'âge vaut la réponse en nombre entier à « Âge ? ».\nAfficher âge.", L, 3,
+                        "~„x“ ist keine Zahl. Nur „.“ eingeben, um abzubrechen.\nÂge ? „2,5“ ist keine ganze Zahl.\nÂge ? 7");
+    }
+    /* une valeur permise refusée : la liste dans la langue de session, chaque valeur telle qu'elle s'affiche */
+    PROG(ALLEMAND "En allemand, « payée » se dit « bezahlt ».\nEn allemand, « Paiement » se dit « Zahlung ».\n"
+         "Une facture, conservée, a : un paiement (« à payer » ou « payée »).\n"
+         "Le f vaut une nouvelle facture :\n    Le paiement vaut « à payer ».\n"
+         "Le x vaut « gratu » suivi de « ite ».\nEssayer :\n    Le paiement de f devient x.\nEn cas d'échec, afficher le motif de l'échec.\n",
+         "„gratuite“ ist kein erlaubter Wert für „Zahlung“: „à payer“ oder „bezahlt“.");
+    /* oui ou non dans la langue de session (décision de la revue) : ja/nein, sì/si/no, yes/no, sans égard à la casse ;
+       oui, non, vrai, faux valent toujours ; en français, rien ne change */
+    {
+        static const char *const de[] = { "vielleicht", "JA", "Nein" };
+        verifier_saisie(__LINE__, ALLEMAND "Le x vaut la réponse en vrai ou faux à « ? ».\nLe y vaut la réponse en vrai ou "
+                        "faux à « ? ».\nAfficher x.\nAfficher y suivi de « ».", de, 3,   /* une valeur nue s'affiche « wahr » (§ 26) */
+                        "? Antworten Sie mit Ja oder Nein. Nur „.“ eingeben, um abzubrechen.\n? ? wahr\nfaux");
+        static const char *const it[] = { "Sì", "no" };
+        verifier_saisie(__LINE__, "L'application parle français et italien.\nPasser l'application en italien.\n"
+                        "Le x vaut la réponse en vrai ou faux à « ? ».\nLe y vaut la réponse en vrai ou faux à « ? ».\n"
+                        "Afficher x suivi de « » suivi de y.", it, 2, "? ? vraifaux");
+        static const char *const si[] = { "si", "oui" };
+        verifier_saisie(__LINE__, "L'application parle français et italien.\nPasser l'application en italien.\n"
+                        "Le x vaut la réponse en vrai ou faux à « ? ».\nLe y vaut la réponse en vrai ou faux à « ? ».\n"
+                        "Afficher x suivi de « » suivi de y.", si, 2, "? ? vraivrai");
+        static const char *const en[] = { "Yes", "NO" };
+        verifier_saisie(__LINE__, "L'application parle français et anglais.\nPasser l'application en anglais.\n"
+                        "Le x vaut la réponse en vrai ou faux à « ? ».\nLe y vaut la réponse en vrai ou faux à « ? ».\n"
+                        "Afficher x suivi de « » suivi de y.", en, 2, "? ? vraifaux");
+        /* une zone d'écran oui ou non, écrite (un geste d'essai, comme une saisie tapée) */
+        SCENARIO("L'application parle français et allemand.\n"
+                 "L'écran x montre :\n    un actif (vrai ou faux),\n    un bouton « OK ».\n"
+                 "Quand on clique sur « OK » dans l'écran x :\n    Afficher l'actif de l'écran suivi de « ».\n    Fermer l'écran.\n"
+                 "Scénario « s » :\n    Passer l'application en allemand.\n    On écrit « Ja » dans l'actif de l'écran x.\n    On clique sur « OK » dans l'écran x.\n"
+                 "    Ouvrir l'écran x.\n", 1, "vrai");
+        SCENARIO("L'application parle français et anglais.\n"
+                 "L'écran x montre :\n    un actif (vrai ou faux),\n    un bouton « OK ».\n"
+                 "Quand on clique sur « OK » dans l'écran x :\n    Afficher l'actif de l'écran suivi de « ».\n    Fermer l'écran.\n"
+                 "Scénario « s » :\n    Passer l'application en anglais.\n    On écrit « no » dans l'actif de l'écran x.\n    On clique sur « OK » dans l'écran x.\n"
+                 "    Ouvrir l'écran x.\n", 1, "faux");
+        static const char *const form[] = { "ja" };   /* le formulaire déduit d'une entité : une saisie tapée */
+        verifier_saisie(__LINE__, ALLEMAND "Un réglage, conservé, a : un actif (vrai ou faux).\n"
+                        "Le r vaut un nouveau réglage saisi.\nAfficher l'actif du r suivi de « ».", form, 1, "~vrai");
+        static const char *const gros[] = { "SÌ", "NO" };   /* la capitale accentuée de « sì » */
+        verifier_saisie(__LINE__, "L'application parle français et italien.\nPasser l'application en italien.\n"
+                        "Le x vaut la réponse en vrai ou faux à « ? ».\nLe y vaut la réponse en vrai ou faux à « ? ».\n"
+                        "Afficher x suivi de « » suivi de y.", gros, 2, "? ? vraifaux");
+        /* revue finale : une valeur que le programme calcule ne dépend jamais de la langue de session ; seule une saisie
+           tapée par une personne accepte ses mots. « en vrai ou faux » : ja, no, yes échouent dans toute langue */
+        const char *conv = "Essayer :\n    Afficher « ja » en vrai ou faux.\nEn cas d'échec de lecture, afficher le motif de l'échec.\n"
+                           "Afficher « oui » en vrai ou faux suivi de « ».\n";
+        PROG(conv, "Réponds par oui ou non.\nvrai");
+        char *dec = grym_formater(ALLEMAND "%s", conv);
+        PROG(dec, "Réponds par oui ou non.\nvrai");
+        free(dec);
+        PROG("L'application parle allemand et français.\nAfficher « ja » en vrai ou faux.",
+             "ERREUR 2:17 Réponds par oui ou non.");
+        PROG("L'application parle français et italien.\nPasser l'application en italien.\n"
+             "Essayer :\n    Afficher « no » en vrai ou faux.\nEn cas d'échec de lecture, afficher « refusé ».", "refusé");
+        PROG("L'application parle français et anglais.\nPasser l'application en anglais.\n"
+             "Essayer :\n    Afficher « yes » en vrai ou faux.\nEn cas d'échec de lecture, afficher « refusé ».", "refusé");
+        MOTIF_AFFICHE(ALLEMAND "Afficher « ja » en vrai ou faux.",
+                      "Fehler im Programm (Meldung für den Entwickler): Réponds par oui ou non.");
+        static const char *const fr[] = { "ja", "oui" };   /* en français, « ja » reste refusé */
+        verifier_saisie(__LINE__, "Le x vaut la réponse en vrai ou faux à « ? ».\nAfficher x.", fr, 2,
+                        "? Réponds par oui ou non. Tape « . » seul pour annuler.\n? vrai");
+        static const char *const de_fr[] = { "yes", "ja" };   /* l'anglais ne vaut pas en allemand */
+        verifier_saisie(__LINE__, ALLEMAND "Le x vaut la réponse en vrai ou faux à « ? ».\nAfficher x suivi de « ».", de_fr, 2,
+                        "? Antworten Sie mit Ja oder Nein. Nur „.“ eingeben, um abzubrechen.\n? vrai");
+    }
+    /* les relances du formulaire de la console (décision de la revue) : la forme d'un texte, un lien introuvable */
+    {
+        static const char *const l[] = { "Ana", "ana", "ana@tilleul.ch" };
+        verifier_saisie(__LINE__, ALLEMAND "Un contact, conservé, a :\n    un nom (texte),\n    un courriel (courriel).\n"
+                        "Le c vaut un nouveau contact saisi.\nAfficher le courriel du c.", l, 3,
+                        "~„ana“ ist keine E-Mail-Adresse (name@domain.ch). Nur „.“ eingeben, um abzubrechen.");
+        static const char *const t[] = { "Ana", "12" , "079 123 45 67" };
+        verifier_saisie(__LINE__, ALLEMAND "Un contact, conservé, a :\n    un nom (texte),\n    un portable (téléphone).\n"
+                        "Le c vaut un nouveau contact saisi.\nAfficher le portable du c.", t, 3,
+                        "~„12“ ist keine Telefonnummer (+41 26 912 34 56).");
+        static const char *const w[] = { "Ana", "tilleul.ch", "https://tilleul.ch" };
+        verifier_saisie(__LINE__, ALLEMAND "Un contact, conservé, a :\n    un nom (texte),\n    un site (adresse web).\n"
+                        "Le c vaut un nouveau contact saisi.\nAfficher le site du c.", w, 3,
+                        "~„tilleul.ch“ ist keine Webadresse (https://beispiel.ch).");
+        static const char *const lien[] = { "Zoé", "Ana" };
+        verifier_saisie(__LINE__, ALLEMAND "Un client, conservé, a : un nom (texte), unique.\n"
+                        "Une séance, conservée, a : un client (client).\n"
+                        "Le a vaut un nouveau client :\n    Le nom vaut « Ana ».\nConserver a.\n"
+                        "Le s vaut une nouvelle séance saisie.\nAfficher le nom du client de s.", lien, 2,
+                        "~Kein gespeicherter Eintrag hat „Zoé“ im Feld „Nom“.");
+    }
+    {   /* un échec d'échéance : « traduit » se range avec lui, comme la sorte ; montré à l'ouverture, enveloppé s'il ne
+           l'est pas (la langue de départ de l'application qui s'ouvre) */
+        const char *bl = "_essai_echeance_traduit.grymd";
+        remove(bl);
+        const char *src = "L'application parle allemand et français.\nUne note, conservée, a : un texte (texte).\n"
+                          "Toutes les 15 minutes :\n    Si l'heure prévue = 7:30, afficher « abc » en nombre.\n"
+                          "    Afficher 1 ÷ 0.\n";
+        JOUER(bl, src, "toutes les 15 minutes", "2027-03-15T07:15", "échouée : Division par zéro.");
+        JOUER(bl, src, "toutes les 15 minutes", "2027-03-15T07:30", "échouée : „abc“ ist keine Zahl.");
+        SQL_TEXTE(bl, "SELECT motif, sorte, traduit FROM grym_echec ORDER BY id",
+                  "Division par zéro.|division|0;„abc“ ist keine Zahl.|lecture|1");
+        MONTRER(bl, "L'application parle allemand et français.\nUne note, conservée, a : un texte (texte).\nAfficher 1.\n",
+                "[L'échéance « toutes les 15 minutes » du 15.03.2027 à 7:15 a échoué : Fehler im Programm (Meldung für den "
+                "Entwickler): Division par zéro (ligne 5). Rien n'a été écrit.\n"
+                "L'échéance « toutes les 15 minutes » du 15.03.2027 à 7:30 a échoué : „abc“ ist keine Zahl (ligne 4). "
+                "Rien n'a été écrit.\n]1");
+        /* une table d'avant la colonne : elle la reçoit, les anciens échecs comptent non traduits */
+        sql_direct(bl, "DROP TABLE grym_echec;"
+                       "CREATE TABLE grym_echec (id INTEGER PRIMARY KEY AUTOINCREMENT, moment TEXT NOT NULL, cle TEXT, "
+                       "prevue TEXT, motif TEXT, sorte TEXT, fichier TEXT, ligne INTEGER, montre INTEGER NOT NULL DEFAULT 0);"
+                       "INSERT INTO grym_echec (moment, cle, prevue, motif, sorte, ligne) VALUES "
+                       "('2027-03-15T06:00:00Z', 'toutes les 15 minutes', '2027-03-15T06:45', 'Division par zéro.', 'division', 5);");
+        MONTRER(bl, "L'application parle allemand et français.\nUne note, conservée, a : un texte (texte).\nAfficher 1.\n",
+                "[L'échéance « toutes les 15 minutes » du 15.03.2027 à 6:45 a échoué : Fehler im Programm (Meldung für den "
+                "Entwickler): Division par zéro (ligne 5). Rien n'a été écrit.\n]1");
+        /* un échec non traduit ne touche pas la table ; le premier échec traduit lui donne la colonne */
+        JOUER(bl, src, "toutes les 15 minutes", "2027-03-15T07:45", "échouée : Division par zéro.");
+        SQL_TEXTE(bl, "SELECT count(*) FROM pragma_table_info('grym_echec') WHERE name = 'traduit'", "0");
+        JOUER(bl, src, "toutes les 15 minutes", "2027-03-16T07:30", "échouée : „abc“ ist keine Zahl.");
+        SQL_TEXTE(bl, "SELECT motif, traduit FROM grym_echec ORDER BY id",
+                  "Division par zéro.|0;Division par zéro.|0;„abc“ ist keine Zahl.|1");
+        remove(bl);
+    }
+}
+#undef ALLEMAND
+
+/* Grammaire 3.158, vm 2.98 (conception 7, étape 7) : la langue d'un document, d'un courriel, d'un export. LANGUE_RENDU …
+ * LANGUE_FIN : tout ce qui traduit y lit la langue de rendu, le style des nombres y suit la langue (« 1'234.50 » en
+ * allemand) ; à la sortie, à un échec rattrapé, au début d'un événement, la langue de session revient. */
+static char *pages_rendues;
+static unsigned char *capter_page(void *contexte, const char *html, size_t *taille, char **erreur) {
+    (void)contexte; (void)erreur;
+    char *x = grym_formater("%s%s%s", pages_rendues ? pages_rendues : "", pages_rendues ? "\n---\n" : "", html);
+    free(pages_rendues);
+    pages_rendues = x;
+    *taille = 1;
+    unsigned char *pdf = malloc(1);
+    pdf[0] = '%';
+    return pdf;
+}
+/* Les pages rendues (« --- » entre elles), puis « ||| » et ce que l'exécution a écrit. */
+static char *avec_pages(const char *src, const char *const *ev, size_t nev) {
+    const char *rep[] = { "" };
+    rendre_pdf_essai = capter_page;
+    char *r = avec_ecrans(src, ev, nev, rep, 0);
+    rendre_pdf_essai = NULL;
+    char *tout = grym_formater("%s|||%s", pages_rendues ? pages_rendues : "", r);
+    free(pages_rendues);
+    pages_rendues = NULL;
+    free(r);
+    return tout;
+}
+/* fragment doit être (oui) ou ne pas être (non) dans la partie de r : 0 les pages, 1 la sortie ; la page n (0, 1…) seule
+ * si n ≥ 0. */
+static void portee_voir(int l, const char *src, const char *r, int partie, int n, const char *fragment, int oui) {
+    total++;
+    const char *sep = strstr(r, "|||");
+    char *x = partie ? grym_dupliquer(sep ? sep + 3 : "") : grym_formater("%.*s", (int)(sep ? sep - r : (long)strlen(r)), r);
+    const char *debut = x, *fin = NULL;
+    for (int k = 0; partie == 0 && n >= 0 && k < n && debut; k++) { debut = strstr(debut, "\n---\n"); if (debut) debut += 5; }
+    if (!debut) debut = "";
+    fin = partie == 0 && n >= 0 ? strstr(debut, "\n---\n") : NULL;
+    char *zone = grym_formater("%.*s", (int)(fin ? fin - debut : (long)strlen(debut)), debut);
+    if ((strstr(zone, fragment) != NULL) != oui) {
+        char *att = grym_formater("%s« %s » dans %s", oui ? "" : "pas de ", fragment, partie ? "la sortie" : "la page");
+        signaler(l, src, att, r);
+        free(att);
+    }
+    free(zone);
+    free(x);
+}
+#define PAGE_VOIT(src, r, n, f)     portee_voir(__LINE__, src, r, 0, n, f, 1)
+#define PAGE_NE_VOIT_PAS(src, r, n, f) portee_voir(__LINE__, src, r, 0, n, f, 0)
+#define SORTIE_VOIT(src, r, f)      portee_voir(__LINE__, src, r, 1, -1, f, 1)
+#define SORTIE_NE_VOIT_PAS(src, r, f) portee_voir(__LINE__, src, r, 1, -1, f, 0)
+
+#define PORTEE_DOC \
+    "L'application parle français et allemand.\nEn allemand, « Merci » se dit « Danke ».\n" \
+    "Le document de reçu montre :\n    le texte « Merci »,\n    le texte « Montant : » suivi de 1234,50,\n" \
+    "    le texte « Le » suivi de (16.10.2026 en toutes lettres).\n"
+static void essais_portee_langue(void) {
+    const char *aucun[] = { "" };
+    {   /* un document allemand, puis le même sans portée : la langue de session, le style d'avant ; « suivi de » après */
+        const char *src = PORTEE_DOC "Ouvrir le document de reçu, en allemand.\nOuvrir le document de reçu.\n"
+                          "Afficher « x » suivi de 1234,50 suivi de (16.10.2026 en toutes lettres).\n";
+        char *r = avec_pages(src, aucun, 0);
+        PAGE_VOIT(src, r, 0, "Danke");
+        PAGE_VOIT(src, r, 0, "1'234.50");
+        PAGE_NE_VOIT_PAS(src, r, 0, "1'234,50");
+        PAGE_VOIT(src, r, 0, "Freitag, 16. Oktober 2026");
+        PAGE_VOIT(src, r, 1, "Merci");
+        PAGE_VOIT(src, r, 1, "1'234,50");
+        PAGE_NE_VOIT_PAS(src, r, 1, "1'234.50");
+        PAGE_VOIT(src, r, 1, "vendredi 16 octobre 2026");
+        SORTIE_VOIT(src, r, "x1'234,50vendredi 16 octobre 2026");
+        PAGE_VOIT(src, r, 0, "<html lang=\"de\">");   /* 1.143 : la page dit sa langue de rendu, que le PDF lit */
+        PAGE_VOIT(src, r, 1, "<html lang=\"fr\">");
+        free(r);
+    }
+    {   /* la valeur « le document de reçu, dans la langue de x » ; x un code ; puis « , en français » en session allemande */
+        const char *src = PORTEE_DOC "Le x vaut « DE ».\nLe d vaut le document de reçu, dans la langue de x.\n"
+                          "Passer l'application en allemand.\nLe e vaut le document de reçu, en français.\nLe f vaut le document de reçu.\n"
+                          "Le k vaut « K » suivi de (16.10.2026 en toutes lettres).\nAfficher k.\n"
+                          "Afficher « A » suivi de (16.10.2026 en toutes lettres).\n";
+        char *r = avec_pages(src, aucun, 0);
+        PAGE_VOIT(src, r, 0, "1'234.50");
+        PAGE_VOIT(src, r, 0, "Danke");
+        PAGE_VOIT(src, r, 1, "1'234,50");
+        PAGE_VOIT(src, r, 1, "Merci");
+        PAGE_VOIT(src, r, 1, "vendredi 16 octobre 2026");
+        /* règle de sûreté : la session allemande, sans portée, traduit mais garde le style des nombres */
+        PAGE_VOIT(src, r, 2, "Danke");
+        PAGE_VOIT(src, r, 2, "1'234,50");
+        PAGE_VOIT(src, r, 2, "Freitag, 16. Oktober 2026");
+        /* ruling 27 précisé : une clé bâtie hors portée reste en français ; Afficher, comme le document, suit la session */
+        SORTIE_VOIT(src, r, "Kvendredi 16 octobre 2026");
+        SORTIE_NE_VOIT_PAS(src, r, "KFreitag");
+        SORTIE_VOIT(src, r, "AFreitag, 16. Oktober 2026");
+        PAGE_VOIT(src, r, 0, "<html lang=\"de\">");   /* 1.143 : « dans la langue de x » */
+        PAGE_VOIT(src, r, 1, "<html lang=\"fr\">");   /* « , en français » dans une session allemande */
+        PAGE_VOIT(src, r, 2, "<html lang=\"de\">");   /* sans portée : la langue de session, que la page traduite suit */
+        free(r);
+    }
+    {   /* ruling 27, dans le texte d'un document sans portée en session allemande : seul un morceau du premier niveau prend
+         * la langue ; un « suivi de » entre parenthèses (un morceau au style français, une clé) reste en français */
+        const char *src = "L'application parle français et allemand.\n"
+                          "Le document de reçu montre :\n    le texte (« A » suivi de (16.10.2026 en toutes lettres)) suivi de « / » "
+                          "suivi de (17.10.2026 en toutes lettres).\n"
+                          "Passer l'application en allemand.\nOuvrir le document de reçu.\n";
+        char *r = avec_pages(src, aucun, 0);
+        PAGE_VOIT(src, r, 0, "Avendredi 16 octobre 2026/Samstag, 17. Oktober 2026");
+        free(r);
+    }
+    {   /* registre, fix 2 : dans le texte d'un document allemand, une clé bâtie dans un morceau garde le style français ; une
+           portée imbriquée (un document français dans le texte du document allemand) rend la sienne, puis l'allemand reprend */
+        const char *src = "L'application parle français et allemand.\nLes tarifs valent la table où « T1,5 » vaut 3.\n"
+                          "Le document de b montre :\n"
+                          "    le texte « B » suivi de 1234,50 suivi de « / » suivi de (16.10.2026 en toutes lettres).\n"
+                          "Le document de a montre :\n"
+                          "    le texte « Clé : » suivi de (la valeur de (« T » suivi de 1,5) dans les tarifs),\n"
+                          "    le texte « A » suivi de 1234,50,\n"
+                          "    le texte « avec » suivi de (le document de b, en français),\n"
+                          "    le texte « après » suivi de 1234,50 suivi de « / » suivi de (16.10.2026 en toutes lettres).\n"
+                          "Ouvrir le document de a, en allemand.\n";
+        char *r = avec_pages(src, aucun, 0);
+        PAGE_VOIT(src, r, 0, "B1'234,50/vendredi 16 octobre 2026");
+        PAGE_VOIT(src, r, 1, "Clé :3");
+        PAGE_VOIT(src, r, 1, "A1'234.50");
+        PAGE_VOIT(src, r, 1, "après1'234.50/Freitag, 16. Oktober 2026");
+        SORTIE_NE_VOIT_PAS(src, r, "ERREUR");
+        free(r);
+    }
+    {   /* point 1 : un échec au milieu d'un document allemand ; la suite, et l'écran ouvert ensuite, dans la session */
+        const char *src = "L'application parle français et allemand.\nEn allemand, « Fermer » se dit « Schließen ».\n"
+                          "Le document de reçu montre :\n    le texte « a » suivi de (1 ÷ 0).\n"
+                          "L'écran x montre :\n    un bouton « Fermer ».\n"
+                          "Quand on clique sur « Fermer » dans l'écran x :\n    Fermer l'écran.\n"
+                          "Essayer :\n    Le d vaut le document de reçu, en allemand.\nEn cas d'échec :\n"
+                          "    Afficher le motif de l'échec.\n    Afficher vrai.\n    Afficher 16.10.2026 en toutes lettres.\n"
+                          "Ouvrir l'écran x.\n";
+        const char *ev[] = { "clic Fermer" };
+        char *r = avec_pages(src, ev, 1);
+        SORTIE_VOIT(src, r, "Division par zéro.\nvrai\nvendredi 16 octobre 2026\n");
+        SORTIE_VOIT(src, r, "bouton Fermer]");
+        SORTIE_NE_VOIT_PAS(src, r, "Schließen");
+        free(r);
+    }
+    {   /* point 2 : un document allemand ouvert depuis un écran français ; l'écran reste français, l'événement suivant aussi */
+        const char *src = "L'application parle français et allemand.\nEn allemand, « Fermer » se dit « Schließen ».\n"
+                          "En allemand, « Merci » se dit « Danke ».\n"
+                          "Le document de reçu montre :\n    le texte « Merci ».\n"
+                          "L'écran x montre :\n    le texte « Merci »,\n    un bouton « Quittance »,\n    un bouton « Fermer ».\n"
+                          "Quand on clique sur « Quittance » dans l'écran x :\n    Ouvrir le document de reçu, en allemand.\n"
+                          "    Afficher vrai.\n"
+                          "Quand on clique sur « Fermer » dans l'écran x :\n    Afficher faux.\n    Fermer l'écran.\n"
+                          "Ouvrir l'écran x.\n";
+        const char *ev[] = { "clic Quittance", "clic Fermer" };
+        char *r = avec_pages(src, ev, 2);
+        PAGE_VOIT(src, r, 0, "Danke");
+        SORTIE_VOIT(src, r, "texte Merci ; bouton Quittance ; bouton Fermer]");
+        SORTIE_VOIT(src, r, "vrai\nfaux\n");
+        SORTIE_NE_VOIT_PAS(src, r, "Schließen");
+        SORTIE_NE_VOIT_PAS(src, r, "Danke");
+        free(r);
+    }
+    /* points 3 et 4 : deux courriels dans la même action, l'allemand puis la session ; une langue non parlée, absente,
+     * inconnue : échec de sorte langue, rien d'envoyé */
+#define PORTEE_COURRIEL \
+    "La base est chiffrée.\nL'application parle français et allemand.\n" \
+    "Une messagerie, conservée, a :\n    une adresse de courriel (texte),\n    un serveur de courriel (texte),\n" \
+    "    un compte de courriel (texte),\n    une clé de courriel (secret).\n" \
+    "Un patient, conservé, a : un nom (texte), une langue (texte), facultative.\n" \
+    "La m vaut une nouvelle messagerie :\n    L'adresse de courriel vaut « cabinet@exemple.ch ».\n" \
+    "    Le serveur de courriel vaut « mail.exemple.ch ».\n    Le compte de courriel vaut « compte ».\n" \
+    "    La clé de courriel vaut « s3cret ».\n" \
+    "Le p vaut un nouveau patient :\n    Le nom vaut « Ana ».\n    La langue vaut « allemand ».\n" \
+    "Le q vaut un nouveau patient :\n    Le nom vaut « Bob ».\n"
+#define PORTEE_ENVOI(fin) \
+    "Envoyer un courriel à « ana@exemple.ch », avec l'objet « Rappel », depuis m, et le texte « Montant : » suivi de 1234,50 " \
+    "suivi de « / » suivi de (16.10.2026 en toutes lettres)" fin ".\n"
+    {
+        const char *src = PORTEE_COURRIEL "Pour envoyer :\n    " PORTEE_ENVOI(", en allemand") "    " PORTEE_ENVOI("")
+                          "    " PORTEE_ENVOI(", dans la langue du p") "envoyer.\nAfficher vrai.\n";
+        char *r = avec_courriel(src);
+        total++;
+        const char *a = strstr(r, "1'234.50/Freitag, 16. Oktober 2026]"), *b = a ? strstr(a, "1'234,50/vendredi 16 octobre 2026]") : NULL,
+                   *c = b ? strstr(b, "1'234.50/Freitag, 16. Oktober 2026]") : NULL;
+        if (!c || !strstr(r, "]vrai")) signaler(__LINE__, src, "allemand, session, allemand ; puis « vrai »", r);
+        free(r);
+    }
+    {   /* registre, fix 2 : dans le texte rendu d'un courriel, une clé bâtie dans un morceau garde le style français ; seule
+           la conversion finale de chaque morceau prend celui de la langue */
+        const char *src = PORTEE_COURRIEL "Les tarifs valent la table où « T1,5 » vaut 3.\n"
+                          "Envoyer un courriel à « ana@exemple.ch », avec l'objet « R », depuis m, et le texte « Clé : » suivi de "
+                          "(la valeur de (« T » suivi de 1,5) dans les tarifs) suivi de « / » suivi de 1234,50, en allemand.\n";
+        COURRIEL(src, "[mail.exemple.ch|compte|s3cret|cabinet@exemple.ch|ana@exemple.ch|R|Clé :3/1'234.50]");
+    }
+    {   /* règle de sûreté (registre, fix 1) : l'adresse garde le style français ; l'objet et le texte, rendus, prennent
+           celui de la langue */
+        const char *src = PORTEE_COURRIEL "Envoyer un courriel à « ana » suivi de 1,5 suivi de « @exemple.ch », avec l'objet « R » "
+                          "suivi de 1,5, depuis m, et le texte « x » suivi de 1,5 suivi de (16.10.2026 en toutes lettres), en allemand.\n";
+        COURRIEL(src, "[mail.exemple.ch|compte|s3cret|cabinet@exemple.ch|ana1,5@exemple.ch|R1.5|x1.5Freitag, 16. Oktober 2026]");
+    }
+    {   /* une clé bâtie dans la portée garde le style français : seul le texte rendu change */
+        const char *src = PORTEE_COURRIEL "Les tarifs valent la table où « T1,5 » vaut « b@exemple.ch ».\n"
+                          "Envoyer un courriel à la valeur de (« T » suivi de 1,5) dans les tarifs, avec l'objet "
+                          "« R », depuis m, et le texte « x », en allemand.\n";
+        COURRIEL(src, "[mail.exemple.ch|compte|s3cret|cabinet@exemple.ch|b@exemple.ch|R|x]");
+    }
+    {
+        const char *src = PORTEE_COURRIEL "Le x vaut « klingon ».\n"
+                          "Essayer :\n    " PORTEE_ENVOI(", en italien") "En cas d'échec de langue :\n    Afficher le motif de l'échec.\n"
+                          "Essayer :\n    " PORTEE_ENVOI(", dans la langue du q") "En cas d'échec de langue :\n    Afficher le motif de l'échec.\n"
+                          "Essayer :\n    " PORTEE_ENVOI(", dans la langue de x") "En cas d'échec de langue :\n    Afficher le motif de l'échec.\n"
+                          "Essayer :\n    " PORTEE_ENVOI(", dans la langue de m") "En cas d'échec de langue :\n    Afficher le motif de l'échec.\n";
+        COURRIEL(src, "L'application ne parle pas italien : elle parle français et allemand.\n"
+                      "La langue du q est absente.\n"
+                      "« klingon » n'est pas une langue connue (français, allemand, italien ou anglais).\n"
+                      "« messagerie » n'a pas de langue : « , dans la langue de … » attend un texte ou un objet qui a une langue.");
+    }
+#undef PORTEE_COURRIEL
+#undef PORTEE_ENVOI
+}
+#undef PORTEE_DOC
+
+/* Conception 7, étape 8 (grammaire 3.163, vm 2.103) : « la traduction de « … » avec … », un gabarit à trous, traduit dans la
+ * langue de rendu ; ses valeurs écrites comme « suivi de » les écrirait au même endroit, jamais traduites ni relues ; et le
+ * texte suivant d'un courriel, traduit d'un seul tenant. */
+#define GAB "L'application parle français et allemand.\nEn allemand, « , en {1}. » se dit « , Zahlung: {1}. ».\n"
+static void essais_gabarits(void) {
+    /* la traduction allemande déplace les trous */
+    PROG(GAB "En allemand, « {1} a payé {2} francs. » se dit « {2} Franken bezahlt von {1}. ».\nPasser l'application en allemand.\n"
+             "Afficher la traduction de « {1} a payé {2} francs. » avec « Ana » et 12.",
+         "12 Franken bezahlt von Ana.");
+    /* en français, le français, trous remplis ; sans traduction pour cette clé, en allemand aussi */
+    PROG(GAB "Afficher la traduction de « , en {1}. » avec « espèces ».", ", en espèces.");
+    PROG(GAB "Passer l'application en allemand.\nAfficher la traduction de « {1} et {2} » avec 1 et « deux ».", "1 et deux");
+    PROG("L'application parle français et allemand.\nPasser l'application en allemand.\nAfficher la traduction de « {1} et {2} » "
+         "avec 1 et « deux ».", "1 et deux");   /* sans catalogue du tout */
+    /* revue finale, ruling : sans déclaration, un calcul « traduction » se lit comme avant ; avec elle, il l'emporte sur le
+       gabarit (charte, art. 13.2) ; sans lui, le gabarit ; un champ « traduction » se lit toujours */
+    PROG("La traduction d'un texte vaut le texte suivi de « ! ».\nAfficher la traduction de « mot ».", "mot!");
+    PROG(GAB "La traduction d'un texte vaut le texte suivi de « ! ».\nPasser l'application en allemand.\n"
+             "Afficher la traduction de « , en {1}. ».", ", en {1}.!");
+    PROG(GAB "Passer l'application en allemand.\nAfficher la traduction de « , en {1}. » avec « mot ».", ", Zahlung: mot.");
+    PROG(GAB "Un mot a : une traduction.\nLe m vaut un nouveau mot :\n    La traduction vaut « Wort ».\n"
+             "Passer l'application en allemand.\nAfficher la traduction du m.\nAfficher la traduction de « , en {1}. » avec la traduction du m.",
+         "Wort\n, Zahlung: Wort.");
+    /* sans trou, sans « avec » */
+    PROG(GAB "En allemand, « Bonjour » se dit « Guten Tag ».\nPasser l'application en allemand.\nAfficher la traduction de « Bonjour ».",
+         "Guten Tag");
+    /* point 2 : un trou répété */
+    PROG(GAB "En allemand, « Salut {1} » se dit « {1}, hallo {1}! ».\nPasser l'application en allemand.\n"
+             "Afficher la traduction de « Salut {1} » avec « Ana ».", "Ana, hallo Ana!");
+    /* une valeur insérée n'est jamais relue : « {1} » dans une valeur reste tel quel */
+    PROG(GAB "Passer l'application en allemand.\nAfficher la traduction de « , en {1}. » avec « {1} ».", ", Zahlung: {1}.");
+    PROG(GAB "Afficher la traduction de « , en {1}. » avec « {1}{2} ».", ", en {1}{2}.");
+    /* point 1 : une valeur permise insérée n'est pas traduite, ni un texte écrit (règle de sûreté) */
+    PROG(GAB "En allemand, « espèces » se dit « bar ».\nPasser l'application en allemand.\n"
+             "Afficher la traduction de « , en {1}. » avec « espèces ».", ", Zahlung: espèces.");
+    {
+        const char *src = GAB "En allemand, « espèces » se dit « bar ».\nUne pièce, conservée, a : un moyen (« espèces » ou « carte »).\n"
+                          "La p vaut une nouvelle pièce :\n    Le moyen vaut « espèces ».\nPasser l'application en allemand.\n"
+                          "Afficher le moyen de la p.\nAfficher la traduction de « , en {1}. » avec le moyen de la p.";
+        PROG(src, "bar\n, Zahlung: espèces.");
+    }
+    /* chaque valeur comme « suivi de » l'écrirait : hors d'une portée, le style des nombres d'avant, en session allemande ;
+       « en toutes lettres » d'un texte montré, dans la langue de session (ruling 27) */
+    PROG(GAB "Passer l'application en allemand.\nAfficher la traduction de « , en {1}. » avec 1234,5.", ", Zahlung: 1'234,5.");
+    PROG(GAB "Passer l'application en allemand.\nAfficher la traduction de « , en {1}. » avec 16.10.2026 en toutes lettres.",
+         ", Zahlung: Freitag, 16. Oktober 2026.");
+    PROG(GAB "Passer l'application en allemand.\nLe k vaut la traduction de « , en {1}. » avec 16.10.2026 en toutes lettres.\n"
+             "Afficher k.", ", Zahlung: vendredi 16 octobre 2026.");   /* hors d'un texte montré : la date en français */
+    PROG(GAB "Le b vaut 1 = 1.\nPasser l'application en allemand.\nAfficher la traduction de « , en {1}. » avec b.", ", Zahlung: vrai.");
+    /* ruling 6 : hors d'un texte rendu (une clé, une comparaison), elle suit quand même la langue de rendu */
+    PROG(GAB "Passer l'application en allemand.\nSi la traduction de « , en {1}. » avec 1 = « , Zahlung: 1. », afficher « oui ».", "oui");
+    /* une valeur absente échoue, comme « suivi de » */
+    PROG(GAB "Le x vaut absent.\nEssayer :\n    Afficher la traduction de « , en {1}. » avec x.\nEn cas d'échec :\n"
+             "    Afficher la sorte de l'échec.", "absence");
+    /* dans une portée : un courriel allemand ; ses nombres au style allemand, sa date en allemand */
+    {
+        const char *src = "La base est chiffrée.\n" GAB "En allemand, « Rappel {1} » se dit « Mahnung {1} ».\n"
+            "En allemand, « Bonjour {1}, vous devez {2} francs. » se dit « Guten Tag {1}, Sie schulden {2} Franken. ».\n"
+            "Une messagerie, conservée, a :\n    une adresse de courriel (texte),\n    un serveur de courriel (texte),\n"
+            "    un compte de courriel (texte),\n    une clé de courriel (secret).\n"
+            "Un patient, conservé, a : un prénom (texte), une langue (texte).\n"
+            "La m vaut une nouvelle messagerie :\n    L'adresse de courriel vaut « cabinet@exemple.ch ».\n"
+            "    Le serveur de courriel vaut « mail.exemple.ch ».\n    Le compte de courriel vaut « compte ».\n"
+            "    La clé de courriel vaut « s3cret ».\n"
+            "Le p vaut un nouveau patient :\n    Le prénom vaut « Ana ».\n    La langue vaut « allemand ».\n"
+            "Envoyer un courriel à « ana@exemple.ch », avec l'objet la traduction de « Rappel {1} » avec 1234,5, depuis m, "
+            "dans la langue du p, et le texte suivant :\n    Bonjour {prénom du p}, vous devez {1234,5} francs.\n"
+            "Envoyer un courriel à « ana@exemple.ch », avec l'objet la traduction de « Rappel {1} » avec 1234,5, depuis m, "
+            "et le texte suivant :\n    Bonjour {prénom du p}, vous devez {1234,5} francs.\n";
+        COURRIEL(src, "[mail.exemple.ch|compte|s3cret|cabinet@exemple.ch|ana@exemple.ch|Mahnung 1'234.5|"
+                      "Guten Tag Ana, Sie schulden 1'234.5 Franken.]"
+                      "[mail.exemple.ch|compte|s3cret|cabinet@exemple.ch|ana@exemple.ch|Rappel 1'234,5|"
+                      "Bonjour Ana, vous devez 1'234,5 francs.]");
+    }
+    /* sans « L'application parle … », le texte suivant d'un courriel n'est pas un gabarit : vérifié par le désassemblage,
+       dans tests/langues-catalogue (14, sans.grym) */
+}
+#undef GAB
+
+/* Conception 7, étape 8 (grammaire 3.163) : le bloc « Dans la langue de x : », une portée de l'étape 7 autour d'une suite de
+ * phrases (registre de l'étape 8, ruling 7) : LANGUE_RENDU à l'entrée, LANGUE_FIN à chaque sortie (la fin, « Rendre »,
+ * « Sortir de la boucle », « Passer au tour suivant ») ; à un échec rattrapé, la remise à zéro de l'étape 7. Afficher,
+ * document, courriel rendus à l'intérieur suivent x ; les clés restent françaises ; ni la langue de session ni l'écran
+ * ouvert ne changent. */
+#define BLOC "L'application parle français, allemand et italien.\nEn allemand, « Merci » se dit « Danke ».\n" \
+    "En italien, « Merci » se dit « Grazie ».\n"
+static void essais_bloc_langue(void) {
+    /* le bloc, un bloc dans le bloc (la pile de l'étape 7) ; Afficher y est du texte rendu : le style des nombres de x ;
+       une clé bâtie dedans garde le style français ; après, la session, le style d'avant */
+    PROG(BLOC "Le x vaut « allemand ».\nDans la langue de x :\n    Afficher « Merci ».\n    Afficher 1234,5.\n"
+              "    Afficher « n : » suivi de 1234,5 suivi de « / » suivi de (16.10.2026 en toutes lettres).\n"
+              "    Le k vaut « K » suivi de 1,5.\n    Afficher k.\n    Afficher la langue de l'application.\n"
+              "    Dans la langue d'« italien » :\n        Afficher « Merci ».\n    Afficher « Merci ».\n"
+              "Afficher « Merci ».\nAfficher 1234,5.\nAfficher (16.10.2026 en toutes lettres).",
+         "Danke\n1'234.5\nn :1'234.5/Freitag, 16. Oktober 2026\nK1,5\nfrançais\nGrazie\nDanke\nMerci\n1'234,5\n"
+         "vendredi 16 octobre 2026");
+    /* Afficher, dans le bloc : seul un texte écrit seul se traduit, pas un morceau d'un « suivi de » (règle de sûreté) */
+    PROG(BLOC "Dans la langue d'« allemand » :\n    Afficher « Merci » suivi de « ! ».", "Merci!");
+    /* la langue de rendu, pas la session : « la traduction de » et une valeur permise affichée suivent x */
+    PROG(BLOC "En allemand, « , en {1}. » se dit « , Zahlung: {1}. ».\nEn allemand, « espèces » se dit « bar ».\n"
+              "Une pièce, conservée, a : un moyen (« espèces » ou « carte »).\nLa p vaut une nouvelle pièce :\n    Le moyen vaut « espèces ».\n"
+              "Dans la langue d'« allemand » :\n    Afficher la traduction de « , en {1}. » avec 1234,5.\n    Afficher le moyen de la p.\n"
+              "Afficher le moyen de la p.",
+         ", Zahlung: 1'234.5.\nbar\nespèces");
+    /* les sorties anticipées : « Rendre » d'un calcul, « Sortir de la boucle », « Passer au tour suivant » ferment le bloc */
+    PROG(BLOC "Le merci d'un n :\n    Dans la langue d'« allemand » :\n        Si n > 0, rendre la traduction de « Merci ».\n"
+              "    Rendre « non ».\nAfficher le merci de 1.\nAfficher « Merci ».\nAfficher le merci de 0.\nAfficher « Merci ».",
+         "Danke\nMerci\nnon\nMerci");
+    PROG(BLOC "Répéter 3 fois :\n    Dans la langue d'« allemand » :\n        Afficher « Merci ».\n        Sortir de la boucle.\n"
+              "Afficher « Merci ».\nPour chaque i de 1 à 2 :\n    Dans la langue d'« italien » :\n        Afficher « Merci ».\n"
+              "        Passer au tour suivant.\n    Afficher « jamais ».\nAfficher « Merci ».",
+         "Danke\nMerci\nGrazie\nGrazie\nMerci");
+    PROG(BLOC "Pour chaque i de 1 à 2 :\n    Dans la langue d'« allemand » :\n        Essayer :\n"
+              "            Dans la langue d'« italien » :\n                Afficher « Merci ».\n                Sortir de la boucle.\n"
+              "        En cas d'échec :\n            Afficher « raté ».\nAfficher « Merci ».",
+         "Grazie\nMerci");
+    /* un échec rattrapé dans le bloc : la suite du bloc dans x ; rattrapé dehors : la langue d'avant l'essai */
+    PROG(BLOC "Dans la langue d'« allemand » :\n    Essayer :\n        Dans la langue d'« italien » :\n            Afficher 1 ÷ 0.\n"
+              "    En cas d'échec :\n        Afficher « Merci ».\n    Afficher « Merci ».\n"
+              "Essayer :\n    Dans la langue d'« allemand » :\n        Afficher 1 ÷ 0.\nEn cas d'échec :\n    Afficher « Merci ».\n"
+              "Afficher « Merci ».",
+         "Danke\nDanke\nMerci\nMerci");
+    /* point 3 : une langue absente, non parlée, inconnue : échec de sorte langue à l'entrée, rien de rendu, la langue d'avant */
+    PROG(BLOC "Un patient a : une langue.\nLe q vaut un nouveau patient.\n"
+              "Dans la langue d'« allemand » :\n    Essayer :\n        Dans la langue du q :\n            Afficher « rendu ».\n"
+              "    En cas d'échec de langue :\n        Afficher le motif de l'échec.\n    Afficher « Merci ».\n"
+              "Essayer :\n    Dans la langue d'« anglais » :\n        Afficher « rendu ».\nEn cas d'échec de langue :\n"
+              "    Afficher le motif de l'échec.\nEssayer :\n    Dans la langue de « klingon » :\n        Afficher « rendu ».\n"
+              "En cas d'échec de langue :\n    Afficher le motif de l'échec.\nAfficher « Merci ».",
+         "Die Sprache des Empfängers fehlt.\nDanke\nL'application ne parle pas anglais : elle parle français, allemand et italien.\n"
+         "« klingon » n'est pas une langue connue (français, allemand, italien ou anglais).\nMerci");
+    const char *aucun[] = { "" };
+    {   /* point 3 : dans un événement, le bloc ne touche ni la langue de session ni l'écran ouvert, ni l'événement suivant */
+        const char *src = BLOC "En allemand, « Fermer » se dit « Schließen ».\n"
+                          "L'écran x montre :\n    le texte « Merci »,\n    un bouton « Quittance »,\n    un bouton « Fermer ».\n"
+                          "Quand on clique sur « Quittance » dans l'écran x :\n    Dans la langue d'« allemand » :\n"
+                          "        Afficher « Merci ».\n        Afficher la langue de l'application.\n    Afficher « Merci ».\n"
+                          "Quand on clique sur « Fermer » dans l'écran x :\n    Afficher « Merci ».\n    Fermer l'écran.\n"
+                          "Ouvrir l'écran x.\n";
+        const char *ev[] = { "clic Quittance", "clic Fermer" };
+        char *r = avec_pages(src, ev, 2);
+        SORTIE_VOIT(src, r, "texte Merci ; bouton Quittance ; bouton Fermer]");
+        SORTIE_VOIT(src, r, "Danke\nfrançais\nMerci\nMerci\n");
+        SORTIE_NE_VOIT_PAS(src, r, "Schließen");
+        SORTIE_NE_VOIT_PAS(src, r, "texte Danke");
+        free(r);
+    }
+    {   /* un écran ouvert dans le bloc est dans la langue de session (ses événements aussi) ; à sa fermeture, le bloc reprend x */
+        const char *src = BLOC "En allemand, « Fermer » se dit « Schließen ».\n"
+                          "L'écran x montre :\n    le texte « Merci »,\n    un bouton « Fermer ».\n"
+                          "Quand on clique sur « Fermer » dans l'écran x :\n    Afficher « Merci ».\n    Fermer l'écran.\n"
+                          "Dans la langue d'« allemand » :\n    Afficher « Merci ».\n    Ouvrir l'écran x.\n    Afficher « Merci ».\n"
+                          "Afficher « Merci ».\n";
+        const char *ev[] = { "clic Fermer" };
+        char *r = avec_pages(src, ev, 1);
+        SORTIE_VOIT(src, r, "texte Merci ; bouton Fermer]");
+        SORTIE_VOIT(src, r, "Danke\nMerci\n[fermer]\nDanke\nMerci");
+        SORTIE_NE_VOIT_PAS(src, r, "Schließen");
+        SORTIE_NE_VOIT_PAS(src, r, "texte Danke");
+        free(r);
+    }
+    {   /* une fiche ouverte dans le bloc, de même : dans la langue de session ; le bloc reprend x à son retour */
+        const char *src = BLOC "En allemand, « Fermer » se dit « Schließen ».\nUn patient, conservé, a : un nom (texte).\n"
+                          "Le p vaut un nouveau patient :\n    Le nom vaut « Ana ».\nConserver p.\n"
+                          "Dans la langue d'« allemand » :\n    Afficher « Merci ».\n    Ouvrir la fiche de p.\n    Afficher « Merci ».\n"
+                          "Afficher « Merci ».\n";
+        const char *ev[] = { "clic Fermer" };
+        char *r = avec_pages(src, ev, 1);
+        SORTIE_VOIT(src, r, "bouton Fermer]");
+        SORTIE_VOIT(src, r, "[fermer]\nDanke\nMerci");
+        SORTIE_NE_VOIT_PAS(src, r, "Schließen");
+        free(r);
+    }
+    {   /* un document ouvert dans le bloc, sans portée à lui : dans la langue de x ; après le bloc, la session */
+        const char *src = BLOC "Le document de reçu montre :\n    le texte « Merci »,\n    le texte « Montant : » suivi de 1234,50.\n"
+                          "Dans la langue d'« allemand » :\n    Ouvrir le document de reçu.\nOuvrir le document de reçu.\n";
+        char *r = avec_pages(src, aucun, 0);
+        PAGE_VOIT(src, r, 0, "Danke");
+        PAGE_VOIT(src, r, 0, "1'234.50");
+        PAGE_VOIT(src, r, 0, "<html lang=\"de\">");
+        PAGE_VOIT(src, r, 1, "Merci");
+        PAGE_VOIT(src, r, 1, "1'234,50");
+        free(r);
+    }
+    {   /* un courriel écrit dans le bloc : la langue du patient, le style allemand ; une action appelée depuis le bloc rend
+           comme lui (ruling 19 : la machine décide à l'exécution) ; hors du bloc, en français ; en session allemande sans
+           portée, traduit, mais le style et la date en toutes lettres d'un courriel restent français */
+        const char *src = "La base est chiffrée.\nL'application parle français et allemand.\n"
+            "En allemand, « Bonjour {1}, vous devez {2} francs. » se dit « Guten Tag {1}, Sie schulden {2} Franken. ».\n"
+            "Une messagerie, conservée, a :\n    une adresse de courriel (texte),\n    un serveur de courriel (texte),\n"
+            "    un compte de courriel (texte),\n    une clé de courriel (secret).\n"
+            "Un patient, conservé, a : un prénom (texte), une langue (texte).\n"
+            "La m vaut une nouvelle messagerie :\n    L'adresse de courriel vaut « cabinet@exemple.ch ».\n"
+            "    Le serveur de courriel vaut « mail.exemple.ch ».\n    Le compte de courriel vaut « compte ».\n"
+            "    La clé de courriel vaut « s3cret ».\n"
+            "Le p vaut un nouveau patient :\n    Le prénom vaut « Ana ».\n    La langue vaut « allemand ».\n"
+            "Pour relancer un patient :\n    Envoyer un courriel à « ana@exemple.ch », avec l'objet « R » suivi de 1,5 suivi de "
+            "« / » suivi de (16.10.2026 en toutes lettres), depuis m, "
+            "et le texte suivant :\n        Bonjour {prénom du patient}, vous devez {1234,5} francs.\n"
+            "Dans la langue du p :\n    Envoyer un courriel à « ana@exemple.ch », avec l'objet « R » suivi de 1,5, depuis m, "
+            "et le texte suivant :\n        Bonjour {prénom du p}, vous devez {1234,5} francs.\n    Relancer p.\nRelancer p.\n"
+            "Passer l'application en allemand.\nRelancer p.\n";
+        COURRIEL(src, "[mail.exemple.ch|compte|s3cret|cabinet@exemple.ch|ana@exemple.ch|R1.5|"
+                      "Guten Tag Ana, Sie schulden 1'234.5 Franken.]"
+                      "[mail.exemple.ch|compte|s3cret|cabinet@exemple.ch|ana@exemple.ch|R1.5/Freitag, 16. Oktober 2026|"
+                      "Guten Tag Ana, Sie schulden 1'234.5 Franken.]"
+                      "[mail.exemple.ch|compte|s3cret|cabinet@exemple.ch|ana@exemple.ch|R1,5/vendredi 16 octobre 2026|"
+                      "Bonjour Ana, vous devez 1'234,5 francs.]"
+                      "[mail.exemple.ch|compte|s3cret|cabinet@exemple.ch|ana@exemple.ch|R1,5/vendredi 16 octobre 2026|"
+                      "Guten Tag Ana, Sie schulden 1'234,5 Franken.]");
+    }
+    /* ruling 19 (sonde P4) : Afficher dans une action appelée depuis le bloc, au style allemand ; hors du bloc, le style
+       d'avant, la date en toutes lettres d'un texte montré dans la langue de session */
+    PROG(BLOC "Pour annoncer un n :\n    Afficher n.\n    Afficher « Merci » suivi de n suivi de (16.10.2026 en toutes lettres).\n"
+              "Dans la langue d'« allemand » :\n    Annoncer 1234,5.\nAnnoncer 1234,5.\nPasser l'application en allemand.\n"
+              "Annoncer 1234,5.",
+         "1'234.5\nMerci1'234.5Freitag, 16. Oktober 2026\n1'234,5\nMerci1'234,5vendredi 16 octobre 2026\n"
+         "1'234,5\nMerci1'234,5Freitag, 16. Oktober 2026");
+    {   /* sonde Q1 : un échec à l'ouverture d'un écran (son texte calculé), dans une action appelée d'un essai du bloc ; l'écran
+           reste sans ÉCRAN_FERMER : les portées mises de côté reviennent, le rattrapage et la suite du bloc en allemand */
+        const char *src = BLOC "L'écran x montre :\n    le texte « a » suivi de (1 ÷ 0).\n"
+                          "Pour montrer :\n    Ouvrir l'écran x.\n"
+                          "Dans la langue d'« allemand » :\n    Essayer :\n        Montrer.\n    En cas d'échec :\n"
+                          "        Afficher « Merci ».\n    Afficher « Merci ».\nAfficher « Merci ».\n";
+        char *r = avec_pages(src, aucun, 0);
+        SORTIE_VOIT(src, r, "Danke\nDanke\nMerci");
+        free(r);
+    }
+    /* revue finale, ruling : une question, « la réponse à » ou une saisie posée à l'employé dans le bloc parle la langue de
+       session, sa relance comprise ; le bloc reprend ensuite (« Danke », le style allemand) ; dehors, rien ne change */
+    {
+        static const char *const L[] = { "abc", "1234,5", "x", "7" };
+        verifier_saisie(__LINE__, BLOC "Dans la langue d'« allemand » :\n    La t vaut la réponse en nombre à « Taille ? ».\n"
+                                  "    Afficher « Merci ».\n    Afficher t.\nLa u vaut la réponse en nombre à « Taille ? ».\nAfficher u.",
+                        L, 4, "Taille ? « abc » n'est pas un nombre. Tape « . » seul pour annuler.\nTaille ? Danke\n1'234.5\n"
+                              "Taille ? « x » n'est pas un nombre.\nTaille ? 7");
+    }
+    {   /* annulée dans le bloc : l'échec en français, rattrapé dans le bloc ; la suite du bloc en allemand */
+        static const char *const L[] = { "." };
+        verifier_saisie(__LINE__, BLOC "Dans la langue d'« allemand » :\n    Essayer :\n        La t vaut la réponse à « Nom ? ».\n"
+                                  "    En cas d'échec :\n        Afficher le motif de l'échec.\n    Afficher « Merci ».\nAfficher « Merci ».",
+                        L, 1, "Nom ? Saisie annulée.\nDanke\nMerci");
+    }
+    {   /* le formulaire d'une saisie, neuve ou à nouveau : libellés et refus en français ; la suite du bloc en allemand */
+        static const char *const L[] = { "abc", "12", "x", "13" };
+        verifier_saisie(__LINE__, BLOC "Un patient, conservé, a : une taille (nombre).\n"
+                                  "Dans la langue d'« allemand » :\n    Le p vaut un nouveau patient saisi.\n    Conserver p.\n"
+                                  "    Afficher « Merci ».\n    Saisir à nouveau p.\n    Afficher la taille du p + 0,5.\n",
+                        L, 4, "Taille ? « abc » n'est pas un nombre. Tape « . » seul pour annuler.\nTaille ? Danke\n"
+                              "Taille [12] ? « x » n'est pas un nombre.\nTaille [12] ? 13.5");
+    }
+}
+#undef BLOC
+
+/* 3.143 : les mots fixes de la console suivent la langue de session que la machine lui dit */
+static char invite_vue[256];
+static char *lire_invite(void *contexte, Chaine *sortie, const char *invite) {
+    (void)contexte; (void)sortie;
+    snprintf(invite_vue, sizeof invite_vue, "%s", invite);
+    return grym_dupliquer("x");
+}
+static int valider_une_fois(void *contexte, size_t k, char **message) {
+    int *deja = contexte;
+    (void)k;
+    if (*deja) return 0;
+    *deja = 1;
+    *message = grym_dupliquer("Nein.");
+    return 1;
+}
+static void essai_console_langue(const char *code, const char *invite_attendue, const char *annonce_attendue) {
+    Console c;
+    memset(&c, 0, sizeof c);
+    c.lire = lire_invite;
+    Interface i = console_interface(&c);
+    if (code) i.langue(i.contexte, code);
+    Champ champ;
+    memset(&champ, 0, sizeof champ);
+    champ.libelle = "Nom";
+    champ.valeur = "Ana";
+    champ.videable = 1;
+    Chaine sortie = {0};
+    size_t arret = 0;
+    int deja = 0;
+    i.formulaire(i.contexte, &sortie, &champ, 1, &arret, valider_une_fois, &deja);
+    total++;
+    char *s = chaine_rendre(&sortie);
+    char attendu[256];
+    snprintf(attendu, sizeof attendu, "Nein.%s\n", annonce_attendue);
+    if (strcmp(invite_vue, invite_attendue) != 0 || strcmp(s, attendu) != 0) {
+        echecs++;
+        printf("ÉCHEC (console %s) : invite « %s » (attendu « %s »), sortie « %s »\n", code ? code : "(aucune)", invite_vue, invite_attendue, s);
+    }
+    free(s);
+    free(champ.ligne);
+}
+
 int main(void) {
 #ifdef _WIN32
     _putenv_s("GRYM_LANGUE", "");   /* l'essai ne dépend pas de l'environnement de l'appelant */
@@ -3083,6 +4235,10 @@ int main(void) {
 #ifdef _WIN32
     SetConsoleOutputCP(CP_UTF8);
 #endif
+
+    essai_console_langue(NULL, "Nom [Ana] (- pour vider) ?", " Tape \xC2\xAB . \xC2\xBB seul pour annuler.");
+    essai_console_langue("de", "Nom [Ana] (- zum Leeren) ?", " Nur \xE2\x80\x9E.\xE2\x80\x9C eingeben, um abzubrechen.");
+    essai_console_langue("en", "Nom [Ana] (- to clear) ?", " Type just \xE2\x80\x9C.\xE2\x80\x9D to cancel.");
 
     /* --- Décimal exact (§ 3.2) --- */
     CALC("1,1 + 2,2", "3,3");
@@ -5759,10 +6915,19 @@ int main(void) {
          "Afficher le nombre de jours ouvrables entre 01.01.2026 et 31.12.2026.\n"
          "Afficher le nombre de jours ouvrables entre 19.10.2026 et 16.10.2026.", "4\n1\n260\n−1");
     PROG("Afficher « x » en toutes lettres.", "~« en toutes lettres » s'applique à une date, pas à un texte.");
-    /* conception 7, étape 1 (grammaire 3.128, vm 2.68) : la langue de session, que « en toutes lettres » emploie */
+    /* conception 7, étape 1 (grammaire 3.128, vm 2.68) : la langue de session, que « en toutes lettres » emploie dans un texte
+     * montré (Afficher, écran, document : ruling 27 précisé) */
     PROG("L'application parle français et allemand.\nPasser l'application en allemand.\nAfficher 16.10.2026 en toutes lettres.",
          "Freitag, 16. Oktober 2026");
     PROG("Afficher 16.10.2026 en toutes lettres.", "vendredi 16 octobre 2026");
+    /* ruling 27 (registre de l'étape 7, règle de sûreté) : hors d'un texte rendu, « en toutes lettres » ne dépend pas de la
+     * langue de session : une clé bâtie en session allemande est celle d'une session française */
+    PROG("L'application parle français et allemand.\nPasser l'application en allemand.\n"
+         "Le k vaut « K » suivi de (16.10.2026 en toutes lettres).\nSi k = « Kvendredi 16 octobre 2026 » :\n"
+         "    Afficher « même clé ».\nSinon :\n    Afficher k.", "même clé");
+    /* un argument d'Afficher (une clé) n'est pas un morceau du texte montré : au français */
+    PROG("L'application parle français et allemand.\nPasser l'application en allemand.\n"
+         "Afficher (« K » suivi de (16.10.2026 en toutes lettres)) = « Kvendredi 16 octobre 2026 ».", "wahr");
     /* vrai, faux et absent affichés nus suivent la langue de session ; « suivi de » ne bouge pas (conception 7, § 4.2) */
     PROG("L'application parle français et allemand.\nPasser l'application en allemand.\nAfficher vrai.\nAfficher 2 > 3.", "wahr\nfalsch");
     PROG("Afficher vrai.", "vrai");
@@ -7017,12 +8182,19 @@ int main(void) {
     essais_dossier_surveille();   /* 3.54 */
     essais_morse();
     essais_etats_ecran();
+    essais_libelles_deduits();
+    essais_valeurs_permises_traduites();
+    essais_messages_de_la_machine();
+    essais_portee_langue();   /* 3.158 */
+    essais_gabarits();        /* 3.163 */
+    essais_bloc_langue();     /* 3.163 */
     essais_ecoute();
     essai_case_vide();
     essai_image();
 
     effacer_copies_de_mise_a_jour();
     essai_textes_visibles();
+    essai_liens_de_zones_en_francais();
     printf("%d/%d tests réussis\n", total - echecs, total);
     return echecs ? EXIT_FAILURE : EXIT_SUCCESS;
 }
