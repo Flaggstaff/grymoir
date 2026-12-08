@@ -1362,10 +1362,14 @@ static void essai_des_vumetres() {
         while (z.elapsed() < ms && !cond()) QApplication::processEvents(QEventLoop::AllEvents, 20);
         return cond();
     };
+    // le puits muet des essais, à l'heure pour cet aperçu seulement : libre, le son irait au bout d'un trait et la
+    // lecture s'arrêterait avant le premier relevé (8 décembre 2026, sur un Mac)
+    qputenv("GRYMOIR_SON_A_L_HEURE", "1");
     Apercu ap;
     ap.resize(480, 320);
     ap.show();
-    ap.donner_film(clap);
+    ap.donner_film(clap);   // le tuyau de l'aperçu, et son puits, se montent ici
+    qunsetenv("GRYMOIR_SON_A_L_HEURE");
     if (!ap.moteur()) return;   // construit sans GES : pas de son, pas de vumètres
     VERIFIER(attendre([&] { return ap.du_film() && ap.fin() == 90; }, 20000));
     VERIFIER(ap.niveaux().isEmpty());   // à l'arrêt, rien

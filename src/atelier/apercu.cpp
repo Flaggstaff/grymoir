@@ -379,9 +379,13 @@ void Apercu::brancher() {
     // du système ; les essais n'ont pas de carte son : un puits muet, qui ne suit pas l'horloge, comme le « fakesink »
     // d'avant (7 décembre 2026 : réglé sur l'horloge, l'essai de l'atelier s'est bloqué une fois sur un Mac, à la
     // fermeture d'un aperçu)
+    // L'essai des vumètres, lui, demande un puits à l'heure (GRYMOIR_SON_A_L_HEURE) : libre, le son file d'un trait
+    // jusqu'au bout du montage, la lecture s'arrête au premier tour et éteint les vumètres avant qu'on les voie
     const bool essais = !qEnvironmentVariableIsEmpty("GRYMOIR_ESSAIS");
+    const bool a_l_heure = !qEnvironmentVariableIsEmpty("GRYMOIR_SON_A_L_HEURE");
     GstElement *son = gst_parse_bin_from_description(essais
-        ? "audioconvert ! audio/x-raw,channels=2 ! level interval=50000000 post-messages=true ! fakesink sync=false"
+        ? (a_l_heure ? "audioconvert ! audio/x-raw,channels=2 ! level interval=50000000 post-messages=true ! fakesink sync=true"
+                     : "audioconvert ! audio/x-raw,channels=2 ! level interval=50000000 post-messages=true ! fakesink sync=false")
         : "audioconvert ! audio/x-raw,channels=2 ! level interval=50000000 post-messages=true ! autoaudiosink", TRUE, nullptr);
     if (son) ges_pipeline_preview_set_audio_sink(m_->tuyau, son);
     else if (essais) ges_pipeline_preview_set_audio_sink(m_->tuyau, gst_element_factory_make("fakesink", nullptr));
