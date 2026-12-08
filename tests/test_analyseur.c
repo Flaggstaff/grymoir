@@ -806,6 +806,11 @@ static void essais_langues(void) {
           "Si t = la traduction de « {1} » avec x, relancer x et y.",   /* « , relancer … et … » : une action déclarée */
       "(langues français allemand)\n(créer [t] «a»)\n(créer [x] 1)\n(créer [y] 2)\n(action [relancer] ([a] [b]) (bloc (afficher [a])))\n"
       "(si (= [t] (traduction «{1}» [x])) (bloc (action-appel [relancer] [x] [y])))");
+    /* 3.168 : une action dont le nom commence par un article ne coupe pas « avec le total, le reste et la date » */
+    V(GAB "Le total vaut 1.\nLe reste vaut 2.\nLa date vaut 3.\nPour le saluer :\n    Afficher 1.\n"
+          "Afficher la traduction de « {1} {2} {3} » avec le total, le reste et la date.",
+      "(langues français allemand)\n(créer [total] 1)\n(créer [reste] 2)\n(créer [date] 3)\n"
+      "(action [le saluer] () (bloc (afficher 1)))\n(afficher (traduction «{1} {2} {3}» [total] [reste] [date]))");
     /* « d'« … » » : l'élision devant le guillemet */
     V(GAB "Afficher la traduction d'« Ouvrir ».", "(langues français allemand)\n(afficher (traduction «Ouvrir»))");
     /* revue, fix 3 : un champ « traduction » se lit toujours ; suivie d'un texte entre guillemets, c'est le gabarit */
@@ -831,7 +836,13 @@ static void essais_langues(void) {
        "« {0} » écrit {0} : ses trous se numérotent à partir de {1}, sans en sauter.");
     /* revue finale, ruling : sans « L'application parle … », tout se lit comme avant (anti-but) ; un calcul « traduction »
      * visible l'emporte sur le gabarit (charte, art. 13.2) */
-    VE("Afficher la traduction de « Bonjour ».", 1, 13, "« traduction de » inconnu.");
+    /* 3.168 : le refus nomme la déclaration qui manque, au lieu de « « traduction de » inconnu. » */
+    VE("Afficher la traduction de « Bonjour ».", 1, 10,
+       "« la traduction de « … » » demande « L'application parle … » en tête du programme.");
+    VE("Afficher la traduction d'« Ouvrir ».", 1, 10,
+       "« la traduction de « … » » demande « L'application parle … » en tête du programme.");
+    /* un texte calculé, sans déclaration : le message d'avant, rien ne change */
+    VE("Afficher la traduction de x.", 1, 13, "« traduction de x » inconnu.");
     V("La traduction d'un texte vaut le texte suivi de « ! ».\nAfficher la traduction de « mot ».",
       "(calcul [traduction] ([texte]) (suivi [texte] «!»))\n(afficher (appel [traduction] «mot»))");
     V(GAB "La traduction d'un texte vaut le texte suivi de « ! ».\nAfficher la traduction de « mot ».",

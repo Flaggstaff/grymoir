@@ -2011,8 +2011,9 @@ static void essai_de_la_traduction() {
 // langue de session : le pied de page et les intitulés de la section paiement d'une QR-facture (SIX, IG QR-bill 2.4 du
 // 24.02.2026, annexe C, tableau 23 ; en italien, la consigne à côté des ciseaux). Les PDF sont toujours fabriqués et
 // vérifiés (« %PDF- », pas d'erreur) ; leur texte se lit par pdftotext (poppler) quand il est là, sinon seule cette lecture
-// se dit sautée. En français, le texte extrait est celui d'avant la 1.143, octet pour octet (tests/qr-facture/fr.txt, tiré
-// du rendu d'avant, par poppler 24.02 : un autre ordre d'extraction ferait échouer l'essai, bruyamment).
+// se dit sautée. En français, le texte extrait a les mêmes mots que celui d'avant la 1.143 (tests/qr-facture/fr.txt, tiré
+// du rendu d'avant, par poppler 24.02), chacun autant de fois : l'ordre d'extraction, propre à chaque version de poppler,
+// n'entre pas dans la comparaison (atelier 1.153).
 static QString page_qr(const QString &lang, bool complete) {
     QStringList l = {"SPC", "0200", "1", "CH4431999123000889012", "S", "Robert Schneider AG", "Rue du Lac", "1268", "2501",
                      "Biel", "CH", "", "", "", "", "", "", ""};
@@ -2039,6 +2040,14 @@ static QString texte_du_pdf(const QByteArray &pdf) {   // vide sans pdftotext
     return QString::fromUtf8(p.readAllStandardOutput());
 }
 
+// Les mots d'un texte extrait, triés : deux versions de poppler rangent les blocs d'une page dans un autre ordre, et
+// coupent les lignes ailleurs ; les mots, eux, restent (atelier 1.153).
+static QString mots_tries(const QString &t) {
+    QStringList m = t.split(QRegularExpression(QStringLiteral("\\s+")), Qt::SkipEmptyParts);
+    m.sort();
+    return m.join(u'\n');
+}
+
 static void essai_de_la_qr_facture() {
     auto pdf_de = [](const QString &html) {
         QString erreur;
@@ -2056,11 +2065,11 @@ static void essai_de_la_qr_facture() {
     {   // le français : le texte d'avant, octet pour octet ; sans « lang », le français aussi
         QFile f(QStringLiteral(GRYM_SOURCE "/tests/qr-facture/fr.txt"));
         VERIFIER(f.open(QIODevice::ReadOnly));
-        const QString avant = QString::fromUtf8(f.readAll());
-        VERIFIER(fr == avant);
-        if (fr != avant) std::printf("--- obtenu ---\n%s--- fin ---\n", qPrintable(fr));
-        VERIFIER(pdf_de(page_qr("", true)) + pdf_de(page_qr("", false)) == avant);
-        VERIFIER(pdf_de(page_qr("xx", true)) + pdf_de(page_qr("xx", false)) == avant);
+        const QString avant = mots_tries(QString::fromUtf8(f.readAll()));
+        VERIFIER(!avant.isEmpty() && mots_tries(fr) == avant);
+        if (mots_tries(fr) != avant) std::printf("--- obtenu ---\n%s--- fin ---\n", qPrintable(fr));
+        VERIFIER(mots_tries(pdf_de(page_qr("", true)) + pdf_de(page_qr("", false))) == avant);
+        VERIFIER(mots_tries(pdf_de(page_qr("xx", true)) + pdf_de(page_qr("xx", false))) == avant);
     }
     const QString de = pdf_de(page_qr("de", true)) + pdf_de(page_qr("de", false));
     for (const char *t : {"Empfangsschein", "Zahlteil", "Konto / Zahlbar an", "Referenz", "Zusätzliche Informationen",

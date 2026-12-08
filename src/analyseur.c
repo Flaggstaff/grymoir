@@ -3343,10 +3343,27 @@ static int liste_de_valeurs_continue(Analyse *a) {
     if (mot_de_construction(x)) return 0;
     if (x->type == J_MOT && x->valeur) {
         const size_t l = strlen(x->valeur);
+        /* une action dont le nom commence par un article (« Pour le saluer : ») ne coupe la liste que si son nom entier
+         * suit la virgule : « avec le total, le reste et la date » reste une liste (3.168) */
+        static const char *const ARTICLES[] = { "le", "la", "les", "un", "une", "des", "du" };
+        int article = 0;
+        for (size_t k = 0; k < sizeof ARTICLES / sizeof *ARTICLES; k++)
+            if (est_mot(x, ARTICLES[k])) article = 1;
         for (size_t i = 0; i < a->portee->n; i++) {
             const Symbole *sy = &a->portee->s[i];
-            if (sy->sorte == S_ACTION && strncmp(sy->nom, x->valeur, l) == 0 && (sy->nom[l] == '\0' || sy->nom[l] == ' '))
-                return 0;
+            if (sy->sorte != S_ACTION || strncmp(sy->nom, x->valeur, l) != 0 || (sy->nom[l] != '\0' && sy->nom[l] != ' '))
+                continue;
+            if (!article) return 0;
+            const char *r = sy->nom + l;   /* les mots suivants du nom, un par jeton */
+            size_t k = 2;
+            while (*r == ' ') {
+                const Jeton *y = voir(a, k++);
+                const char *fin = strchr(r + 1, ' ');
+                const size_t ly = fin ? (size_t)(fin - r - 1) : strlen(r + 1);
+                if (y->type != J_MOT || !y->valeur || strlen(y->valeur) != ly || strncmp(y->valeur, r + 1, ly) != 0) break;
+                r += 1 + ly;
+            }
+            if (*r == '\0') return 0;
         }
     }
     int p = 0;
@@ -3676,6 +3693,13 @@ static Noeud *base(Analyse *a) {
                                                                   : (!s && !champ_connu(a->portee, "traduction", NULL)))
                 return traduction_de(a, t, m0);
         }
+        /* sans la déclaration, « la traduction de « … » » qu'aucun calcul, nom ni champ « traduction » ne lit : le refus
+         * nomme ce qui manque, au lieu de l'ancien « « traduction de » inconnu. » (3.168). Un programme qui compilait
+         * compile pareil : seul un programme refusé change de message. */
+        if (!a->langues_declarees && m0 >= 0 && est_mot(voir(a, m0), "traduction") && de_ou_d(td)
+            && voir(a, m0 + 2)->type == J_TEXTE && !visible(a, "traduction") && !champ_connu(a->portee, "traduction", NULL))
+            return erreur(a, t, grym_dupliquer("« la traduction de « … » » demande « L'application parle … » en tête du "
+                                               "programme."));
     }
     {
         /* « la langue de l'application » (3.128) : la langue de session, son nom. Un nom « application » déclaré l'emporte. */
