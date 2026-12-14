@@ -1375,6 +1375,13 @@ Execution::Execution(const QString &chemin) : travail(chemin) {
         if (auto *ap = qobject_cast<Apercu *>(t->property("apercu").value<QObject *>()))   // 3.76 (H5)
             ap->donner_lignes(cellules, nb_lignes, (int)travail.colonnes_de((size_t)element));
         const int nc = t->columnCount();
+        // Atelier 1.157 : des colonnes « à la taille du contenu » se remesurent à chaque cellule posée, sur toutes les lignes, dès que la
+        // liste est à l'écran : 600 tours relus après la fermeture d'un tour bloquaient l'application 45 secondes (Drogman,
+        // 14 décembre 2026). La mesure est suspendue le temps du remplissage, puis faite une fois.
+        QHeaderView *titres = t->horizontalHeader();
+        const bool a_mesurer = nc > 0 && titres->sectionResizeMode(0) == QHeaderView::ResizeToContents;
+        if (a_mesurer) titres->setSectionResizeMode(QHeaderView::Interactive);
+        t->setUpdatesEnabled(false);
         t->setRowCount(nb_lignes);
         for (int r = 0; r < nb_lignes; r++) {
             const bool total = r * nc < cellules.size() && cellules[r * nc].startsWith(QChar(0x1c));   // § 22.3
@@ -1408,6 +1415,8 @@ Execution::Execution(const QString &chemin) : travail(chemin) {
         const int col = t->property("tri").isValid() ? t->property("tri").toInt() : -1;
         if (col >= 0) t->sortItems(col, (Qt::SortOrder)t->property("ordre").toInt());
         epingler_total(t);
+        if (a_mesurer) titres->setSectionResizeMode(QHeaderView::ResizeToContents);
+        t->setUpdatesEnabled(true);
         if (t->property("rang-garde").isValid()) {   // 3.143 : après une bascule de langue, la ligne choisie, par son rang
             const int rang = t->property("rang-garde").toInt();
             t->setProperty("rang-garde", QVariant());

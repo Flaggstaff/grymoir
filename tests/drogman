@@ -192,5 +192,33 @@ verifier "$(jouer 'Pour chaque réglage conservé :
     Si la dernière sauvegarde du réglage = aujourd'"'"'hui, afficher « du jour ».')" "du jour" "et sa date est rangée"
 lancer nuage2 ""
 verifier "$(ls "$d/nuage" 2>/dev/null | grep -c '^Drogman-.*\.coffre$')" "1" "une seule copie automatique par jour"
+# une liste longue (14 décembre 2026, atelier 1.157) : un entretien de 600 tours ; un geste qui relit la liste des tours à
+# l'écran (un filtre, un tour enregistré ou fermé) la remesurait colonne par colonne à chaque cellule posée, et bloquait
+# l'application 45 secondes ici, davantage sur le Mac de Dilan. Remplie d'un coup, elle tient en moins d'une seconde ; le
+# seuil de 15 secondes laisse la place au lancement et aux pauses de l'outil d'essai.
+jouer 'Le e vaut un nouvel entretien :
+    Le code vaut « Long_01 ».
+    Le jour vaut 06.03.2013.
+Conserver le e.
+Le i vaut 1.
+Tant que le i ≤ 600 :
+    Le t vaut un nouveau tour :
+        L'"'"'entretien vaut le e.
+        Le rang vaut le i.
+        Le début vaut le i × 2.
+        La fin vaut le i × 2 + 1,5.
+        Le sigle vaut « PA ».
+        La langue vaut « tr ».
+        La base vaut « Okul ödevleri hakkında konuşmak istiyorum, çocuklar eve geldiğinde ne yapıyorlar ? ».
+        La traduction vaut « Je voudrais parler des devoirs : que font les enfants quand ils rentrent à la maison ? ».
+        La version corel vaut « Je voudrais parler des devoirs : que font les enfants quand ils rentrent à la maison ? ».
+        La marque vaut « . ».
+    Conserver le t.
+    Le i devient le i + 1.' > /dev/null
+depart=$(date +%s)
+lancer long "ligne:Long_01;Tous les tours;Tous les tours"
+duree=$(($(date +%s) - depart))
+verifier "$(grep -c 'erreur' "$d/long.txt")" "0" "un entretien de 600 tours s'ouvre et se filtre sans erreur"
+verifier "$([ "$duree" -lt 15 ] && echo vite || echo "$duree s")" "vite" "la liste de 600 tours se relit sans bloquer l'application"
 echo "$((total - echecs))/$total tests réussis"
 [ "$echecs" -eq 0 ]
