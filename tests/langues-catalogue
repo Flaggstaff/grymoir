@@ -342,7 +342,7 @@ cd ..
 # 13. les outils (3.138, tâche 3) : « grym textes » liste aussi les libellés déduits des champs (« libellé du champ « … » »),
 #     les phrases de la fiche (« titre de liste de « … » », « bouton de création de « … » ») et les valeurs permises
 #     (« valeur permise de « … » »), après les textes écrits ; « grym verifier » les compte, sauf ce que la table livrée
-#     couvre (« Fermer », un bouton : « Schließen » sans catalogue) ; « grym textes » le liste quand même, cellule vide
+#     couvre (« Fermer », un bouton : « Schliessen » sans catalogue) ; « grym textes » le liste quand même, cellule vide
 mkdir -p outils && cd outils
 printf '%s\n' "L'application parle français et allemand." "En allemand, « Nom » se dit « Name »." \
     "Un cabinet, conservé, a : un nom (texte), unique." \

@@ -3288,28 +3288,28 @@ static void essais_libelles_deduits(void) {
         ECRANS(CABINET_ALLEMAND CABINET_CORPS, ev, rep, CABINET_FRANCAIS_ATTENDU);
     }
     {   /* en allemand : colonnes, zone, fiche, pluriel, « Nouvelle … », « Total », « … : aucun », boutons livrés */
-        const char *ev[] = { "clic Löschen", "choix 1", "clic Schließen", "clic Schließen", "clic Schließen", "clic Schließen" };
+        const char *ev[] = { "clic Löschen", "choix 1", "clic Schliessen", "clic Schliessen", "clic Schliessen", "clic Schliessen" };
         const char *rep[] = { "" };
         ECRANS(CABINET_ALLEMAND "Passer l'application en allemand.\n" CABINET_CORPS, ev, rep,
-               "[ouvrir Patienten ; liste patient (Name, ZSR-Nummer) ; bouton Neuer Patient ; bouton Löschen ; bouton Schließen]\n"
+               "[ouvrir Patienten ; liste patient (Name, ZSR-Nummer) ; bouton Neuer Patient ; bouton Löschen ; bouton Schliessen]\n"
                "[lignes Ana|Z123]\n[lignes Ana|Z123]\nsupprimer\n"
                "[ouvrir Ana ; texte Name : Ana ; texte ZSR-Nummer : Z123 ; texte Sitzungen ; liste séance (Motif, Prix) ; "
-               "bouton Neue Sitzung ; bouton Bearbeiten ; bouton Schließen]\n"
+               "bouton Neue Sitzung ; bouton Bearbeiten ; bouton Schliessen]\n"
                "[lignes Massage|120 / \x1cSumme|120]\n[fermer]\n[lignes Ana|Z123]\n[lignes Ana|Z123]\n[fermer]\n"
-               "[ouvrir Bulle ; texte Name : Bulle ; texte Patienten: keine ; bouton Bearbeiten ; bouton Schließen]\n[fermer]\n"
-               "[ouvrir Recherche ; zone ZSR-Nummer (texte, facultatif) ; bouton Schließen]\n"
+               "[ouvrir Bulle ; texte Name : Bulle ; texte Patienten: keine ; bouton Bearbeiten ; bouton Schliessen]\n[fermer]\n"
+               "[ouvrir Recherche ; zone ZSR-Nummer (texte, facultatif) ; bouton Schliessen]\n"
                "[valeurs ZSR-Nummer=]\n[valeurs ZSR-Nummer=]\n[fermer]\n"
                "Patient (de) Ana\n  Name        Ana\n  ZSR-Nummer  Z123");
         /* le développeur remplace un mot livré : son catalogue l'emporte sur la table de GrymoiR */
         ECRANS(CABINET_ALLEMAND "En allemand, « Total » se dit « Gesamt ».\nPasser l'application en allemand.\n" CABINET_CORPS,
                ev, rep,
-               "[ouvrir Patienten ; liste patient (Name, ZSR-Nummer) ; bouton Neuer Patient ; bouton Löschen ; bouton Schließen]\n"
+               "[ouvrir Patienten ; liste patient (Name, ZSR-Nummer) ; bouton Neuer Patient ; bouton Löschen ; bouton Schliessen]\n"
                "[lignes Ana|Z123]\n[lignes Ana|Z123]\nsupprimer\n"
                "[ouvrir Ana ; texte Name : Ana ; texte ZSR-Nummer : Z123 ; texte Sitzungen ; liste séance (Motif, Prix) ; "
-               "bouton Neue Sitzung ; bouton Bearbeiten ; bouton Schließen]\n"
+               "bouton Neue Sitzung ; bouton Bearbeiten ; bouton Schliessen]\n"
                "[lignes Massage|120 / \x1cGesamt|120]\n[fermer]\n[lignes Ana|Z123]\n[lignes Ana|Z123]\n[fermer]\n"
-               "[ouvrir Bulle ; texte Name : Bulle ; texte Patienten: keine ; bouton Bearbeiten ; bouton Schließen]\n[fermer]\n"
-               "[ouvrir Recherche ; zone ZSR-Nummer (texte, facultatif) ; bouton Schließen]\n"
+               "[ouvrir Bulle ; texte Name : Bulle ; texte Patienten: keine ; bouton Bearbeiten ; bouton Schliessen]\n[fermer]\n"
+               "[ouvrir Recherche ; zone ZSR-Nummer (texte, facultatif) ; bouton Schliessen]\n"
                "[valeurs ZSR-Nummer=]\n[valeurs ZSR-Nummer=]\n[fermer]\n"
                "Patient (de) Ana\n  Name        Ana\n  ZSR-Nummer  Z123");
     }
@@ -3383,15 +3383,15 @@ static void essais_valeurs_permises_traduites(void) {
     }
     {   /* en allemand : la liste, le menu, la zone, la fiche et la valeur nue traduits ; « bezahlt » choisi enregistre
            « payée » (suivi de « », Si) ; la liste triée par paiement garde l'ordre du français ; « dont » trouve la même */
-        const char *ev[] = { "change Paiement=bezahlt", "clic Schließen" };
+        const char *ev[] = { "change Paiement=bezahlt", "clic Schliessen" };
         ECRANS(FACTURES_ALLEMAND "Passer l'application en allemand.\n" FACTURES_DECL FACTURES_CORPS, ev, rep,
-               "[ouvrir Factures ; liste facture (Numéro, Paiement) ; zone Paiement (texte : zu bezahlen|bezahlt) ; bouton Schließen]\n"
+               "[ouvrir Factures ; liste facture (Numéro, Paiement) ; zone Paiement (texte : zu bezahlen|bezahlt) ; bouton Schliessen]\n"
                "[lignes 1|zu bezahlen / 2|bezahlt]\n[valeurs Paiement=zu bezahlen]\n1\n"
                "[lignes 1|bezahlt / 2|bezahlt]\n[valeurs Paiement=bezahlt]\npayée\nbezahlt\négal\n"
                "[lignes 1|bezahlt / 2|bezahlt]\n[valeurs Paiement=bezahlt]\n[fermer]\n"
                "Facture\n  Numéro    2\n  Paiement  bezahlt\n0");
         /* le français tapé dans l'écran allemand revient tel quel */
-        const char *ev2[] = { "change Paiement=payée", "clic Schließen" };
+        const char *ev2[] = { "change Paiement=payée", "clic Schliessen" };
         char *r = avec_ecrans(FACTURES_ALLEMAND "Passer l'application en allemand.\n" FACTURES_DECL FACTURES_CORPS, ev2, 2, rep, 1);
         total++;
         if (!strstr(r, "[valeurs Paiement=bezahlt]\npayée\nbezahlt\négal\n[lignes 1|bezahlt / 2|bezahlt]")) signaler(__LINE__, "français tapé", "… payée bezahlt égal …", r);
@@ -3403,8 +3403,8 @@ static void essais_valeurs_permises_traduites(void) {
             "Le n vaut une nouvelle note :\n    Le numéro vaut 1.\n    Le paiement vaut « payée ».\nConserver n.\n"
             "L'écran des notes montre :\n    la liste des notes conservées, par numéro,\n    un bouton « Fermer ».\n"
             "Quand on clique sur « Fermer » dans l'écran des notes :\n    Fermer l'écran.\nOuvrir l'écran des notes.\n";
-        const char *ev[] = { "clic Schließen" };
-        ECRANS(src, ev, rep, "[ouvrir Notes ; liste note (Numéro, Paiement) ; bouton Schließen]\n"
+        const char *ev[] = { "clic Schliessen" };
+        ECRANS(src, ev, rep, "[ouvrir Notes ; liste note (Numéro, Paiement) ; bouton Schliessen]\n"
                              "[lignes 1|\x1dvbezahlt]\n[lignes 1|\x1dvbezahlt]\n[fermer]\n");
     }
     {   /* une valeur sans traduction s'affiche en français et revient en français (point 3) */
@@ -3838,7 +3838,7 @@ static void essais_portee_langue(void) {
         free(r);
     }
     {   /* point 1 : un échec au milieu d'un document allemand ; la suite, et l'écran ouvert ensuite, dans la session */
-        const char *src = "L'application parle français et allemand.\nEn allemand, « Fermer » se dit « Schließen ».\n"
+        const char *src = "L'application parle français et allemand.\nEn allemand, « Fermer » se dit « Schliessen ».\n"
                           "Le document de reçu montre :\n    le texte « a » suivi de (1 ÷ 0).\n"
                           "L'écran x montre :\n    un bouton « Fermer ».\n"
                           "Quand on clique sur « Fermer » dans l'écran x :\n    Fermer l'écran.\n"
@@ -3849,11 +3849,11 @@ static void essais_portee_langue(void) {
         char *r = avec_pages(src, ev, 1);
         SORTIE_VOIT(src, r, "Division par zéro.\nvrai\nvendredi 16 octobre 2026\n");
         SORTIE_VOIT(src, r, "bouton Fermer]");
-        SORTIE_NE_VOIT_PAS(src, r, "Schließen");
+        SORTIE_NE_VOIT_PAS(src, r, "Schliessen");
         free(r);
     }
     {   /* point 2 : un document allemand ouvert depuis un écran français ; l'écran reste français, l'événement suivant aussi */
-        const char *src = "L'application parle français et allemand.\nEn allemand, « Fermer » se dit « Schließen ».\n"
+        const char *src = "L'application parle français et allemand.\nEn allemand, « Fermer » se dit « Schliessen ».\n"
                           "En allemand, « Merci » se dit « Danke ».\n"
                           "Le document de reçu montre :\n    le texte « Merci ».\n"
                           "L'écran x montre :\n    le texte « Merci »,\n    un bouton « Quittance »,\n    un bouton « Fermer ».\n"
@@ -3866,7 +3866,7 @@ static void essais_portee_langue(void) {
         PAGE_VOIT(src, r, 0, "Danke");
         SORTIE_VOIT(src, r, "texte Merci ; bouton Quittance ; bouton Fermer]");
         SORTIE_VOIT(src, r, "vrai\nfaux\n");
-        SORTIE_NE_VOIT_PAS(src, r, "Schließen");
+        SORTIE_NE_VOIT_PAS(src, r, "Schliessen");
         SORTIE_NE_VOIT_PAS(src, r, "Danke");
         free(r);
     }
@@ -3962,14 +3962,25 @@ static void essais_gabarits(void) {
     /* une valeur insérée n'est jamais relue : « {1} » dans une valeur reste tel quel */
     PROG(GAB "Passer l'application en allemand.\nAfficher la traduction de « , en {1}. » avec « {1} ».", ", Zahlung: {1}.");
     PROG(GAB "Afficher la traduction de « , en {1}. » avec « {1}{2} ».", ", en {1}{2}.");
-    /* point 1 : une valeur permise insérée n'est pas traduite, ni un texte écrit (règle de sûreté) */
+    /* point 1 : un texte écrit inséré n'est pas traduit (règle de sûreté) */
     PROG(GAB "En allemand, « espèces » se dit « bar ».\nPasser l'application en allemand.\n"
              "Afficher la traduction de « , en {1}. » avec « espèces ».", ", Zahlung: espèces.");
+    /* 3.173 : le champ à valeurs permises inséré seul se traduit, comme « Afficher le moyen de la p. » (TRADUIRE_VALEUR) ;
+       un texte calculé à partir de lui, non */
     {
         const char *src = GAB "En allemand, « espèces » se dit « bar ».\nUne pièce, conservée, a : un moyen (« espèces » ou « carte »).\n"
                           "La p vaut une nouvelle pièce :\n    Le moyen vaut « espèces ».\nPasser l'application en allemand.\n"
-                          "Afficher le moyen de la p.\nAfficher la traduction de « , en {1}. » avec le moyen de la p.";
-        PROG(src, "bar\n, Zahlung: espèces.");
+                          "Afficher le moyen de la p.\nAfficher la traduction de « , en {1}. » avec le moyen de la p.\n"
+                          "Afficher la traduction de « , en {1}. » avec (le moyen de la p suivi de « »).\n"
+                          "Passer l'application en français.\nAfficher la traduction de « , en {1}. » avec le moyen de la p.";
+        PROG(src, "bar\n, Zahlung: bar.\n, Zahlung: espèces.\n, en espèces.");
+    }
+    {   /* dans un calcul, rendu dans une portée allemande depuis une session française */
+        const char *src = GAB "En allemand, « espèces » se dit « bar ».\nUne pièce, conservée, a : un moyen (« espèces » ou « carte »).\n"
+                          "La mention d'une pièce :\n    Rendre la traduction de « , en {1}. » avec le moyen de la pièce.\n"
+                          "La p vaut une nouvelle pièce :\n    Le moyen vaut « espèces ».\n"
+                          "Afficher la mention de la p.\nDans la langue de « allemand » :\n    Afficher la mention de la p.";
+        PROG(src, ", en espèces.\n, Zahlung: bar.");
     }
     /* chaque valeur comme « suivi de » l'écrirait : hors d'une portée, le style des nombres d'avant, en session allemande ;
        « en toutes lettres » d'un texte montré, dans la langue de session (ruling 27) */
@@ -4063,7 +4074,7 @@ static void essais_bloc_langue(void) {
          "« klingon » n'est pas une langue connue (français, allemand, italien ou anglais).\nMerci");
     const char *aucun[] = { "" };
     {   /* point 3 : dans un événement, le bloc ne touche ni la langue de session ni l'écran ouvert, ni l'événement suivant */
-        const char *src = BLOC "En allemand, « Fermer » se dit « Schließen ».\n"
+        const char *src = BLOC "En allemand, « Fermer » se dit « Schliessen ».\n"
                           "L'écran x montre :\n    le texte « Merci »,\n    un bouton « Quittance »,\n    un bouton « Fermer ».\n"
                           "Quand on clique sur « Quittance » dans l'écran x :\n    Dans la langue d'« allemand » :\n"
                           "        Afficher « Merci ».\n        Afficher la langue de l'application.\n    Afficher « Merci ».\n"
@@ -4073,12 +4084,12 @@ static void essais_bloc_langue(void) {
         char *r = avec_pages(src, ev, 2);
         SORTIE_VOIT(src, r, "texte Merci ; bouton Quittance ; bouton Fermer]");
         SORTIE_VOIT(src, r, "Danke\nfrançais\nMerci\nMerci\n");
-        SORTIE_NE_VOIT_PAS(src, r, "Schließen");
+        SORTIE_NE_VOIT_PAS(src, r, "Schliessen");
         SORTIE_NE_VOIT_PAS(src, r, "texte Danke");
         free(r);
     }
     {   /* un écran ouvert dans le bloc est dans la langue de session (ses événements aussi) ; à sa fermeture, le bloc reprend x */
-        const char *src = BLOC "En allemand, « Fermer » se dit « Schließen ».\n"
+        const char *src = BLOC "En allemand, « Fermer » se dit « Schliessen ».\n"
                           "L'écran x montre :\n    le texte « Merci »,\n    un bouton « Fermer ».\n"
                           "Quand on clique sur « Fermer » dans l'écran x :\n    Afficher « Merci ».\n    Fermer l'écran.\n"
                           "Dans la langue d'« allemand » :\n    Afficher « Merci ».\n    Ouvrir l'écran x.\n    Afficher « Merci ».\n"
@@ -4087,12 +4098,12 @@ static void essais_bloc_langue(void) {
         char *r = avec_pages(src, ev, 1);
         SORTIE_VOIT(src, r, "texte Merci ; bouton Fermer]");
         SORTIE_VOIT(src, r, "Danke\nMerci\n[fermer]\nDanke\nMerci");
-        SORTIE_NE_VOIT_PAS(src, r, "Schließen");
+        SORTIE_NE_VOIT_PAS(src, r, "Schliessen");
         SORTIE_NE_VOIT_PAS(src, r, "texte Danke");
         free(r);
     }
     {   /* une fiche ouverte dans le bloc, de même : dans la langue de session ; le bloc reprend x à son retour */
-        const char *src = BLOC "En allemand, « Fermer » se dit « Schließen ».\nUn patient, conservé, a : un nom (texte).\n"
+        const char *src = BLOC "En allemand, « Fermer » se dit « Schliessen ».\nUn patient, conservé, a : un nom (texte).\n"
                           "Le p vaut un nouveau patient :\n    Le nom vaut « Ana ».\nConserver p.\n"
                           "Dans la langue d'« allemand » :\n    Afficher « Merci ».\n    Ouvrir la fiche de p.\n    Afficher « Merci ».\n"
                           "Afficher « Merci ».\n";
@@ -4100,7 +4111,7 @@ static void essais_bloc_langue(void) {
         char *r = avec_pages(src, ev, 1);
         SORTIE_VOIT(src, r, "bouton Fermer]");
         SORTIE_VOIT(src, r, "[fermer]\nDanke\nMerci");
-        SORTIE_NE_VOIT_PAS(src, r, "Schließen");
+        SORTIE_NE_VOIT_PAS(src, r, "Schliessen");
         free(r);
     }
     {   /* un document ouvert dans le bloc, sans portée à lui : dans la langue de x ; après le bloc, la session */

@@ -898,14 +898,14 @@ static void essais_chrome(void) {
     CONTIENT(sc.reponses[2], "Keine Zeile.");
     CONTIENT(sc.reponses[2], "aria-label=\"Sprache\"");
     CONTIENT(sc.reponses[2], "Felder bestätigen</button>");
-    CONTIENT(sc.reponses[2], "title=\"Bildschirm schließen\" aria-label=\"Bildschirm schließen\"");
+    CONTIENT(sc.reponses[2], "title=\"Bildschirm schliessen\" aria-label=\"Bildschirm schliessen\"");
     NE_CONTIENT_PAS(sc.reponses[2], "Fermer l'écran");
     CONTIENT(sc.reponses[4], "Das lässt sich nicht rückgängig machen. Zur Bestätigung eingeben: „löschen“.");
     CONTIENT(sc.reponses[4], ">Abbrechen</button>");
     CONTIENT(sc.reponses[6], "Das eingegebene Wort stimmt nicht überein.");
     NE_CONTIENT_PAS(sc.reponses[6], "Le mot tapé");
     CONTIENT(sc.reponses[8], "Anwendung beendet.");
-    CONTIENT(sc.reponses[8], "Sie können diesen Tab schließen.");
+    CONTIENT(sc.reponses[8], "Sie können diesen Tab schliessen.");
     NE_CONTIENT_PAS(sc.reponses[8], "Application terminée.");
     liberer(&sc);
 }
@@ -992,7 +992,7 @@ static void essais_choix_de_langue(void) {
     const char *ecrans =
         "L'application parle français et allemand.\n"
         "En allemand, « Enregistrer » se dit « Speichern ».\nEn allemand, « Saisie » se dit « Eingabe ».\n"
-        "En allemand, « Autre écran » se dit « Anderer Bildschirm ».\nEn allemand, « Fermer » se dit « Schließen ».\n"
+        "En allemand, « Autre écran » se dit « Anderer Bildschirm ».\nEn allemand, « Fermer » se dit « Schliessen ».\n"
         "En allemand, « 4 lettres » se dit « 4 Buchstaben ».\n"
         "L'écran x, « Saisie », montre :\n    un choix de langue,\n    un nom (texte), facultatif, avec l'indication « 4 lettres »,\n"
         "    un bouton « Enregistrer »,\n    un bouton « Autre ».\n"
@@ -1267,7 +1267,7 @@ int main(void) {
     {
         const char *src = "L'application parle français et allemand.\n"
                           "En allemand, « Enregistrer » se dit « Speichern ».\nEn allemand, « Supprimer » se dit « Löschen ».\n"
-                          "En allemand, « Fermer » se dit « Schließen ».\nEn allemand, « Saisie » se dit « Eingabe ».\n"
+                          "En allemand, « Fermer » se dit « Schliessen ».\nEn allemand, « Saisie » se dit « Eingabe ».\n"
                           "En allemand, « Attention » se dit « <script>x</script> & co ».\n"
                           "En allemand, « Oui » se dit « OK ».\nEn allemand, « Bien » se dit « OK ».\n"
                           "En allemand, « 4 chiffres » se dit « 4 Ziffern ».\n"
@@ -1296,7 +1296,7 @@ int main(void) {
         servir(src, &sc);
         CONTIENT(sc.reponses[0], ">Speichern</button>");
         CONTIENT(sc.reponses[0], ">Löschen</button>");
-        CONTIENT(sc.reponses[0], ">Schließen</button>");
+        CONTIENT(sc.reponses[0], ">Schliessen</button>");
         CONTIENT(sc.reponses[0], ">Leeren</button>");
         CONTIENT(sc.reponses[0], "Eingabe");
         CONTIENT(sc.reponses[0], "4 Ziffern");
@@ -1373,7 +1373,7 @@ int main(void) {
         CONTIENT(sc.reponses[0], "<th>Name</th><th>ZSR-Nummer</th>");
         CONTIENT(sc.reponses[0], ">Neuer Patient</button>");
         CONTIENT(sc.reponses[0], ">Löschen</button>");
-        CONTIENT(sc.reponses[0], ">Schließen</button>");
+        CONTIENT(sc.reponses[0], ">Schliessen</button>");
         NE_CONTIENT_PAS(sc.reponses[0], ">Supprimer</button>");
         NE_CONTIENT_PAS(sc.reponses[0], "<th>Nom</th>");
         CONTIENT(sc.reponses[2], "<h2 class=\"journal\">Anzeige</h2><pre class=\"sortie\">supprimer");   /* le clic a joué */
@@ -1382,7 +1382,7 @@ int main(void) {
         CONTIENT(sc.reponses[4], "<p class=\"texte\">ZSR-Nummer : Z123</p>");
         CONTIENT(sc.reponses[4], "Summe");
         NE_CONTIENT_PAS(sc.reponses[4], "Total");
-        CONTIENT(sc.reponses[4], ">Schließen</button>");
+        CONTIENT(sc.reponses[4], ">Schliessen</button>");
         CONTIENT(sc.reponses[4], ">Bearbeiten</button>");                              /* la table livrée (revue, I1) */
         NE_CONTIENT_PAS(sc.reponses[4], ">Modifier</button>");
         CONTIENT(sc.reponses[6], "<h1>Patienten</h1>");                                /* « clic=Fermer » a fermé la fiche */
@@ -1466,7 +1466,7 @@ int main(void) {
         REQUETES(get("/"), evenement("q=1&clic=Modifier"), get("/"));
         servir(src, &sc);
         CONTIENT(sc.reponses[0], ">Bearbeiten</button>");
-        CONTIENT(sc.reponses[0], ">Schließen</button>");
+        CONTIENT(sc.reponses[0], ">Schliessen</button>");
         CONTIENT(sc.reponses[2], "value=\"Ana\"");                                     /* le formulaire de p : le clic a joué */
         NE_CONTIENT_PAS(sc.reponses[2], ">Bearbeiten</button>");
         liberer(&sc);

@@ -9471,12 +9471,14 @@ int machine_executer(Machine *m, Module *module, Chaine *sortie, Diagnostic *dia
             char *html = probleme ? NULL : document_html(e, langue_code(m->langue_rendu), libelle_affiche(m, "Document"));   /* 1.143 */
             if (!probleme && m->scenario && op == 1) {   /* 3.09 : un document ouvert, noté pour « les documents sortis » ; un
                                                            document fabriqué pour être rangé (« … devient le document »)
-                                                           n'est pas sorti */
+                                                           n'est pas sorti ; 3.173 : son titre français, quelle que soit
+                                                           sa langue, comme un bouton se clique par son nom français */
                 char **nd = grym_allouer((m->nb_documents + 1) * sizeof *nd);
                 if (m->nb_documents) memcpy(nd, m->documents, m->nb_documents * sizeof *nd);
                 free(m->documents);
                 m->documents = nd;
-                m->documents[m->nb_documents++] = grym_dupliquer(e->titre ? e->titre : "");
+                const char *titre = e->titre_source ? e->titre_source : e->titre;
+                m->documents[m->nb_documents++] = grym_dupliquer(titre ? titre : "");
             }
             if (e && e->document) { m->ecran = e->dessous; ecran_detruire(e); }
             unsigned char *pdf = NULL;

@@ -17,7 +17,7 @@ typedef struct {
 static const MotLivre MOTS[] = {
     { "Total",       { "Summe", "Totale", "Total" } },
     { "Supprimer",   { "Löschen", "Elimina", "Delete" } },
-    { "Fermer",      { "Schließen", "Chiudi", "Close" } },
+    { "Fermer",      { "Schliessen", "Chiudi", "Close" } },
     { "Modifier",    { "Bearbeiten", "Modifica", "Edit" } },      /* le bouton de la fiche */
     { "Document",    { "Dokument", "Documento", "Document" } },
     { "Affichage",   { "Anzeige", "Visualizzazione", "Display" } },

@@ -171,7 +171,8 @@ Un patient, conservé, journalisé, anciennement « client », a :
     un numéro AVS (texte), facultatif,
     un numéro de cas (texte), facultatif,
     un diagnostic (texte), facultatif,
-    une vérification due (vrai ou faux), facultative.
+    une vérification due (vrai ou faux), facultative,
+    une langue (« français » ou « allemand »), facultative.
 
 Remarque : la vérification due (28 octobre 2026) : une fiche créée par une réservation du site, que personne n'a encore relue ;
 Remarque : l'accueil la nomme jusqu'à ce que sa page soit enregistrée. Un homonyme y reçoit un rang (« Anne Rochat (2) »).

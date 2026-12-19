@@ -468,7 +468,7 @@ static void essai_des_boutons_mobiles() {
             f.write((QString::fromUtf8("L'application parle français et allemand.\nLes boutons se déplacent.\n"
                                        "En allemand, « Boutons mobiles d'essai » se dit « Bewegliche Testknöpfe ».\n"
                                        "En allemand, « Un » se dit « Eins ».\nEn allemand, « Trois » se dit « Drei ».\n"
-                                       "En allemand, « Fermer » se dit « Schließen ».\n\n") + src).toUtf8());
+                                       "En allemand, « Fermer » se dit « Schliessen ».\n\n") + src).toUtf8());
         }
         const QStringList en_francais = rang({"0Trois", "0Un", "1Quatre", "1Deux", "2Fermer"});
         QSettings().setValue(QString::fromUtf8("boutons rangés/Boutons mobiles d'essai"), en_francais);
@@ -503,7 +503,7 @@ static void essai_des_boutons_mobiles() {
             VERIFIER(!QSettings().contains(QString::fromUtf8("boutons rangés/Bewegliche Testknöpfe")));
             a->terminer();
         }
-        if (QPushButton *f = bouton(e, "Schließen")) f->click();
+        if (QPushButton *f = bouton(e, "Schliessen")) f->click();
         attendre([] { return false; }, 300);
         {   // le même programme en français : le rangement fait en allemand s'y applique
             Execution fr(dossier.filePath("mobiles.grym"));
@@ -2257,7 +2257,7 @@ static void essai_du_choix_de_langue() {
         // l'allemand, puis l'application se ferme : la langue est rangée dans sa base
         choisir(choix(e), "Deutsch");
         VERIFIER(attendre([&] { return bouton(e, "Speichern") && pret(e); }));
-        if (QPushButton *b = bouton(e, QString::fromUtf8("Schließen"))) b->click();
+        if (QPushButton *b = bouton(e, QString::fromUtf8("Schliessen"))) b->click();
         attendre([] { return false; }, 500);
     }
     {   // relancé : en allemand d'emblée
@@ -2267,7 +2267,7 @@ static void essai_du_choix_de_langue() {
         e.demarrer();
         VERIFIER(attendre([&] { return bouton(e, "Speichern") && pret(e); }));
         VERIFIER(titre(e) == "Eingabe" && choix(e) && choix(e)->currentText() == "Deutsch");
-        if (QPushButton *b = bouton(e, QString::fromUtf8("Schließen"))) b->click();
+        if (QPushButton *b = bouton(e, QString::fromUtf8("Schliessen"))) b->click();
         attendre([] { return false; }, 500);
     }
     // L'aperçu de l'onglet Écrans (§ 9.4) : son propre choix de langue ; en allemand, le bouton traduit, et rien d'écrit
@@ -4664,7 +4664,7 @@ int main(int argc, char **argv) {
         }
     }
 
-    // grammaire 3.133 : l'écran en allemand ; le bouton « Fermer » s'affiche « Schließen », garde son nom français dans
+    // grammaire 3.133 : l'écran en allemand ; le bouton « Fermer » s'affiche « Schliessen », garde son nom français dans
     // la propriété « source », et Échap le trouve par ce nom-là
     {
         QTemporaryDir dossier;
@@ -4672,7 +4672,7 @@ int main(int argc, char **argv) {
         {
             QFile f(prog);
             VERIFIER(f.open(QIODevice::WriteOnly));
-            f.write("L'application parle français et allemand.\nEn allemand, « Fermer » se dit « Schließen ».\n"
+            f.write("L'application parle français et allemand.\nEn allemand, « Fermer » se dit « Schliessen ».\n"
                     "L'écran x montre :\n    un nom (texte), facultatif,\n    un bouton « Fermer ».\n"
                     "Quand on clique sur « Fermer » dans l'écran x :\n    Le nom de l'écran devient « F ».\n"
                     "Passer l'application en allemand.\nOuvrir l'écran x.\n");
@@ -4694,10 +4694,10 @@ int main(int argc, char **argv) {
             z.start();
             while (z.elapsed() < 15000 && !fini()) QApplication::processEvents(QEventLoop::AllEvents, 20);
         };
-        attendre([&] { return bouton("Schließen") != nullptr && zone() != nullptr; });
-        VERIFIER(bouton("Schließen") && zone() && !bouton("Fermer"));
-        if (bouton("Schließen") && zone()) {
-            VERIFIER(bouton("Schließen")->property("source").toString() == QString::fromUtf8("Fermer"));
+        attendre([&] { return bouton("Schliessen") != nullptr && zone() != nullptr; });
+        VERIFIER(bouton("Schliessen") && zone() && !bouton("Fermer"));
+        if (bouton("Schliessen") && zone()) {
+            VERIFIER(bouton("Schliessen")->property("source").toString() == QString::fromUtf8("Fermer"));
             QShortcut *echap = nullptr;
             for (QShortcut *x : e.findChildren<QShortcut *>()) if (x->key() == QKeySequence(Qt::Key_Escape)) echap = x;
             VERIFIER(echap != nullptr);

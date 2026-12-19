@@ -33,11 +33,6 @@ La ville d'un patient :
     Si le numéro postal du patient est absent, rendre la localité du patient.
     Rendre le numéro postal du patient suivi de " " suivi de la localité du patient.
 
-Remarque : la date de naissance sur une pièce : les assurances complémentaires la demandent.
-La naissance d'un patient :
-    Si la date de naissance du patient est absente, rendre « ».
-    Rendre "Date de naissance : " suivi de la date de naissance du patient.
-
 L'adresse professionnelle d'un cabinet :
     Si la rue du cabinet est absente, rendre « ».
     Si le numéro de maison du cabinet est absent, rendre la rue du cabinet.
@@ -464,27 +459,9 @@ Remarque : ce qui reste dû sur une facture : ses séances pas encore payées.
 Le dû d'une créance :
     Rendre la somme des prix des séances conservées dont la facture = créance et le paiement = « à payer ».
 
-Remarque : la fin d'une phrase de quittance : le moyen, sauf « plusieurs », que la liste des séances détaille.
-La mention du moyen d'une pièce :
-    Si le moyen de la pièce = « plusieurs », rendre « . ».
-    Rendre ", en " suivi du moyen de la pièce suivi de « . ».
-
 Remarque : le débiteur de la QR-facture, le patient (bibliothèque « Suisse santé ») : sans numéro postal, localité ou pays
 Remarque : reconnu, ses sept lignes restent vides, et la section paiement montre un cadre « Payable par » à remplir.
 L'adresse de débiteur d'un patient vaut le débiteur QR du nom du patient et de la rue du patient et du numéro de maison du patient et du numéro postal du patient et de la localité du patient et du pays du patient.
-
-Remarque : sous le code QR Twint de la facture (30 octobre 2026) : le montant à payer ; rien sans code QR, c'est-à-dire sans
-Remarque : lien Twint Pro, ou avec son interrupteur éteint (31 octobre 2026).
-L'invite twint d'un cabinet et d'un montant :
-    Si le QR twint du cabinet est absent, rendre « ».
-    Rendre "Par Twint : scannez ce code avec l'app Twint et payez CHF " suivi de (l'arrondi de montant à 0,01) suivi de « . ».
-
-Remarque : Twint perso (31 octobre 2026) : un compte Twint privé reçoit l'argent sur son numéro de natel, que le patient tape
-Remarque : dans son app ; pas de code QR à imprimer. La ligne, en clair, seulement si le cabinet l'a allumée.
-La ligne twint perso d'un cabinet et d'un montant et d'un numéro :
-    Si le natel twint du cabinet est absent ou l'affichage twint perso du cabinet est absent, rendre « ».
-    Si l'affichage twint perso du cabinet est faux, rendre « ».
-    Rendre "Par Twint, depuis votre app : envoyez CHF " suivi de (l'arrondi de montant à 0,01) suivi de " au " suivi du natel twint du cabinet suivi de ", avec le message « " suivi de numéro suivi de " ».".
 
 Remarque : la QR-facture d'une facture ou d'un rappel ; rien sans IBAN. Depuis le 4 novembre 2026, elle porte la référence du
 Remarque : créancier de la facture (SCOR, « RF12F20260001 »), la même pour ses rappels : l'avis de crédit de la banque la rend, et

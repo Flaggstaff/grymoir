@@ -1,5 +1,6 @@
 #!/bin/sh
-# Les versions de Praxis (projets/Praxis/*) partagent leur code (23 octobre 2026) : actions.grym et données.grym identiques à
+# Les versions de Praxis (projets/Praxis/*) partagent leur code (23 octobre 2026) : actions.grym, données.grym et, depuis le
+# 19 décembre 2026, traductions.csv identiques à
 # ceux de Nicolas ; Praxis.grym identique, hormis la phrase « Les écrans ont … » et, pour le test de charge, ses lignes de
 # charge. Une différence : une correction oubliée dans une version (outils/praxis-propager la recopie).
 set -u
@@ -14,7 +15,7 @@ for v in "$depot"/projets/Praxis/*/; do
     [ "$nom" = Nicolas ] && continue
     total=$((total + 1))   # la bibliothèque « Suisse santé », recopiée dans chaque version (26 octobre 2026)
     diff -r -x '.*' "$R/bibliothèques" "$v/bibliothèques" > /dev/null 2>&1 || { echecs=$((echecs + 1)); echo "ÉCHEC : $nom/bibliothèques diffère de Nicolas/bibliothèques"; }
-    for f in actions.grym données.grym; do
+    for f in actions.grym données.grym traductions.csv; do
         total=$((total + 1))
         cmp -s "$R/$f" "$v/$f" || { echecs=$((echecs + 1)); echo "ÉCHEC : $nom/$f diffère de Nicolas/$f"; }
     done

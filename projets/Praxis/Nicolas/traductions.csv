@@ -1,0 +1,44 @@
+Français;Allemand;Où
+Facture;Rechnung;Praxis.grym:195
+Séances;Sitzungen;Praxis.grym:198
+Patient;Patient;Praxis.grym:576
+Rappel;Mahnung;Praxis.grym:730
+Date de naissance : {1};Geburtsdatum: {1};Praxis.grym:747 (1 = la date de naissance du patient)
+, en {1}.;, Zahlungsart: {1}.;Praxis.grym:752 (1 = le moyen de la pièce)
+Par Twint : scannez ce code avec l'app Twint et payez CHF {1}.;Mit Twint: Scannen Sie diesen Code mit der Twint-App und bezahlen Sie CHF {1}.;Praxis.grym:758 (1 = (l'arrondi de montant à 0,01))
+Par Twint, depuis votre app : envoyez CHF {1} au {2}, avec le message « {3} ».;Mit Twint, in Ihrer App: Senden Sie CHF {1} an {2}, mit der Mitteilung «{3}».;Praxis.grym:765 (1 = (l'arrondi de montant à 0,01), 2 = le natel twint du cabinet, 3 = numéro)
+N° ;Nr. ;Praxis.grym:783
+, le ;, vom ;Praxis.grym:783
+Montant dû : CHF ;Fälliger Betrag: CHF ;Praxis.grym:786
+Payable jusqu'au ;Zahlbar bis ;Praxis.grym:787
+, en espèces, par Twint ou par virement.;, bar, mit Twint oder per Überweisung.;Praxis.grym:787
+Avec mes salutations, ;Freundliche Grüsse, ;Praxis.grym:788
+Rappel n° ;Mahnung Nr. ;Praxis.grym:803
+Sauf erreur de notre part, la facture N° ;Sofern wir uns nicht irren, ist die Rechnung Nr. ;Praxis.grym:804
+ du ; vom ;Praxis.grym:804
+reste à régler pour les séances suivantes.;für die folgenden Sitzungen noch offen.;Praxis.grym:804
+Reste dû : CHF ;Offener Betrag: CHF ;Praxis.grym:806
+Merci de le régler dans les trente jours, en espèces, par Twint ou par virement. Si votre paiement a croisé ce rappel, ne tenez pas compte de ce courrier.;Bitte begleichen Sie ihn innert dreissig Tagen, bar, mit Twint oder per Überweisung. Falls sich Ihre Zahlung mit dieser Mahnung gekreuzt hat, betrachten Sie dieses Schreiben als gegenstandslos.;Praxis.grym:807
+Quittance;Quittung;Praxis.grym:829
+Reçu de;Erhalten von;Praxis.grym:867
+Montant reçu : CHF ;Erhaltener Betrag: CHF ;Praxis.grym:875
+Pour acquit, ;Dankend erhalten, ;Praxis.grym:876
+Attestation des soins payés en ;Bestätigung der bezahlten Behandlungen ;Praxis.grym:902
+, établie le ;, ausgestellt am ;Praxis.grym:902
+Total payé en ;Total bezahlt ;Praxis.grym:905
+ : CHF ;: CHF ;Praxis.grym:905
+Pour attestation, ;Zur Bestätigung, ;Praxis.grym:906
+Pièce N° ;Beleg Nr. ;Praxis.grym:924
+Durée;Dauer;libellé du champ « durée »
+Prix;Preis;libellé du champ « prix »
+Date;Datum;libellé du champ « date »
+Paiement;Zahlung;libellé du champ « paiement »
+Nom du soin;Behandlung;libellé du champ « nom du soin »
+Code tarifaire du soin;Tarifziffer;libellé du champ « code tarifaire du soin »
+assurance;Versicherung;valeur permise de « facturation »
+espèces;bar;valeur permise de « moyen »
+virement;Überweisung;valeur permise de « moyen »
+plusieurs;mehrere;valeur permise de « moyen »
+à payer;offen;valeur permise de « paiement »
+offert;kostenlos;valeur permise de « paiement »
+carte;Karte;valeur permise de « moyen »

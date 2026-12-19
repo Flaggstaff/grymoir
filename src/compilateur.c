@@ -336,17 +336,23 @@ static int garde_le_premier_niveau(const Noeud *n) {
 }
 
 static void rendu_morceaux(Compilation *c, const Noeud *n, int affichee, int seul);
+static int champ_permis_traduit(Compilation *c, const Noeud *n);
 
 /* Un gabarit (3.163) : la clé, une constante texte, puis chaque valeur, puis GABARIT n, qui traduit la clé dans la langue de
  * rendu et en remplit les trous. Chaque valeur s'écrit comme un morceau du premier niveau de « suivi de » au même endroit
  * (ruling 5) : dans un texte rendu (rendu), marquée TEXTE_RENDU 2, au style de la langue si une portée est ouverte à
  * l'exécution ; ailleurs comme « suivi de »
- * l'écrit (dans un texte montré, « … en toutes lettres » dans la langue de session). Jamais TRADUIRE sur une valeur : une
- * valeur insérée n'est pas traduite (point 1). */
+ * l'écrit (dans un texte montré, « … en toutes lettres » dans la langue de session). Jamais TRADUIRE sur une valeur : un
+ * texte inséré n'est pas traduit (point 1) ; 3.173 : sauf le champ à valeurs permises inséré seul, lu par TRADUIRE_VALEUR
+ * comme « Afficher le moyen de la p. » (« , Zahlung: bar. »). */
 static void gabarit_emettre(Compilation *c, const Noeud *n, const char *cle, Noeud *const *valeurs, size_t nb, int rendu) {
     if (nb > 4000) { trop_grand(c, n); return; }
     constante(c, C_TEXTE, cle, n, n->ligne, n->colonne);
     for (size_t k = 0; k < nb; k++) {
+        if (champ_permis_traduit(c, valeurs[k])) {   /* 3.173 : « avec le moyen de la pièce », traduit comme Afficher */
+            if (rendu) emettre(c, I_TEXTE_RENDU, 2, valeurs[k]->ligne, valeurs[k]->colonne);
+            continue;
+        }
         if (rendu) rendu_morceaux(c, valeurs[k], 0, 0);
         else expression(c, valeurs[k]);
     }
@@ -1327,18 +1333,24 @@ static int permises_nommees(void *ctx, const char *champ, const char *valeurs, c
  * paiement de f. ») d'un nom qui a des valeurs permises se lit par TRADUIRE_VALEUR au lieu de LIRE_CHAMP, quand le
  * programme dit « L'application parle … » : la machine y traduit une valeur permise de ce champ de la classe de l'objet,
  * et rien d'autre (docs/vm.md, 2.78). Jamais pour « Refuser » ni « Signaler » : leur motif se compare et se range. */
+/* Le champ à valeurs permises montré seul (3.138) ou inséré seul dans un gabarit (3.173) : son objet, puis TRADUIRE_VALEUR.
+ * Rend 0, sans rien émettre, pour toute autre expression, ou sans « L'application parle … ». */
+static int champ_permis_traduit(Compilation *c, const Noeud *n) {
+    if (!(c->parle && n->type == N_CHAMP && n->texte && n->nb_enfants == 1
+          && permises_parcourir(c->programme->phrases, c->programme->nb, permises_nommees, n->texte)))
+        return 0;
+    const int lettres = c->lettres_rendues;   /* l'objet du champ n'est pas un morceau */
+    c->lettres_rendues = 0;
+    expression(c, n->enfants[0]);
+    c->lettres_rendues = lettres;
+    long ch = bloc_nom(c->b, n->texte);
+    if (ch < 0) { trop_grand(c, n); return 1; }
+    emettre(c, I_TRADUIRE_VALEUR, ch, n->op_ligne, n->op_colonne);
+    return 1;
+}
+
 static void expression_affichee(Compilation *c, const Noeud *n, int valeurs) {
-    if (valeurs && c->parle && n->type == N_CHAMP && n->texte && n->nb_enfants == 1
-        && permises_parcourir(c->programme->phrases, c->programme->nb, permises_nommees, n->texte)) {
-        const int lettres = c->lettres_rendues;   /* l'objet du champ n'est pas un morceau */
-        c->lettres_rendues = 0;
-        expression(c, n->enfants[0]);
-        c->lettres_rendues = lettres;
-        long ch = bloc_nom(c->b, n->texte);
-        if (ch < 0) { trop_grand(c, n); return; }
-        emettre(c, I_TRADUIRE_VALEUR, ch, n->op_ligne, n->op_colonne);
-        return;
-    }
+    if (valeurs && champ_permis_traduit(c, n)) return;
     expression(c, n);
     if (c->traduit && textes_litteral(n)) emettre(c, I_TRADUIRE, 0, n->ligne, n->colonne);
 }

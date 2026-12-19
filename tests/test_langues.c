@@ -70,7 +70,7 @@ int main(void) {
     EGAL(libelle_livre(LANGUE_ALLEMAND, "Inconnu") == NULL, 1);
     TEXTE(libelle_livre(LANGUE_ITALIEN, "Total"), "Totale");
     TEXTE(libelle_livre(LANGUE_ANGLAIS, "Supprimer"), "Delete");
-    TEXTE(libelle_livre(LANGUE_ALLEMAND, "Fermer"), "Schließen");
+    TEXTE(libelle_livre(LANGUE_ALLEMAND, "Fermer"), "Schliessen");
     TEXTE(libelle_livre(LANGUE_ALLEMAND, "Modifier"), "Bearbeiten");
     TEXTE(libelle_livre(LANGUE_ITALIEN, "Modifier"), "Modifica");
     TEXTE(libelle_livre(LANGUE_ANGLAIS, "Modifier"), "Edit");

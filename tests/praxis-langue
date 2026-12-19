@@ -1,9 +1,8 @@
 #!/bin/sh
-# La quittance de Praxis dans la langue du patient (étape 7 du chantier 7, grammaire 3.158, atelier 1.143) : une copie d'essai
-# de projets/Praxis/Praxis reçoit « L'application parle français et allemand. », un champ « langue » au patient et
-# « , dans la langue du patient de la q » à la quittance ; le projet livré à Nicolas n'en sait rien et ne change pas. Le
-# scénario règle une séance d'un patient germanophone, puis d'un francophone ; l'exemplaire de chaque quittance (sa page, dans
-# un scénario) dit sa langue, sa date et ses nombres.
+# Praxis dans la langue du patient (chantier 7 ; Praxis parle allemand depuis la grammaire 3.173) : sur une copie de
+# projets/Praxis/Praxis, sans rien y changer, les scénarios règlent une séance d'un patient germanophone, puis d'un
+# francophone, et facturent la séance d'un germanophone ; l'exemplaire de chaque pièce (sa page, dans un scénario) dit sa
+# langue, ses textes, sa date et ses nombres.
 racine=$(cd "$(dirname "$0")/.." && pwd)
 grym="$racine/grym"
 d=$(mktemp -d)
@@ -15,22 +14,8 @@ total=0; echecs=0
 verifier() { total=$((total + 1)); if [ "$1" != "$2" ]; then echecs=$((echecs + 1)); echo "ÉCHEC : $3 (attendu « $2 », obtenu « $1 »)"; fi; }
 contient() { total=$((total + 1)); case "$1" in *"$2"*) ;; *) echecs=$((echecs + 1)); echo "ÉCHEC : $3 (« $2 » attendu dans « $1 »)";; esac; }
 absent() { total=$((total + 1)); case "$1" in *"$2"*) echecs=$((echecs + 1)); echo "ÉCHEC : $3 (« $2 » inattendu)";; esac; }
-# la copie d'essai : chaque changement doit trouver sa ligne, sinon l'essai le dit
-change() {   # fichier, ligne exacte, remplacement
-    total=$((total + 1))
-    if [ "$(grep -cxF "$2" "$1")" != 1 ]; then echecs=$((echecs + 1)); echo "ÉCHEC : ligne absente ou pas seule dans $1 : $2"; return; fi
-    # par l'environnement : l'awk de macOS refuse un saut de ligne dans « -v »
-    GRYM_A="$2" GRYM_B="$3" awk '$0 == ENVIRON["GRYM_A"] { print ENVIRON["GRYM_B"]; next } { print }' "$1" > "$1.n" && mv "$1.n" "$1"
-}
-change Praxis.grym "Utiliser « départ »." "Utiliser « départ ».
-L'application parle français et allemand."
-change données.grym "Un patient, conservé, journalisé, anciennement « client », a :" "Un patient, conservé, journalisé, anciennement « client », a :
-    une langue (« français » ou « allemand »), « français » au départ,"
-change Praxis.grym "        L'exemplaire de la q devient le document de quittance." \
-    "        L'exemplaire de la q devient le document de quittance, dans la langue du patient de la q."
-change Praxis.grym "        Ouvrir le document de quittance." "        Ouvrir le document de quittance, dans la langue du patient de la q."
 sortie="$("$grym" scenarios langue.grym 2>&1 < /dev/null)"
-contient "$sortie" "2 scénarios" "les deux scénarios passent"
+contient "$sortie" "3 scénarios" "les trois scénarios passent"
 absent "$sortie" "✗" "aucun scénario en échec"
 de="$(cat de.html 2>/dev/null)"
 fr="$(cat fr.html 2>/dev/null)"
@@ -42,8 +27,20 @@ absent "$de" "16 octobre" "la quittance allemande : pas de date française"
 contient "$fr" '<html lang="fr">' "la quittance française"
 contient "$fr" "vendredi 16 octobre 2026" "la quittance française : la date"
 contient "$fr" "CHF 1'234,50" "la quittance française : le montant"
-# le projet livré n'a reçu ni la déclaration ni le champ
-verifier "$(grep -c "L'application parle" "$racine/projets/Praxis/Praxis/Praxis.grym")" "0" "le Praxis livré ne parle qu'une langue"
-verifier "$(grep -c "une langue (" "$racine/projets/Praxis/Praxis/données.grym")" "0" "le patient livré n'a pas de langue"
+contient "$de" "Quittung" "la quittance allemande : son titre"
+contient "$de" "ERHALTEN VON" "la quittance allemande : « Reçu de »"
+contient "$de" "Erhaltener Betrag: CHF 1'234.50, Zahlungsart: bar." "la quittance allemande : le montant et le moyen traduit"
+contient "$de" "Behandlung" "la quittance allemande : le titre d'une colonne"
+contient "$fr" "REÇU DE" "la quittance française : « Reçu de »"
+contient "$fr" "Montant reçu : CHF 1'234,50, en espèces." "la quittance française : le montant et le moyen"
+df="$(cat de-f.html 2>/dev/null)"
+contient "$df" '<html lang="de">' "la facture allemande dit sa langue"
+contient "$df" "Fälliger Betrag: CHF 1'234.50" "la facture allemande : le montant dû"
+contient "$df" "Zahlbar bis " "la facture allemande : l'échéance"
+contient "$df" ", bar, mit Twint oder per Überweisung." "la facture allemande : les moyens"
+absent "$df" "Montant dû" "la facture allemande : rien de français"
+# le projet livré parle allemand ; ses traductions sont complètes pour ce que lit le patient (jamais un ß : l'usage suisse)
+verifier "$(grep -c "^L'application parle français et allemand.$" "$racine/projets/Praxis/Praxis/Praxis.grym")" "1" "Praxis parle allemand"
+verifier "$(grep -c "ß" "$racine/projets/Praxis/Praxis/traductions.csv")" "0" "pas de ß dans les traductions de Praxis"
 echo "$((total - echecs))/$total tests réussis"
 [ "$echecs" -eq 0 ]

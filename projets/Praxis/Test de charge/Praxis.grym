@@ -3,6 +3,11 @@ Utiliser « actions ».
 Utiliser « charge ».
 Utiliser « départ ».
 
+Remarque : Praxis en allemand (19 décembre 2026, conception 7) : l'équipe garde l'interface en français ; la quittance, la
+Remarque : facture, le rappel et l'attestation s'écrivent dans la langue du patient. Le tableau des traductions est à faire relire.
+L'application parle français et allemand.
+Les traductions se lisent dans « traductions.csv ».
+
 Remarque : les données des patients sont chiffrées sur le disque (grammaire, § 16.18) : l'application demande leur mot de passe
 Remarque : avant tout, le fait choisir au premier lancement, et l'enveloppe aussi pour la clé de secours du développeur, si le
 Remarque : projet en a une (clé-de-secours.pub). Les sauvegardes emportent les clés.
@@ -615,7 +620,8 @@ L'écran du patient, « Patient », pour un patient, montre :
     côte à côte :
         un bouton « Archiver »,
         un bouton « Supprimer », destructif, à confirmer par « Supprimer ce patient ? Il part dans la corbeille, avec ses séances et ses notes. »,
-        un bouton « Fusionner ».
+        un bouton « Fusionner »,
+    une langue (« français » ou « allemand »), facultative, avec l'indication « Celle de ses quittances, factures et rappels ; vide : français ».
 
 Remarque : fusionner deux fiches (2 novembre 2026) : celle qu'on a ouverte est gardée ; l'autre s'y verse, puis part vide dans
 Remarque : la corbeille. Les numéros des factures et quittances ne changent pas.
@@ -737,6 +743,36 @@ L'écran des rappels, « Rappels », montre :
     le texte l'avis des factures.
 
 Remarque : l'en-tête des pièces (24 octobre 2026) : la signature et l'adresse du cabinet, une seule fois pour toutes les pièces.
+Remarque : la langue des pièces d'un patient : la sienne, le français tant qu'elle n'est pas dite.
+La correspondance d'un patient :
+    Si la langue du patient est absente, rendre « français ».
+    Rendre la langue du patient.
+
+Remarque : les phrases que lit le patient, calculées : elles se traduisent d'un tenant (« la traduction de »), ici, après
+Remarque : « L'application parle … » ; un fichier utilisé, analysé seul, ne la voit pas (grammaire 3.173, § 26.7).
+Remarque : la date de naissance sur une pièce : les assurances complémentaires la demandent.
+La naissance d'un patient :
+    Si la date de naissance du patient est absente, rendre « ».
+    Rendre la traduction de « Date de naissance : {1} » avec la date de naissance du patient.
+
+Remarque : la fin d'une phrase de quittance : le moyen, sauf « plusieurs », que la liste des séances détaille.
+La mention du moyen d'une pièce :
+    Si le moyen de la pièce = « plusieurs », rendre « . ».
+    Rendre la traduction de « , en {1}. » avec le moyen de la pièce.
+
+Remarque : sous le code QR Twint de la facture (30 octobre 2026) : le montant à payer ; rien sans code QR, c'est-à-dire sans
+Remarque : lien Twint Pro, ou avec son interrupteur éteint (31 octobre 2026).
+L'invite twint d'un cabinet et d'un montant :
+    Si le QR twint du cabinet est absent, rendre « ».
+    Rendre la traduction de « Par Twint : scannez ce code avec l'app Twint et payez CHF {1}. » avec (l'arrondi de montant à 0,01).
+
+Remarque : Twint perso (31 octobre 2026) : un compte Twint privé reçoit l'argent sur son numéro de natel, que le patient tape
+Remarque : dans son app ; pas de code QR à imprimer. La ligne, en clair, seulement si le cabinet l'a allumée.
+La ligne twint perso d'un cabinet et d'un montant et d'un numéro :
+    Si le natel twint du cabinet est absent ou l'affichage twint perso du cabinet est absent, rendre « ».
+    Si l'affichage twint perso du cabinet est faux, rendre « ».
+    Rendre la traduction de "Par Twint, depuis votre app : envoyez CHF {1} au {2}, avec le message « {3} »." avec (l'arrondi de montant à 0,01), le natel twint du cabinet et numéro.
+
 La partie « en-tête du cabinet » montre :
     l'un sous l'autre :
         l'image de la signature du cabinet conservé, large de 220,
@@ -1474,7 +1510,7 @@ Pour quittancer une séance :
     Si la quittance de la séance est présente :
         La pièce en cours devient la quittance de la séance.
         Si l'exemplaire de la pièce en cours est absent :
-            L'exemplaire de la pièce en cours devient le document de quittance.
+            L'exemplaire de la pièce en cours devient le document de quittance, dans la langue de la correspondance du patient de la pièce en cours.
             Justifier la pièce en cours.
         Ouvrir l'exemplaire de la pièce en cours.
         Si le justificatif de la pièce en cours est présent, ouvrir le justificatif de la pièce en cours.
@@ -1482,9 +1518,9 @@ Pour quittancer une séance :
         Faire la quittance du patient de la séance et le prix de la séance et le paiement de la séance, qui donne la q.
         La quittance de la séance devient la q.
         La pièce en cours devient la q.
-        L'exemplaire de la q devient le document de quittance.
+        L'exemplaire de la q devient le document de quittance, dans la langue de la correspondance du patient de la q.
         Justifier la q.
-        Ouvrir le document de quittance.
+        Ouvrir le document de quittance, dans la langue de la correspondance du patient de la q.
         Si le justificatif de la q est présent, ouvrir le justificatif de la q.
 
 Remarque : le rappel d'une facture : numéroté à sa suite (premier, deuxième…), daté, son PDF gardé, puis montré pour l'imprimer.
@@ -1497,15 +1533,15 @@ Pour relancer une créance :
         Le rang vaut (le nombre de rappels conservés dont la facture = créance) + (le nombre de rappels supprimés dont la facture = créance) + 1.
     Conserver le r.
     Le rappel en cours devient le r.
-    L'exemplaire du r devient le document de rappel.
-    Ouvrir le document de rappel.
+    L'exemplaire du r devient le document de rappel, dans la langue de la correspondance du patient de la créance.
+    Ouvrir le document de rappel, dans la langue de la correspondance du patient de la créance.
 
 Remarque : une facture réunit toutes les séances dues du patient qui n'en ont pas encore : faites, ou manquées si le cabinet facture les absences.
 Pour facturer une prestation :
     Si la facture de la prestation est présente :
         La créance en cours devient la facture de la prestation.
         Si l'exemplaire de la créance en cours est présent, ouvrir l'exemplaire de la créance en cours.
-        Sinon, ouvrir le document de facture.
+        Sinon, ouvrir le document de facture, dans la langue de la correspondance du patient de la créance en cours.
         Si le justificatif de la créance en cours est présent, ouvrir le justificatif de la créance en cours.
     Sinon :
         La personne facturée vaut le patient de la prestation.
@@ -1522,9 +1558,9 @@ Pour facturer une prestation :
             La facture de la séance devient la f.
             Le montant de la f devient le montant de la f + le prix de la séance.
         La créance en cours devient la f.
-        L'exemplaire de la f devient le document de facture.
+        L'exemplaire de la f devient le document de facture, dans la langue de la correspondance du patient de la f.
         Justifier la f.
-        Ouvrir le document de facture.
+        Ouvrir le document de facture, dans la langue de la correspondance du patient de la f.
         Si le justificatif de la f est présent, ouvrir le justificatif de la f.
 
 Remarque : la facture tiers payant, sur papier (convention ASE, art. 7.4) : le cabinet et ses numéros, l'assureur, le patient et
@@ -1850,7 +1886,7 @@ Quand on clique sur « Frais » dans l'écran de comptabilité :
 Quand on choisit une facture dans l'écran des factures :
     La créance en cours devient la facture choisie de l'écran.
     Si l'exemplaire de la créance en cours est présent, ouvrir l'exemplaire de la créance en cours.
-    Sinon, ouvrir le document de facture.
+    Sinon, ouvrir le document de facture, dans la langue de la correspondance du patient de la créance en cours.
     Si le justificatif de la créance en cours est présent, ouvrir le justificatif de la créance en cours.
 
 Remarque : une facture fausse s'annule : ses séances se corrigent, puis « Facture » en refait une, sous un nouveau numéro.
@@ -1958,7 +1994,7 @@ Remarque : une quittance déjà remise se remontre telle qu'elle a été remise 
 Quand on choisit une quittance dans l'écran des quittances :
     La pièce en cours devient la quittance choisie de l'écran.
     Si l'exemplaire de la pièce en cours est absent :
-        L'exemplaire de la pièce en cours devient le document de quittance.
+        L'exemplaire de la pièce en cours devient le document de quittance, dans la langue de la correspondance du patient de la pièce en cours.
         Justifier la pièce en cours.
     Ouvrir l'exemplaire de la pièce en cours.
     Si le justificatif de la pièce en cours est présent, ouvrir le justificatif de la pièce en cours.
@@ -2574,7 +2610,7 @@ Quand on clique sur « Journal » dans l'écran de configuration :
     Ouvrir l'écran du journal.
 
 Quand on clique sur « Attestation annuelle » dans l'écran du patient :
-    Ouvrir le document d'attestation pour le patient de l'écran.
+    Ouvrir le document d'attestation pour le patient de l'écran, dans la langue de la correspondance du patient de l'écran.
     Signaler "Attestation " suivi de l'année des comptes suivi de " : une autre année se choisit dans la Comptabilité.".
 
 Quand on choisit une séance dans l'écran d'accueil :

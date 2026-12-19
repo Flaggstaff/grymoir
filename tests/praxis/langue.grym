@@ -1,6 +1,5 @@
-Remarque : la quittance d'un patient germanophone (étape 7 du chantier 7, atelier 1.143), jouée par tests/praxis-langue sur une
-Remarque : copie d'essai de Praxis à laquelle le script ajoute « L'application parle français et allemand. », la langue du
-Remarque : patient et « , dans la langue du patient de la q » à la quittance. Le projet livré à Nicolas ne change pas.
+Remarque : la quittance et la facture d'un patient germanophone (chantier 7 ; Praxis parle allemand depuis la grammaire
+Remarque : 3.173), jouées par tests/praxis-langue sur une copie de Praxis, sans rien y changer.
 Ces scénarios éprouvent « Praxis ».
 
 Pour installer :
@@ -26,7 +25,7 @@ Pour poser un soin et un nom et une langue :
     Le p vaut un nouveau patient :
         Le nom vaut nom.
         Le pays vaut « Suisse ».
-        La langue vaut langue.
+    Si langue ≠ « », la langue du p devient langue.
     Conserver le p.
     La séance vaut une nouvelle séance :
         Le patient vaut p.
@@ -47,10 +46,18 @@ Scénario « la quittance d'un patient germanophone sort en allemand » :
     Vérifier que « Quittance » est parmi les documents sortis.
     Enregistrer l'exemplaire de la quittance de la séance dans « de.html ».
 
-Scénario « la quittance d'un patient francophone reste en français » :
+Scénario « la quittance d'un patient sans langue dite reste en français » :
     On est le 16.10.2026.
     Installer, qui donne le s.
-    Poser le s et « Ana Roth » et « français », qui donne la séance.
+    Poser le s et « Ana Roth » et « », qui donne la séance.
     Régler la séance et « espèces ».
     Vérifier que la quittance de la séance est présente.
     Enregistrer l'exemplaire de la quittance de la séance dans « fr.html ».
+
+Scénario « la facture d'un patient germanophone sort en allemand » :
+    On est le 16.10.2026.
+    Installer, qui donne le s.
+    Poser le s et « Anna Keller » et « allemand », qui donne la séance.
+    Facturer la séance.
+    Vérifier que la facture de la séance est présente.
+    Enregistrer l'exemplaire de la facture de la séance dans « de-f.html ».

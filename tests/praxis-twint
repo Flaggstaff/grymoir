@@ -6,11 +6,13 @@ grym="$racine/grym"
 d=$(mktemp -d)
 trap 'rm -rf "$d"' EXIT
 N="$racine/projets/Praxis/Nicolas"
-cp "$N/données.grym" "$N/actions.grym" "$N/départ.grym" "$d/" && cp -R "$N/bibliothèques" "$d/" && cp "$racine/tests/praxis/twint.grym" "$racine/tests/praxis/twint-depart.grym" "$d/"
+cp -R "$N/." "$d/" && cp "$racine/tests/praxis/twint.grym" "$racine/tests/praxis/twint-depart.grym" "$d/"
 cd "$d" || exit 1
 total=0; echecs=0
 verifier() { total=$((total + 1)); if [ "$1" != "$2" ]; then echecs=$((echecs + 1)); echo "ÉCHEC : $3 (attendu « $2 », obtenu « $1 »)"; fi; }
-sortie="$("$grym" lancer twint.grym 2>&1 < /dev/null)"
+# 19 décembre 2026 : l'invite et la ligne vivent dans Praxis.grym ; des scénarios qui éprouvent Praxis les affichent
+sortie="$("$grym" scenarios twint.grym 2>&1 < /dev/null)"
+total=$((total + 1)); case "$sortie" in *"1 scénario, 1 réussi"*) ;; *) echecs=$((echecs + 1)); echo "ÉCHEC : le scénario Twint ($sortie)";; esac
 verifier "$(echo "$sortie" | sed -n 1p)" "[]" "sans lien Twint Pro, pas d'invite"
 verifier "$(echo "$sortie" | sed -n 2p)" "[]" "sans natel Twint perso, pas de ligne"
 verifier "$(echo "$sortie" | sed -n 3p)" "Par Twint : scannez ce code avec l'app Twint et payez CHF 120,00." "l'invite sous le code QR Twint Pro"
